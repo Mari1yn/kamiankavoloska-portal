@@ -44,7 +44,7 @@ CREATE TABLE births (
   search_text TEXT NOT NULL DEFAULT ''
 );
 
--- Індекси для миттєвого пошуку та фільтрації по народженнях
+-- Індекси для миттєвого пошуку, фільтрації та Пошуку сім'ї по народженнях
 CREATE INDEX idx_births_surname ON births(surname COLLATE NOCASE);
 CREATE INDEX idx_births_name ON births(name COLLATE NOCASE);
 CREATE INDEX idx_births_village ON births(village COLLATE NOCASE);
@@ -52,8 +52,13 @@ CREATE INDEX idx_births_year ON births(year);
 CREATE INDEX idx_births_village_year ON births(village, year);
 CREATE INDEX idx_births_house ON births(village, house);
 CREATE INDEX idx_births_parents ON births(village, surname, father_name, mother_name);
+CREATE INDEX idx_births_mother_name ON births(mother_name COLLATE NOCASE);
 CREATE INDEX idx_births_mother_maiden ON births(mother_maiden COLLATE NOCASE);
 CREATE INDEX idx_births_father_name ON births(father_name COLLATE NOCASE);
+CREATE INDEX idx_births_ff_name ON births(ff_name COLLATE NOCASE);
+CREATE INDEX idx_births_fm_maiden ON births(fm_maiden COLLATE NOCASE);
+CREATE INDEX idx_births_mf_name ON births(mf_name COLLATE NOCASE);
+CREATE INDEX idx_births_mm_maiden ON births(mm_maiden COLLATE NOCASE);
 CREATE INDEX idx_births_book ON births(book);
 CREATE INDEX idx_births_links ON births(marriage_ids, death_ids, grave_ids);
 
@@ -176,7 +181,7 @@ CREATE VIRTUAL TABLE graves_fts USING fts5(
   tokenize = 'unicode61 remove_diacritics 0'
 );
 
--- 5. КЕШОВАНА СТАТИСТИКА ПОРТАЛУ
+-- 5. КЕШОВАНА СТАТИСТИКА ТА СЛОВНИК ПОРТАЛУ
 CREATE TABLE portal_stats (
   key TEXT PRIMARY KEY,
   value_json TEXT NOT NULL

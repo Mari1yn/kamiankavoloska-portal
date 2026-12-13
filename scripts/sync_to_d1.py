@@ -111,7 +111,6 @@ def write_batches(prefix: str, insert_head: str, value_tuples: list, chunk_size:
         chunk = value_tuples[i:i + chunk_size]
         fpath = os.path.join(SQL_OUT_DIR, f"{prefix}_{i // chunk_size:04d}.sql")
         with open(fpath, "w", encoding="utf-8") as f:
-            # Multi-row INSERTs keep D1 batch execution fast and within statement limits
             for j in range(0, len(chunk), 50):
                 sub = chunk[j:j + 50]
                 f.write(insert_head + "\nVALUES\n")
@@ -150,7 +149,19 @@ def main():
     m_villages, m_years = set(), Counter()
     d_villages, d_years = set(), Counter()
     g_cemeteries = Counter()
+    vocab_surnames = Counter()
+    vocab_names = Counter()
     cross_count = 0
+
+    def add_vocab_sur(*vals):
+        for v in vals:
+            if v and len(v) > 1 and not v.isdigit():
+                vocab_surnames[v] += 1
+
+    def add_vocab_name(*vals):
+        for v in vals:
+            if v and len(v) > 1 and not v.isdigit():
+                vocab_names[v] += 1
 
     # 1. BIRTHS
     wb, rows, idx = read_sheet(paths["births"], SHEETS["births"]["tab"])
@@ -191,6 +202,8 @@ def main():
         if m_ids: cross_count += 1
         if d_ids: cross_count += 1
         if g_ids: cross_count += 1
+        add_vocab_sur(sur, ms, fms, mms)
+        add_vocab_name(name, fn, mn, ff, fm, mf, mm)
 
         stxt = " ".join(x for x in [cid, sur, name, vill, house, fn, mn, ms, ff, fm, fms, mf, mm, mms, bk, dt, nt] if x).lower()
         vals = [cid, name, sur, dt, yr, vill, house, fn, mn, ms, ff, fm, fms, mf, mm, mms, bk, pg, st, nt, u, gu, m_ids, d_ids, g_ids, stxt]
@@ -234,6 +247,8 @@ def main():
         if bv: m_villages.add(bv)
         if yr: m_years[yr] += 1
         if bk: all_books.add(bk)
+        add_vocab_sur(gs, bs)
+        add_vocab_name(gn, bn)
 
         stxt = " ".join(x for x in [cid, gs, gn, gv, gh, bs, bn, bv, bh, w, bk, dt, nt] if x).lower()
         vals = [cid, dt, yr, gn, gs, ga, gv, gh, bn, bs, ba, bv, bh, w, bk, pg, nt, u, gb, bb, gd, bd, gg, bg, stxt]
@@ -265,6 +280,8 @@ def main():
         if vill: d_villages.add(vill)
         if yr: d_years[yr] += 1
         if bk: all_books.add(bk)
+        add_vocab_sur(sur)
+        add_vocab_name(name)
 
         stxt = " ".join(x for x in [cid, sur, name, vill, house, age, bk, dt, nt] if x).lower()
         vals = [cid, name, sur, dt, yr, vill, house, age, bk, pg, nt, u, b_ids, m_ids, g_ids, stxt]
@@ -292,12 +309,14 @@ def main():
         m_ids = get_col(row, idx, "Код шлюбу")
 
         if cem: g_cemeteries[cem] += 1
+        add_vocab_sur(sur)
+        add_vocab_name(name)
         stxt = " ".join(x for x in [cid, sur, name, pat, cem, fn, bd, dd, nt] if x).lower()
         vals = [cid, fn, sur, name, pat, bd, dd, cem, nt, u, b_ids, d_ids, m_ids, stxt]
         g_tuples.append("(" + ",".join(sql_val(v) for v in vals) + ")")
     wb.close()
 
-    # Stats & Filter dropdown caches
+    # Stats, Filter dropdowns & Vocabulary caches
     all_years = [y for y in list(b_years) + list(m_years) + list(d_years) if 1780 <= y <= 1950]
     decades = sorted(set((y // 10) * 10 for y in all_years))
     stats = {
@@ -329,6 +348,11 @@ def main():
         "marriages": sorted(m_villages),
         "deaths": sorted(d_villages),
         "graves": sorted(g_cemeteries.keys()),
+        "books": sorted(all_books),
+    }
+    vocab_cache = {
+        "surnames": [[k, v] for k, v in vocab_surnames.most_common(4000)],
+        "names": [[k, v] for k, v in vocab_names.most_common(1500)],
     }
 
     batch_files = []
@@ -353,7 +377,6 @@ def main():
         g_tuples,
     )
 
-    # Finalize SQL: populate FTS5 indexes & stats
     final_sql = os.path.join(SQL_OUT_DIR, "99_finalize.sql")
     with open(final_sql, "w", encoding="utf-8") as f:
         f.write("INSERT INTO births_fts (id, search_text) SELECT id, search_text FROM births;\n")
@@ -362,9 +385,10 @@ def main():
         f.write("INSERT INTO graves_fts (row_id, search_text) SELECT row_id, search_text FROM graves;\n")
         f.write(f"INSERT OR REPLACE INTO portal_stats (key, value_json) VALUES ('main', {sql_val(json.dumps(stats, ensure_ascii=False))});\n")
         f.write(f"INSERT OR REPLACE INTO portal_stats (key, value_json) VALUES ('filters', {sql_val(json.dumps(filters_cache, ensure_ascii=False))});\n")
+        f.write(f"INSERT OR REPLACE INTO portal_stats (key, value_json) VALUES ('vocab', {sql_val(json.dumps(vocab_cache, ensure_ascii=False))});\n")
     batch_files.append(final_sql)
 
-    print(f"Generated {len(batch_files)} SQL batch files for {stats['totals']['all']} records.")
+    print(f"Generated {len(batch_files)} SQL batch files for {stats['totals']['all']} records (vocab: {len(vocab_cache['surnames'])} surnames, {len(vocab_cache['names'])} names).")
 
     if local_test:
         test_db = "/tmp/test_kamianka.sqlite"
@@ -376,12 +400,11 @@ def main():
         for bf in batch_files:
             with open(bf, "r", encoding="utf-8") as f:
                 conn.executescript(f.read())
-        # Test FTS5 query speed!
         import time
         t0 = time.time()
         res = conn.execute("SELECT b.id, b.name, b.surname, b.village FROM births_fts f JOIN births b ON b.id = f.id WHERE births_fts MATCH '\"місінська\"*' LIMIT 10").fetchall()
         dt_ms = (time.time() - t0) * 1000
-        print(f"SQLite FTS5 test query ('місінська') returned {len(res)} rows in {dt_ms:.2f} ms! Sample: {res[:3]}")
+        print(f"SQLite FTS5 test query ('місінська') returned {len(res)} rows in {dt_ms:.2f} ms!")
         conn.close()
         os.remove(test_db)
 

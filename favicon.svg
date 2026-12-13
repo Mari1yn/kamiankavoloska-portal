@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" rx="14" fill="#8B3A3A"/>
+  <rect x="4" y="4" width="56" height="56" rx="11" fill="none" stroke="#E5CFA0" stroke-opacity="0.45" stroke-width="1.5"/>
+  <!-- Stylized tree / family branch -->
+  <path d="M32 30V18" stroke="#E5CFA0" stroke-width="2.6" stroke-linecap="round"/>
+  <path d="M32 24L25 18M32 24L39 18" stroke="#E5CFA0" stroke-width="2.2" stroke-linecap="round"/>
+  <circle cx="32" cy="14" r="3" fill="#FAF8F4"/>
+  <circle cx="23.5" cy="17" r="2.4" fill="#E5CFA0"/>
+  <circle cx="40.5" cy="17" r="2.4" fill="#E5CFA0"/>
+  <!-- Open chronicle book -->
+  <path d="M14 33C19 31.5 26 32.5 32 36C38 32.5 45 31.5 50 33V48C45 46.5 38 47.5 32 51C26 47.5 19 46.5 14 48V33Z" fill="#FAF8F4"/>
+  <path d="M32 36V51" stroke="#8B3A3A" stroke-width="2.2" stroke-linecap="round"/>
+  <path d="M19 38.5H27M19 42.5H27M37 38.5H45M37 42.5H45" stroke="#8B3A3A" stroke-opacity="0.45" stroke-width="1.8" stroke-linecap="round"/>
+</svg>
