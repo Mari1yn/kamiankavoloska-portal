@@ -1,0 +1,8 @@
+name = "kamiankavoloska-portal"
+pages_build_output_dir = "."
+compatibility_date = "2026-01-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "kamianka-db"
+database_id = "114d3fa4-9cf2-4e37-aaa7-66e1a7178223"

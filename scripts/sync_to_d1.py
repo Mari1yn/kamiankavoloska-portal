@@ -1,0 +1,399 @@
+#!/usr/bin/env python3
+"""
+Скрипт автосинхронізації 4 Google Таблиць -> Cloudflare D1 (SQLite + FTS5).
+Використання:
+  python3 scripts/sync_to_d1.py --local-test     # перевірка на локальних файлах + SQLite тест
+  python3 scripts/sync_to_d1.py --execute-d1     # завантаження з Google Sheets та заливка в Cloudflare D1
+"""
+import json
+import os
+import re
+import sqlite3
+import subprocess
+import sys
+import urllib.request
+from collections import Counter
+import openpyxl
+
+SHEETS = {
+    "births": {
+        "id": "1iw_67ssGLU-JHh8_QafdqEPZaEP0Bw4-jfADNiSLsSI",
+        "tab": "Записи про народження",
+        "local": "/tmp/births.xlsx",
+    },
+    "marriages": {
+        "id": "1sXAojUlwt0zcpybVzwx6M4LJXjrqzQtF6krY0VJzxoE",
+        "tab": "Записи_про_шлюб",
+        "local": "/tmp/marriages.xlsx",
+    },
+    "deaths": {
+        "id": "1LJQnPZpPMYvhkuknNv17BEA5NSV40uU9vXGPGaIqUgM",
+        "tab": "Записи_про_смерть",
+        "local": "/tmp/deaths.xlsx",
+    },
+    "graves": {
+        "id": "1b0JiouuUBrI60TLpIHay_uv3DGeZRep-mCfTNe15MMw",
+        "tab": "Аркуш1",
+        "local": "/tmp/graves.xlsx",
+    },
+}
+
+ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SQL_OUT_DIR = "/tmp/d1_sql_batches"
+DB_NAME = os.environ.get("D1_DATABASE_NAME", "kamianka-db")
+
+
+def download_sheet(sheet_id: str, dest: str):
+    url = f"https://docs.google.com/spreadsheets/d/{sheet_id}/export?format=xlsx"
+    req = urllib.request.Request(url, headers={"User-Agent": "KamiankaD1Sync/1.0"})
+    with urllib.request.urlopen(req, timeout=120) as resp:
+        data = resp.read()
+    if data[:2] != b"PK":
+        raise RuntimeError(
+            f"Не вдалося завантажити таблицю {sheet_id}. Перевірте доступ: 'Усі, хто має посилання -> Може переглядати'."
+        )
+    with open(dest, "wb") as f:
+        f.write(data)
+    print(f"Downloaded {dest} ({len(data)/1024/1024:.2f} MB)")
+
+
+def clean(v) -> str:
+    if v is None:
+        return ""
+    s = str(v).strip()
+    if s.endswith(".0") and s[:-2].lstrip("-").isdigit():
+        s = s[:-2]
+    if s.endswith(" 00:00:00"):
+        parts = s[:10].split("-")
+        if len(parts) == 3:
+            return f"{parts[2]}.{parts[1]}.{parts[0]}"
+    return s
+
+
+def extract_year(s):
+    if not s:
+        return None
+    m = re.search(r"(1[789]\d{2}|20[012]\d)", str(s))
+    return int(m.group(1)) if m else None
+
+
+def sql_val(v) -> str:
+    if v is None:
+        return "NULL"
+    if isinstance(v, int):
+        return str(v)
+    s = str(v).replace("'", "''").replace("\x00", "")
+    return "'" + s + "'"
+
+
+def read_sheet(path: str, tab_name: str):
+    wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
+    ws = wb[tab_name] if tab_name in wb.sheetnames else wb[wb.sheetnames[0]]
+    rows = ws.iter_rows(values_only=True)
+    header = [clean(h) for h in next(rows)]
+    idx = {h: i for i, h in enumerate(header) if h}
+    return wb, rows, idx
+
+
+def get_col(row, idx, *names) -> str:
+    for name in names:
+        i = idx.get(name)
+        if i is not None and i < len(row):
+            val = clean(row[i])
+            if val:
+                return val
+    return ""
+
+
+def write_batches(prefix: str, insert_head: str, value_tuples: list, chunk_size: int = 400):
+    files = []
+    for i in range(0, len(value_tuples), chunk_size):
+        chunk = value_tuples[i:i + chunk_size]
+        fpath = os.path.join(SQL_OUT_DIR, f"{prefix}_{i // chunk_size:04d}.sql")
+        with open(fpath, "w", encoding="utf-8") as f:
+            # Multi-row INSERTs keep D1 batch execution fast and within statement limits
+            for j in range(0, len(chunk), 50):
+                sub = chunk[j:j + 50]
+                f.write(insert_head + "\nVALUES\n")
+                f.write(",\n".join(sub) + ";\n")
+        files.append(fpath)
+    return files
+
+
+def run_d1_file(sql_file: str):
+    cmd = ["npx", "wrangler", "d1", "execute", DB_NAME, "--remote", "--yes", "--file", sql_file]
+    res = subprocess.run(cmd, cwd=ROOT_DIR, capture_output=True, text=True)
+    if res.returncode != 0:
+        raise RuntimeError(f"Wrangler D1 error on {sql_file}:\n{res.stderr}\n{res.stdout}")
+
+
+def main():
+    local_test = "--local-test" in sys.argv
+    execute_d1 = "--execute-d1" in sys.argv
+    os.makedirs(SQL_OUT_DIR, exist_ok=True)
+    for old in os.listdir(SQL_OUT_DIR):
+        os.remove(os.path.join(SQL_OUT_DIR, old))
+
+    if not local_test:
+        for cfg in SHEETS.values():
+            download_sheet(cfg["id"], cfg["local"])
+
+    paths = {
+        "births": "downloads/births_main_after_182.xlsx" if local_test else SHEETS["births"]["local"],
+        "marriages": "downloads/marriages_looker.xlsx" if local_test else SHEETS["marriages"]["local"],
+        "deaths": "downloads/deaths_looker.xlsx" if local_test else SHEETS["deaths"]["local"],
+        "graves": "downloads/graves_looker.xlsx" if local_test else SHEETS["graves"]["local"],
+    }
+
+    all_books = set()
+    b_villages, b_surnames, b_years = Counter(), Counter(), Counter()
+    m_villages, m_years = set(), Counter()
+    d_villages, d_years = set(), Counter()
+    g_cemeteries = Counter()
+    cross_count = 0
+
+    # 1. BIRTHS
+    wb, rows, idx = read_sheet(paths["births"], SHEETS["births"]["tab"])
+    b_tuples = []
+    for row in rows:
+        cid = get_col(row, idx, "Код")
+        if not cid and all(x is None for x in row):
+            continue
+        name = get_col(row, idx, "Ім'я народженого")
+        sur = get_col(row, idx, "Фамілія народженого")
+        dt = get_col(row, idx, "Дата народження")
+        yr = extract_year(dt)
+        vill = get_col(row, idx, "Населений пункт")
+        house = get_col(row, idx, "Номер будинку")
+        fn = get_col(row, idx, "Ім'я батька")
+        mn = get_col(row, idx, "Ім'я матері")
+        ms = get_col(row, idx, "Мати (дівоча фамілія)")
+        ff = get_col(row, idx, "Батько батька (ім'я)")
+        fm = get_col(row, idx, "Мати батька (ім'я)")
+        fms = get_col(row, idx, "Мати батька (дівоча фамілія)")
+        mf = get_col(row, idx, "Батько матері (ім'я)")
+        mm = get_col(row, idx, "Мати матері (ім'я)")
+        mms = get_col(row, idx, "Мати матері (дівоча фамілія)")
+        bk = get_col(row, idx, "Метрична книга")
+        pg = get_col(row, idx, "Номер сторінки")
+        st = get_col(row, idx, "Вид діяльності")
+        nt = get_col(row, idx, "Примітка")
+        u = get_col(row, idx, "Послання на зображення")
+        gu = get_col(row, idx, "Лінк на фото пам'ятника")
+        m_ids = get_col(row, idx, "Код шлюбу")
+        d_ids = get_col(row, idx, "Код смерті")
+        g_ids = get_col(row, idx, "Код фото пам'ятника")
+
+        if vill: b_villages[vill] += 1
+        if sur: b_surnames[sur] += 1
+        if yr: b_years[yr] += 1
+        if bk: all_books.add(bk)
+        if m_ids: cross_count += 1
+        if d_ids: cross_count += 1
+        if g_ids: cross_count += 1
+
+        stxt = " ".join(x for x in [cid, sur, name, vill, house, fn, mn, ms, ff, fm, fms, mf, mm, mms, bk, dt, nt] if x).lower()
+        vals = [cid, name, sur, dt, yr, vill, house, fn, mn, ms, ff, fm, fms, mf, mm, mms, bk, pg, st, nt, u, gu, m_ids, d_ids, g_ids, stxt]
+        b_tuples.append("(" + ",".join(sql_val(v) for v in vals) + ")")
+    wb.close()
+
+    # 2. MARRIAGES
+    wb, rows, idx = read_sheet(paths["marriages"], SHEETS["marriages"]["tab"])
+    m_tuples = []
+    for row in rows:
+        cid = get_col(row, idx, "Код")
+        if not cid and all(x is None for x in row):
+            continue
+        dt = get_col(row, idx, "Дата одруження")
+        yr = extract_year(dt)
+        gn = get_col(row, idx, "Ім'я чоловіка")
+        gs = get_col(row, idx, "Фамілія чоловіка")
+        ga = get_col(row, idx, "Вік чоловіка")
+        gv = get_col(row, idx, "Населений пункт (ч)")
+        gh = get_col(row, idx, "Номер будинку (ч)")
+        bn = get_col(row, idx, "Ім'я дружини")
+        bs = get_col(row, idx, "Дружина (дівоча фамілія)")
+        ba = get_col(row, idx, "Вік дружини")
+        bv = get_col(row, idx, "Населений пункт (ж)")
+        bh = get_col(row, idx, "Номер будинку (ж)")
+        w1 = (get_col(row, idx, "Ім'я свідка 1") + " " + get_col(row, idx, "Фамілія свідка 1")).strip()
+        w2 = (get_col(row, idx, "Ім'я свідка 2") + " " + get_col(row, idx, "Фамілія свідка 2")).strip()
+        w = ", ".join(x for x in [w1, w2] if x)
+        bk = get_col(row, idx, "Метрична книга")
+        pg = get_col(row, idx, "Номер сторінки")
+        nt = get_col(row, idx, "Примітка")
+        u = get_col(row, idx, "Послання на зображення")
+        gb = get_col(row, idx, "Код із таблиці народжень (ч)")
+        bb = get_col(row, idx, "Код із таблиці народжень (др)")
+        gd = get_col(row, idx, "Код смерті (ч)")
+        bd = get_col(row, idx, "Код смерті (др)")
+        gg = get_col(row, idx, "Код фото пам'ятника (ч)")
+        bg = get_col(row, idx, "Код фото пам'ятника (др)")
+
+        if gv: m_villages.add(gv)
+        if bv: m_villages.add(bv)
+        if yr: m_years[yr] += 1
+        if bk: all_books.add(bk)
+
+        stxt = " ".join(x for x in [cid, gs, gn, gv, gh, bs, bn, bv, bh, w, bk, dt, nt] if x).lower()
+        vals = [cid, dt, yr, gn, gs, ga, gv, gh, bn, bs, ba, bv, bh, w, bk, pg, nt, u, gb, bb, gd, bd, gg, bg, stxt]
+        m_tuples.append("(" + ",".join(sql_val(v) for v in vals) + ")")
+    wb.close()
+
+    # 3. DEATHS
+    wb, rows, idx = read_sheet(paths["deaths"], SHEETS["deaths"]["tab"])
+    d_tuples = []
+    for row in rows:
+        cid = get_col(row, idx, "Ідентифікатор")
+        if not cid and all(x is None for x in row):
+            continue
+        name = get_col(row, idx, "Ім'я")
+        sur = get_col(row, idx, "Фамілія")
+        dt = get_col(row, idx, "Дата смерті")
+        yr = extract_year(dt)
+        vill = get_col(row, idx, "Населений_пункт")
+        house = get_col(row, idx, "Номер_Будинку")
+        age = (get_col(row, idx, "Вік_число") + " " + get_col(row, idx, "Вік_одиниця")).strip()
+        bk = get_col(row, idx, "Метрична книга")
+        pg = get_col(row, idx, "Номер сторінки")
+        nt = get_col(row, idx, "Примітка")
+        u = get_col(row, idx, "Посилання на зображення")
+        b_ids = get_col(row, idx, "Код народження")
+        m_ids = get_col(row, idx, "Код шлюбу")
+        g_ids = get_col(row, idx, "Код фото пам'ятника")
+
+        if vill: d_villages.add(vill)
+        if yr: d_years[yr] += 1
+        if bk: all_books.add(bk)
+
+        stxt = " ".join(x for x in [cid, sur, name, vill, house, age, bk, dt, nt] if x).lower()
+        vals = [cid, name, sur, dt, yr, vill, house, age, bk, pg, nt, u, b_ids, m_ids, g_ids, stxt]
+        d_tuples.append("(" + ",".join(sql_val(v) for v in vals) + ")")
+    wb.close()
+
+    # 4. GRAVES
+    wb, rows, idx = read_sheet(paths["graves"], SHEETS["graves"]["tab"])
+    g_tuples = []
+    for row in rows:
+        cid = get_col(row, idx, "Номер")
+        if not cid and all(x is None for x in row):
+            continue
+        fn = get_col(row, idx, "Назва фотофайлу")
+        sur = get_col(row, idx, "Фамілія")
+        name = get_col(row, idx, "Ім'я")
+        pat = get_col(row, idx, "По батькові")
+        bd = get_col(row, idx, "Дата народження")
+        dd = get_col(row, idx, "Дата смерті")
+        cem = get_col(row, idx, "Місце поховання")
+        nt = get_col(row, idx, "Примітки")
+        u = get_col(row, idx, "Посилання на фото")
+        b_ids = get_col(row, idx, "Номер запису в таблиці народження")
+        d_ids = get_col(row, idx, "Номер запису в таблиці смертей")
+        m_ids = get_col(row, idx, "Код шлюбу")
+
+        if cem: g_cemeteries[cem] += 1
+        stxt = " ".join(x for x in [cid, sur, name, pat, cem, fn, bd, dd, nt] if x).lower()
+        vals = [cid, fn, sur, name, pat, bd, dd, cem, nt, u, b_ids, d_ids, m_ids, stxt]
+        g_tuples.append("(" + ",".join(sql_val(v) for v in vals) + ")")
+    wb.close()
+
+    # Stats & Filter dropdown caches
+    all_years = [y for y in list(b_years) + list(m_years) + list(d_years) if 1780 <= y <= 1950]
+    decades = sorted(set((y // 10) * 10 for y in all_years))
+    stats = {
+        "totals": {
+            "births": len(b_tuples),
+            "marriages": len(m_tuples),
+            "deaths": len(d_tuples),
+            "graves": len(g_tuples),
+            "all": len(b_tuples) + len(m_tuples) + len(d_tuples) + len(g_tuples),
+            "books": len(all_books),
+            "crossLinks": cross_count,
+        },
+        "yearSpan": {"min": min(all_years) if all_years else 1784, "max": max(all_years) if all_years else 1938},
+        "topVillages": [{"name": k, "count": v} for k, v in b_villages.most_common(12)],
+        "topSurnames": [{"name": k, "count": v} for k, v in b_surnames.most_common(15)],
+        "cemeteries": [{"name": k, "count": v} for k, v in g_cemeteries.most_common(10)],
+        "decades": [
+            {
+                "decade": f"{dec}-ті",
+                "births": sum(v for k, v in b_years.items() if dec <= k < dec + 10),
+                "marriages": sum(v for k, v in m_years.items() if dec <= k < dec + 10),
+                "deaths": sum(v for k, v in d_years.items() if dec <= k < dec + 10),
+            }
+            for dec in decades
+        ],
+    }
+    filters_cache = {
+        "births": sorted(b_villages.keys()),
+        "marriages": sorted(m_villages),
+        "deaths": sorted(d_villages),
+        "graves": sorted(g_cemeteries.keys()),
+    }
+
+    batch_files = []
+    batch_files += write_batches(
+        "01_births",
+        "INSERT OR REPLACE INTO births (id,name,surname,birth_date,year,village,house,father_name,mother_name,mother_maiden,ff_name,fm_name,fm_maiden,mf_name,mm_name,mm_maiden,book,page,status,note,scan_url,grave_url,marriage_ids,death_ids,grave_ids,search_text)",
+        b_tuples,
+    )
+    batch_files += write_batches(
+        "02_marriages",
+        "INSERT OR REPLACE INTO marriages (id,marriage_date,year,groom_name,groom_surname,groom_age,groom_village,groom_house,bride_name,bride_surname,bride_age,bride_village,bride_house,witnesses,book,page,note,scan_url,groom_birth_id,bride_birth_id,groom_death_id,bride_death_id,groom_grave_id,bride_grave_id,search_text)",
+        m_tuples,
+    )
+    batch_files += write_batches(
+        "03_deaths",
+        "INSERT OR REPLACE INTO deaths (id,name,surname,death_date,year,village,house,age,book,page,note,scan_url,birth_ids,marriage_ids,grave_ids,search_text)",
+        d_tuples,
+    )
+    batch_files += write_batches(
+        "04_graves",
+        "INSERT INTO graves (id,photo_file,surname,name,patronymic,birth_date,death_date,cemetery,note,photo_url,birth_ids,death_ids,marriage_ids,search_text)",
+        g_tuples,
+    )
+
+    # Finalize SQL: populate FTS5 indexes & stats
+    final_sql = os.path.join(SQL_OUT_DIR, "99_finalize.sql")
+    with open(final_sql, "w", encoding="utf-8") as f:
+        f.write("INSERT INTO births_fts (id, search_text) SELECT id, search_text FROM births;\n")
+        f.write("INSERT INTO marriages_fts (id, search_text) SELECT id, search_text FROM marriages;\n")
+        f.write("INSERT INTO deaths_fts (id, search_text) SELECT id, search_text FROM deaths;\n")
+        f.write("INSERT INTO graves_fts (row_id, search_text) SELECT row_id, search_text FROM graves;\n")
+        f.write(f"INSERT OR REPLACE INTO portal_stats (key, value_json) VALUES ('main', {sql_val(json.dumps(stats, ensure_ascii=False))});\n")
+        f.write(f"INSERT OR REPLACE INTO portal_stats (key, value_json) VALUES ('filters', {sql_val(json.dumps(filters_cache, ensure_ascii=False))});\n")
+    batch_files.append(final_sql)
+
+    print(f"Generated {len(batch_files)} SQL batch files for {stats['totals']['all']} records.")
+
+    if local_test:
+        test_db = "/tmp/test_kamianka.sqlite"
+        if os.path.exists(test_db):
+            os.remove(test_db)
+        conn = sqlite3.connect(test_db)
+        with open(os.path.join(ROOT_DIR, "schema.sql"), "r", encoding="utf-8") as f:
+            conn.executescript(f.read())
+        for bf in batch_files:
+            with open(bf, "r", encoding="utf-8") as f:
+                conn.executescript(f.read())
+        # Test FTS5 query speed!
+        import time
+        t0 = time.time()
+        res = conn.execute("SELECT b.id, b.name, b.surname, b.village FROM births_fts f JOIN births b ON b.id = f.id WHERE births_fts MATCH '\"місінська\"*' LIMIT 10").fetchall()
+        dt_ms = (time.time() - t0) * 1000
+        print(f"SQLite FTS5 test query ('місінська') returned {len(res)} rows in {dt_ms:.2f} ms! Sample: {res[:3]}")
+        conn.close()
+        os.remove(test_db)
+
+    if execute_d1:
+        schema_path = os.path.join(ROOT_DIR, "schema.sql")
+        print("Applying schema.sql to Cloudflare D1...")
+        run_d1_file(schema_path)
+        for i, bf in enumerate(batch_files, start=1):
+            print(f"[{i}/{len(batch_files)}] Uploading {os.path.basename(bf)}...")
+            run_d1_file(bf)
+        print("ALL 71,860+ RECORDS SYNCED TO CLOUDFLARE D1!")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,183 @@
+-- ============================================================================
+-- Генеалогічний портал kamiankavoloska.org
+-- SQL-схема для Cloudflare D1 (SQLite) з B-Tree індексами та FTS5 пошуком
+-- ============================================================================
+
+DROP TABLE IF EXISTS births_fts;
+DROP TABLE IF EXISTS marriages_fts;
+DROP TABLE IF EXISTS deaths_fts;
+DROP TABLE IF EXISTS graves_fts;
+
+DROP TABLE IF EXISTS births;
+DROP TABLE IF EXISTS marriages;
+DROP TABLE IF EXISTS deaths;
+DROP TABLE IF EXISTS graves;
+DROP TABLE IF EXISTS portal_stats;
+
+-- 1. НАРОДЖЕННЯ (Записи про народження)
+CREATE TABLE births (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL DEFAULT '',
+  surname TEXT NOT NULL DEFAULT '',
+  birth_date TEXT NOT NULL DEFAULT '',
+  year INTEGER,
+  village TEXT NOT NULL DEFAULT '',
+  house TEXT NOT NULL DEFAULT '',
+  father_name TEXT NOT NULL DEFAULT '',
+  mother_name TEXT NOT NULL DEFAULT '',
+  mother_maiden TEXT NOT NULL DEFAULT '',
+  ff_name TEXT NOT NULL DEFAULT '',
+  fm_name TEXT NOT NULL DEFAULT '',
+  fm_maiden TEXT NOT NULL DEFAULT '',
+  mf_name TEXT NOT NULL DEFAULT '',
+  mm_name TEXT NOT NULL DEFAULT '',
+  mm_maiden TEXT NOT NULL DEFAULT '',
+  book TEXT NOT NULL DEFAULT '',
+  page TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT '',
+  note TEXT NOT NULL DEFAULT '',
+  scan_url TEXT NOT NULL DEFAULT '',
+  grave_url TEXT NOT NULL DEFAULT '',
+  marriage_ids TEXT NOT NULL DEFAULT '',
+  death_ids TEXT NOT NULL DEFAULT '',
+  grave_ids TEXT NOT NULL DEFAULT '',
+  search_text TEXT NOT NULL DEFAULT ''
+);
+
+-- Індекси для миттєвого пошуку та фільтрації по народженнях
+CREATE INDEX idx_births_surname ON births(surname COLLATE NOCASE);
+CREATE INDEX idx_births_name ON births(name COLLATE NOCASE);
+CREATE INDEX idx_births_village ON births(village COLLATE NOCASE);
+CREATE INDEX idx_births_year ON births(year);
+CREATE INDEX idx_births_village_year ON births(village, year);
+CREATE INDEX idx_births_house ON births(village, house);
+CREATE INDEX idx_births_parents ON births(village, surname, father_name, mother_name);
+CREATE INDEX idx_births_mother_maiden ON births(mother_maiden COLLATE NOCASE);
+CREATE INDEX idx_births_father_name ON births(father_name COLLATE NOCASE);
+CREATE INDEX idx_births_book ON births(book);
+CREATE INDEX idx_births_links ON births(marriage_ids, death_ids, grave_ids);
+
+-- Повнотекстовий індекс FTS5 для народжень
+CREATE VIRTUAL TABLE births_fts USING fts5(
+  id UNINDEXED,
+  search_text,
+  tokenize = 'unicode61 remove_diacritics 0'
+);
+
+-- 2. ШЛЮБИ (Записи про шлюб)
+CREATE TABLE marriages (
+  id TEXT PRIMARY KEY,
+  marriage_date TEXT NOT NULL DEFAULT '',
+  year INTEGER,
+  groom_name TEXT NOT NULL DEFAULT '',
+  groom_surname TEXT NOT NULL DEFAULT '',
+  groom_age TEXT NOT NULL DEFAULT '',
+  groom_village TEXT NOT NULL DEFAULT '',
+  groom_house TEXT NOT NULL DEFAULT '',
+  bride_name TEXT NOT NULL DEFAULT '',
+  bride_surname TEXT NOT NULL DEFAULT '',
+  bride_age TEXT NOT NULL DEFAULT '',
+  bride_village TEXT NOT NULL DEFAULT '',
+  bride_house TEXT NOT NULL DEFAULT '',
+  witnesses TEXT NOT NULL DEFAULT '',
+  book TEXT NOT NULL DEFAULT '',
+  page TEXT NOT NULL DEFAULT '',
+  note TEXT NOT NULL DEFAULT '',
+  scan_url TEXT NOT NULL DEFAULT '',
+  groom_birth_id TEXT NOT NULL DEFAULT '',
+  bride_birth_id TEXT NOT NULL DEFAULT '',
+  groom_death_id TEXT NOT NULL DEFAULT '',
+  bride_death_id TEXT NOT NULL DEFAULT '',
+  groom_grave_id TEXT NOT NULL DEFAULT '',
+  bride_grave_id TEXT NOT NULL DEFAULT '',
+  search_text TEXT NOT NULL DEFAULT ''
+);
+
+CREATE INDEX idx_marriages_groom_surname ON marriages(groom_surname COLLATE NOCASE);
+CREATE INDEX idx_marriages_bride_surname ON marriages(bride_surname COLLATE NOCASE);
+CREATE INDEX idx_marriages_groom_name ON marriages(groom_name COLLATE NOCASE);
+CREATE INDEX idx_marriages_bride_name ON marriages(bride_name COLLATE NOCASE);
+CREATE INDEX idx_marriages_groom_village ON marriages(groom_village COLLATE NOCASE);
+CREATE INDEX idx_marriages_bride_village ON marriages(bride_village COLLATE NOCASE);
+CREATE INDEX idx_marriages_year ON marriages(year);
+CREATE INDEX idx_marriages_groom_birth ON marriages(groom_birth_id);
+CREATE INDEX idx_marriages_bride_birth ON marriages(bride_birth_id);
+CREATE INDEX idx_marriages_book ON marriages(book);
+
+CREATE VIRTUAL TABLE marriages_fts USING fts5(
+  id UNINDEXED,
+  search_text,
+  tokenize = 'unicode61 remove_diacritics 0'
+);
+
+-- 3. СМЕРТІ (Записи про смерть)
+CREATE TABLE deaths (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL DEFAULT '',
+  surname TEXT NOT NULL DEFAULT '',
+  death_date TEXT NOT NULL DEFAULT '',
+  year INTEGER,
+  village TEXT NOT NULL DEFAULT '',
+  house TEXT NOT NULL DEFAULT '',
+  age TEXT NOT NULL DEFAULT '',
+  book TEXT NOT NULL DEFAULT '',
+  page TEXT NOT NULL DEFAULT '',
+  note TEXT NOT NULL DEFAULT '',
+  scan_url TEXT NOT NULL DEFAULT '',
+  birth_ids TEXT NOT NULL DEFAULT '',
+  marriage_ids TEXT NOT NULL DEFAULT '',
+  grave_ids TEXT NOT NULL DEFAULT '',
+  search_text TEXT NOT NULL DEFAULT ''
+);
+
+CREATE INDEX idx_deaths_surname ON deaths(surname COLLATE NOCASE);
+CREATE INDEX idx_deaths_name ON deaths(name COLLATE NOCASE);
+CREATE INDEX idx_deaths_village ON deaths(village COLLATE NOCASE);
+CREATE INDEX idx_deaths_year ON deaths(year);
+CREATE INDEX idx_deaths_village_year ON deaths(village, year);
+CREATE INDEX idx_deaths_birth_ids ON deaths(birth_ids);
+CREATE INDEX idx_deaths_book ON deaths(book);
+
+CREATE VIRTUAL TABLE deaths_fts USING fts5(
+  id UNINDEXED,
+  search_text,
+  tokenize = 'unicode61 remove_diacritics 0'
+);
+
+-- 4. ФОТО ПАМ'ЯТНИКІВ (Цвинтарі)
+CREATE TABLE graves (
+  row_id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id TEXT NOT NULL DEFAULT '',
+  photo_file TEXT NOT NULL DEFAULT '',
+  surname TEXT NOT NULL DEFAULT '',
+  name TEXT NOT NULL DEFAULT '',
+  patronymic TEXT NOT NULL DEFAULT '',
+  birth_date TEXT NOT NULL DEFAULT '',
+  death_date TEXT NOT NULL DEFAULT '',
+  cemetery TEXT NOT NULL DEFAULT '',
+  note TEXT NOT NULL DEFAULT '',
+  photo_url TEXT NOT NULL DEFAULT '',
+  birth_ids TEXT NOT NULL DEFAULT '',
+  death_ids TEXT NOT NULL DEFAULT '',
+  marriage_ids TEXT NOT NULL DEFAULT '',
+  search_text TEXT NOT NULL DEFAULT ''
+);
+
+CREATE INDEX idx_graves_id ON graves(id);
+CREATE INDEX idx_graves_surname ON graves(surname COLLATE NOCASE);
+CREATE INDEX idx_graves_name ON graves(name COLLATE NOCASE);
+CREATE INDEX idx_graves_patronymic ON graves(patronymic COLLATE NOCASE);
+CREATE INDEX idx_graves_cemetery ON graves(cemetery COLLATE NOCASE);
+CREATE INDEX idx_graves_birth_ids ON graves(birth_ids);
+
+CREATE VIRTUAL TABLE graves_fts USING fts5(
+  row_id UNINDEXED,
+  search_text,
+  tokenize = 'unicode61 remove_diacritics 0'
+);
+
+-- 5. КЕШОВАНА СТАТИСТИКА ПОРТАЛУ
+CREATE TABLE portal_stats (
+  key TEXT PRIMARY KEY,
+  value_json TEXT NOT NULL
+);
