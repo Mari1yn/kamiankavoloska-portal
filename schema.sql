@@ -277,3 +277,36 @@ CREATE TABLE IF NOT EXISTS library_items (
 );
 CREATE INDEX IF NOT EXISTS idx_lib_cat ON library_items(category, is_pinned DESC, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_lib_feat ON library_items(is_featured, created_at DESC);
+
+-- ==================== АНАЛІТИКА ВІДВІДУВАНЬ ТА НАЛАШТУВАННЯ (ПОСТІЙНІ ТАБЛИЦІ) ====================
+CREATE TABLE IF NOT EXISTS portal_settings (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL DEFAULT '',
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS analytics_sessions (
+  session_id TEXT PRIMARY KEY,
+  first_seen TEXT NOT NULL DEFAULT (datetime('now')),
+  last_seen TEXT NOT NULL DEFAULT (datetime('now')),
+  device TEXT NOT NULL DEFAULT 'desktop',
+  referrer TEXT NOT NULL DEFAULT 'Прямі переходи',
+  views INTEGER NOT NULL DEFAULT 1
+);
+CREATE INDEX IF NOT EXISTS idx_asess_last ON analytics_sessions(last_seen);
+
+CREATE TABLE IF NOT EXISTS analytics_events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  day TEXT NOT NULL DEFAULT (date('now')),
+  session_id TEXT NOT NULL DEFAULT '',
+  event_type TEXT NOT NULL DEFAULT 'pageview',
+  page TEXT NOT NULL DEFAULT '',
+  target_id TEXT NOT NULL DEFAULT '',
+  target_label TEXT NOT NULL DEFAULT '',
+  query_text TEXT NOT NULL DEFAULT '',
+  referrer TEXT NOT NULL DEFAULT 'Прямі переходи',
+  device TEXT NOT NULL DEFAULT 'desktop'
+);
+CREATE INDEX IF NOT EXISTS idx_aev_day_type ON analytics_events(day, event_type);
+CREATE INDEX IF NOT EXISTS idx_aev_type_created ON analytics_events(event_type, created_at);

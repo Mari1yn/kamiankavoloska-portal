@@ -810,6 +810,170 @@ async function ensureCabinetTables(db) {
   ]);
 }
 
+
+// ==================== АНАЛІТИКА ВІДВІДУВАНЬ ТА CLOUDFLARE WEB ANALYTICS ====================
+async function ensureAnalyticsTables(db) {
+  await db.batch([
+    db.prepare(`CREATE TABLE IF NOT EXISTS portal_settings (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL DEFAULT '',
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS analytics_sessions (
+      session_id TEXT PRIMARY KEY,
+      first_seen TEXT NOT NULL DEFAULT (datetime('now')),
+      last_seen TEXT NOT NULL DEFAULT (datetime('now')),
+      device TEXT NOT NULL DEFAULT 'desktop',
+      referrer TEXT NOT NULL DEFAULT 'Прямі переходи',
+      views INTEGER NOT NULL DEFAULT 1
+    )`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS analytics_events (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      day TEXT NOT NULL DEFAULT (date('now')),
+      session_id TEXT NOT NULL DEFAULT '',
+      event_type TEXT NOT NULL DEFAULT 'pageview',
+      page TEXT NOT NULL DEFAULT '',
+      target_id TEXT NOT NULL DEFAULT '',
+      target_label TEXT NOT NULL DEFAULT '',
+      query_text TEXT NOT NULL DEFAULT '',
+      referrer TEXT NOT NULL DEFAULT 'Прямі переходи',
+      device TEXT NOT NULL DEFAULT 'desktop'
+    )`),
+    db.prepare(`CREATE INDEX IF NOT EXISTS idx_asess_last ON analytics_sessions(last_seen)`),
+    db.prepare(`CREATE INDEX IF NOT EXISTS idx_aev_day_type ON analytics_events(day, event_type)`)
+  ]);
+}
+
+function normalizeReferrerSource(rawRef) {
+  const raw = String(rawRef || '').trim();
+  if (!raw) return 'Прямі переходи';
+  try {
+    const host = new URL(raw).hostname.toLowerCase().replace(/^www\./, '');
+    if (!host || host.includes('kamiankavoloska.org') || host.includes('pages.dev')) return 'Прямі переходи';
+    if (host.includes('facebook.com') || host.includes('fb.com') || host.includes('messenger.com')) return 'Facebook';
+    if (host.includes('google.')) return 'Google';
+    if (host === 't.me' || host.includes('telegram.')) return 'Telegram';
+    if (host.includes('instagram.com')) return 'Instagram';
+    if (host.includes('youtube.com') || host === 'youtu.be') return 'YouTube';
+    if (host.includes('bing.com')) return 'Bing';
+    return host.slice(0, 60);
+  } catch {
+    return 'Прямі переходи';
+  }
+}
+
+async function getCloudflareConfig(db, env) {
+  await ensureAnalyticsTables(db);
+  const rows = await db.prepare("SELECT key, value FROM portal_settings WHERE key IN ('cf_beacon_token', 'cf_site_tag', 'cf_account_id', 'cf_api_token')").all();
+  const dbMap = new Map((rows.results || []).map(r => [r.key, String(r.value || '').trim()]));
+  const beaconToken = String((env && env.CF_BEACON_TOKEN) || dbMap.get('cf_beacon_token') || '').trim();
+  const siteTag = String((env && env.CF_SITE_TAG) || dbMap.get('cf_site_tag') || '').trim();
+  const accountId = String((env && env.CF_ACCOUNT_ID) || dbMap.get('cf_account_id') || '').trim();
+  const apiToken = String((env && env.CF_API_TOKEN) || dbMap.get('cf_api_token') || '').trim();
+  return { beaconToken, siteTag, accountId, apiToken };
+}
+
+async function fetchCloudflareWebAnalytics(cfg, days = 30) {
+  const baseInfo = {
+    configured: !!(cfg.apiToken && cfg.accountId),
+    hasBeaconToken: !!cfg.beaconToken,
+    hasSiteTag: !!cfg.siteTag,
+    hasAccountId: !!cfg.accountId,
+    hasApiToken: !!cfg.apiToken,
+    beaconToken: cfg.beaconToken,
+    siteTag: cfg.siteTag,
+    accountId: cfg.accountId,
+    apiTokenPreview: cfg.apiToken ? `${cfg.apiToken.slice(0, 4)}••••${cfg.apiToken.slice(-4)}` : ''
+  };
+  if (!cfg.apiToken || !cfg.accountId) return baseInfo;
+
+  const endDt = new Date();
+  const startDt = new Date(endDt.getTime() - Math.min(Math.max(days, 1), 30) * 86400 * 1000);
+  const startIso = startDt.toISOString();
+  const endIso = endDt.toISOString();
+
+  const filterObj = cfg.siteTag
+    ? `filter: { datetime_geq: $start, datetime_leq: $end, siteTag: $siteTag }`
+    : `filter: { datetime_geq: $start, datetime_leq: $end }`;
+
+  const query = `
+    query KvWebAnalytics($accountTag: string!, $start: Time!, $end: Time!${cfg.siteTag ? ', $siteTag: string!' : ''}) {
+      viewer {
+        accounts(filter: { accountTag: $accountTag }) {
+          totals: rumPageloadEventsAdaptiveGroups(limit: 1, ${filterObj}) {
+            count
+            sum { visits }
+          }
+          daily: rumPageloadEventsAdaptiveGroups(limit: 40, ${filterObj}, orderBy: [date_ASC]) {
+            dimensions { date }
+            count
+            sum { visits }
+          }
+          paths: rumPageloadEventsAdaptiveGroups(limit: 10, ${filterObj}, orderBy: [count_DESC]) {
+            dimensions { requestPath }
+            count
+          }
+          referrers: rumPageloadEventsAdaptiveGroups(limit: 10, ${filterObj}, orderBy: [count_DESC]) {
+            dimensions { refererHost }
+            count
+          }
+          countries: rumPageloadEventsAdaptiveGroups(limit: 10, ${filterObj}, orderBy: [count_DESC]) {
+            dimensions { countryName }
+            count
+          }
+          devices: rumPageloadEventsAdaptiveGroups(limit: 5, ${filterObj}, orderBy: [count_DESC]) {
+            dimensions { deviceType }
+            count
+          }
+        }
+      }
+    }
+  `;
+
+  const variables = { accountTag: cfg.accountId, start: startIso, end: endIso };
+  if (cfg.siteTag) variables.siteTag = cfg.siteTag;
+
+  try {
+    const resp = await fetch('https://api.cloudflare.com/client/v4/graphql', {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${cfg.apiToken}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ query, variables })
+    });
+    const data = await resp.json().catch(() => null);
+    if (!resp.ok || (data && data.errors && data.errors.length)) {
+      const msg = (data && data.errors && data.errors[0]?.message) || `HTTP ${resp.status}`;
+      return { ...baseInfo, error: `Cloudflare API: ${msg}` };
+    }
+    const acc = data?.data?.viewer?.accounts?.[0];
+    if (!acc) return { ...baseInfo, error: 'Акаунт Cloudflare не знайдено або токен не має доступу Analytics:Read' };
+
+    const tRow = acc.totals?.[0];
+    return {
+      ...baseInfo,
+      error: '',
+      totals: {
+        pageviews: Number(tRow?.count || 0),
+        visits: Number(tRow?.sum?.visits || 0)
+      },
+      daily: (acc.daily || []).map(r => ({
+        date: r.dimensions?.date || '',
+        pageviews: Number(r.count || 0),
+        visits: Number(r.sum?.visits || 0)
+      })),
+      topPaths: (acc.paths || []).map(r => ({ path: r.dimensions?.requestPath || '/', count: Number(r.count || 0) })),
+      topReferrers: (acc.referrers || []).map(r => ({ host: r.dimensions?.refererHost || 'Прямі переходи', count: Number(r.count || 0) })),
+      countries: (acc.countries || []).map(r => ({ country: r.dimensions?.countryName || '—', count: Number(r.count || 0) })),
+      devices: (acc.devices || []).map(r => ({ device: r.dimensions?.deviceType || 'other', count: Number(r.count || 0) }))
+    };
+  } catch (err) {
+    return { ...baseInfo, error: `Помилка з'єднання з Cloudflare: ${err.message || 'timeout'}` };
+  }
+}
+
 function getSessionSecret(env) {
   return String((env && (env.SESSION_SECRET || env.ADMIN_KEY)) || 'kv-session-fallback-secret-2026-change-me');
 }
@@ -1484,8 +1648,11 @@ export async function onRequest(context) {
     // 0g. GET /api/auth/me (перевірка поточної сесії + публічний Google Client ID)
     if (path === 'auth/me' && request.method === 'GET') {
       const googleClientId = String((env && env.GOOGLE_CLIENT_ID) || '').trim();
-      const user = await getAuthUser(request, env, db);
-      return jsonNoCache({ user, googleClientId });
+      const [user, cfCfg] = await Promise.all([
+        getAuthUser(request, env, db),
+        getCloudflareConfig(db, env).catch(() => ({ beaconToken: '' }))
+      ]);
+      return jsonNoCache({ user, googleClientId, cfBeaconToken: cfCfg.beaconToken || '' });
     }
 
     // 0h. POST /api/auth/google (вхід через Google ID Token)
@@ -1862,6 +2029,139 @@ export async function onRequest(context) {
       if (!id) return jsonNoCache({ error: 'Некоректний ID' }, 400);
       await db.prepare('DELETE FROM library_items WHERE id = ?').bind(id).run();
       return jsonNoCache({ ok: true });
+    }
+
+    // 1a. POST /api/track (анонімна фіксація переглядів, пошуків та онлайну)
+    if (path === 'track' && request.method === 'POST') {
+      const body = await request.json().catch(() => null);
+      const sessionId = String(body?.sessionId || '').trim().slice(0, 64);
+      if (!sessionId) return jsonNoCache({ ok: true });
+      const eventType = ['pageview', 'search', 'family_search', 'person', 'ping'].includes(body?.eventType) ? body.eventType : 'pageview';
+      const page = String(body?.page || '').trim().slice(0, 40);
+      const targetId = String(body?.targetId || '').trim().slice(0, 40);
+      const targetLabel = String(body?.targetLabel || '').trim().slice(0, 140);
+      const queryText = String(body?.queryText || '').trim().slice(0, 140);
+      const device = body?.device === 'mobile' ? 'mobile' : 'desktop';
+      const refSource = normalizeReferrerSource(body?.referrer || '');
+
+      await ensureAnalyticsTables(db);
+      const stmts = [
+        db.prepare(`
+          INSERT INTO analytics_sessions (session_id, first_seen, last_seen, device, referrer, views)
+          VALUES (?, datetime('now'), datetime('now'), ?, ?, ?)
+          ON CONFLICT(session_id) DO UPDATE SET
+            last_seen = datetime('now'),
+            device = excluded.device,
+            views = analytics_sessions.views + (CASE WHEN ? = 'pageview' THEN 1 ELSE 0 END)
+        `).bind(sessionId, device, refSource, eventType === 'pageview' ? 1 : 0, eventType)
+      ];
+      if (eventType !== 'ping') {
+        stmts.push(
+          db.prepare(`
+            INSERT INTO analytics_events (day, session_id, event_type, page, target_id, target_label, query_text, referrer, device)
+            VALUES (date('now'), ?, ?, ?, ?, ?, ?, ?, ?)
+          `).bind(sessionId, eventType, page, targetId, targetLabel, queryText, refSource, device)
+        );
+      }
+      await db.batch(stmts);
+      return jsonNoCache({ ok: true });
+    }
+
+    // 1b. GET /api/admin/analytics (зведена статистика порталу + Cloudflare Web Analytics)
+    if (path === 'admin/analytics' && request.method === 'GET') {
+      const adminKey = (env.ADMIN_KEY || 'kamianka2026').trim();
+      const reqKey = (request.headers.get('X-Admin-Key') || '').trim();
+      if (reqKey !== adminKey) return jsonNoCache({ error: 'Невірний код доступу адміністратора' }, 401);
+
+      const days = Math.min(Math.max(parseInt(url.searchParams.get('days') || '30', 10) || 30, 1), 90);
+      await ensureAnalyticsTables(db);
+      await ensureCabinetTables(db);
+
+      const [
+        onlineRow,
+        todayRow,
+        d7Row,
+        d30Row,
+        allRow,
+        dailyRes,
+        pagesRes,
+        searchesRes,
+        personsRes,
+        sourcesRes,
+        devicesRes,
+        cabUsersRow,
+        cabBmRow,
+        cabNotesRow,
+        cfCfg
+      ] = await Promise.all([
+        db.prepare("SELECT COUNT(*) AS cnt FROM analytics_sessions WHERE last_seen >= datetime('now', '-5 minutes')").first(),
+        db.prepare("SELECT COUNT(*) AS views, COUNT(DISTINCT session_id) AS sessions FROM analytics_events WHERE event_type = 'pageview' AND day = date('now')").first(),
+        db.prepare("SELECT COUNT(*) AS views, COUNT(DISTINCT session_id) AS sessions FROM analytics_events WHERE event_type = 'pageview' AND day >= date('now', '-6 days')").first(),
+        db.prepare("SELECT COUNT(*) AS views, COUNT(DISTINCT session_id) AS sessions FROM analytics_events WHERE event_type = 'pageview' AND day >= date('now', '-29 days')").first(),
+        db.prepare("SELECT COUNT(*) AS views, COUNT(DISTINCT session_id) AS sessions FROM analytics_events WHERE event_type = 'pageview'").first(),
+        db.prepare(`SELECT day, COUNT(*) AS views, COUNT(DISTINCT session_id) AS sessions FROM analytics_events WHERE event_type = 'pageview' AND day >= date('now', '-' || ? || ' days') GROUP BY day ORDER BY day ASC`).bind(days - 1).all(),
+        db.prepare(`SELECT page, COUNT(*) AS views, COUNT(DISTINCT session_id) AS sessions FROM analytics_events WHERE event_type = 'pageview' AND page != '' AND day >= date('now', '-29 days') GROUP BY page ORDER BY views DESC LIMIT 12`).all(),
+        db.prepare(`SELECT query_text AS query, COUNT(*) AS cnt FROM analytics_events WHERE event_type IN ('search', 'family_search') AND query_text != '' AND day >= date('now', '-29 days') GROUP BY LOWER(query_text) ORDER BY cnt DESC LIMIT 15`).all(),
+        db.prepare(`SELECT target_id AS id, MAX(target_label) AS label, COUNT(*) AS cnt FROM analytics_events WHERE event_type = 'person' AND target_id != '' AND day >= date('now', '-29 days') GROUP BY target_id ORDER BY cnt DESC LIMIT 12`).all(),
+        db.prepare(`SELECT referrer AS source, COUNT(*) AS sessions, SUM(views) AS views FROM analytics_sessions WHERE last_seen >= datetime('now', '-30 days') GROUP BY referrer ORDER BY sessions DESC LIMIT 10`).all(),
+        db.prepare(`SELECT device, COUNT(*) AS sessions FROM analytics_sessions WHERE last_seen >= datetime('now', '-30 days') GROUP BY device ORDER BY sessions DESC`).all(),
+        db.prepare("SELECT COUNT(*) AS cnt FROM users").first(),
+        db.prepare("SELECT COUNT(*) AS cnt FROM user_bookmarks").first(),
+        db.prepare("SELECT COUNT(*) AS cnt FROM user_notes").first(),
+        getCloudflareConfig(db, env)
+      ]);
+
+      const cloudflare = await fetchCloudflareWebAnalytics(cfCfg, days);
+
+      return jsonNoCache({
+        onlineNow: Number(onlineRow?.cnt || 0),
+        summary: {
+          today: { views: Number(todayRow?.views || 0), sessions: Number(todayRow?.sessions || 0) },
+          d7: { views: Number(d7Row?.views || 0), sessions: Number(d7Row?.sessions || 0) },
+          d30: { views: Number(d30Row?.views || 0), sessions: Number(d30Row?.sessions || 0) },
+          all: { views: Number(allRow?.views || 0), sessions: Number(allRow?.sessions || 0) }
+        },
+        daily: (dailyRes.results || []).map(r => ({ day: r.day, views: Number(r.views || 0), sessions: Number(r.sessions || 0) })),
+        topPages: (pagesRes.results || []).map(r => ({ page: r.page, views: Number(r.views || 0), sessions: Number(r.sessions || 0) })),
+        topSearches: (searchesRes.results || []).map(r => ({ query: r.query, count: Number(r.cnt || 0) })),
+        topPersons: (personsRes.results || []).map(r => ({ id: r.id, label: r.label || `#${r.id}`, count: Number(r.cnt || 0) })),
+        sources: (sourcesRes.results || []).map(r => ({ source: r.source, sessions: Number(r.sessions || 0), views: Number(r.views || 0) })),
+        devices: (devicesRes.results || []).map(r => ({ device: r.device, sessions: Number(r.sessions || 0) })),
+        cabinet: {
+          users: Number(cabUsersRow?.cnt || 0),
+          bookmarks: Number(cabBmRow?.cnt || 0),
+          notes: Number(cabNotesRow?.cnt || 0)
+        },
+        cloudflare
+      });
+    }
+
+    // 1c. POST /api/admin/cloudflare-config (збереження налаштувань Cloudflare Web Analytics)
+    if (path === 'admin/cloudflare-config' && request.method === 'POST') {
+      const adminKey = (env.ADMIN_KEY || 'kamianka2026').trim();
+      const reqKey = (request.headers.get('X-Admin-Key') || '').trim();
+      if (reqKey !== adminKey) return jsonNoCache({ error: 'Невірний код доступу адміністратора' }, 401);
+
+      await ensureAnalyticsTables(db);
+      const body = await request.json().catch(() => null);
+      const pairs = [
+        ['cf_beacon_token', String(body?.beaconToken ?? '').trim()],
+        ['cf_site_tag', String(body?.siteTag ?? '').trim()],
+        ['cf_account_id', String(body?.accountId ?? '').trim()]
+      ];
+      if (body?.clearApiToken) {
+        pairs.push(['cf_api_token', '']);
+      } else if (body?.apiToken !== undefined && String(body.apiToken).trim()) {
+        pairs.push(['cf_api_token', String(body.apiToken).trim()]);
+      }
+      await db.batch(
+        pairs.map(([k, v]) =>
+          db.prepare("INSERT INTO portal_settings (key, value, updated_at) VALUES (?, ?, datetime('now')) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')").bind(k, v)
+        )
+      );
+      const cfg = await getCloudflareConfig(db, env);
+      const cloudflare = await fetchCloudflareWebAnalytics(cfg, 30);
+      return jsonNoCache({ ok: true, cloudflare });
     }
 
     if (path === 'stats') {

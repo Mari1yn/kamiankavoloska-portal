@@ -288,7 +288,7 @@
       cabinet: { tab: 'bookmarks', tagFilter: 'all', noteQuery: '', bookmarks: [], notes: [], loaded: false },
       library: { items: [], counts: { all: 0 }, featured: [], loaded: false, cat: 'all', q: '' },
       treeError: '',
-      admin: { key: sessionStorage.getItem('kv_admin_key') || '', tab: 'reports', status: 'all', items: [], counts: { all: 0, new: 0, in_progress: 0, fixed: 0, rejected: 0 }, msgStatus: 'all', messages: [], msgCounts: { all: 0, new: 0, replied: 0, archived: 0 }, loaded: false, error: '' },
+      admin: { key: sessionStorage.getItem('kv_admin_key') || '', tab: 'reports', status: 'all', items: [], counts: { all: 0, new: 0, in_progress: 0, fixed: 0, rejected: 0 }, msgStatus: 'all', messages: [], msgCounts: { all: 0, new: 0, replied: 0, archived: 0 }, analytics: { data: null, loading: false, error: '', days: 30, cfSaving: false, showCfSetup: false }, loaded: false, error: '' },
       personTab: 'timeline',
 
       // Стан глобального пошуку особи
@@ -859,6 +859,8 @@
       });
 
       try {
+        const qSummary = [...s.surnames, ...s.names, ...s.villages, s.q].filter(Boolean).join(' ').trim();
+        if (qSummary) trackEvent('search', { page: 'search', queryText: qSummary });
         const r = await apiGet(`search?${qs.toString()}`);
         if (mySeq !== reqSeq) return;
         const c = r.counts || { births: r.births.length, marriages: r.marriages.length, deaths: r.deaths.length, graves: r.graves.length };
@@ -1063,6 +1065,8 @@
       });
 
       try {
+        const fSummary = [...f.hSurname, ...f.hName, ...f.wSurname, ...f.wName].filter(Boolean).join(' + ').trim();
+        if (fSummary) trackEvent('family_search', { page: 'family', queryText: fSummary });
         const r = await apiGet(`family-search?${qs.toString()}`);
         if (mySeq !== reqSeq) return;
         const renderBirthList = (list, subtitleFn) => list.map(b => `
@@ -2515,6 +2519,263 @@
       }));
     }
 
+
+    function renderAdminAnalyticsHtml() {
+      const an = state.admin.analytics;
+      const d = an.data;
+      if (an.loading && !d) {
+        return `<div class="bg-white rounded-2xl border border-borderwarm p-10 text-center text-sm text-muted">Завантаження статистики порталу та Cloudflare Web Analytics...</div>`;
+      }
+      if (an.error && !d) {
+        return `<div class="bg-white rounded-2xl border border-burgundy/30 p-6 text-center text-sm text-burgundy">${esc(an.error)}</div>`;
+      }
+      if (!d) {
+        return `<div class="bg-white rounded-2xl border border-borderwarm p-8 text-center text-sm text-muted">Натисніть «Оновити», щоб завантажити статистику.</div>`;
+      }
+
+      const PAGE_LABELS = {
+        home: 'Головна', search: 'Розумний пошук', family: 'Пошук сім’ї', person: 'Картка особи',
+        library: 'Бібліотека', births: 'Реєстр народжень', marriages: 'Реєстр шлюбів',
+        deaths: 'Реєстр смертей', graves: 'Цвинтарі', villages: 'Села та статистика',
+        cabinet: 'Кабінет дослідника', about: 'Про проєкт'
+      };
+      const sum = d.summary || {};
+      const cf = d.cloudflare || {};
+      const showSetup = an.showCfSetup || !cf.configured;
+      const totalDev = (d.devices || []).reduce((acc, x) => acc + (x.sessions || 0), 0) || 1;
+
+      return `
+        <div class="space-y-5">
+          <div class="grid grid-cols-2 lg:grid-cols-5 gap-3">
+            <div class="bg-white rounded-2xl border border-sage/40 p-4 shadow-sm">
+              <div class="flex items-center gap-2 text-xs font-semibold text-sage">
+                <span class="w-2.5 h-2.5 rounded-full bg-sage animate-pulse"></span>Зараз на сайті
+              </div>
+              <p class="font-serif text-3xl font-bold text-ink mt-1.5">${fmt(d.onlineNow || 0)}</p>
+              <p class="text-[11px] text-muted mt-0.5">активні за останні 5 хв</p>
+            </div>
+            <div class="bg-white rounded-2xl border border-borderwarm p-4 shadow-sm">
+              <p class="text-xs font-semibold text-muted">Сьогодні</p>
+              <p class="font-serif text-3xl font-bold text-burgundy mt-1.5">${fmt(sum.today?.views || 0)}</p>
+              <p class="text-[11px] text-muted mt-0.5">переглядів · ${fmt(sum.today?.sessions || 0)} сесій</p>
+            </div>
+            <div class="bg-white rounded-2xl border border-borderwarm p-4 shadow-sm">
+              <p class="text-xs font-semibold text-muted">За 7 днів</p>
+              <p class="font-serif text-3xl font-bold text-ink mt-1.5">${fmt(sum.d7?.views || 0)}</p>
+              <p class="text-[11px] text-muted mt-0.5">переглядів · ${fmt(sum.d7?.sessions || 0)} сесій</p>
+            </div>
+            <div class="bg-white rounded-2xl border border-borderwarm p-4 shadow-sm">
+              <p class="text-xs font-semibold text-muted">За 30 днів</p>
+              <p class="font-serif text-3xl font-bold text-ink mt-1.5">${fmt(sum.d30?.views || 0)}</p>
+              <p class="text-[11px] text-muted mt-0.5">переглядів · ${fmt(sum.d30?.sessions || 0)} сесій</p>
+            </div>
+            <div class="bg-white rounded-2xl border border-borderwarm p-4 shadow-sm col-span-2 lg:col-span-1">
+              <p class="text-xs font-semibold text-muted">Кабінет дослідника</p>
+              <p class="font-serif text-3xl font-bold text-ochre mt-1.5">${fmt(d.cabinet?.users || 0)}</p>
+              <p class="text-[11px] text-muted mt-0.5">користувачів · ${fmt(d.cabinet?.bookmarks || 0)} обраних · ${fmt(d.cabinet?.notes || 0)} нотаток</p>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-borderwarm p-5 shadow-sm space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 class="font-serif text-lg font-bold text-ink">Відвідуваність порталу по днях</h2>
+                <p class="text-xs text-muted">Власна статистика D1 (фіксує кожен перехід, навіть із блокувальником реклами)</p>
+              </div>
+              <div class="flex items-center gap-1.5">
+                ${[7, 14, 30].map(n => `<button type="button" data-an-days="${n}" class="an-days-btn px-2.5 py-1 rounded-lg text-xs font-semibold border border-borderwarm ${an.days === n ? 'pill-active' : 'bg-parchment text-ink hover:border-burgundy'}">${n} днів</button>`).join('')}
+              </div>
+            </div>
+            <div class="h-64"><canvas id="admin-analytics-chart"></canvas></div>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div class="bg-white rounded-2xl border border-borderwarm p-5 shadow-sm space-y-3">
+              <h3 class="font-serif text-base font-bold text-ink flex items-center gap-2"><i data-lucide="search" class="w-4 h-4 text-burgundy"></i>Що найчастіше шукають (30 днів)</h3>
+              ${(d.topSearches || []).length ? `<div class="space-y-1.5">${d.topSearches.map((s, idx) => `
+                <div class="flex items-center justify-between text-xs py-1.5 border-b border-borderwarm/50 last:border-0">
+                  <span class="font-medium text-ink"><span class="text-muted font-mono mr-2">${idx + 1}.</span>${esc(s.query)}</span>
+                  <span class="px-2 py-0.5 rounded-full bg-burgundyLight text-burgundy font-semibold">${fmt(s.count)}</span>
+                </div>`).join('')}</div>` : '<p class="text-xs text-muted">Ще немає зафіксованих пошукових запитів.</p>'}
+            </div>
+
+            <div class="bg-white rounded-2xl border border-borderwarm p-5 shadow-sm space-y-3">
+              <h3 class="font-serif text-base font-bold text-ink flex items-center gap-2"><i data-lucide="layout-grid" class="w-4 h-4 text-sage"></i>Популярні розділи (30 днів)</h3>
+              ${(d.topPages || []).length ? `<div class="space-y-1.5">${d.topPages.map(p => `
+                <div class="flex items-center justify-between text-xs py-1.5 border-b border-borderwarm/50 last:border-0">
+                  <span class="font-medium text-ink">${esc(PAGE_LABELS[p.page] || p.page)}</span>
+                  <span class="text-muted"><strong class="text-ink">${fmt(p.views)}</strong> перегл. · ${fmt(p.sessions)} сесій</span>
+                </div>`).join('')}</div>` : '<p class="text-xs text-muted">Дані збираються...</p>'}
+            </div>
+
+            <div class="bg-white rounded-2xl border border-borderwarm p-5 shadow-sm space-y-3">
+              <h3 class="font-serif text-base font-bold text-ink flex items-center gap-2"><i data-lucide="user-check" class="w-4 h-4 text-ochre"></i>Найпопулярніші картки предків (30 днів)</h3>
+              ${(d.topPersons || []).length ? `<div class="space-y-1.5">${d.topPersons.map(p => `
+                <div class="flex items-center justify-between text-xs py-1.5 border-b border-borderwarm/50 last:border-0">
+                  <button type="button" data-open-person="${esc(p.id)}" class="open-person-btn font-semibold text-burgundy hover:underline text-left">${esc(p.label)}</button>
+                  <span class="px-2 py-0.5 rounded-full bg-ochreLight text-ochre font-semibold">${fmt(p.count)}</span>
+                </div>`).join('')}</div>` : '<p class="text-xs text-muted">Ще немає відкритих карток.</p>'}
+            </div>
+
+            <div class="bg-white rounded-2xl border border-borderwarm p-5 shadow-sm space-y-4">
+              <div>
+                <h3 class="font-serif text-base font-bold text-ink flex items-center gap-2 mb-2"><i data-lucide="share-2" class="w-4 h-4 text-sage"></i>Звідки приходять (30 днів)</h3>
+                ${(d.sources || []).length ? `<div class="space-y-1.5">${d.sources.map(s => `
+                  <div class="flex items-center justify-between text-xs py-1.5 border-b border-borderwarm/50 last:border-0">
+                    <span class="font-medium text-ink">${esc(s.source)}</span>
+                    <span class="text-muted"><strong class="text-ink">${fmt(s.sessions)}</strong> сесій (${fmt(s.views)} перегл.)</span>
+                  </div>`).join('')}</div>` : '<p class="text-xs text-muted">Дані збираються...</p>'}
+              </div>
+              <div class="pt-2 border-t border-borderwarm/70">
+                <p class="text-xs font-bold uppercase text-muted mb-2">Пристрої (30 днів)</p>
+                <div class="flex flex-wrap gap-2">
+                  ${(d.devices || []).map(dv => {
+                    const pct = Math.round((dv.sessions / totalDev) * 100);
+                    return `<span class="px-3 py-1.5 rounded-xl bg-parchment border border-borderwarm text-xs font-semibold text-ink">${dv.device === 'mobile' ? '📱 Смартфони' : '💻 Комп’ютери'}: ${fmt(dv.sessions)} (${pct}%)</span>`;
+                  }).join('')}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-borderwarm p-5 sm:p-6 shadow-sm space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <div class="flex items-center gap-2">
+                  <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-ochreLight text-ochre">CLOUDFLARE</span>
+                  <h2 class="font-serif text-lg font-bold text-ink">Cloudflare Web Analytics</h2>
+                  ${cf.configured && !cf.error ? '<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-sageLight text-sage">Підключено</span>' : ''}
+                </div>
+                <p class="text-xs text-muted mt-0.5">Незалежна мережева статистика Cloudflare (візити, країни, шляхи, реферери) прямо в адмінці.</p>
+              </div>
+              <button type="button" id="toggle-cf-setup-btn" class="px-3 py-1.5 rounded-xl border border-borderwarm bg-parchment text-xs font-semibold hover:border-burgundy">
+                ${showSetup ? 'Сховати налаштування' : 'Налаштувати підключення'}
+              </button>
+            </div>
+
+            ${cf.error ? `<div class="p-3 rounded-xl bg-burgundyLight text-burgundy text-xs">${esc(cf.error)}</div>` : ''}
+
+            ${cf.configured && !cf.error && cf.totals ? `
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div class="p-3.5 rounded-xl bg-parchment/70 border border-borderwarm">
+                  <p class="text-[11px] text-muted">Візити Cloudflare (${an.days} дн.)</p>
+                  <p class="font-serif text-2xl font-bold text-ink mt-0.5">${fmt(cf.totals.visits || 0)}</p>
+                </div>
+                <div class="p-3.5 rounded-xl bg-parchment/70 border border-borderwarm">
+                  <p class="text-[11px] text-muted">Перегляди сторінок</p>
+                  <p class="font-serif text-2xl font-bold text-burgundy mt-0.5">${fmt(cf.totals.pageviews || 0)}</p>
+                </div>
+                <div class="p-3.5 rounded-xl bg-parchment/70 border border-borderwarm">
+                  <p class="text-[11px] text-muted">Країна №1</p>
+                  <p class="font-serif text-xl font-bold text-ink mt-1 truncate">${esc(cf.countries?.[0]?.country || '—')}</p>
+                </div>
+                <div class="p-3.5 rounded-xl bg-parchment/70 border border-borderwarm">
+                  <p class="text-[11px] text-muted">Скрипт Beacon</p>
+                  <p class="text-xs font-semibold mt-1.5 ${cf.hasBeaconToken ? 'text-sage' : 'text-ochre'}">${cf.hasBeaconToken ? '✓ Автоматично активний' : 'Увімкніть у Cloudflare або вставте токен'}</p>
+                </div>
+              </div>
+              <div class="grid grid-cols-1 md:grid-cols-3 gap-4 pt-1">
+                <div>
+                  <p class="text-xs font-bold uppercase text-muted mb-2">Топ країн</p>
+                  ${(cf.countries || []).slice(0, 6).map(c => `<div class="flex justify-between text-xs py-1 border-b border-borderwarm/40"><span>${esc(c.country)}</span><strong>${fmt(c.count)}</strong></div>`).join('') || '<p class="text-xs text-muted">Ще немає даних</p>'}
+                </div>
+                <div>
+                  <p class="text-xs font-bold uppercase text-muted mb-2">Топ переходів</p>
+                  ${(cf.topReferrers || []).slice(0, 6).map(r => `<div class="flex justify-between text-xs py-1 border-b border-borderwarm/40"><span class="truncate pr-2">${esc(r.host || 'Прямі')}</span><strong>${fmt(r.count)}</strong></div>`).join('') || '<p class="text-xs text-muted">Ще немає даних</p>'}
+                </div>
+                <div>
+                  <p class="text-xs font-bold uppercase text-muted mb-2">Пристрої (Cloudflare)</p>
+                  ${(cf.devices || []).map(dv => `<div class="flex justify-between text-xs py-1 border-b border-borderwarm/40"><span>${esc(dv.device)}</span><strong>${fmt(dv.count)}</strong></div>`).join('') || '<p class="text-xs text-muted">Ще немає даних</p>'}
+                </div>
+              </div>
+            ` : ''}
+
+            ${showSetup ? `
+              <form id="cf-analytics-form" class="p-4 rounded-xl bg-parchment/60 border border-borderwarm space-y-3">
+                <p class="text-xs text-ink leading-relaxed">
+                  <strong>Як підключити за 1 хвилину:</strong><br>
+                  1. У Cloudflare Dashboard відкрий <strong>Analytics &amp; Logs → Web Analytics</strong> (або <strong>Workers &amp; Pages → Metrics → Web Analytics</strong>) і скопіюй <strong>Beacon Token</strong> та <strong>Site Tag</strong>.<br>
+                  2. <strong>Account ID</strong> скопіюй із правої панелі Cloudflare (або з URL після <code>dash.cloudflare.com/</code>).<br>
+                  3. Створи <strong>API Token</strong> у <em>My Profile → API Tokens → Create Token</em> із правом <strong>Account Analytics: Read</strong> і встав нижче.
+                </p>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label class="block text-[11px] font-semibold text-muted mb-1">Beacon Token (для автопідключення скрипту)</label>
+                    <input id="cf-beacon-input" type="text" value="${esc(cf.beaconToken || '')}" placeholder="напр. 3a8f...92c1" class="w-full px-3 py-2 rounded-xl border border-borderwarm bg-white text-xs font-mono" />
+                  </div>
+                  <div>
+                    <label class="block text-[11px] font-semibold text-muted mb-1">Site Tag (необов'язково, якщо 1 сайт)</label>
+                    <input id="cf-sitetag-input" type="text" value="${esc(cf.siteTag || '')}" placeholder="напр. 9c1b...44a0" class="w-full px-3 py-2 rounded-xl border border-borderwarm bg-white text-xs font-mono" />
+                  </div>
+                  <div>
+                    <label class="block text-[11px] font-semibold text-muted mb-1">Cloudflare Account ID</label>
+                    <input id="cf-account-input" type="text" value="${esc(cf.accountId || '')}" placeholder="32 символи з URL Cloudflare" class="w-full px-3 py-2 rounded-xl border border-borderwarm bg-white text-xs font-mono" />
+                  </div>
+                  <div>
+                    <label class="block text-[11px] font-semibold text-muted mb-1">Cloudflare API Token (Analytics:Read) ${cf.apiTokenPreview ? `<span class="text-sage">(${esc(cf.apiTokenPreview)})</span>` : ''}</label>
+                    <input id="cf-apitoken-input" type="password" value="" placeholder="${cf.hasApiToken ? 'Залиш порожнім, щоб зберегти поточний' : 'Встав API токен'}" class="w-full px-3 py-2 rounded-xl border border-borderwarm bg-white text-xs font-mono" />
+                  </div>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <button type="submit" class="px-4 py-2 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy/90">${an.cfSaving ? 'Збереження...' : 'Зберегти й підключити Cloudflare'}</button>
+                  ${cf.hasApiToken ? `<button type="button" id="cf-clear-token-btn" class="px-3 py-2 rounded-xl border border-borderwarm bg-white text-xs font-semibold text-muted hover:text-burgundy">Скинути токен</button>` : ''}
+                </div>
+              </form>
+            ` : ''}
+          </div>
+        </div>
+      `;
+    }
+
+    function initAdminAnalyticsChart() {
+      const el = document.getElementById('admin-analytics-chart');
+      if (!el || typeof Chart === 'undefined') return;
+      const daily = state.admin.analytics?.data?.daily || [];
+      destroyChart();
+      state.chart = new Chart(el, {
+        type: 'bar',
+        data: {
+          labels: daily.map(d => d.day.slice(5)),
+          datasets: [
+            { label: 'Перегляди сторінок', data: daily.map(d => d.views), backgroundColor: 'rgba(139, 58, 58, 0.78)', borderRadius: 4 },
+            { label: 'Унікальні сесії', data: daily.map(d => d.sessions), backgroundColor: 'rgba(46, 107, 82, 0.78)', borderRadius: 4 }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } } },
+          scales: { y: { beginAtZero: true, ticks: { precision: 0 } }, x: { ticks: { font: { size: 10 } } } }
+        }
+      });
+    }
+
+    async function loadAdminAnalytics() {
+      const a = state.admin;
+      if (!a.key) return;
+      a.analytics.loading = true;
+      a.analytics.error = '';
+      if (state.route === 'admin' && a.tab === 'analytics') {
+        document.getElementById('app-root').innerHTML = renderAdminPage();
+        bindAdminEvents();
+        lucide.createIcons();
+      }
+      try {
+        const res = await apiGetAdmin(`admin/analytics?days=${a.analytics.days || 30}`, a.key);
+        a.analytics.data = res;
+      } catch (err) {
+        a.analytics.error = err.message || 'Не вдалося завантажити аналітику';
+      } finally {
+        a.analytics.loading = false;
+        if (state.route === 'admin') {
+          document.getElementById('app-root').innerHTML = renderAdminPage();
+          bindAdminEvents();
+          lucide.createIcons();
+          if (a.tab === 'analytics') initAdminAnalyticsChart();
+        }
+      }
+    }
+
     function renderAdminPage() {
       const a = state.admin;
       if (!a.key || !a.loaded) {
@@ -2557,6 +2818,7 @@
                 <button type="button" data-atab="reports" class="admin-main-tab px-3 py-1.5 rounded-xl text-xs font-semibold border border-borderwarm ${a.tab === 'reports' ? 'pill-active' : 'bg-parchment text-ink hover:border-burgundy'}">Помилки в картках (${a.counts.new} нових / ${a.counts.all})</button>
                 <button type="button" data-atab="messages" class="admin-main-tab px-3 py-1.5 rounded-xl text-xs font-semibold border border-borderwarm ${a.tab === 'messages' ? 'pill-active' : 'bg-parchment text-ink hover:border-burgundy'}">Звернення з «Про проєкт» (${a.msgCounts.new} нових / ${a.msgCounts.all})</button>
                 <button type="button" data-atab="library" class="admin-main-tab px-3 py-1.5 rounded-xl text-xs font-semibold border border-borderwarm ${a.tab === 'library' ? 'pill-active' : 'bg-parchment text-ink hover:border-burgundy'}">Бібліотека та новини (${state.library.counts.all || 0})</button>
+                <button type="button" data-atab="analytics" class="admin-main-tab inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border border-borderwarm ${a.tab === 'analytics' ? 'pill-active' : 'bg-parchment text-ink hover:border-burgundy'}"><span class="w-2 h-2 rounded-full ${a.analytics?.data?.onlineNow ? 'bg-sage animate-pulse' : 'bg-muted/40'}"></span>Аналітика${a.analytics?.data ? ` (${a.analytics.data.onlineNow} онлайн)` : ''}</button>
               </div>
             </div>
             <div class="flex flex-wrap gap-2">
@@ -2567,7 +2829,7 @@
             </div>
           </div>
 
-          ${a.tab === 'library' ? `
+          ${a.tab === 'analytics' ? renderAdminAnalyticsHtml() : (a.tab === 'library' ? `
             <div class="bg-white rounded-2xl border border-borderwarm p-4 sm:p-5 shadow-sm flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 class="font-serif text-lg font-bold text-ink">Керування Бібліотекою та новинами</h2>
@@ -2668,7 +2930,7 @@
               </div>
             `).join('') : '<div class="bg-white rounded-2xl border border-borderwarm p-8 text-center text-sm text-muted">Повідомлень у цій категорії поки немає.</div>'}
           </div>
-          `)}
+          `))}
         </div>
       `;
     }
@@ -2688,6 +2950,7 @@
         a.msgCounts = mRes.counts || { all: 0, new: 0, replied: 0, archived: 0 };
         a.loaded = true;
         if (!state.library.loaded) { try { const lr = await apiGet('library?limit=200'); state.library.items = lr.items || []; state.library.counts = lr.counts || { all: state.library.items.length }; state.library.loaded = true; } catch (_) {} }
+        if (a.tab === 'analytics' || !a.analytics.data) { apiGetAdmin(`admin/analytics?days=${a.analytics.days || 30}`, a.key).then(r => { a.analytics.data = r; if (state.route === 'admin') { document.getElementById('app-root').innerHTML = renderAdminPage(); bindAdminEvents(); lucide.createIcons(); if (a.tab === 'analytics') initAdminAnalyticsChart(); } }).catch(() => {}); }
         sessionStorage.setItem('kv_admin_key', a.key);
       } catch (err) {
         a.loaded = false;
@@ -2734,7 +2997,58 @@
         document.getElementById('app-root').innerHTML = renderAdminPage();
         bindAdminEvents();
         lucide.createIcons();
+        if (state.admin.tab === 'analytics') {
+          if (state.admin.analytics.data) initAdminAnalyticsChart();
+          else loadAdminAnalytics();
+        }
       }));
+      document.querySelectorAll('.an-days-btn').forEach(btn => btn.addEventListener('click', () => {
+        state.admin.analytics.days = Number(btn.dataset.anDays) || 30;
+        loadAdminAnalytics();
+      }));
+      document.getElementById('toggle-cf-setup-btn')?.addEventListener('click', () => {
+        state.admin.analytics.showCfSetup = !state.admin.analytics.showCfSetup;
+        document.getElementById('app-root').innerHTML = renderAdminPage();
+        bindAdminEvents();
+        lucide.createIcons();
+        initAdminAnalyticsChart();
+      });
+      document.getElementById('cf-analytics-form')?.addEventListener('submit', async e => {
+        e.preventDefault();
+        const an = state.admin.analytics;
+        an.cfSaving = true;
+        try {
+          const res = await apiPost('admin/cloudflare-config', {
+            beaconToken: document.getElementById('cf-beacon-input').value.trim(),
+            siteTag: document.getElementById('cf-sitetag-input').value.trim(),
+            accountId: document.getElementById('cf-account-input').value.trim(),
+            apiToken: document.getElementById('cf-apitoken-input').value.trim()
+          }, { 'X-Admin-Key': state.admin.key });
+          if (an.data) an.data.cloudflare = res.cloudflare;
+          an.showCfSetup = false;
+          showToast('Налаштування Cloudflare Web Analytics збережено!');
+          await loadAdminAnalytics();
+        } catch (err) {
+          showToast('Помилка: ' + err.message);
+        } finally {
+          an.cfSaving = false;
+        }
+      });
+      document.getElementById('cf-clear-token-btn')?.addEventListener('click', async () => {
+        if (!confirm('Скинути збережений Cloudflare API токен?')) return;
+        try {
+          await apiPost('admin/cloudflare-config', {
+            beaconToken: document.getElementById('cf-beacon-input')?.value.trim() || '',
+            siteTag: document.getElementById('cf-sitetag-input')?.value.trim() || '',
+            accountId: document.getElementById('cf-account-input')?.value.trim() || '',
+            clearApiToken: true
+          }, { 'X-Admin-Key': state.admin.key });
+          showToast('Токен скинуто');
+          await loadAdminAnalytics();
+        } catch (err) {
+          showToast('Помилка: ' + err.message);
+        }
+      });
       document.querySelectorAll('.admin-mst-tab').forEach(btn => btn.addEventListener('click', () => {
         state.admin.msgStatus = btn.dataset.amst;
         loadAdminReports();
@@ -2828,11 +3142,58 @@
       }
     }
 
+
+    function getTrackSessionId() {
+      let sid = sessionStorage.getItem('kv_sid');
+      if (!sid) {
+        sid = (crypto.randomUUID ? crypto.randomUUID() : (Date.now().toString(36) + Math.random().toString(36).slice(2, 10)));
+        sessionStorage.setItem('kv_sid', sid);
+      }
+      return sid;
+    }
+
+    function trackEvent(eventType, extra = {}) {
+      if (window.location.protocol === 'file:') return;
+      try {
+        const payload = {
+          sessionId: getTrackSessionId(),
+          eventType,
+          page: extra.page || state.route || 'home',
+          targetId: extra.targetId || '',
+          targetLabel: extra.targetLabel || '',
+          queryText: extra.queryText || '',
+          referrer: document.referrer || '',
+          device: window.innerWidth < 768 ? 'mobile' : 'desktop'
+        };
+        fetch('/api/track', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+          keepalive: true
+        }).catch(() => {});
+      } catch (_) {}
+    }
+
+    function injectCloudflareBeacon(token) {
+      if (!token || window.location.protocol === 'file:' || document.getElementById('cf-web-beacon')) return;
+      const sc = document.createElement('script');
+      sc.id = 'cf-web-beacon';
+      sc.defer = true;
+      sc.src = 'https://static.cloudflareinsights.com/beacon.min.js';
+      sc.setAttribute('data-cf-beacon', JSON.stringify({ token }));
+      document.head.appendChild(sc);
+    }
+
+    setInterval(() => {
+      if (!document.hidden && window.location.protocol !== 'file:') trackEvent('ping');
+    }, 60000);
+
     async function checkAuthSession() {
       try {
         const res = await apiGet('auth/me');
         state.auth.user = res.user || null;
         state.auth.googleClientId = res.googleClientId || '';
+        if (res.cfBeaconToken) injectCloudflareBeacon(res.cfBeaconToken);
       } catch {
         state.auth.user = null;
       } finally {
@@ -3413,8 +3774,12 @@
           const pt = state.profileTarget;
           const qs = new URLSearchParams({ type: pt.type || 'birth', id: pt.id, role: pt.role || '' });
           state.personData = await apiGet(`profile?${qs.toString()}`);
+          const pInfo = state.personData.birth || state.personData.death || state.personData.grave;
+          const pLabel = pInfo ? `${pInfo.name || ''} ${pInfo.surname || ''}`.trim() : (state.personData.marriage ? `${state.personData.marriage.groom_surname || ''} / ${state.personData.marriage.bride_surname || ''}` : `#${pt.id}`);
+          trackEvent('person', { page: 'person', targetId: String(pt.id), targetLabel: pLabel });
           await loadCardCabinet();
         }
+        if (state.route !== 'admin') trackEvent('pageview', { page: state.route });
 
         if (state.route === 'home') {
           root.innerHTML = renderHome();
