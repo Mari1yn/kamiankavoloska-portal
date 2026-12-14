@@ -186,3 +186,33 @@ CREATE TABLE portal_stats (
   key TEXT PRIMARY KEY,
   value_json TEXT NOT NULL
 );
+
+-- 6. ПОВІДОМЛЕННЯ КОРИСТУВАЧІВ ПРО ПОМИЛКИ (НЕ ВИДАЛЯЄТЬСЯ ПРИ СИНХРОНІЗАЦІЇ!)
+CREATE TABLE IF NOT EXISTS error_reports (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  status TEXT NOT NULL DEFAULT 'new',
+  entry_type TEXT NOT NULL DEFAULT 'birth',
+  entry_id TEXT NOT NULL DEFAULT '',
+  person_label TEXT NOT NULL DEFAULT '',
+  page_url TEXT NOT NULL DEFAULT '',
+  category TEXT NOT NULL DEFAULT '',
+  message TEXT NOT NULL DEFAULT '',
+  reporter_name TEXT NOT NULL DEFAULT '',
+  reporter_contact TEXT NOT NULL DEFAULT '',
+  admin_note TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_error_reports_status ON error_reports(status, created_at);
+
+-- 7. ЗВЕРНЕННЯ КОРИСТУВАЧІВ ІЗ ФОРМИ ЗВОРОТНОГО ЗВ'ЯЗКУ (НЕ ВИДАЛЯЄТЬСЯ ПРИ СИНХРОНІЗАЦІЇ!)
+CREATE TABLE IF NOT EXISTS contact_messages (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  status TEXT NOT NULL DEFAULT 'new',
+  topic TEXT NOT NULL DEFAULT '',
+  message TEXT NOT NULL DEFAULT '',
+  sender_name TEXT NOT NULL DEFAULT '',
+  sender_contact TEXT NOT NULL DEFAULT '',
+  admin_note TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_contact_messages_status ON contact_messages(status, created_at);

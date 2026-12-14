@@ -19,6 +19,10 @@ function jsonResp(data, status = 200) {
   return new Response(JSON.stringify(data), { status, headers: JSON_HEADERS });
 }
 
+function jsonNoCache(data, status = 200) {
+  return new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' } });
+}
+
 function splitCsv(str) {
   if (!str) return [];
   return String(str).split(',').map(s => s.trim()).filter(Boolean);
@@ -388,6 +392,296 @@ function buildPersonMatchSql(surCol, nameCol, surVals, nameVals, binds, quickPai
   return parts.length === 1 ? parts[0] : `(${parts.join(' AND ')})`;
 }
 
+
+// ==================== ДОПОМІЖНІ ФУНКЦІЇ РОДИННОГО ДЕРЕВА (3↑ + 3↓) ====================
+
+function buildSurnameLookup(vocab) {
+  const map = new Map();
+  for (const item of (vocab?.surnames || [])) {
+    if (item && item.v) map.set(item.v.toLowerCase(), item.v);
+  }
+  return map;
+}
+
+function toMaleSurname(s, surMap) {
+  if (!s || s.length < 4) return s || '';
+  const low = s.toLowerCase();
+  if (low.endsWith('ська') || low.endsWith('цька') || low.endsWith('зька')) {
+    const cand = s.slice(0, -1) + 'ий';
+    return surMap?.get(cand.toLowerCase()) || cand;
+  }
+  if (low.endsWith('а') && surMap) {
+    for (const suf of ['ий', 'ій']) {
+      const cand = s.slice(0, -1) + suf;
+      if (surMap.has(cand.toLowerCase())) return surMap.get(cand.toLowerCase());
+    }
+  }
+  if (low.endsWith('я') && surMap) {
+    for (const suf of ['ій', 'ий']) {
+      const cand = s.slice(0, -1) + suf;
+      if (surMap.has(cand.toLowerCase())) return surMap.get(cand.toLowerCase());
+    }
+  }
+  if ((low.endsWith('ова') || low.endsWith('ева') || low.endsWith('єва')) && s.length >= 6 && surMap) {
+    for (const cand of [s.slice(0, -1), s.slice(0, -3), s.slice(0, -3) + 'о']) {
+      if (surMap.has(cand.toLowerCase())) return surMap.get(cand.toLowerCase());
+    }
+  }
+  return s;
+}
+
+function toFemaleSurname(s, surMap) {
+  if (!s || s.length < 4) return s || '';
+  const low = s.toLowerCase();
+  if (low.endsWith('ський') || low.endsWith('цький') || low.endsWith('зький')) {
+    const cand = s.slice(0, -2) + 'а';
+    return surMap?.get(cand.toLowerCase()) || cand;
+  }
+  if (low.endsWith('ий') && surMap) {
+    const cand = s.slice(0, -2) + 'а';
+    if (surMap.has(cand.toLowerCase())) return surMap.get(cand.toLowerCase());
+  }
+  if (low.endsWith('ій') && surMap) {
+    for (const suf of ['я', 'а']) {
+      const cand = s.slice(0, -2) + suf;
+      if (surMap.has(cand.toLowerCase())) return surMap.get(cand.toLowerCase());
+    }
+  }
+  return s;
+}
+
+function namesMatch(a, b) {
+  if (!a || !b) return false;
+  const na = String(a).toLowerCase().trim();
+  const nb = String(b).toLowerCase().trim();
+  if (na === nb) return true;
+  if (normPhonetic(na) === normPhonetic(nb)) return true;
+  const grpA = NAME_SYNONYM_MAP.get(na);
+  if (grpA && grpA.includes(nb)) return true;
+  const grpB = NAME_SYNONYM_MAP.get(nb);
+  if (grpB && grpB.includes(na)) return true;
+  return false;
+}
+
+function surnamesMatch(a, b) {
+  if (!a || !b) return false;
+  const sa = String(a).toLowerCase().trim();
+  const sb = String(b).toLowerCase().trim();
+  if (sa === sb) return true;
+  if (normPhonetic(sa) === normPhonetic(sb)) return true;
+  const sta = surnameStem(sa);
+  const stb = surnameStem(sb);
+  return sta.length >= 3 && sta === stb;
+}
+
+async function resolveAncestorBirth(db, vocab, { name, surname, fatherName, motherName, motherMaiden, childYear, village }) {
+  if (!name || !surname) return { birth: null, candidatesCount: 0 };
+  const sExp = expandTerms([surname], 'surname', 'variants', vocab, 12);
+  const nExp = expandTerms([name], 'name', 'variants', vocab, 12);
+  if (!sExp.values.length || !nExp.values.length) return { birth: null, candidatesCount: 0 };
+
+  const conds = [];
+  const binds = [];
+  conds.push(buildInClause('surname', sExp.values, binds));
+  conds.push(buildInClause('name', nExp.values, binds));
+  if (childYear && !Number.isNaN(childYear)) {
+    conds.push('year >= ? AND year <= ?');
+    binds.push(childYear - 58, childYear - 14);
+  }
+  const sql = `SELECT id, name, surname, birth_date, year, village, house, father_name, mother_name, mother_maiden, ff_name, fm_name, fm_maiden, mf_name, mm_name, mm_maiden, death_ids FROM births WHERE ${conds.join(' AND ')} ORDER BY year ASC LIMIT 30`;
+  const res = await db.prepare(sql).bind(...binds).all();
+  const rows = res.results || [];
+  if (!rows.length) return { birth: null, candidatesCount: 0 };
+
+  let best = null;
+  let bestScore = -1;
+  let secondScore = -1;
+  for (const r of rows) {
+    let score = 0;
+    if (fatherName) {
+      if (namesMatch(fatherName, r.father_name)) score += 50;
+      else if (r.father_name) continue;
+    }
+    if (motherMaiden) {
+      if (surnamesMatch(motherMaiden, r.mother_maiden)) score += 45;
+      else if (r.mother_maiden) score -= 25;
+    }
+    if (motherName) {
+      if (namesMatch(motherName, r.mother_name)) score += 25;
+      else if (r.mother_name) score -= 10;
+    }
+    if (village && r.village && String(village).toLowerCase() === String(r.village).toLowerCase()) score += 12;
+    if (childYear && r.year) {
+      const gap = childYear - r.year;
+      if (gap >= 18 && gap <= 42) score += 10;
+    }
+    if (score > bestScore) {
+      secondScore = bestScore;
+      bestScore = score;
+      best = r;
+    } else if (score > secondScore) {
+      secondScore = score;
+    }
+  }
+
+  const confident = best && (bestScore >= 70 || (bestScore >= 60 && bestScore - secondScore >= 15));
+  return { birth: confident ? best : null, candidatesCount: rows.length };
+}
+
+async function buildAncestorBranch(db, vocab, info, level, maxLevel) {
+  if (!info || (!info.name && !info.surname) || level > maxLevel) return null;
+  const estBirthYear = info.childYear ? (info.childYear - (info.isMother ? 25 : 28)) : null;
+  let matchedBirth = null;
+  let candidatesCount = 0;
+
+  if (level <= 2 && info.name && info.surname) {
+    const resolved = await resolveAncestorBirth(db, vocab, {
+      name: info.name,
+      surname: info.surname,
+      fatherName: info.fatherName || '',
+      motherName: info.motherName || '',
+      motherMaiden: info.motherMaiden || '',
+      childYear: info.childYear || null,
+      village: info.village || ''
+    });
+    matchedBirth = resolved.birth;
+    candidatesCount = resolved.candidatesCount;
+  }
+
+  const node = {
+    label: info.label,
+    name: matchedBirth?.name || info.name || '?',
+    surname: matchedBirth?.surname || (info.isMother ? toFemaleSurname(info.surname, buildSurnameLookup(vocab)) : toMaleSurname(info.surname, buildSurnameLookup(vocab))) || '',
+    birthId: matchedBirth ? String(matchedBirth.id) : null,
+    matchStatus: matchedBirth ? 'auto' : 'unlinked',
+    candidatesCount,
+    year: matchedBirth?.year || null,
+    birthDate: matchedBirth?.birth_date || '',
+    village: matchedBirth?.village || info.village || '',
+    estBirthYear: matchedBirth?.year || estBirthYear,
+    parentsText: '',
+    father: null,
+    mother: null
+  };
+
+  const fName = info.fatherName || matchedBirth?.father_name || '';
+  const mName = info.motherName || matchedBirth?.mother_name || '';
+  const mMaiden = info.motherMaiden || matchedBirth?.mother_maiden || '';
+  if (fName || mName || mMaiden) {
+    node.parentsText = `${fName || '—'} і ${mName || '—'}${mMaiden ? ` (${mMaiden})` : ''}`;
+  }
+
+  if (level < maxLevel && (fName || mName || mMaiden)) {
+    const nextChildYear = matchedBirth?.year || estBirthYear;
+    const fLabel = level === 1 ? (info.isMother ? 'Дід (по матері)' : 'Дід (по батьку)') : 'Прадід';
+    const mLabel = level === 1 ? (info.isMother ? 'Баба (по матері)' : 'Баба (по батьку)') : 'Прабаба';
+    const [fNode, mNode] = await Promise.all([
+      fName ? buildAncestorBranch(db, vocab, {
+        label: fLabel,
+        name: fName,
+        surname: node.surname,
+        fatherName: matchedBirth?.ff_name || '',
+        motherName: matchedBirth?.fm_name || '',
+        motherMaiden: matchedBirth?.fm_maiden || '',
+        childYear: nextChildYear,
+        village: node.village,
+        isMother: false
+      }, level + 1, maxLevel) : Promise.resolve(null),
+      (mName || mMaiden) ? buildAncestorBranch(db, vocab, {
+        label: mLabel,
+        name: mName,
+        surname: mMaiden,
+        fatherName: matchedBirth?.mf_name || '',
+        motherName: matchedBirth?.mm_name || '',
+        motherMaiden: matchedBirth?.mm_maiden || '',
+        childYear: nextChildYear,
+        village: node.village,
+        isMother: true
+      }, level + 1, maxLevel) : Promise.resolve(null)
+    ]);
+    node.father = fNode;
+    node.mother = mNode;
+  }
+
+  return node;
+}
+
+function measureAncestorDepth(node) {
+  if (!node) return 0;
+  return 1 + Math.max(measureAncestorDepth(node.father), measureAncestorDepth(node.mother));
+}
+
+function measureDescendantDepth(list) {
+  if (!list || !list.length) return 0;
+  let maxD = 1;
+  for (const ch of list) {
+    if (ch.children && ch.children.length) {
+      maxD = Math.max(maxD, 1 + measureDescendantDepth(ch.children));
+    }
+  }
+  return maxD;
+}
+
+async function fetchChildrenForMarriage(db, m, limit = 18) {
+  if (!m) return [];
+  const fName = (m.groom_name || '').trim();
+  const fSur = (m.groom_surname || '').trim();
+  const mMaiden = (m.bride_surname || '').trim();
+  if (!fName || !mMaiden) return [];
+  const conds = ['father_name = ?', 'mother_maiden = ?'];
+  const binds = [fName, mMaiden];
+  if (fSur) { conds.push('surname = ?'); binds.push(fSur); }
+  if (m.year && !Number.isNaN(Number(m.year))) {
+    conds.push('year >= ? AND year <= ?');
+    binds.push(Number(m.year) - 2, Number(m.year) + 38);
+  }
+  const sql = `SELECT id, name, surname, birth_date, year, village, house, father_name, mother_name, mother_maiden, marriage_ids, death_ids FROM births WHERE ${conds.join(' AND ')} ORDER BY year ASC LIMIT ${limit}`;
+  const res = await db.prepare(sql).bind(...binds).all();
+  return res.results || [];
+}
+
+
+async function ensureErrorReportsTable(db) {
+  await db.prepare(`
+    CREATE TABLE IF NOT EXISTS error_reports (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      status TEXT NOT NULL DEFAULT 'new',
+      entry_type TEXT NOT NULL DEFAULT 'birth',
+      entry_id TEXT NOT NULL DEFAULT '',
+      person_label TEXT NOT NULL DEFAULT '',
+      page_url TEXT NOT NULL DEFAULT '',
+      category TEXT NOT NULL DEFAULT '',
+      message TEXT NOT NULL DEFAULT '',
+      reporter_name TEXT NOT NULL DEFAULT '',
+      reporter_contact TEXT NOT NULL DEFAULT '',
+      admin_note TEXT NOT NULL DEFAULT ''
+    )
+  `).run();
+}
+
+
+async function ensureContactMessagesTable(db) {
+  await db.prepare(`
+    CREATE TABLE IF NOT EXISTS contact_messages (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      status TEXT NOT NULL DEFAULT 'new',
+      topic TEXT NOT NULL DEFAULT '',
+      message TEXT NOT NULL DEFAULT '',
+      sender_name TEXT NOT NULL DEFAULT '',
+      sender_contact TEXT NOT NULL DEFAULT '',
+      admin_note TEXT NOT NULL DEFAULT ''
+    )
+  `).run();
+}
+
+function checkAdminKey(request, env) {
+  const expected = (env && env.ADMIN_KEY ? String(env.ADMIN_KEY) : 'kamianka2026').trim();
+  const provided = (request.headers.get('X-Admin-Key') || '').trim();
+  return provided && provided === expected;
+}
+
 export async function onRequest(context) {
   const { request, env } = context;
   const db = env.DB;
@@ -398,7 +692,140 @@ export async function onRequest(context) {
   const url = new URL(request.url);
   const path = url.pathname.replace(/^\/api\/?/, '').replace(/\/$/, '');
 
+  if (request.method === 'OPTIONS') {
+    return new Response(null, {
+      status: 204,
+      headers: {
+        'Access-Control-Allow-Origin': '*',
+        'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+        'Access-Control-Allow-Headers': 'Content-Type, X-Admin-Key'
+      }
+    });
+  }
+
   try {
+    // 0a. POST /api/report-error (користувацьке повідомлення про помилку в картці)
+    if (path === 'report-error' && request.method === 'POST') {
+      const body = await request.json().catch(() => null);
+      if (!body || typeof body !== 'object') return jsonResp({ error: 'Некоректний запит' }, 400);
+      // Антиспам honeypot: якщо приховане поле заповнене ботом — тихо повертаємо ok
+      if (body.hp && String(body.hp).trim() !== '') {
+        return jsonResp({ ok: true, id: 0 });
+      }
+      const message = String(body.message || '').trim().slice(0, 2000);
+      if (message.length < 3) {
+        return jsonResp({ error: 'Опишіть, будь ласка, що саме потрібно виправити (мінімум 3 символи)' }, 400);
+      }
+      const entryType = String(body.entryType || 'birth').trim().slice(0, 30);
+      const entryId = String(body.entryId || '').trim().slice(0, 60);
+      const personLabel = String(body.personLabel || '').trim().slice(0, 200);
+      const pageUrl = String(body.pageUrl || '').trim().slice(0, 400);
+      const category = String(body.category || 'Інше').trim().slice(0, 80);
+      const reporterName = String(body.reporterName || '').trim().slice(0, 120);
+      const reporterContact = String(body.reporterContact || '').trim().slice(0, 160);
+
+      await ensureErrorReportsTable(db);
+      const res = await db.prepare(`
+        INSERT INTO error_reports (entry_type, entry_id, person_label, page_url, category, message, reporter_name, reporter_contact)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      `).bind(entryType, entryId, personLabel, pageUrl, category, message, reporterName, reporterContact).run();
+
+      return jsonResp({ ok: true, id: res?.meta?.last_row_id || 1 });
+    }
+
+    // 0b. GET /api/reports (адмін-список повідомлень про помилки)
+    if (path === 'reports' && request.method === 'GET') {
+      if (!checkAdminKey(request, env)) {
+        return jsonResp({ error: 'Невірний код доступу адміністратора' }, 401);
+      }
+      await ensureErrorReportsTable(db);
+      const status = (url.searchParams.get('status') || 'all').trim();
+      const validStatuses = ['new', 'in_progress', 'fixed', 'rejected'];
+      const sql = validStatuses.includes(status)
+        ? 'SELECT * FROM error_reports WHERE status = ? ORDER BY id DESC LIMIT 500'
+        : 'SELECT * FROM error_reports ORDER BY id DESC LIMIT 500';
+      const rows = validStatuses.includes(status)
+        ? await db.prepare(sql).bind(status).all()
+        : await db.prepare(sql).all();
+      const countsRes = await db.prepare('SELECT status, COUNT(*) AS c FROM error_reports GROUP BY status').all();
+      const counts = { all: 0, new: 0, in_progress: 0, fixed: 0, rejected: 0 };
+      for (const r of (countsRes.results || [])) {
+        counts[r.status] = Number(r.c || 0);
+        counts.all += Number(r.c || 0);
+      }
+      return jsonNoCache({ items: rows.results || [], counts });
+    }
+
+
+    // 0d. POST /api/contact (форма зворотного зв'язку на сторінці Про проєкт)
+    if (path === 'contact' && request.method === 'POST') {
+      const body = await request.json().catch(() => null);
+      if (!body || typeof body !== 'object') return jsonResp({ error: 'Некоректний запит' }, 400);
+      if (body.hp && String(body.hp).trim() !== '') return jsonResp({ ok: true, id: 0 });
+      const message = String(body.message || '').trim().slice(0, 3000);
+      if (message.length < 3) return jsonResp({ error: 'Введіть текст повідомлення (мінімум 3 символи)' }, 400);
+      const topic = String(body.topic || 'Загальне питання').trim().slice(0, 100);
+      const senderName = String(body.senderName || '').trim().slice(0, 120);
+      const senderContact = String(body.senderContact || '').trim().slice(0, 160);
+      await ensureContactMessagesTable(db);
+      const res = await db.prepare(`
+        INSERT INTO contact_messages (topic, message, sender_name, sender_contact)
+        VALUES (?, ?, ?, ?)
+      `).bind(topic, message, senderName, senderContact).run();
+      return jsonResp({ ok: true, id: res?.meta?.last_row_id || 1 });
+    }
+
+    // 0e. GET /api/messages (адмін-список звернень)
+    if (path === 'messages' && request.method === 'GET') {
+      if (!checkAdminKey(request, env)) return jsonResp({ error: 'Невірний код доступу адміністратора' }, 401);
+      await ensureContactMessagesTable(db);
+      const status = (url.searchParams.get('status') || 'all').trim();
+      const valid = ['new', 'replied', 'archived'];
+      const rows = valid.includes(status)
+        ? await db.prepare('SELECT * FROM contact_messages WHERE status = ? ORDER BY id DESC LIMIT 500').bind(status).all()
+        : await db.prepare('SELECT * FROM contact_messages ORDER BY id DESC LIMIT 500').all();
+      const cRes = await db.prepare('SELECT status, COUNT(*) AS c FROM contact_messages GROUP BY status').all();
+      const counts = { all: 0, new: 0, replied: 0, archived: 0 };
+      for (const r of (cRes.results || [])) {
+        counts[r.status] = Number(r.c || 0);
+        counts.all += Number(r.c || 0);
+      }
+      return jsonNoCache({ items: rows.results || [], counts });
+    }
+
+    // 0f. POST /api/messages/status (оновлення статусу звернення)
+    if (path === 'messages/status' && request.method === 'POST') {
+      if (!checkAdminKey(request, env)) return jsonResp({ error: 'Невірний код доступу адміністратора' }, 401);
+      const body = await request.json().catch(() => null);
+      const id = parseInt(body?.id, 10);
+      const status = String(body?.status || '').trim();
+      if (!id || !['new', 'replied', 'archived'].includes(status)) return jsonResp({ error: 'Некоректні параметри статусу' }, 400);
+      await ensureContactMessagesTable(db);
+      await db.prepare('UPDATE contact_messages SET status = ? WHERE id = ?').bind(status, id).run();
+      return jsonResp({ ok: true });
+    }
+
+    // 0c. POST /api/reports/status (оновлення статусу повідомлення адміністратором)
+    if (path === 'reports/status' && request.method === 'POST') {
+      if (!checkAdminKey(request, env)) {
+        return jsonResp({ error: 'Невірний код доступу адміністратора' }, 401);
+      }
+      const body = await request.json().catch(() => null);
+      const id = parseInt(body?.id, 10);
+      const status = String(body?.status || '').trim();
+      const adminNote = body?.admin_note !== undefined ? String(body.admin_note).trim().slice(0, 500) : null;
+      if (!id || !['new', 'in_progress', 'fixed', 'rejected'].includes(status)) {
+        return jsonResp({ error: 'Некоректні параметри статусу' }, 400);
+      }
+      await ensureErrorReportsTable(db);
+      if (adminNote !== null) {
+        await db.prepare('UPDATE error_reports SET status = ?, admin_note = ? WHERE id = ?').bind(status, adminNote, id).run();
+      } else {
+        await db.prepare('UPDATE error_reports SET status = ? WHERE id = ?').bind(status, id).run();
+      }
+      return jsonResp({ ok: true });
+    }
+
     // 1. GET /api/stats
     if (path === 'stats') {
       const [row, featuredRes, { filters }] = await Promise.all([
@@ -1106,6 +1533,294 @@ export async function onRequest(context) {
       return jsonResp({
         entryType, entryId, role: entryType === 'marriage' ? role : null,
         primaryMarriage, display, birth, marriages, deaths, graves, siblings, children
+      });
+    }
+
+
+    // 6b. GET /api/tree?type=birth|marriage|death|grave&id=...&role=groom|bride
+    // Інтерактивне родинне дерево: до 3 поколінь вверх (предки) і до 3 поколінь вниз (нащадки)
+    if (path === 'tree') {
+      const { vocab } = await getVocabAndFilters(db);
+      const entryType = (url.searchParams.get('type') || 'birth').toLowerCase();
+      const entryId = (url.searchParams.get('id') || '').trim();
+      let role = (url.searchParams.get('role') || '').toLowerCase();
+      if (!entryId) return jsonResp({ error: 'Не вказано ID запису' }, 400);
+
+      let birth = null;
+      let primaryMarriage = null;
+      const mIdSet = new Set();
+      let death0 = null;
+      let grave0 = null;
+
+      if (entryType === 'birth') {
+        birth = await db.prepare('SELECT * FROM births WHERE id = ?').bind(entryId).first();
+        if (!birth) return jsonResp({ error: 'Запис не знайдено' }, 404);
+        splitIds(birth.marriage_ids).forEach(x => mIdSet.add(x));
+      } else if (entryType === 'marriage') {
+        primaryMarriage = await db.prepare('SELECT * FROM marriages WHERE id = ?').bind(entryId).first();
+        if (!primaryMarriage) return jsonResp({ error: 'Шлюб не знайдено' }, 404);
+        if (role !== 'groom' && role !== 'bride') {
+          role = primaryMarriage.groom_birth_id ? 'groom' : (primaryMarriage.bride_birth_id ? 'bride' : 'groom');
+        }
+        mIdSet.add(String(primaryMarriage.id));
+        const spBirthId = role === 'bride' ? primaryMarriage.bride_birth_id : primaryMarriage.groom_birth_id;
+        if (spBirthId) {
+          birth = await db.prepare('SELECT * FROM births WHERE id = ?').bind(String(spBirthId).trim()).first();
+          if (birth) splitIds(birth.marriage_ids).forEach(x => mIdSet.add(x));
+        }
+      } else if (entryType === 'death') {
+        death0 = await db.prepare('SELECT * FROM deaths WHERE id = ?').bind(entryId).first();
+        if (!death0) return jsonResp({ error: 'Запис не знайдено' }, 404);
+        splitIds(death0.marriage_ids).forEach(x => mIdSet.add(x));
+        const bIds = splitIds(death0.birth_ids);
+        if (bIds.length) {
+          birth = await db.prepare('SELECT * FROM births WHERE id = ?').bind(bIds[0]).first();
+          if (birth) splitIds(birth.marriage_ids).forEach(x => mIdSet.add(x));
+        }
+      } else if (entryType === 'grave') {
+        grave0 = await db.prepare('SELECT * FROM graves WHERE row_id = ? OR id = ? LIMIT 1').bind(entryId, entryId).first();
+        if (!grave0) return jsonResp({ error: 'Запис не знайдено' }, 404);
+        splitIds(grave0.marriage_ids).forEach(x => mIdSet.add(x));
+        const bIds = splitIds(grave0.birth_ids);
+        if (bIds.length) {
+          birth = await db.prepare('SELECT * FROM births WHERE id = ?').bind(bIds[0]).first();
+          if (birth) splitIds(birth.marriage_ids).forEach(x => mIdSet.add(x));
+        }
+      }
+
+      const mIds = [...mIdSet];
+      const [mById, mByBirth] = await Promise.all([
+        mIds.length ? db.prepare(`SELECT * FROM marriages WHERE id IN (${mIds.map(() => '?').join(',')}) ORDER BY year ASC`).bind(...mIds).all().then(r => r.results || []) : Promise.resolve([]),
+        birth ? db.prepare('SELECT * FROM marriages WHERE groom_birth_id = ? OR bride_birth_id = ? ORDER BY year ASC LIMIT 6').bind(String(birth.id), String(birth.id)).all().then(r => r.results || []) : Promise.resolve([])
+      ]);
+      const seenM = new Set();
+      const marriages = [];
+      for (const m of [...(primaryMarriage ? [primaryMarriage] : []), ...mById, ...mByBirth]) {
+        if (!m || seenM.has(String(m.id))) continue;
+        seenM.add(String(m.id));
+        marriages.push(m);
+      }
+
+      const isBride = entryType === 'marriage' && role === 'bride';
+      const m0 = primaryMarriage || marriages[0] || null;
+      const rootName = birth?.name || (isBride ? m0?.bride_name : m0?.groom_name) || death0?.name || grave0?.name || '—';
+      const rootSurname = birth?.surname || (isBride ? m0?.bride_surname : m0?.groom_surname) || death0?.surname || grave0?.surname || '';
+      const rootYear = birth?.year || null;
+      const rootVillage = birth?.village || (isBride ? m0?.bride_village : m0?.groom_village) || death0?.village || grave0?.cemetery || '';
+
+      // 1) ПРЕДКИ (до 3 поколінь ВВЕРХ)
+      let ancestors = { father: null, mother: null };
+      if (birth && (birth.father_name || birth.mother_name || birth.mother_maiden)) {
+        const [fatherBranch, motherBranch] = await Promise.all([
+          birth.father_name ? buildAncestorBranch(db, vocab, {
+            label: 'Батько',
+            name: birth.father_name,
+            surname: birth.surname,
+            fatherName: birth.ff_name || '',
+            motherName: birth.fm_name || '',
+            motherMaiden: birth.fm_maiden || '',
+            childYear: birth.year || null,
+            village: birth.village || '',
+            isMother: false
+          }, 1, 3) : Promise.resolve(null),
+          (birth.mother_name || birth.mother_maiden) ? buildAncestorBranch(db, vocab, {
+            label: 'Мати',
+            name: birth.mother_name,
+            surname: birth.mother_maiden,
+            fatherName: birth.mf_name || '',
+            motherName: birth.mm_name || '',
+            motherMaiden: birth.mm_maiden || '',
+            childYear: birth.year || null,
+            village: birth.village || '',
+            isMother: true
+          }, 1, 3) : Promise.resolve(null)
+        ]);
+        ancestors = { father: fatherBranch, mother: motherBranch };
+      }
+
+      // 2) НАЩАДКИ (до 3 поколінь ВНИЗ: діти -> онуки -> правнуки)
+      const gen1Map = new Map();
+      if (marriages.length) {
+        const chLists = await Promise.all(marriages.slice(0, 3).map(m => fetchChildrenForMarriage(db, m, 18)));
+        for (const list of chLists) {
+          for (const ch of list) {
+            if (!gen1Map.has(String(ch.id))) gen1Map.set(String(ch.id), ch);
+          }
+        }
+      }
+      const gen1Raw = [...gen1Map.values()].sort((a, b) => (a.year || 9999) - (b.year || 9999));
+
+      const childMIdSet = new Set();
+      gen1Raw.forEach(c => splitIds(c.marriage_ids).forEach(x => childMIdSet.add(x)));
+      const childMIds = [...childMIdSet].slice(0, 30);
+
+      const gpQueries = [];
+      for (const m of marriages.slice(0, 2)) {
+        if (m.groom_surname && m.groom_name && m.bride_surname) {
+          gpQueries.push(
+            db.prepare('SELECT id, name, surname, birth_date, year, village, father_name, mother_name, mother_maiden, marriage_ids FROM births WHERE surname = ? AND ff_name = ? AND fm_maiden = ? ORDER BY year ASC LIMIT 40')
+              .bind(m.groom_surname, m.groom_name, m.bride_surname).all().then(r => ({ side: 'pat', rows: r.results || [] })),
+            db.prepare('SELECT id, name, surname, birth_date, year, village, father_name, mother_name, mother_maiden, marriage_ids FROM births WHERE mother_maiden = ? AND mf_name = ? AND mm_maiden = ? ORDER BY year ASC LIMIT 40')
+              .bind(m.groom_surname, m.groom_name, m.bride_surname).all().then(r => ({ side: 'mat', rows: r.results || [] }))
+          );
+        }
+      }
+
+      const [childMarriagesList, ...gpResults] = await Promise.all([
+        childMIds.length ? db.prepare(`SELECT * FROM marriages WHERE id IN (${childMIds.map(() => '?').join(',')}) ORDER BY year ASC`).bind(...childMIds).all().then(r => r.results || []) : Promise.resolve([]),
+        ...gpQueries
+      ]);
+
+      const childMarriagesById = new Map(childMarriagesList.map(m => [String(m.id), m]));
+      const gen1Nodes = gen1Raw.map(ch => {
+        const cmIds = splitIds(ch.marriage_ids);
+        const cm = cmIds.map(id => childMarriagesById.get(id)).find(Boolean) || null;
+        let spouseLabel = '';
+        if (cm) {
+          const isGr = String(cm.groom_birth_id) === String(ch.id) || (namesMatch(cm.groom_name, ch.name) && surnamesMatch(cm.groom_surname, ch.surname));
+          spouseLabel = isGr
+            ? `${cm.bride_name} ${cm.bride_surname}${cm.year ? ` (${cm.year})` : ''}`
+            : `${cm.groom_name} ${cm.groom_surname}${cm.year ? ` (${cm.year})` : ''}`;
+        }
+        return {
+          id: String(ch.id),
+          name: ch.name,
+          surname: ch.surname,
+          birthDate: ch.birth_date || (ch.year ? String(ch.year) : ''),
+          year: ch.year || null,
+          village: ch.village || '',
+          spouse: spouseLabel,
+          spouseMarriageId: cm ? String(cm.id) : null,
+          _marriage: cm,
+          children: []
+        };
+      });
+
+      const marriedGen1 = gen1Nodes.filter(n => n._marriage).slice(0, 10);
+      const gen2FromMarriages = await Promise.all(marriedGen1.map(n => fetchChildrenForMarriage(db, n._marriage, 15)));
+      const gen2Seen = new Set();
+      const allGen2Nodes = [];
+
+      marriedGen1.forEach((pNode, idx) => {
+        for (const gc of gen2FromMarriages[idx]) {
+          const gid = String(gc.id);
+          if (gen2Seen.has(gid)) continue;
+          gen2Seen.add(gid);
+          const gcNode = {
+            id: gid, name: gc.name, surname: gc.surname,
+            birthDate: gc.birth_date || (gc.year ? String(gc.year) : ''),
+            year: gc.year || null, village: gc.village || '',
+            spouse: '', spouseMarriageId: null,
+            _marriageIds: splitIds(gc.marriage_ids),
+            children: []
+          };
+          pNode.children.push(gcNode);
+          allGen2Nodes.push(gcNode);
+        }
+      });
+
+      for (const res of gpResults) {
+        for (const gc of res.rows) {
+          const gid = String(gc.id);
+          if (gen2Seen.has(gid)) continue;
+          const targetParent = gen1Nodes.find(p => {
+            if (p.year && gc.year && (gc.year - p.year < 15 || gc.year - p.year > 55)) return false;
+            return res.side === 'pat'
+              ? namesMatch(p.name, gc.father_name)
+              : namesMatch(p.name, gc.mother_name);
+          });
+          if (targetParent) {
+            gen2Seen.add(gid);
+            const gcNode = {
+              id: gid, name: gc.name, surname: gc.surname,
+              birthDate: gc.birth_date || (gc.year ? String(gc.year) : ''),
+              year: gc.year || null, village: gc.village || '',
+              spouse: '', spouseMarriageId: null,
+              _marriageIds: splitIds(gc.marriage_ids),
+              children: []
+            };
+            targetParent.children.push(gcNode);
+            allGen2Nodes.push(gcNode);
+          }
+        }
+      }
+
+      const gcMIdSet = new Set();
+      allGen2Nodes.forEach(gc => (gc._marriageIds || []).forEach(x => gcMIdSet.add(x)));
+      const gcMIds = [...gcMIdSet].slice(0, 20);
+      if (gcMIds.length) {
+        const gcMarriages = await db.prepare(`SELECT * FROM marriages WHERE id IN (${gcMIds.map(() => '?').join(',')}) ORDER BY year ASC`).bind(...gcMIds).all().then(r => r.results || []);
+        const gcMMap = new Map(gcMarriages.map(m => [String(m.id), m]));
+        const marriedGen2 = [];
+        for (const gc of allGen2Nodes) {
+          const cm = (gc._marriageIds || []).map(id => gcMMap.get(id)).find(Boolean) || null;
+          if (cm) {
+            const isGr = String(cm.groom_birth_id) === String(gc.id) || (namesMatch(cm.groom_name, gc.name) && surnamesMatch(cm.groom_surname, gc.surname));
+            gc.spouse = isGr
+              ? `${cm.bride_name} ${cm.bride_surname}${cm.year ? ` (${cm.year})` : ''}`
+              : `${cm.groom_name} ${cm.groom_surname}${cm.year ? ` (${cm.year})` : ''}`;
+            gc.spouseMarriageId = String(cm.id);
+            gc._marriage = cm;
+            marriedGen2.push(gc);
+          }
+        }
+        const gen3Lists = await Promise.all(marriedGen2.slice(0, 8).map(gc => fetchChildrenForMarriage(db, gc._marriage, 12)));
+        marriedGen2.slice(0, 8).forEach((gc, idx) => {
+          gc.children = gen3Lists[idx].map(ggc => ({
+            id: String(ggc.id), name: ggc.name, surname: ggc.surname,
+            birthDate: ggc.birth_date || (ggc.year ? String(ggc.year) : ''),
+            year: ggc.year || null, village: ggc.village || '',
+            children: []
+          }));
+        });
+      }
+
+      const cleanDesc = gen1Nodes.map(n => ({
+        id: n.id, name: n.name, surname: n.surname, birthDate: n.birthDate, year: n.year, village: n.village,
+        spouse: n.spouse, spouseMarriageId: n.spouseMarriageId,
+        children: n.children.sort((a, b) => (a.year || 9999) - (b.year || 9999)).map(gc => ({
+          id: gc.id, name: gc.name, surname: gc.surname, birthDate: gc.birthDate, year: gc.year, village: gc.village,
+          spouse: gc.spouse, spouseMarriageId: gc.spouseMarriageId,
+          children: gc.children || []
+        }))
+      }));
+
+      const spouses = marriages.map(m => {
+        const rootIsGroom = (birth && String(m.groom_birth_id) === String(birth.id))
+          || (entryType === 'marriage' && role === 'groom')
+          || (namesMatch(m.groom_name, rootName) && surnamesMatch(m.groom_surname, rootSurname));
+        return {
+          marriageId: String(m.id),
+          marriageDate: m.marriage_date || (m.year ? String(m.year) : ''),
+          marriageYear: m.year || null,
+          role: rootIsGroom ? 'bride' : 'groom',
+          birthId: rootIsGroom ? (m.bride_birth_id || null) : (m.groom_birth_id || null),
+          name: rootIsGroom ? m.bride_name : m.groom_name,
+          surname: rootIsGroom ? m.bride_surname : m.groom_surname,
+          village: rootIsGroom ? m.bride_village : m.groom_village
+        };
+      });
+
+      const depthUp = Math.max(measureAncestorDepth(ancestors.father), measureAncestorDepth(ancestors.mother));
+      const depthDown = measureDescendantDepth(cleanDesc);
+
+      return jsonResp({
+        root: {
+          id: birth ? String(birth.id) : entryId,
+          type: birth ? 'birth' : entryType,
+          name: rootName,
+          surname: rootSurname,
+          birthDate: birth?.birth_date || (birth?.year ? String(birth.year) : '') || grave0?.birth_date || '',
+          deathDate: death0?.death_date || grave0?.death_date || '',
+          year: rootYear,
+          village: rootVillage,
+          house: birth?.house || '',
+          spouses
+        },
+        ancestors,
+        descendants: cleanDesc,
+        depthUp,
+        depthDown
       });
     }
 
