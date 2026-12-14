@@ -10,6 +10,7 @@
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,600;0,700;1,500&display=swap" rel="stylesheet" />
@@ -57,9 +58,12 @@
     .ac-item:hover { background: #FAF8F4; color: #8B3A3A; }
 
     /* === Візуальне родинне дерево (3 покоління вверх + 3 вниз) === */
-    .ft-viewport { position: relative; overflow-x: auto; overflow-y: hidden; padding: 20px 14px 24px; background: radial-gradient(circle at top, #FCFBF8 0%, #F6F1E7 100%); border: 1px solid #E5DFD3; border-radius: 16px; cursor: grab; -webkit-overflow-scrolling: touch; }
+    .ft-wrap-fullscreen { position: fixed !important; inset: 0 !important; z-index: 60 !important; background: #FFFFFF !important; padding: 14px 18px !important; display: flex !important; flex-direction: column !important; gap: 10px !important; }
+    .ft-wrap-fullscreen .ft-viewport { flex: 1 1 auto !important; max-height: none !important; height: auto !important; border-radius: 14px; }
+    .ft-viewport { position: relative; overflow: auto; max-height: 70vh; min-height: 320px; padding: 20px 18px 28px; background: radial-gradient(circle at top, #FCFBF8 0%, #F6F1E7 100%); border: 1px solid #E5DFD3; border-radius: 16px; cursor: grab; -webkit-overflow-scrolling: touch; }
     .ft-viewport:active { cursor: grabbing; }
-    .ft-canvas { display: inline-flex; flex-direction: column; align-items: center; min-width: 100%; transform-origin: top center; transition: transform 0.15s ease; }
+    .ft-sizer { position: relative; margin: 0 auto; }
+    .ft-canvas { display: inline-flex; flex-direction: column; align-items: center; transform-origin: top left; transition: transform 0.12s ease; }
 
     /* Вузли дерева */
     .ft-node { width: 158px; padding: 8px 10px; border-radius: 12px; background: #FFFFFF; border: 1px solid #DDD4C3; text-align: left; position: relative; box-shadow: 0 2px 6px rgba(30,36,43,0.04); transition: border-color 0.15s, box-shadow 0.15s, transform 0.15s; }
@@ -136,6 +140,7 @@
       </nav>
 
       <div class="flex items-center gap-2">
+        <div id="auth-header-slot" class="flex items-center gap-1.5"></div>
         <button id="header-search-btn" type="button" class="lg:hidden inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-ivory text-ink border border-borderwarm">
           <i data-lucide="search" class="w-3.5 h-3.5 text-burgundy"></i>
           <span>Пошук</span>
@@ -198,6 +203,23 @@
   </div>
   </footer>
 
+
+  <!-- Модальне вікно входу в Кабінет дослідника (Google) -->
+  <div id="auth-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-ink/45 backdrop-blur-xs p-4">
+    <div class="bg-white rounded-2xl border border-borderwarm shadow-xl w-full max-w-md overflow-hidden">
+      <div class="px-5 py-4 border-b border-borderwarm bg-parchment/70 flex items-center justify-between gap-3">
+        <h3 class="font-serif text-lg font-bold text-ink flex items-center gap-2"><i data-lucide="bookmark" class="w-4 h-4 text-burgundy"></i>Кабінет дослідника</h3>
+        <button id="auth-close-btn" type="button" class="p-1.5 rounded-lg text-muted hover:text-ink hover:bg-ivory"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <div class="p-5 sm:p-6 space-y-4">
+        <p class="text-sm text-ink/85 leading-relaxed">Увійдіть через свій Google-акаунт, щоб зберігати <strong>обрані картки</strong> з мітками та додавати <strong>приватні нотатки</strong> до будь-якого поля — їх бачитимете лише ви на всіх ваших пристроях.</p>
+        <div id="google-signin-mount" class="flex justify-center min-h-[44px]"></div>
+        <p id="auth-modal-hint" class="text-xs text-muted text-center"></p>
+        <p id="auth-modal-err" class="text-xs text-burgundy text-center hidden"></p>
+      </div>
+    </div>
+  </div>
+
   <!-- Модальне вікно повідомлення про помилку -->
   <div id="report-error-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-ink/45 backdrop-blur-xs p-4">
     <div class="bg-white rounded-2xl border border-borderwarm shadow-xl w-full max-w-lg overflow-hidden">
@@ -258,6 +280,10 @@
       treeLoading: false,
       treeKey: '',
       treeZoom: 1,
+      treeFullscreen: false,
+      auth: { user: null, googleClientId: '', checked: false },
+      cardCabinet: { key: '', bookmark: null, notes: [], editingNoteId: null },
+      cabinet: { tab: 'bookmarks', tagFilter: 'all', noteQuery: '', bookmarks: [], notes: [], loaded: false },
       treeError: '',
       admin: { key: sessionStorage.getItem('kv_admin_key') || '', tab: 'reports', status: 'all', items: [], counts: { all: 0, new: 0, in_progress: 0, fixed: 0, rejected: 0 }, msgStatus: 'all', messages: [], msgCounts: { all: 0, new: 0, replied: 0, archived: 0 }, loaded: false, error: '' },
       personTab: 'timeline',
@@ -1544,7 +1570,7 @@
       const spouses = r.spouses || [];
 
       return `
-        <div class="space-y-3">
+        <div id="ft-wrapper" class="space-y-3 ${state.treeFullscreen ? 'ft-wrap-fullscreen' : ''}">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="flex flex-wrap items-center gap-2">
               <h3 class="font-serif text-lg font-bold text-ink flex items-center gap-2">
@@ -1560,6 +1586,10 @@
               <span id="ft-zoom-label" class="text-xs font-mono text-muted w-11 text-center">${Math.round((state.treeZoom || 1) * 100)}%</span>
               <button type="button" id="ft-zoom-in" class="px-2.5 py-1 rounded-lg border border-borderwarm bg-white text-xs font-bold hover:border-burgundy" title="Збільшити">+</button>
               <button type="button" id="ft-zoom-reset" class="px-2.5 py-1 rounded-lg border border-borderwarm bg-white text-xs font-semibold text-muted hover:text-ink hover:border-burgundy">100%</button>
+              <button type="button" id="ft-fullscreen-btn" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-borderwarm bg-parchment text-xs font-semibold text-ink hover:border-burgundy hover:text-burgundy" title="${state.treeFullscreen ? 'Згорнути (Esc)' : 'Розгорнути на весь екран'}">
+                <i data-lucide="${state.treeFullscreen ? 'minimize-2' : 'maximize-2'}" class="w-3.5 h-3.5"></i>
+                <span class="hidden sm:inline">${state.treeFullscreen ? 'Згорнути' : 'На весь екран'}</span>
+              </button>
             </div>
           </div>
 
@@ -1570,7 +1600,8 @@
           </div>
 
           <div id="ft-viewport" class="ft-viewport">
-            <div id="ft-canvas" class="ft-canvas" style="transform: scale(${state.treeZoom || 1});">
+            <div id="ft-sizer" class="ft-sizer">
+              <div id="ft-canvas" class="ft-canvas" style="transform: scale(${state.treeZoom || 1});">
               ${hasAncestors ? `
                 <div class="ft-up-parents">
                   ${tree.ancestors.father ? `<div class="ft-up-col">${renderAncestorSubtree(tree.ancestors.father, 1)}</div>` : ''}
@@ -1615,10 +1646,27 @@
               ${(!hasAncestors && !hasDescendants && !spouses.length) ? `
                 <p class="text-xs text-muted mt-4">Для цієї особи поки немає прив'язаних батьків або нащадків — скористайтеся пошуком, щоб знайти пов'язані записи.</p>
               ` : ''}
+              </div>
             </div>
           </div>
         </div>
       `;
+    }
+
+    function syncTreeCanvasSize(centerAfter = false) {
+      const vp = document.getElementById('ft-viewport');
+      const sz = document.getElementById('ft-sizer');
+      const cv = document.getElementById('ft-canvas');
+      if (!vp || !sz || !cv) return;
+      const z = state.treeZoom || 1;
+      const natW = cv.offsetWidth || cv.scrollWidth || 300;
+      const natH = cv.offsetHeight || cv.scrollHeight || 200;
+      sz.style.width = `${Math.ceil(natW * z)}px`;
+      sz.style.height = `${Math.ceil(natH * z)}px`;
+      cv.style.transform = `scale(${z})`;
+      if (centerAfter) {
+        if (vp.scrollWidth > vp.clientWidth) vp.scrollLeft = Math.round((vp.scrollWidth - vp.clientWidth) / 2);
+      }
     }
 
     async function ensureTreeData() {
@@ -1838,6 +1886,8 @@
           ${children.length ? `<div><p class="text-xs font-bold uppercase text-muted mb-2">Діти (${children.length})</p><div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">${children.map(ch => `<button type="button" data-open-person="${esc(ch.id)}" class="open-person-btn text-left p-3 rounded-xl border border-borderwarm bg-parchment/60 card-hover"><p class="text-sm font-semibold">${esc(ch.name)} ${esc(ch.surname)}</p><p class="text-xs text-muted">${esc(ch.birth_date || ch.year)} · #${esc(ch.id)}</p></button>`).join('')}</div></div>` : ''}
           ${siblings.length ? `<div><p class="text-xs font-bold uppercase text-muted mb-2">Брати і сестри (${siblings.length})</p><div class="grid grid-cols-1 sm:grid-cols-4 gap-2.5">${siblings.map(sib => `<button type="button" data-open-person="${esc(sib.id)}" class="open-person-btn text-left p-3 rounded-xl border border-borderwarm bg-white card-hover"><p class="text-sm font-semibold">${esc(sib.name)} ${esc(sib.surname)}</p><p class="text-xs text-muted">${esc(sib.birth_date || sib.year)} · #${esc(sib.id)}</p></button>`).join('')}</div></div>` : ''}
         </div>`;
+      } else if (state.personTab === 'notes') {
+        body = renderPersonNotesTab();
       } else {
         body = `<div class="bg-white rounded-2xl border border-borderwarm p-5 sm:p-6 shadow-sm grid grid-cols-1 sm:grid-cols-2 gap-3.5">
           ${[
@@ -1869,13 +1919,14 @@
                 </div>
               </div>
               <div class="self-start flex flex-wrap items-center gap-2">
+                <button id="toggle-bookmark-btn" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-semibold transition-colors ${state.cardCabinet.bookmark ? 'bg-ochreLight border-ochre/50 text-ochre' : 'bg-parchment border-borderwarm text-ink hover:border-ochre hover:text-ochre'}"><i data-lucide="star" class="w-3.5 h-3.5 ${state.cardCabinet.bookmark ? 'fill-current' : ''}"></i>${state.cardCabinet.bookmark ? 'В обраному' : 'В обране'}</button>
                 <button id="open-report-error-btn" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-parchment border border-borderwarm text-ink text-xs font-semibold hover:border-burgundy hover:text-burgundy transition-colors"><i data-lucide="flag" class="w-3.5 h-3.5 text-burgundy"></i>Знайшли помилку?</button>
                 <button id="copy-person-cite" type="button" class="px-4 py-2 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy/90 transition-colors">Скопіювати посилання</button>
               </div>
             </div>
           </section>
           <nav class="bg-white rounded-xl border border-borderwarm px-2 flex overflow-x-auto">
-            ${[['timeline', 'Хронологія та повні документи'], ['family', 'Родина і дерево'], ['links', 'Документи та ID']].map(([tid, lab]) => `
+            ${[['timeline', 'Хронологія та повні документи'], ['family', 'Родина і дерево'], ['links', 'Документи та ID'], ['notes', `Мої нотатки${state.cardCabinet.notes.length ? ` (${state.cardCabinet.notes.length})` : ''}`]].map(([tid, lab]) => `
               <button type="button" data-ptab="${tid}" class="ptab-btn px-4 py-3 text-sm font-semibold whitespace-nowrap ${state.personTab === tid ? 'tab-active' : 'text-muted hover:text-ink'}">${lab}</button>
             `).join('')}
           </nav>
@@ -1941,10 +1992,13 @@
     }
 
     function initReportModalEvents() {
+      document.getElementById('auth-close-btn')?.addEventListener('click', closeAuthModal);
+      document.getElementById('auth-modal')?.addEventListener('click', e => { if (e.target.id === 'auth-modal') closeAuthModal(); });
       document.getElementById('rem-close-btn')?.addEventListener('click', closeReportModal);
       document.getElementById('rem-cancel-btn')?.addEventListener('click', closeReportModal);
       document.getElementById('report-error-modal')?.addEventListener('click', e => {
         if (e.target.id === 'report-error-modal') closeReportModal();
+        closeAuthModal();
       });
       document.querySelectorAll('.rem-cat-btn').forEach(btn => btn.addEventListener('click', () => {
         _reportCtx.category = btn.dataset.rcat;
@@ -2220,6 +2274,395 @@
       });
     }
 
+
+    // ==================== АВТОРИЗАЦІЯ (GOOGLE) ТА КАБІНЕТ ДОСЛІДНИКА ====================
+    const CABINET_TAGS = ['Лінія батька', 'Лінія матері', 'Рідня / свідки', 'Перевірити', 'Інше'];
+    const NOTE_FIELDS = [
+      ['general', 'Загальна нотатка'],
+      ['birth', 'Народження'],
+      ['parents', 'Батьки / родина'],
+      ['marriage', 'Шлюб'],
+      ['death', 'Смерть'],
+      ['grave', "Пам'ятник"],
+      ['source', 'Джерело / скан']
+    ];
+    const NOTE_FIELD_MAP = Object.fromEntries(NOTE_FIELDS);
+
+    function renderAuthHeader() {
+      const slot = document.getElementById('auth-header-slot');
+      if (!slot) return;
+      const u = state.auth.user;
+      if (u) {
+        const firstName = (u.name || 'Кабінет').split(' ')[0];
+        slot.innerHTML = `
+          <button id="hdr-cabinet-btn" type="button" class="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-xl border ${state.route === 'cabinet' ? 'border-burgundy bg-burgundyLight text-burgundy' : 'border-borderwarm bg-parchment hover:border-burgundy text-ink'} text-xs font-semibold transition-colors">
+            ${u.picture ? `<img src="${esc(u.picture)}" alt="" class="w-5 h-5 rounded-full object-cover" referrerpolicy="no-referrer" />` : `<span class="w-5 h-5 rounded-full bg-burgundy text-white flex items-center justify-center text-[10px] font-bold">${esc((u.name || 'Д')[0].toUpperCase())}</span>`}
+            <span class="hidden sm:inline max-w-[110px] truncate">${esc(firstName)}</span>
+          </button>
+        `;
+        document.getElementById('hdr-cabinet-btn')?.addEventListener('click', () => navigate('cabinet'));
+      } else {
+        slot.innerHTML = `
+          <button id="hdr-login-btn" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-borderwarm bg-white hover:border-burgundy hover:text-burgundy text-xs font-semibold text-ink transition-colors">
+            <i data-lucide="user" class="w-3.5 h-3.5 text-burgundy"></i>
+            <span>Увійти</span>
+          </button>
+        `;
+        document.getElementById('hdr-login-btn')?.addEventListener('click', openAuthModal);
+        lucide.createIcons();
+      }
+    }
+
+    async function checkAuthSession() {
+      try {
+        const res = await apiGet('auth/me');
+        state.auth.user = res.user || null;
+        state.auth.googleClientId = res.googleClientId || '';
+      } catch {
+        state.auth.user = null;
+      } finally {
+        state.auth.checked = true;
+        renderAuthHeader();
+      }
+    }
+
+    async function handleGoogleCredential(response) {
+      const errEl = document.getElementById('auth-modal-err');
+      if (errEl) errEl.classList.add('hidden');
+      try {
+        const res = await apiPost('auth/google', { credential: response.credential });
+        state.auth.user = res.user;
+        closeAuthModal();
+        renderAuthHeader();
+        showToast(`Вітаємо, ${res.user.name}! Кабінет дослідника відкрито.`);
+        state.cardCabinet.key = '';
+        state.cabinet.loaded = false;
+        if (state.route === 'person') {
+          await loadCardCabinet();
+          document.getElementById('app-root').innerHTML = renderPersonPage();
+          bindPersonEvents();
+          lucide.createIcons();
+        } else if (state.route === 'cabinet') {
+          await loadCabinetData();
+        }
+      } catch (err) {
+        if (errEl) { errEl.textContent = err.message || 'Помилка входу через Google'; errEl.classList.remove('hidden'); }
+      }
+    }
+
+    function openAuthModal() {
+      const modal = document.getElementById('auth-modal');
+      if (!modal) return;
+      const mount = document.getElementById('google-signin-mount');
+      const hint = document.getElementById('auth-modal-hint');
+      const errEl = document.getElementById('auth-modal-err');
+      errEl.classList.add('hidden');
+      mount.innerHTML = '';
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      lucide.createIcons();
+
+      if (window.__DEMO_AUTH_MODE__) {
+        hint.textContent = 'Інтерактивне прев\'ю Canvas — натисніть для тестового входу дослідника:';
+        mount.innerHTML = `<button id="demo-google-login-btn" type="button" class="inline-flex items-center gap-2.5 px-5 py-2.5 rounded-xl bg-white border border-borderwarm shadow-sm hover:border-burgundy text-sm font-semibold text-ink"><span class="w-5 h-5 rounded-full bg-[#4285F4] text-white flex items-center justify-center text-xs font-bold">G</span>Демо-вхід дослідника (Google)</button>`;
+        document.getElementById('demo-google-login-btn')?.addEventListener('click', () => handleGoogleCredential({ credential: 'demo-token' }));
+        return;
+      }
+
+      if (!state.auth.googleClientId) {
+        hint.textContent = 'Вхід через Google буде активний одразу після додавання змінної GOOGLE_CLIENT_ID у налаштуваннях Cloudflare Pages.';
+        return;
+      }
+
+      hint.textContent = 'Натисніть кнопку нижче, щоб безпечно увійти через Google';
+      const tryRenderGsi = (tries = 0) => {
+        if (window.google && window.google.accounts && window.google.accounts.id) {
+          window.google.accounts.id.initialize({
+            client_id: state.auth.googleClientId,
+            callback: handleGoogleCredential
+          });
+          window.google.accounts.id.renderButton(mount, {
+            theme: 'outline', size: 'large', text: 'signin_with', shape: 'pill', locale: 'uk', width: 280
+          });
+        } else if (tries < 20) {
+          setTimeout(() => tryRenderGsi(tries + 1), 150);
+        } else {
+          hint.textContent = 'Не вдалося завантажити кнопку Google (перевірте блокувальник скриптів).';
+        }
+      };
+      tryRenderGsi();
+    }
+
+    function closeAuthModal() {
+      const modal = document.getElementById('auth-modal');
+      if (!modal) return;
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function getCurrentCardIdentity() {
+      const p = state.personData;
+      if (!p) return null;
+      const d = p.display || {};
+      return {
+        entryType: p.birth ? 'birth' : (p.entryType || 'birth'),
+        entryId: p.birth ? String(p.birth.id) : String(p.entryId || ''),
+        personLabel: `${d.name || ''} ${d.surname || ''}`.trim() || 'Картка особи',
+        metaText: `${d.village || ''}${d.birthDate ? ` · ${d.birthDate}` : ''}${d.deathDate ? ` — ${d.deathDate}` : ''}`.replace(/^ · /, '')
+      };
+    }
+
+    async function loadCardCabinet() {
+      const idn = getCurrentCardIdentity();
+      if (!idn || !idn.entryId) return;
+      const key = `${idn.entryType}:${idn.entryId}`;
+      if (!state.auth.user) {
+        state.cardCabinet = { key, bookmark: null, notes: [], editingNoteId: null };
+        return;
+      }
+      try {
+        const res = await apiGet(`cabinet/card?type=${encodeURIComponent(idn.entryType)}&id=${encodeURIComponent(idn.entryId)}`);
+        state.cardCabinet = { key, bookmark: res.bookmark || null, notes: res.notes || [], editingNoteId: null };
+      } catch {
+        state.cardCabinet = { key, bookmark: null, notes: [], editingNoteId: null };
+      }
+    }
+
+    function renderPersonNotesTab() {
+      if (!state.auth.user) {
+        return `
+          <div class="bg-white rounded-2xl border border-borderwarm p-6 sm:p-8 shadow-sm text-center space-y-3">
+            <div class="w-12 h-12 rounded-2xl bg-burgundyLight text-burgundy mx-auto flex items-center justify-center"><i data-lucide="notebook-pen" class="w-6 h-6"></i></div>
+            <h3 class="font-serif text-xl font-bold text-ink">Ваші приватні нотатки дослідника</h3>
+            <p class="text-sm text-muted max-w-md mx-auto">Увійдіть через Google, щоб додавати власні помітки до будь-якого поля цієї картки (народження, батьки, шлюб, джерела) та зберігати її в особистому архіві. Нотатки бачитимете лише ви.</p>
+            <button type="button" id="notes-tab-login-btn" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy/90">Увійти через Google</button>
+          </div>
+        `;
+      }
+      const cc = state.cardCabinet;
+      const bm = cc.bookmark;
+      const editNote = cc.editingNoteId ? cc.notes.find(n => n.id === cc.editingNoteId) : null;
+
+      return `
+        <div class="bg-white rounded-2xl border border-borderwarm p-5 sm:p-6 shadow-sm space-y-5">
+          <!-- Блок обраної картки та мітки -->
+          <div class="p-4 rounded-xl bg-parchment/70 border border-borderwarm flex flex-wrap items-center justify-between gap-3">
+            <div class="space-y-1">
+              <p class="text-xs font-bold uppercase text-muted">Збереження в Кабінеті дослідника</p>
+              <p class="text-sm text-ink">${bm ? `Картка в обраному${bm.tag ? ` · мітка: <strong class="text-burgundy">${esc(bm.tag)}</strong>` : ''}` : 'Додайте цю картку в обрані, щоб швидко повертатися до неї'}</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <select id="card-bm-tag" class="px-3 py-1.5 rounded-xl border border-borderwarm bg-white text-xs font-semibold">
+                <option value="">Без мітки</option>
+                ${CABINET_TAGS.map(t => `<option value="${esc(t)}" ${bm && bm.tag === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}
+              </select>
+              <button type="button" id="card-bm-save-btn" class="px-3.5 py-1.5 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy/90">${bm ? 'Оновити мітку' : '★ Додати в обране'}</button>
+              ${bm ? `<button type="button" id="card-bm-remove-btn" class="px-3 py-1.5 rounded-xl border border-borderwarm bg-white text-xs font-semibold text-muted hover:text-burgundy">Прибрати</button>` : ''}
+            </div>
+          </div>
+
+          <!-- Форма додавання / редагування нотатки -->
+          <form id="card-note-form" class="p-4 rounded-xl border border-borderwarm bg-white space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <p class="text-xs font-bold uppercase text-burgundy">${editNote ? 'Редагування нотатки' : 'Додати приватну нотатку'}</p>
+              <select id="cn-field" class="px-3 py-1.5 rounded-lg border border-borderwarm bg-parchment/50 text-xs font-semibold">
+                ${NOTE_FIELDS.map(([k, lab]) => `<option value="${k}" ${(editNote ? editNote.field_key : 'general') === k ? 'selected' : ''}>Поле: ${lab}</option>`).join('')}
+              </select>
+            </div>
+            <textarea id="cn-text" rows="3" required placeholder="Ваша особиста помітка: гіпотеза про родинний зв'язок, номер справи в архіві, спогади рідних..." class="w-full px-3.5 py-2.5 rounded-xl border border-borderwarm bg-parchment/40 text-sm focus:outline-none focus:border-burgundy focus:bg-white">${editNote ? esc(editNote.note_text) : ''}</textarea>
+            <div class="flex items-center justify-end gap-2">
+              ${editNote ? `<button type="button" id="cn-cancel-edit" class="px-3.5 py-1.5 rounded-xl border border-borderwarm text-xs font-semibold text-muted">Скасувати</button>` : ''}
+              <button type="submit" class="px-4 py-2 rounded-xl bg-sage text-white text-xs font-semibold hover:opacity-90">${editNote ? 'Зберегти зміни' : 'Зберегти нотатку'}</button>
+            </div>
+          </form>
+
+          <!-- Список існуючих нотаток -->
+          <div class="space-y-2.5">
+            <p class="text-xs font-bold uppercase text-muted">Збережені нотатки до цієї картки (${cc.notes.length})</p>
+            ${cc.notes.length ? cc.notes.map(n => `
+              <div class="p-4 rounded-xl border border-borderwarm bg-parchment/45 space-y-2">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div class="flex items-center gap-2">
+                    <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-ochreLight text-ochre">${esc(NOTE_FIELD_MAP[n.field_key] || n.field_key)}</span>
+                    <span class="text-[11px] text-muted">${esc(n.updated_at || '')}</span>
+                  </div>
+                  <div class="flex items-center gap-1.5">
+                    <button type="button" data-edit-note="${n.id}" class="cn-edit-btn px-2 py-1 rounded-lg bg-white border border-borderwarm text-[11px] font-semibold text-ink hover:border-burgundy">Редагувати</button>
+                    <button type="button" data-del-note="${n.id}" class="cn-del-btn px-2 py-1 rounded-lg bg-white border border-borderwarm text-[11px] font-semibold text-muted hover:text-burgundy hover:border-burgundy">Видалити</button>
+                  </div>
+                </div>
+                <p class="text-sm text-ink whitespace-pre-wrap">${esc(n.note_text)}</p>
+              </div>
+            `).join('') : '<p class="text-xs text-muted">У вас ще немає нотаток для цієї особи.</p>'}
+          </div>
+        </div>
+      `;
+    }
+
+    async function loadCabinetData() {
+      if (!state.auth.user) return;
+      try {
+        const res = await apiGet('cabinet');
+        state.cabinet.bookmarks = res.bookmarks || [];
+        state.cabinet.notes = res.notes || [];
+        state.cabinet.loaded = true;
+      } catch (err) {
+        showToast('Помилка завантаження кабінету: ' + err.message);
+      }
+      if (state.route === 'cabinet') {
+        document.getElementById('app-root').innerHTML = renderCabinetPage();
+        bindCabinetEvents();
+        lucide.createIcons();
+      }
+    }
+
+    function renderCabinetPage() {
+      const u = state.auth.user;
+      if (!u) {
+        return `
+          <div class="max-w-lg mx-auto bg-white rounded-2xl border border-borderwarm p-7 sm:p-9 shadow-sm text-center space-y-4">
+            <div class="w-14 h-14 rounded-2xl bg-burgundyLight text-burgundy mx-auto flex items-center justify-center"><i data-lucide="bookmark" class="w-7 h-7"></i></div>
+            <h1 class="font-serif text-2xl font-bold text-ink">Кабінет дослідника</h1>
+            <p class="text-sm text-muted leading-relaxed">Увійдіть через Google, щоб мати власний приватний архів: зберігати обрані картки предків із мітками та вести особисті нотатки до будь-яких записів порталу.</p>
+            <button type="button" id="cab-login-btn" class="px-5 py-2.5 rounded-xl bg-burgundy text-white text-sm font-semibold hover:bg-burgundy/90">Увійти через Google</button>
+          </div>
+        `;
+      }
+      const c = state.cabinet;
+      const notesCountByCard = {};
+      c.notes.forEach(n => { const k = `${n.entry_type}:${n.entry_id}`; notesCountByCard[k] = (notesCountByCard[k] || 0) + 1; });
+      const filteredBm = c.tagFilter === 'all' ? c.bookmarks : c.bookmarks.filter(b => (b.tag || 'Без мітки') === c.tagFilter);
+      const q = (c.noteQuery || '').toLowerCase().trim();
+      const filteredNotes = q ? c.notes.filter(n => (n.note_text || '').toLowerCase().includes(q) || (n.person_label || '').toLowerCase().includes(q)) : c.notes;
+      const typeLab = { birth: 'Народження', marriage: 'Шлюб', death: 'Смерть', grave: "Пам'ятник" };
+
+      return `
+        <div class="space-y-5">
+          <section class="bg-white rounded-2xl border border-borderwarm p-5 sm:p-6 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div class="flex items-center gap-3.5">
+              ${u.picture ? `<img src="${esc(u.picture)}" alt="" class="w-14 h-14 rounded-2xl object-cover border border-borderwarm" referrerpolicy="no-referrer" />` : `<div class="w-14 h-14 rounded-2xl bg-burgundy text-white flex items-center justify-center font-serif text-2xl font-bold">${esc((u.name || 'Д')[0].toUpperCase())}</div>`}
+              <div>
+                <h1 class="font-serif text-2xl font-bold text-ink">${esc(u.name || 'Дослідник')}</h1>
+                <p class="text-xs text-muted">${esc(u.email || '')} · Обраних карток: <strong>${c.bookmarks.length}</strong> · Приватних нотаток: <strong>${c.notes.length}</strong></p>
+              </div>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button type="button" id="cab-export-btn" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sageLight text-sage text-xs font-semibold hover:bg-sage hover:text-white transition-colors"><i data-lucide="download" class="w-3.5 h-3.5"></i>Експорт архіву (JSON)</button>
+              <button type="button" id="cab-logout-btn" class="px-3.5 py-2 rounded-xl border border-borderwarm text-xs font-semibold text-muted hover:text-burgundy">Вийти</button>
+            </div>
+          </section>
+
+          <nav class="bg-white rounded-xl border border-borderwarm px-2 flex">
+            <button type="button" data-ctab="bookmarks" class="cab-tab-btn px-4 py-3 text-sm font-semibold ${c.tab === 'bookmarks' ? 'tab-active' : 'text-muted hover:text-ink'}">Обрані картки (${c.bookmarks.length})</button>
+            <button type="button" data-ctab="notes" class="cab-tab-btn px-4 py-3 text-sm font-semibold ${c.tab === 'notes' ? 'tab-active' : 'text-muted hover:text-ink'}">Усі мої нотатки (${c.notes.length})</button>
+          </nav>
+
+          ${c.tab === 'bookmarks' ? `
+            <div class="space-y-4">
+              <div class="flex flex-wrap gap-1.5">
+                ${['all', ...CABINET_TAGS, 'Без мітки'].map(t => `
+                  <button type="button" data-ctag="${esc(t)}" class="cab-tag-btn px-3 py-1.5 rounded-xl text-xs font-semibold border border-borderwarm ${c.tagFilter === t ? 'pill-active' : 'bg-white text-ink hover:border-burgundy'}">${t === 'all' ? 'Усі мітки' : esc(t)}</button>
+                `).join('')}
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                ${filteredBm.length ? filteredBm.map(b => {
+                  const nCnt = notesCountByCard[`${b.entry_type}:${b.entry_id}`] || 0;
+                  return `
+                    <div class="bg-white rounded-2xl border border-borderwarm p-4 shadow-sm flex flex-col justify-between gap-3 card-hover">
+                      <div>
+                        <div class="flex items-center justify-between gap-2">
+                          <span class="px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-ivory text-muted">${typeLab[b.entry_type] || b.entry_type} #${esc(b.entry_id)}</span>
+                          ${b.tag ? `<span class="px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-burgundyLight text-burgundy">${esc(b.tag)}</span>` : ''}
+                        </div>
+                        <p class="font-serif text-lg font-bold text-ink mt-1.5">${esc(b.person_label || '—')}</p>
+                        ${b.meta_text ? `<p class="text-xs text-muted mt-0.5">${esc(b.meta_text)}</p>` : ''}
+                        ${nCnt ? `<p class="text-[11px] text-sage font-semibold mt-1.5">📝 Нотаток: ${nCnt}</p>` : ''}
+                      </div>
+                      <div class="flex items-center justify-between gap-2 pt-2 border-t border-borderwarm/60">
+                        <button type="button" data-open-cab-type="${esc(b.entry_type)}" data-open-cab-id="${esc(b.entry_id)}" class="open-cab-card-btn px-3 py-1.5 rounded-lg bg-parchment border border-borderwarm text-xs font-semibold text-burgundy hover:border-burgundy">Відкрити картку →</button>
+                        <button type="button" data-rm-bm-type="${esc(b.entry_type)}" data-rm-bm-id="${esc(b.entry_id)}" class="cab-rm-bm-btn text-xs text-muted hover:text-burgundy">Прибрати</button>
+                      </div>
+                    </div>
+                  `;
+                }).join('') : '<div class="sm:col-span-2 lg:col-span-3 bg-white rounded-2xl border border-borderwarm p-8 text-center text-sm text-muted">Обраних карток у цій категорії ще немає. Відкрийте будь-яку особу та натисніть «★ В обране».</div>'}
+              </div>
+            </div>
+          ` : `
+            <div class="space-y-3">
+              <input id="cab-note-search" type="text" value="${esc(c.noteQuery || '')}" placeholder="Пошук по ваших нотатках або іменах..." class="w-full max-w-md px-3.5 py-2 rounded-xl border border-borderwarm bg-white text-sm focus:outline-none focus:border-burgundy" />
+              <div class="space-y-2.5">
+                ${filteredNotes.length ? filteredNotes.map(n => `
+                  <div class="bg-white rounded-2xl border border-borderwarm p-4 sm:p-5 shadow-sm space-y-2">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                      <div class="flex flex-wrap items-center gap-2">
+                        <span class="font-semibold text-sm text-ink">${esc(n.person_label || 'Картка')}</span>
+                        <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-ochreLight text-ochre">${esc(NOTE_FIELD_MAP[n.field_key] || n.field_key)}</span>
+                        <span class="text-xs text-muted">${esc(n.updated_at || '')}</span>
+                      </div>
+                      <button type="button" data-open-cab-type="${esc(n.entry_type)}" data-open-cab-id="${esc(n.entry_id)}" data-open-cab-tab="notes" class="open-cab-card-btn px-2.5 py-1 rounded-lg bg-parchment border border-borderwarm text-xs font-semibold text-burgundy hover:border-burgundy">До картки →</button>
+                    </div>
+                    <p class="text-sm text-ink whitespace-pre-wrap">${esc(n.note_text)}</p>
+                  </div>
+                `).join('') : '<div class="bg-white rounded-2xl border border-borderwarm p-8 text-center text-sm text-muted">Нотаток не знайдено.</div>'}
+              </div>
+            </div>
+          `}
+        </div>
+      `;
+    }
+
+    function bindCabinetEvents() {
+      document.getElementById('cab-login-btn')?.addEventListener('click', openAuthModal);
+      document.getElementById('cab-logout-btn')?.addEventListener('click', async () => {
+        await apiPost('auth/logout', {}).catch(() => {});
+        state.auth.user = null;
+        state.cabinet.loaded = false;
+        state.cardCabinet = { key: '', bookmark: null, notes: [], editingNoteId: null };
+        renderAuthHeader();
+        showToast('Ви вийшли з Кабінету дослідника');
+        document.getElementById('app-root').innerHTML = renderCabinetPage();
+        bindCabinetEvents();
+        lucide.createIcons();
+      });
+      document.getElementById('cab-export-btn')?.addEventListener('click', () => {
+        const data = { exportedAt: new Date().toISOString(), user: state.auth.user?.name, bookmarks: state.cabinet.bookmarks, notes: state.cabinet.notes };
+        const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json;charset=utf-8;' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `kamianka_my_research_${new Date().toISOString().slice(0,10)}.json`;
+        a.click();
+      });
+      document.querySelectorAll('.cab-tab-btn').forEach(b => b.addEventListener('click', () => {
+        state.cabinet.tab = b.dataset.ctab;
+        document.getElementById('app-root').innerHTML = renderCabinetPage();
+        bindCabinetEvents();
+        lucide.createIcons();
+      }));
+      document.querySelectorAll('.cab-tag-btn').forEach(b => b.addEventListener('click', () => {
+        state.cabinet.tagFilter = b.dataset.ctag;
+        document.getElementById('app-root').innerHTML = renderCabinetPage();
+        bindCabinetEvents();
+        lucide.createIcons();
+      }));
+      document.getElementById('cab-note-search')?.addEventListener('input', e => {
+        state.cabinet.noteQuery = e.target.value;
+        const pos = e.target.selectionStart;
+        document.getElementById('app-root').innerHTML = renderCabinetPage();
+        bindCabinetEvents();
+        lucide.createIcons();
+        const inp = document.getElementById('cab-note-search');
+        if (inp) { inp.focus(); inp.setSelectionRange(pos, pos); }
+      });
+      document.querySelectorAll('.open-cab-card-btn').forEach(b => b.addEventListener('click', () => {
+        navigate('person', { type: b.dataset.openCabType || 'birth', id: b.dataset.openCabId, tab: b.dataset.openCabTab || 'timeline' });
+      }));
+      document.querySelectorAll('.cab-rm-bm-btn').forEach(b => b.addEventListener('click', async () => {
+        await apiPost('cabinet/bookmark', { entryType: b.dataset.rmBmType, entryId: b.dataset.rmBmId, action: 'remove' });
+        showToast('Картку прибрано з обраного');
+        loadCabinetData();
+      }));
+    }
+
     function renderAboutPage() {
       const s = state.stats;
       const topics = ['Питання по родоводу', 'Передати фото / матеріали', 'Долучитися до індексації', 'Пропозиція щодо порталу', 'Інше'];
@@ -2401,6 +2844,7 @@
 
     // ==================== НАВІГАЦІЯ ТА РЕНДЕР ОБОЛОНКИ ====================
     async function navigate(route, params) {
+      if (state.treeFullscreen) { state.treeFullscreen = false; document.body.style.overflow = ''; }
       if (route === 'person' && state.route !== 'person') state.prevRoute = state.route;
       state.route = route;
       if (route === 'person' && params && params.id) {
@@ -2454,6 +2898,7 @@
           const pt = state.profileTarget;
           const qs = new URLSearchParams({ type: pt.type || 'birth', id: pt.id, role: pt.role || '' });
           state.personData = await apiGet(`profile?${qs.toString()}`);
+          await loadCardCabinet();
         }
 
         if (state.route === 'home') {
@@ -2476,6 +2921,10 @@
           root.innerHTML = renderVillagesPage();
           bindVillagesEvents();
           initDecadeChart('villages-decade-chart');
+        } else if (state.route === 'cabinet') {
+          root.innerHTML = renderCabinetPage();
+          bindCabinetEvents();
+          if (state.auth.user && !state.cabinet.loaded) loadCabinetData();
         } else if (state.route === 'admin') {
           root.innerHTML = renderAdminPage();
           bindAdminEvents();
@@ -2554,31 +3003,44 @@
           scope: 'person'
         });
       }));
-      // Масштабування дерева + перетягування мишею
+      // Масштабування дерева (до 180%), 2D-перетягування (вліво/вправо + вверх/вниз) та повний екран
       const applyTreeZoom = z => {
-        state.treeZoom = Math.max(0.55, Math.min(1.4, Math.round(z * 100) / 100));
-        const cv = document.getElementById('ft-canvas');
+        state.treeZoom = Math.max(0.45, Math.min(1.8, Math.round(z * 100) / 100));
         const lb = document.getElementById('ft-zoom-label');
-        if (cv) cv.style.transform = `scale(${state.treeZoom})`;
         if (lb) lb.textContent = `${Math.round(state.treeZoom * 100)}%`;
+        syncTreeCanvasSize(false);
       };
-      document.getElementById('ft-zoom-out')?.addEventListener('click', () => applyTreeZoom((state.treeZoom || 1) - 0.12));
-      document.getElementById('ft-zoom-in')?.addEventListener('click', () => applyTreeZoom((state.treeZoom || 1) + 0.12));
-      document.getElementById('ft-zoom-reset')?.addEventListener('click', () => applyTreeZoom(1));
+      document.getElementById('ft-zoom-out')?.addEventListener('click', () => applyTreeZoom((state.treeZoom || 1) - 0.15));
+      document.getElementById('ft-zoom-in')?.addEventListener('click', () => applyTreeZoom((state.treeZoom || 1) + 0.15));
+      document.getElementById('ft-zoom-reset')?.addEventListener('click', () => { applyTreeZoom(1); syncTreeCanvasSize(true); });
+      document.getElementById('ft-fullscreen-btn')?.addEventListener('click', () => {
+        state.treeFullscreen = !state.treeFullscreen;
+        document.body.style.overflow = state.treeFullscreen ? 'hidden' : '';
+        const mount = document.getElementById('family-tree-mount');
+        if (mount) {
+          mount.innerHTML = renderFamilyTreeBlock();
+          bindPersonEvents();
+          lucide.createIcons();
+          requestAnimationFrame(() => syncTreeCanvasSize(true));
+        }
+      });
+      requestAnimationFrame(() => syncTreeCanvasSize(true));
       const vp = document.getElementById('ft-viewport');
       if (vp) {
-        let isDown = false, startX = 0, scrollL = 0;
+        let isDown = false, startX = 0, startY = 0, scrollL = 0, scrollT = 0;
         vp.addEventListener('mousedown', e => {
-          if (e.target.closest('button')) return;
-          isDown = true; startX = e.pageX - vp.offsetLeft; scrollL = vp.scrollLeft;
+          if (e.target.closest('button') || e.target.closest('a')) return;
+          isDown = true;
+          startX = e.clientX; startY = e.clientY;
+          scrollL = vp.scrollLeft; scrollT = vp.scrollTop;
         });
         vp.addEventListener('mouseleave', () => { isDown = false; });
         vp.addEventListener('mouseup', () => { isDown = false; });
         vp.addEventListener('mousemove', e => {
           if (!isDown) return;
           e.preventDefault();
-          const x = e.pageX - vp.offsetLeft;
-          vp.scrollLeft = scrollL - (x - startX);
+          vp.scrollLeft = scrollL - (e.clientX - startX);
+          vp.scrollTop = scrollT - (e.clientY - startY);
         });
       }
       document.getElementById('copy-person-cite')?.addEventListener('click', () => copyText(window.location.href, 'Посилання на картку скопійовано'));
@@ -2603,6 +3065,79 @@
           wName: b.mother_name ? [b.mother_name] : []
         });
       });
+      // Кнопка ★ В обране в шапці картки
+      document.getElementById('toggle-bookmark-btn')?.addEventListener('click', async () => {
+        if (!state.auth.user) return openAuthModal();
+        const idn = getCurrentCardIdentity();
+        if (!idn) return;
+        const isSaved = !!state.cardCabinet.bookmark;
+        try {
+          const res = await apiPost('cabinet/bookmark', isSaved ? { entryType: idn.entryType, entryId: idn.entryId, action: 'remove' } : { ...idn, tag: '' });
+          state.cardCabinet.bookmark = res.bookmark || null;
+          state.cabinet.loaded = false;
+          showToast(res.bookmark ? 'Картку додано в Кабінет дослідника' : 'Картку прибрано з обраного');
+          document.getElementById('app-root').innerHTML = renderPersonPage();
+          bindPersonEvents();
+          lucide.createIcons();
+        } catch (err) { showToast('Помилка: ' + err.message); }
+      });
+      // Вкладка "Мої нотатки" у картці особи
+      document.getElementById('notes-tab-login-btn')?.addEventListener('click', openAuthModal);
+      document.getElementById('card-bm-save-btn')?.addEventListener('click', async () => {
+        const idn = getCurrentCardIdentity();
+        if (!idn) return;
+        const tag = document.getElementById('card-bm-tag')?.value || '';
+        const res = await apiPost('cabinet/bookmark', { ...idn, tag });
+        state.cardCabinet.bookmark = res.bookmark || null;
+        state.cabinet.loaded = false;
+        showToast('Обрану картку збережено');
+        document.getElementById('app-root').innerHTML = renderPersonPage();
+        bindPersonEvents(); lucide.createIcons();
+      });
+      document.getElementById('card-bm-remove-btn')?.addEventListener('click', async () => {
+        const idn = getCurrentCardIdentity();
+        if (!idn) return;
+        await apiPost('cabinet/bookmark', { entryType: idn.entryType, entryId: idn.entryId, action: 'remove' });
+        state.cardCabinet.bookmark = null;
+        state.cabinet.loaded = false;
+        showToast('Картку прибрано з обраного');
+        document.getElementById('app-root').innerHTML = renderPersonPage();
+        bindPersonEvents(); lucide.createIcons();
+      });
+      document.getElementById('card-note-form')?.addEventListener('submit', async e => {
+        e.preventDefault();
+        const idn = getCurrentCardIdentity();
+        if (!idn) return;
+        const noteText = document.getElementById('cn-text').value.trim();
+        const fieldKey = document.getElementById('cn-field').value;
+        if (!noteText) return;
+        await apiPost('cabinet/note', { id: state.cardCabinet.editingNoteId || undefined, ...idn, fieldKey, noteText });
+        state.cardCabinet.editingNoteId = null;
+        state.cabinet.loaded = false;
+        await loadCardCabinet();
+        showToast('Приватну нотатку збережено');
+        document.getElementById('app-root').innerHTML = renderPersonPage();
+        bindPersonEvents(); lucide.createIcons();
+      });
+      document.getElementById('cn-cancel-edit')?.addEventListener('click', () => {
+        state.cardCabinet.editingNoteId = null;
+        document.getElementById('app-root').innerHTML = renderPersonPage();
+        bindPersonEvents(); lucide.createIcons();
+      });
+      document.querySelectorAll('.cn-edit-btn').forEach(btn => btn.addEventListener('click', () => {
+        state.cardCabinet.editingNoteId = Number(btn.dataset.editNote);
+        document.getElementById('app-root').innerHTML = renderPersonPage();
+        bindPersonEvents(); lucide.createIcons();
+        document.getElementById('cn-text')?.focus();
+      }));
+      document.querySelectorAll('.cn-del-btn').forEach(btn => btn.addEventListener('click', async () => {
+        await apiPost('cabinet/note/delete', { id: Number(btn.dataset.delNote) });
+        state.cabinet.loaded = false;
+        await loadCardCabinet();
+        showToast('Нотатку видалено');
+        document.getElementById('app-root').innerHTML = renderPersonPage();
+        bindPersonEvents(); lucide.createIcons();
+      }));
       bindResultClicks(document.getElementById('app-root'));
     }
 
@@ -2621,7 +3156,18 @@
     document.querySelectorAll('.nav-btn').forEach(b => b.addEventListener('click', () => navigate(b.dataset.route)));
     document.getElementById('modal-close').addEventListener('click', closeModal);
     document.getElementById('detail-modal').addEventListener('click', e => { if (e.target.id === 'detail-modal') closeModal(); });
-    document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape') {
+        closeModal();
+        closeReportModal();
+        if (state.treeFullscreen) {
+          state.treeFullscreen = false;
+          document.body.style.overflow = '';
+          const mount = document.getElementById('family-tree-mount');
+          if (mount) { mount.innerHTML = renderFamilyTreeBlock(); bindPersonEvents(); lucide.createIcons(); requestAnimationFrame(() => syncTreeCanvasSize(true)); }
+        }
+      }
+    });
 
     function parseHash() {
       const h = (window.location.hash || '').replace(/^#\/?/, '');
@@ -2631,12 +3177,12 @@
         state.route = 'person';
         state.profileTarget = { type: parts[1] || 'birth', id: decodeURIComponent(parts[2] || ''), role: parts[3] || '' };
       }
-      else if (['home', 'search', 'family', 'births', 'marriages', 'deaths', 'graves', 'villages', 'about', 'admin'].includes(h)) state.route = h;
+      else if (['home', 'search', 'family', 'births', 'marriages', 'deaths', 'graves', 'villages', 'about', 'admin', 'cabinet'].includes(h)) state.route = h;
     }
     window.addEventListener('hashchange', () => { parseHash(); renderRouteShell(); });
     initReportModalEvents();
     parseHash();
-    renderRouteShell();
+    checkAuthSession().then(() => renderRouteShell());
   </script>
 </body>
 </html>

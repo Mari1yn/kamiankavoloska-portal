@@ -216,3 +216,39 @@ CREATE TABLE IF NOT EXISTS contact_messages (
   admin_note TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS idx_contact_messages_status ON contact_messages(status, created_at);
+
+-- 8. КАБІНЕТ ДОСЛІДНИКА (КОРИСТУВАЧІ, ОБРАНІ КАРТКИ, ПРИВАТНІ НОТАТКИ — НЕ ВИДАЛЯЮТЬСЯ ПРИ СИНХРОНІЗАЦІЇ!)
+CREATE TABLE IF NOT EXISTS users (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  google_sub TEXT NOT NULL UNIQUE,
+  email TEXT NOT NULL DEFAULT '',
+  name TEXT NOT NULL DEFAULT '',
+  picture TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  last_login_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS user_bookmarks (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  entry_type TEXT NOT NULL DEFAULT 'birth',
+  entry_id TEXT NOT NULL,
+  person_label TEXT NOT NULL DEFAULT '',
+  meta_text TEXT NOT NULL DEFAULT '',
+  tag TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE(user_id, entry_type, entry_id)
+);
+CREATE INDEX IF NOT EXISTS idx_user_bookmarks_uid ON user_bookmarks(user_id, created_at);
+
+CREATE TABLE IF NOT EXISTS user_notes (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  entry_type TEXT NOT NULL DEFAULT 'birth',
+  entry_id TEXT NOT NULL,
+  person_label TEXT NOT NULL DEFAULT '',
+  field_key TEXT NOT NULL DEFAULT 'general',
+  note_text TEXT NOT NULL DEFAULT '',
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_user_notes_uid_card ON user_notes(user_id, entry_type, entry_id);

@@ -676,6 +676,112 @@ async function ensureContactMessagesTable(db) {
   `).run();
 }
 
+
+// ==================== КАБІНЕТ ДОСЛІДНИКА (GOOGLE OAUTH + HMAC СЕСІЇ + D1) ====================
+async function ensureCabinetTables(db) {
+  await db.batch([
+    db.prepare(`CREATE TABLE IF NOT EXISTS users (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      google_sub TEXT NOT NULL UNIQUE,
+      email TEXT NOT NULL DEFAULT '',
+      name TEXT NOT NULL DEFAULT '',
+      picture TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      last_login_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS user_bookmarks (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL,
+      entry_type TEXT NOT NULL DEFAULT 'birth',
+      entry_id TEXT NOT NULL,
+      person_label TEXT NOT NULL DEFAULT '',
+      meta_text TEXT NOT NULL DEFAULT '',
+      tag TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      UNIQUE(user_id, entry_type, entry_id)
+    )`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS user_notes (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL,
+      entry_type TEXT NOT NULL DEFAULT 'birth',
+      entry_id TEXT NOT NULL,
+      person_label TEXT NOT NULL DEFAULT '',
+      field_key TEXT NOT NULL DEFAULT 'general',
+      note_text TEXT NOT NULL DEFAULT '',
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )`)
+  ]);
+}
+
+function getSessionSecret(env) {
+  return String((env && (env.SESSION_SECRET || env.ADMIN_KEY)) || 'kv-session-fallback-secret-2026-change-me');
+}
+
+function b64urlEncode(bytes) {
+  let bin = '';
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function b64urlDecodeToStr(str) {
+  const pad = str.length % 4 === 0 ? '' : '='.repeat(4 - (str.length % 4));
+  const b64 = str.replace(/-/g, '+').replace(/_/g, '/') + pad;
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new TextDecoder().decode(bytes);
+}
+
+async function signSessionToken(payloadObj, secret) {
+  const enc = new TextEncoder();
+  const payloadB64 = b64urlEncode(enc.encode(JSON.stringify(payloadObj)));
+  const key = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const sig = new Uint8Array(await crypto.subtle.sign('HMAC', key, enc.encode(payloadB64)));
+  return `${payloadB64}.${b64urlEncode(sig)}`;
+}
+
+async function verifySessionToken(token, secret) {
+  if (!token || !token.includes('.')) return null;
+  const [payloadB64, sigB64] = token.split('.');
+  if (!payloadB64 || !sigB64) return null;
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const expectedSig = b64urlEncode(new Uint8Array(await crypto.subtle.sign('HMAC', key, enc.encode(payloadB64))));
+  if (expectedSig !== sigB64) return null;
+  try {
+    const data = JSON.parse(b64urlDecodeToStr(payloadB64));
+    if (!data || !data.uid || (data.exp && Date.now() > data.exp)) return null;
+    return data;
+  } catch {
+    return null;
+  }
+}
+
+function parseCookies(request) {
+  const raw = request.headers.get('Cookie') || '';
+  const map = {};
+  for (const part of raw.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx > 0) map[part.slice(0, idx).trim()] = decodeURIComponent(part.slice(idx + 1).trim());
+  }
+  return map;
+}
+
+async function getAuthUser(request, env, db) {
+  const cookies = parseCookies(request);
+  const sess = await verifySessionToken(cookies.kv_session, getSessionSecret(env));
+  if (!sess) return null;
+  await ensureCabinetTables(db);
+  const user = await db.prepare('SELECT id, email, name, picture FROM users WHERE id = ?').bind(sess.uid).first();
+  return user || null;
+}
+
+function jsonWithCookie(data, cookieHeader, status = 200) {
+  const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' };
+  if (cookieHeader) headers['Set-Cookie'] = cookieHeader;
+  return new Response(JSON.stringify(data), { status, headers });
+}
+
 function checkAdminKey(request, env) {
   const expected = (env && env.ADMIN_KEY ? String(env.ADMIN_KEY) : 'kamianka2026').trim();
   const provided = (request.headers.get('X-Admin-Key') || '').trim();
@@ -704,6 +810,157 @@ export async function onRequest(context) {
   }
 
   try {
+
+    // 0g. GET /api/auth/me (перевірка поточної сесії + публічний Google Client ID)
+    if (path === 'auth/me' && request.method === 'GET') {
+      const googleClientId = String((env && env.GOOGLE_CLIENT_ID) || '').trim();
+      const user = await getAuthUser(request, env, db);
+      return jsonNoCache({ user, googleClientId });
+    }
+
+    // 0h. POST /api/auth/google (вхід через Google ID Token)
+    if (path === 'auth/google' && request.method === 'POST') {
+      const googleClientId = String((env && env.GOOGLE_CLIENT_ID) || '').trim();
+      if (!googleClientId) {
+        return jsonNoCache({ error: 'Вхід через Google ще не активовано (не задано GOOGLE_CLIENT_ID у Cloudflare Pages).' }, 503);
+      }
+      const body = await request.json().catch(() => null);
+      const credential = String(body?.credential || '').trim();
+      if (!credential) return jsonNoCache({ error: 'Відсутній токен Google' }, 400);
+
+      // Верифікація ID-токена через офіційний Google endpoint
+      const verifyResp = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(credential)}`);
+      if (!verifyResp.ok) return jsonNoCache({ error: 'Недійсний токен Google. Спробуйте увійти ще раз.' }, 401);
+      const gInfo = await verifyResp.json();
+      if (gInfo.aud !== googleClientId) return jsonNoCache({ error: 'Токен видано для іншого додатку.' }, 401);
+      if (gInfo.email_verified !== 'true' && gInfo.email_verified !== true) return jsonNoCache({ error: 'Email у Google-акаунті не підтверджено.' }, 401);
+
+      const sub = String(gInfo.sub || '').trim();
+      const email = String(gInfo.email || '').trim();
+      const name = String(gInfo.name || email.split('@')[0] || 'Дослідник').trim().slice(0, 120);
+      const picture = String(gInfo.picture || '').trim().slice(0, 400);
+      if (!sub) return jsonNoCache({ error: 'Некоректний профіль Google' }, 401);
+
+      await ensureCabinetTables(db);
+      await db.prepare(`
+        INSERT INTO users (google_sub, email, name, picture, last_login_at)
+        VALUES (?, ?, ?, ?, datetime('now'))
+        ON CONFLICT(google_sub) DO UPDATE SET
+          email = excluded.email,
+          name = excluded.name,
+          picture = excluded.picture,
+          last_login_at = datetime('now')
+      `).bind(sub, email, name, picture).run();
+
+      const user = await db.prepare('SELECT id, email, name, picture FROM users WHERE google_sub = ?').bind(sub).first();
+      const exp = Date.now() + 30 * 24 * 60 * 60 * 1000;
+      const token = await signSessionToken({ uid: user.id, exp }, getSessionSecret(env));
+      const isHttps = url.protocol === 'https:';
+      const cookie = `kv_session=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000${isHttps ? '; Secure' : ''}`;
+      return jsonWithCookie({ ok: true, user }, cookie);
+    }
+
+    // 0i. POST /api/auth/logout
+    if (path === 'auth/logout' && request.method === 'POST') {
+      const isHttps = url.protocol === 'https:';
+      const cookie = `kv_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${isHttps ? '; Secure' : ''}`;
+      return jsonWithCookie({ ok: true }, cookie);
+    }
+
+    // 0j. GET /api/cabinet (увесь особистий архів дослідника: обрані картки + усі нотатки)
+    if (path === 'cabinet' && request.method === 'GET') {
+      const user = await getAuthUser(request, env, db);
+      if (!user) return jsonNoCache({ error: 'Потрібен вхід у Кабінет дослідника' }, 401);
+      const [bRes, nRes] = await Promise.all([
+        db.prepare('SELECT * FROM user_bookmarks WHERE user_id = ? ORDER BY created_at DESC LIMIT 500').bind(user.id).all(),
+        db.prepare('SELECT * FROM user_notes WHERE user_id = ? ORDER BY updated_at DESC LIMIT 1000').bind(user.id).all()
+      ]);
+      return jsonNoCache({ user, bookmarks: bRes.results || [], notes: nRes.results || [] });
+    }
+
+    // 0k. GET /api/cabinet/card?type=...&id=... (стан обраного та приватні нотатки конкретної картки)
+    if (path === 'cabinet/card' && request.method === 'GET') {
+      const user = await getAuthUser(request, env, db);
+      if (!user) return jsonNoCache({ authenticated: false, bookmark: null, notes: [] });
+      const entryType = (url.searchParams.get('type') || 'birth').trim();
+      const entryId = (url.searchParams.get('id') || '').trim();
+      if (!entryId) return jsonNoCache({ authenticated: true, bookmark: null, notes: [] });
+      const [bm, nRes] = await Promise.all([
+        db.prepare('SELECT * FROM user_bookmarks WHERE user_id = ? AND entry_type = ? AND entry_id = ?').bind(user.id, entryType, entryId).first(),
+        db.prepare('SELECT * FROM user_notes WHERE user_id = ? AND entry_type = ? AND entry_id = ? ORDER BY updated_at DESC').bind(user.id, entryType, entryId).all()
+      ]);
+      return jsonNoCache({ authenticated: true, bookmark: bm || null, notes: nRes.results || [] });
+    }
+
+    // 0l. POST /api/cabinet/bookmark (додати/оновити/видалити обрану картку)
+    if (path === 'cabinet/bookmark' && request.method === 'POST') {
+      const user = await getAuthUser(request, env, db);
+      if (!user) return jsonNoCache({ error: 'Увійдіть через Google, щоб зберігати обрані картки' }, 401);
+      const body = await request.json().catch(() => null);
+      const entryType = String(body?.entryType || 'birth').trim().slice(0, 30);
+      const entryId = String(body?.entryId || '').trim().slice(0, 60);
+      if (!entryId) return jsonNoCache({ error: 'Не вказано ID картки' }, 400);
+
+      if (body?.action === 'remove') {
+        await db.prepare('DELETE FROM user_bookmarks WHERE user_id = ? AND entry_type = ? AND entry_id = ?').bind(user.id, entryType, entryId).run();
+        return jsonNoCache({ ok: true, bookmark: null });
+      }
+      const personLabel = String(body?.personLabel || '').trim().slice(0, 200);
+      const metaText = String(body?.metaText || '').trim().slice(0, 240);
+      const tag = String(body?.tag || '').trim().slice(0, 60);
+      await db.prepare(`
+        INSERT INTO user_bookmarks (user_id, entry_type, entry_id, person_label, meta_text, tag)
+        VALUES (?, ?, ?, ?, ?, ?)
+        ON CONFLICT(user_id, entry_type, entry_id) DO UPDATE SET
+          person_label = excluded.person_label,
+          meta_text = excluded.meta_text,
+          tag = excluded.tag
+      `).bind(user.id, entryType, entryId, personLabel, metaText, tag).run();
+      const bm = await db.prepare('SELECT * FROM user_bookmarks WHERE user_id = ? AND entry_type = ? AND entry_id = ?').bind(user.id, entryType, entryId).first();
+      return jsonNoCache({ ok: true, bookmark: bm });
+    }
+
+    // 0m. POST /api/cabinet/note (додати або відредагувати приватну нотатку)
+    if (path === 'cabinet/note' && request.method === 'POST') {
+      const user = await getAuthUser(request, env, db);
+      if (!user) return jsonNoCache({ error: 'Увійдіть через Google, щоб додавати приватні нотатки' }, 401);
+      const body = await request.json().catch(() => null);
+      const noteText = String(body?.noteText || '').trim().slice(0, 4000);
+      if (!noteText) return jsonNoCache({ error: 'Текст нотатки не може бути порожнім' }, 400);
+      const fieldKey = String(body?.fieldKey || 'general').trim().slice(0, 40);
+      const noteId = parseInt(body?.id, 10);
+
+      if (noteId) {
+        await db.prepare(`
+          UPDATE user_notes SET field_key = ?, note_text = ?, updated_at = datetime('now')
+          WHERE id = ? AND user_id = ?
+        `).bind(fieldKey, noteText, noteId, user.id).run();
+        const updated = await db.prepare('SELECT * FROM user_notes WHERE id = ? AND user_id = ?').bind(noteId, user.id).first();
+        return jsonNoCache({ ok: true, note: updated });
+      }
+      const entryType = String(body?.entryType || 'birth').trim().slice(0, 30);
+      const entryId = String(body?.entryId || '').trim().slice(0, 60);
+      const personLabel = String(body?.personLabel || '').trim().slice(0, 200);
+      if (!entryId) return jsonNoCache({ error: 'Не вказано ID картки' }, 400);
+      const res = await db.prepare(`
+        INSERT INTO user_notes (user_id, entry_type, entry_id, person_label, field_key, note_text)
+        VALUES (?, ?, ?, ?, ?, ?)
+      `).bind(user.id, entryType, entryId, personLabel, fieldKey, noteText).run();
+      const created = await db.prepare('SELECT * FROM user_notes WHERE id = ? AND user_id = ?').bind(res?.meta?.last_row_id || 0, user.id).first();
+      return jsonNoCache({ ok: true, note: created });
+    }
+
+    // 0n. POST /api/cabinet/note/delete (видалити приватну нотатку)
+    if (path === 'cabinet/note/delete' && request.method === 'POST') {
+      const user = await getAuthUser(request, env, db);
+      if (!user) return jsonNoCache({ error: 'Потрібна авторизація' }, 401);
+      const body = await request.json().catch(() => null);
+      const noteId = parseInt(body?.id, 10);
+      if (!noteId) return jsonNoCache({ error: 'Не вказано ID нотатки' }, 400);
+      await db.prepare('DELETE FROM user_notes WHERE id = ? AND user_id = ?').bind(noteId, user.id).run();
+      return jsonNoCache({ ok: true });
+    }
+
     // 0a. POST /api/report-error (користувацьке повідомлення про помилку в картці)
     if (path === 'report-error' && request.method === 'POST') {
       const body = await request.json().catch(() => null);
