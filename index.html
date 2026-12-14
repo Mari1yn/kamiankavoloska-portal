@@ -116,7 +116,7 @@
 </head>
 <body class="font-sans min-h-screen flex flex-col">
   <header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-borderwarm">
-    <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+    <div class="max-w-[1440px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
       <button id="brand-home-btn" type="button" class="flex items-center gap-2.5 min-w-0 text-left group">
         <div class="w-9 h-9 rounded-xl bg-burgundy text-white flex items-center justify-center shrink-0 shadow-sm group-hover:bg-burgundy/90 transition-colors">
           <i data-lucide="book-open" class="w-4 h-4"></i>
@@ -136,7 +136,8 @@
         <button type="button" data-route="deaths" class="nav-btn px-2.5 py-2 rounded-lg text-sm font-medium transition-colors">Смерті</button>
         <button type="button" data-route="graves" class="nav-btn px-2.5 py-2 rounded-lg text-sm font-medium transition-colors">Цвинтарі</button>
         <button type="button" data-route="villages" class="nav-btn px-2.5 py-2 rounded-lg text-sm font-medium transition-colors">Села</button>
-        <button type="button" data-route="about" class="nav-btn px-2.5 py-2 rounded-lg text-sm font-medium transition-colors">Про проєкт</button>
+        <button type="button" data-route="library" class="nav-btn px-2.5 py-2 rounded-lg text-sm font-medium transition-colors">Бібліотека</button>
+          <button type="button" data-route="about" class="nav-btn px-2.5 py-2 rounded-lg text-sm font-medium transition-colors">Про проєкт</button>
       </nav>
 
       <div class="flex items-center gap-2">
@@ -160,11 +161,12 @@
       <button type="button" data-route="deaths" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium">Смерті</button>
       <button type="button" data-route="graves" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium">Цвинтарі</button>
       <button type="button" data-route="villages" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium">Села і статистика</button>
+      <button type="button" data-route="library" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium">Бібліотека</button>
       <button type="button" data-route="about" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium">Про проєкт</button>
     </div>
   </header>
 
-  <main id="app-root" class="max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 flex-1">
+  <main id="app-root" class="max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 flex-1">
     <div class="bg-white rounded-2xl border border-borderwarm p-10 text-center text-sm text-muted">Завантаження порталу...</div>
   </main>
 
@@ -190,11 +192,11 @@
   </div>
 
   <footer class="border-t border-borderwarm bg-white/80 mt-10">
-    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-5 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-muted">
+    <div class="max-w-[1440px] mx-auto px-4 sm:px-6 py-5 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-muted">
       <span>kamiankavoloska.org · Генеалогічний портал парафії Кам'янка Волоська (1784–1938)</span>
       <span>Працює на Cloudflare Pages + D1 (SQLite FTS5)</span>
     </div>
-    <div class="max-w-6xl mx-auto px-4 sm:px-6 pb-4 flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+    <div class="max-w-[1440px] mx-auto px-4 sm:px-6 pb-4 flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
     <div class="flex flex-wrap items-center gap-4">
       <a href="https://www.facebook.com/groups/448332028280505" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 font-medium text-ink/80 hover:text-burgundy transition-colors"><i data-lucide="users" class="w-3.5 h-3.5 text-burgundy"></i>Спільнота у Facebook</a>
       <a href="mailto:info@kamiankavoloska.org" class="inline-flex items-center gap-1.5 font-medium text-ink/80 hover:text-burgundy transition-colors"><i data-lucide="mail" class="w-3.5 h-3.5 text-burgundy"></i>info@kamiankavoloska.org</a>
@@ -284,6 +286,7 @@
       auth: { user: null, googleClientId: '', checked: false },
       cardCabinet: { key: '', bookmark: null, notes: [], editingNoteId: null },
       cabinet: { tab: 'bookmarks', tagFilter: 'all', noteQuery: '', bookmarks: [], notes: [], loaded: false },
+      library: { items: [], counts: { all: 0 }, featured: [], loaded: false, cat: 'all', q: '' },
       treeError: '',
       admin: { key: sessionStorage.getItem('kv_admin_key') || '', tab: 'reports', status: 'all', items: [], counts: { all: 0, new: 0, in_progress: 0, fixed: 0, rejected: 0 }, msgStatus: 'all', messages: [], msgCounts: { all: 0, new: 0, replied: 0, archived: 0 }, loaded: false, error: '' },
       personTab: 'timeline',
@@ -388,6 +391,11 @@
           state.vocab.surnames = v.surnames || [];
           state.vocab.names = v.names || [];
           if (v.filters) state.vocab.filters = v.filters;
+        }).catch(() => {}));
+      }
+      if (!state.library.featured.length && !state.library.loaded) {
+        tasks.push(apiGet('library?featured=1&limit=6').then(r => {
+          state.library.featured = r.items || [];
         }).catch(() => {}));
       }
       if (tasks.length) await Promise.all(tasks);
@@ -658,6 +666,8 @@
               </button>
             `).join('')}
           </section>
+
+          ${renderHomeNewsBlock()}
 
           ${state.featured.length ? `
             <section class="space-y-4">
@@ -2047,6 +2057,411 @@
     }
 
     // ==================== АДМІН-ПАНЕЛЬ ПОВІДОМЛЕНЬ ПРО ПОМИЛКИ (#/admin) ====================
+
+    // ==================== БІБЛІОТЕКА ДЖЕРЕЛ, СТАТЕЙ ТА НОВИН (v8) ====================
+    const LIB_CATS = [
+      { id: 'all', label: 'Усі матеріали', icon: 'library' },
+      { id: 'news', label: 'Новини', icon: 'newspaper' },
+      { id: 'metrics_gk', label: 'Метрики ГКЦ', icon: 'book-open' },
+      { id: 'metrics_rk', label: 'Метрики РКЦ', icon: 'book' },
+      { id: 'familysearch', label: 'FamilySearch', icon: 'globe' },
+      { id: 'inventories', label: 'Інвентарі та кадастри', icon: 'scroll-text' },
+      { id: 'articles', label: 'Книги та статті', icon: 'file-text' },
+      { id: 'archives', label: 'Інші архіви', icon: 'landmark' },
+      { id: 'cemeteries', label: 'Цвинтарі', icon: 'camera' },
+      { id: 'links', label: 'Корисні ресурси', icon: 'compass' }
+    ];
+    const LIB_CAT_MAP = Object.fromEntries(LIB_CATS.map(c => [c.id, c]));
+    const LIB_CAT_BADGE = {
+      news: 'bg-burgundyLight text-burgundy',
+      metrics_gk: 'bg-sageLight text-sage',
+      metrics_rk: 'bg-ochreLight text-ochre',
+      familysearch: 'bg-emerald-50 text-emerald-700',
+      inventories: 'bg-amber-50 text-amber-800',
+      articles: 'bg-indigo-50 text-indigo-700',
+      archives: 'bg-ivory text-ink',
+      cemeteries: 'bg-stone-100 text-stone-700',
+      links: 'bg-sky-50 text-sky-700'
+    };
+    const LIB_SRC_ICON = {
+      folder: 'folder-open',
+      pdf: 'file-text',
+      drive: 'hard-drive',
+      familysearch: 'globe',
+      article: 'newspaper',
+      external: 'external-link'
+    };
+
+    function fmtLibDate(iso) {
+      if (!iso) return '';
+      const d = String(iso).slice(0, 10).split('-');
+      return d.length === 3 ? `${d[2]}.${d[1]}.${d[0]}` : iso;
+    }
+
+    function renderHomeNewsBlock() {
+      const items = state.library.featured || [];
+      if (!items.length) return '';
+      return `
+        <section class="space-y-4">
+          <div class="flex flex-wrap items-end justify-between gap-2">
+            <div>
+              <h2 class="font-serif text-2xl font-bold text-ink flex items-center gap-2">
+                <i data-lucide="newspaper" class="w-5 h-5 text-burgundy"></i>
+                Новини та останні надходження бібліотеки
+              </h2>
+              <p class="text-xs text-muted mt-0.5">Свіжі статті, архівні описи, метричні книги та корисні джерела</p>
+            </div>
+            <button type="button" id="home-goto-library" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-borderwarm text-xs font-semibold text-burgundy hover:border-burgundy transition-colors">
+              <i data-lucide="library" class="w-3.5 h-3.5"></i>Уся бібліотека →
+            </button>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            ${items.slice(0, 6).map(it => {
+              const catInfo = LIB_CAT_MAP[it.category] || { label: it.category, icon: 'file-text' };
+              const badgeCls = LIB_CAT_BADGE[it.category] || 'bg-ivory text-ink';
+              return `
+                <div class="bg-white rounded-2xl border border-borderwarm p-4 sm:p-5 shadow-sm card-hover flex flex-col justify-between gap-3">
+                  <div class="space-y-2">
+                    <div class="flex flex-wrap items-center justify-between gap-1.5">
+                      <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold ${badgeCls}">${esc(catInfo.label)}</span>
+                      <span class="text-[11px] font-mono text-muted">${esc(it.years || fmtLibDate(it.created_at))}</span>
+                    </div>
+                    <h3 class="font-serif text-base font-bold text-ink leading-snug">${esc(it.title)}</h3>
+                    ${it.description ? `<p class="text-xs text-muted leading-relaxed line-clamp-3">${esc(it.description)}</p>` : ''}
+                  </div>
+                  <div class="flex flex-wrap items-center gap-3 pt-2 border-t border-borderwarm/60">
+                    ${it.has_content ? `<button type="button" data-lib-read="${it.id}" class="lib-read-btn inline-flex items-center gap-1 text-xs font-semibold text-burgundy hover:underline"><i data-lucide="book-open" class="w-3.5 h-3.5"></i>Читати →</button>` : ''}
+                    ${it.url ? `<a href="${esc(it.url)}" target="_blank" rel="noopener" class="inline-flex items-center gap-1 text-xs font-semibold text-sage hover:underline"><i data-lucide="external-link" class="w-3.5 h-3.5"></i>Відкрити джерело</a>` : ''}
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </section>
+      `;
+    }
+
+    async function loadLibraryData() {
+      try {
+        const res = await apiGet('library?limit=200');
+        state.library.items = res.items || [];
+        state.library.counts = res.counts || { all: state.library.items.length };
+        state.library.featured = state.library.items.filter(it => it.is_featured === 1).sort((a, b) => b.id - a.id).slice(0, 6);
+        state.library.loaded = true;
+      } catch (err) {
+        showToast('Не вдалося завантажити бібліотеку: ' + err.message);
+      }
+      if (state.route === 'library') {
+        document.getElementById('app-root').innerHTML = renderLibraryPage();
+        bindLibraryEvents();
+        lucide.createIcons();
+      } else if (state.route === 'admin') {
+        document.getElementById('app-root').innerHTML = renderAdminPage();
+        bindAdminEvents();
+        lucide.createIcons();
+      }
+    }
+
+    function renderLibraryPage() {
+      const lib = state.library;
+      const isAdmin = !!state.admin.key;
+      const q = (lib.q || '').trim().toLowerCase();
+      let list = lib.items || [];
+      if (lib.cat && lib.cat !== 'all') list = list.filter(it => it.category === lib.cat);
+      if (q) {
+        list = list.filter(it => `${it.title} ${it.subtitle} ${it.years} ${it.description}`.toLowerCase().includes(q));
+      }
+
+      return `
+        <div class="space-y-6">
+          <section class="bg-white rounded-3xl border border-borderwarm p-6 sm:p-8 shadow-sm">
+            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+              <div class="max-w-3xl">
+                <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-ivory border border-borderwarm text-xs font-semibold text-burgundy mb-3">
+                  <i data-lucide="library" class="w-3.5 h-3.5"></i>
+                  Архів першоджерел · ${lib.counts.all || 0} матеріалів
+                </div>
+                <h1 class="font-serif text-3xl sm:text-4xl font-bold text-ink">Бібліотека та джерела Кам’янки Волоської</h1>
+                <p class="text-sm text-muted mt-2 leading-relaxed">
+                  Прямі посилання на метричні книги на Google Диску, фонди FamilySearch та AGAD, інвентарні описи 1762 та 1817 рр., кадастрові мапи, краєзнавчі книги, статті та фотоархіви цвинтарів.
+                </p>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <button type="button" id="lib-add-btn" class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl ${isAdmin ? 'bg-burgundy text-white hover:bg-burgundy/90' : 'bg-parchment border border-borderwarm text-ink hover:border-burgundy'} text-xs font-semibold transition-colors">
+                  <i data-lucide="plus" class="w-4 h-4"></i>${isAdmin ? 'Додати матеріал' : 'Додати (адмін)'}
+                </button>
+              </div>
+            </div>
+
+            <div class="mt-5 flex flex-col sm:flex-row gap-3">
+              <div class="relative flex-1">
+                <i data-lucide="search" class="w-4 h-4 text-muted absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+                <input id="lib-search-input" type="text" value="${esc(lib.q)}" placeholder="Пошук за назвою, роками, шифром (напр. 1817, Липник, Чавс, FamilySearch)..." class="w-full pl-10 pr-4 py-2.5 rounded-xl border border-borderwarm bg-parchment/40 text-sm focus:outline-none focus:border-burgundy focus:bg-white" />
+              </div>
+              ${lib.q ? `<button type="button" id="lib-clear-q" class="px-3.5 py-2.5 rounded-xl border border-borderwarm text-xs font-semibold text-muted hover:text-burgundy">Очистити</button>` : ''}
+            </div>
+
+            <div class="flex flex-wrap gap-1.5 mt-4">
+              ${LIB_CATS.map(c => {
+                const cnt = c.id === 'all' ? (lib.counts.all || 0) : (lib.counts[c.id] || 0);
+                const active = lib.cat === c.id;
+                return `
+                  <button type="button" data-lib-cat="${c.id}" class="lib-cat-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border border-borderwarm transition-colors ${active ? 'pill-active' : 'bg-white text-ink hover:border-burgundy'}">
+                    <i data-lucide="${c.icon}" class="w-3.5 h-3.5"></i>${esc(c.label)} <span class="opacity-75">(${cnt})</span>
+                  </button>
+                `;
+              }).join('')}
+            </div>
+          </section>
+
+          ${!lib.loaded ? `
+            <div class="bg-white rounded-2xl border border-borderwarm p-10 text-center text-sm text-muted">Завантаження каталогу джерел...</div>
+          ` : (list.length ? `
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              ${list.map(it => {
+                const catInfo = LIB_CAT_MAP[it.category] || { label: it.category, icon: 'file-text' };
+                const badgeCls = LIB_CAT_BADGE[it.category] || 'bg-ivory text-ink';
+                const srcIc = LIB_SRC_ICON[it.source_type] || 'external-link';
+                return `
+                  <article class="bg-white rounded-2xl border ${it.is_pinned ? 'border-burgundy/40' : 'border-borderwarm'} p-5 shadow-sm card-hover flex flex-col justify-between gap-3">
+                    <div class="space-y-2">
+                      <div class="flex flex-wrap items-center justify-between gap-1.5">
+                        <div class="flex items-center gap-1.5">
+                          <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold ${badgeCls}">${esc(catInfo.label)}</span>
+                          ${it.is_pinned ? `<span class="px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-ochreLight text-ochre" title="Закріплено">★</span>` : ''}
+                        </div>
+                        ${it.years ? `<span class="text-[11px] font-mono text-muted">${esc(it.years)}</span>` : ''}
+                      </div>
+                      <h2 class="font-serif text-lg font-bold text-ink leading-snug">${esc(it.title)}</h2>
+                      ${it.subtitle ? `<p class="text-xs font-medium text-burgundy/90">${esc(it.subtitle)}</p>` : ''}
+                      ${it.description ? `<p class="text-xs text-muted leading-relaxed">${esc(it.description)}</p>` : ''}
+                    </div>
+                    <div class="pt-3 border-t border-borderwarm/70 flex flex-wrap items-center justify-between gap-2">
+                      <div class="flex flex-wrap items-center gap-2">
+                        ${it.has_content ? `<button type="button" data-lib-read="${it.id}" class="lib-read-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy/90"><i data-lucide="book-open" class="w-3.5 h-3.5"></i>Читати</button>` : ''}
+                        ${it.url ? `<a href="${esc(it.url)}" target="_blank" rel="noopener" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sageLight text-sage text-xs font-semibold hover:bg-sage hover:text-white transition-colors"><i data-lucide="${srcIc}" class="w-3.5 h-3.5"></i>Відкрити ↗</a>` : ''}
+                      </div>
+                      ${isAdmin ? `
+                        <div class="flex items-center gap-1">
+                          <button type="button" data-lib-edit="${it.id}" class="lib-edit-btn p-1.5 rounded-lg border border-borderwarm text-muted hover:text-burgundy hover:border-burgundy" title="Редагувати"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
+                          <button type="button" data-lib-del="${it.id}" class="lib-del-btn p-1.5 rounded-lg border border-borderwarm text-muted hover:text-burgundy hover:border-burgundy" title="Видалити"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+                        </div>
+                      ` : ''}
+                    </div>
+                  </article>
+                `;
+              }).join('')}
+            </div>
+          ` : `
+            <div class="bg-white rounded-2xl border border-borderwarm p-10 text-center text-sm text-muted">За вашим запитом у цій категорії джерел не знайдено.</div>
+          `)}
+        </div>
+      `;
+    }
+
+    async function openLibraryArticleModal(id) {
+      const modal = document.getElementById('detail-modal');
+      const titleEl = document.getElementById('modal-title');
+      const bodyEl = document.getElementById('modal-body');
+      titleEl.textContent = 'Завантаження матеріалу...';
+      bodyEl.innerHTML = '<div class="py-8 text-center text-sm text-muted">Завантаження...</div>';
+      modal.classList.remove('hidden');
+      try {
+        const res = await apiGet(`library/${id}`);
+        const it = res.item;
+        const catInfo = LIB_CAT_MAP[it.category] || { label: it.category };
+        titleEl.textContent = it.title;
+        const paras = String(it.content || it.description || '').split(/\n{2,}/).map(p => `<p class="text-sm text-ink leading-relaxed whitespace-pre-line">${esc(p.trim())}</p>`).join('');
+        bodyEl.innerHTML = `
+          <div class="space-y-4">
+            <div class="flex flex-wrap items-center gap-2 text-xs">
+              <span class="px-2.5 py-0.5 rounded-full font-semibold ${LIB_CAT_BADGE[it.category] || 'bg-ivory text-ink'}">${esc(catInfo.label)}</span>
+              ${it.years ? `<span class="font-mono text-muted">${esc(it.years)}</span>` : ''}
+              ${it.subtitle ? `<span class="text-muted">· ${esc(it.subtitle)}</span>` : ''}
+              <span class="text-muted ml-auto">Додано: ${esc(fmtLibDate(it.created_at))}</span>
+            </div>
+            <div class="space-y-3 bg-parchment/50 border border-borderwarm rounded-2xl p-5">
+              ${paras || '<p class="text-sm text-muted">Текст відсутній.</p>'}
+            </div>
+            ${it.url ? `
+              <div class="flex flex-wrap items-center justify-end gap-2 pt-2">
+                <a href="${esc(it.url)}" target="_blank" rel="noopener" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy/90">
+                  <i data-lucide="external-link" class="w-3.5 h-3.5"></i>Відкрити першоджерело ↗
+                </a>
+              </div>
+            ` : ''}
+          </div>
+        `;
+        lucide.createIcons();
+      } catch (err) {
+        bodyEl.innerHTML = `<p class="text-sm text-burgundy">Помилка завантаження: ${esc(err.message)}</p>`;
+      }
+    }
+
+    async function openLibraryEditorModal(editId) {
+      let item = null;
+      if (editId) {
+        try {
+          const res = await apiGet(`library/${editId}`);
+          item = res.item;
+        } catch (err) {
+          showToast('Не вдалося відкрити матеріал: ' + err.message);
+          return;
+        }
+      }
+      const modal = document.getElementById('detail-modal');
+      const titleEl = document.getElementById('modal-title');
+      const bodyEl = document.getElementById('modal-body');
+      titleEl.textContent = item ? `Редагувати матеріал #${item.id}` : 'Додати матеріал у Бібліотеку / Новини';
+      const hasAdminKey = !!state.admin.key;
+      bodyEl.innerHTML = `
+        <form id="lib-editor-form" class="space-y-3.5">
+          ${!hasAdminKey ? `
+            <div class="p-3 rounded-xl bg-ochreLight/50 border border-ochre/30">
+              <label class="block text-xs font-semibold text-ink mb-1">Код доступу адміністратора *</label>
+              <input id="le-admin-key" type="password" required placeholder="Введіть код адміністратора" class="w-full px-3 py-2 rounded-xl border border-borderwarm bg-white text-sm" />
+            </div>
+          ` : ''}
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-muted mb-1">Категорія *</label>
+              <select id="le-cat" class="w-full px-3 py-2 rounded-xl border border-borderwarm bg-white text-sm">
+                ${LIB_CATS.filter(c => c.id !== 'all').map(c => `<option value="${c.id}" ${(item?.category || 'news') === c.id ? 'selected' : ''}>${esc(c.label)}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-muted mb-1">Тип джерела</label>
+              <select id="le-srctype" class="w-full px-3 py-2 rounded-xl border border-borderwarm bg-white text-sm">
+                ${[
+                  ['folder', 'Папка Google Диску'],
+                  ['pdf', 'PDF-файл / книга'],
+                  ['drive', 'Документ Google Диску'],
+                  ['familysearch', 'FamilySearch'],
+                  ['article', 'Стаття / Новина на сайті'],
+                  ['external', 'Зовнішній вебсайт']
+                ].map(([v, l]) => `<option value="${v}" ${(item?.source_type || 'article') === v ? 'selected' : ''}>${l}</option>`).join('')}
+              </select>
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-muted mb-1">Назва матеріалу / заголовок статті *</label>
+            <input id="le-title" type="text" required value="${esc(item?.title || '')}" placeholder="Напр. Інвентарний опис 1817 р. або Нова стаття про присілок Помлинів" class="w-full px-3 py-2 rounded-xl border border-borderwarm bg-white text-sm" />
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-muted mb-1">Підзаголовок / шифр архіву / автор</label>
+              <input id="le-subtitle" type="text" value="${esc(item?.subtitle || '')}" placeholder="Напр. ЦДІАЛ ф. 201, оп. 4а, спр. 2359" class="w-full px-3 py-2 rounded-xl border border-borderwarm bg-white text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-muted mb-1">Роки охоплення</label>
+              <input id="le-years" type="text" value="${esc(item?.years || '')}" placeholder="Напр. 1786–1822 або 2026" class="w-full px-3 py-2 rounded-xl border border-borderwarm bg-white text-sm" />
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-muted mb-1">Посилання URL (Google Диск, FamilySearch, сайт — необов’язково для статті)</label>
+            <input id="le-url" type="url" value="${esc(item?.url || '')}" placeholder="https://drive.google.com/..." class="w-full px-3 py-2 rounded-xl border border-borderwarm bg-white text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-muted mb-1">Короткий опис (показується на картці та в блоці новин)</label>
+            <textarea id="le-desc" rows="2" placeholder="1–2 речення про зміст джерела або статті..." class="w-full px-3 py-2 rounded-xl border border-borderwarm bg-white text-sm">${esc(item?.description || '')}</textarea>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-muted mb-1">Повний текст статті / розшифровки (необов’язково — з’явиться кнопка «Читати»)</label>
+            <textarea id="le-content" rows="5" placeholder="Вставте текст статті, історичної довідки чи інструкції..." class="w-full px-3 py-2 rounded-xl border border-borderwarm bg-white text-sm">${esc(item?.content || '')}</textarea>
+          </div>
+          <div class="flex flex-wrap items-center gap-5 pt-1">
+            <label class="inline-flex items-center gap-2 text-xs font-semibold text-ink cursor-pointer">
+              <input id="le-featured" type="checkbox" ${(item ? item.is_featured : 1) ? 'checked' : ''} class="rounded border-borderwarm text-burgundy" />
+              Показувати у блоці «Новини та оновлення» на головній
+            </label>
+            <label class="inline-flex items-center gap-2 text-xs font-semibold text-ink cursor-pointer">
+              <input id="le-pinned" type="checkbox" ${item?.is_pinned ? 'checked' : ''} class="rounded border-borderwarm text-burgundy" />
+              Закріпити зверху в категорії
+            </label>
+          </div>
+          <p id="le-err" class="text-xs text-burgundy hidden"></p>
+          <div class="flex items-center justify-end gap-2 pt-2 border-t border-borderwarm">
+            <button type="button" id="le-cancel" class="px-4 py-2 rounded-xl border border-borderwarm text-xs font-semibold text-muted hover:text-ink">Скасувати</button>
+            <button type="submit" class="px-5 py-2 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy/90">${item ? 'Зберегти зміни' : 'Опублікувати'}</button>
+          </div>
+        </form>
+      `;
+      modal.classList.remove('hidden');
+      document.getElementById('le-cancel')?.addEventListener('click', closeModal);
+      document.getElementById('lib-editor-form')?.addEventListener('submit', async e => {
+        e.preventDefault();
+        const keyInput = document.getElementById('le-admin-key');
+        const key = (state.admin.key || (keyInput ? keyInput.value.trim() : '')).trim();
+        const errEl = document.getElementById('le-err');
+        if (!key) { errEl.textContent = 'Введіть код адміністратора'; errEl.classList.remove('hidden'); return; }
+        const payload = {
+          id: item ? item.id : undefined,
+          category: document.getElementById('le-cat').value,
+          source_type: document.getElementById('le-srctype').value,
+          title: document.getElementById('le-title').value.trim(),
+          subtitle: document.getElementById('le-subtitle').value.trim(),
+          years: document.getElementById('le-years').value.trim(),
+          url: document.getElementById('le-url').value.trim(),
+          description: document.getElementById('le-desc').value.trim(),
+          content: document.getElementById('le-content').value.trim(),
+          is_featured: document.getElementById('le-featured').checked ? 1 : 0,
+          is_pinned: document.getElementById('le-pinned').checked ? 1 : 0
+        };
+        try {
+          await apiPost(item ? 'library/update' : 'library', payload, { 'X-Admin-Key': key });
+          state.admin.key = key;
+          sessionStorage.setItem('kv_admin_key', key);
+          closeModal();
+          showToast(item ? 'Матеріал оновлено' : 'Матеріал додано до Бібліотеки');
+          await loadLibraryData();
+        } catch (err) {
+          errEl.textContent = err.message || 'Помилка збереження';
+          errEl.classList.remove('hidden');
+        }
+      });
+    }
+
+    function bindLibraryEvents() {
+      document.getElementById('lib-add-btn')?.addEventListener('click', () => openLibraryEditorModal(null));
+      const sInp = document.getElementById('lib-search-input');
+      if (sInp) {
+        sInp.addEventListener('input', () => {
+          state.library.q = sInp.value;
+          const pos = sInp.selectionStart;
+          document.getElementById('app-root').innerHTML = renderLibraryPage();
+          bindLibraryEvents();
+          lucide.createIcons();
+          const newInp = document.getElementById('lib-search-input');
+          if (newInp) { newInp.focus(); newInp.setSelectionRange(pos, pos); }
+        });
+      }
+      document.getElementById('lib-clear-q')?.addEventListener('click', () => {
+        state.library.q = '';
+        document.getElementById('app-root').innerHTML = renderLibraryPage();
+        bindLibraryEvents();
+        lucide.createIcons();
+      });
+      document.querySelectorAll('.lib-cat-btn').forEach(btn => btn.addEventListener('click', () => {
+        state.library.cat = btn.dataset.libCat;
+        document.getElementById('app-root').innerHTML = renderLibraryPage();
+        bindLibraryEvents();
+        lucide.createIcons();
+      }));
+      document.querySelectorAll('.lib-read-btn').forEach(btn => btn.addEventListener('click', () => openLibraryArticleModal(Number(btn.dataset.libRead))));
+      document.querySelectorAll('.lib-edit-btn').forEach(btn => btn.addEventListener('click', () => openLibraryEditorModal(Number(btn.dataset.libEdit))));
+      document.querySelectorAll('.lib-del-btn').forEach(btn => btn.addEventListener('click', async () => {
+        const id = Number(btn.dataset.libDel);
+        if (!confirm('Видалити цей матеріал із Бібліотеки?')) return;
+        try {
+          await apiPost('library/delete', { id }, { 'X-Admin-Key': state.admin.key });
+          showToast('Матеріал видалено');
+          await loadLibraryData();
+        } catch (err) {
+          showToast('Помилка: ' + err.message);
+        }
+      }));
+    }
+
     function renderAdminPage() {
       const a = state.admin;
       if (!a.key || !a.loaded) {
@@ -2088,6 +2503,7 @@
               <div class="flex flex-wrap gap-2 mt-2">
                 <button type="button" data-atab="reports" class="admin-main-tab px-3 py-1.5 rounded-xl text-xs font-semibold border border-borderwarm ${a.tab === 'reports' ? 'pill-active' : 'bg-parchment text-ink hover:border-burgundy'}">Помилки в картках (${a.counts.new} нових / ${a.counts.all})</button>
                 <button type="button" data-atab="messages" class="admin-main-tab px-3 py-1.5 rounded-xl text-xs font-semibold border border-borderwarm ${a.tab === 'messages' ? 'pill-active' : 'bg-parchment text-ink hover:border-burgundy'}">Звернення з «Про проєкт» (${a.msgCounts.new} нових / ${a.msgCounts.all})</button>
+                <button type="button" data-atab="library" class="admin-main-tab px-3 py-1.5 rounded-xl text-xs font-semibold border border-borderwarm ${a.tab === 'library' ? 'pill-active' : 'bg-parchment text-ink hover:border-burgundy'}">Бібліотека та новини (${state.library.counts.all || 0})</button>
               </div>
             </div>
             <div class="flex flex-wrap gap-2">
@@ -2098,7 +2514,41 @@
             </div>
           </div>
 
-          ${a.tab === 'messages' ? `
+          ${a.tab === 'library' ? `
+            <div class="bg-white rounded-2xl border border-borderwarm p-4 sm:p-5 shadow-sm flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 class="font-serif text-lg font-bold text-ink">Керування Бібліотекою та новинами</h2>
+                <p class="text-xs text-muted">Усі матеріали з позначкою «На головній» автоматично з’являються у блоці новин на стартовій сторінці.</p>
+              </div>
+              <button type="button" id="admin-lib-add-btn" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy/90">
+                <i data-lucide="plus" class="w-4 h-4"></i>Додати матеріал / статтю / новину
+              </button>
+            </div>
+            <div class="space-y-2.5">
+              ${(state.library.items || []).map(it => {
+                const catInfo = LIB_CAT_MAP[it.category] || { label: it.category };
+                return `
+                  <div class="bg-white rounded-2xl border border-borderwarm p-4 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div class="space-y-1">
+                      <div class="flex flex-wrap items-center gap-1.5">
+                        <span class="text-xs font-mono text-muted">#${it.id}</span>
+                        <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold ${LIB_CAT_BADGE[it.category] || 'bg-ivory text-ink'}">${esc(catInfo.label)}</span>
+                        ${it.is_featured ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-sageLight text-sage">На головній</span>' : ''}
+                        ${it.is_pinned ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-ochreLight text-ochre">Закріплено</span>' : ''}
+                        ${it.years ? `<span class="text-[11px] font-mono text-muted">${esc(it.years)}</span>` : ''}
+                      </div>
+                      <p class="text-sm font-bold text-ink">${esc(it.title)}</p>
+                      ${it.url ? `<a href="${esc(it.url)}" target="_blank" rel="noopener" class="text-xs text-sage hover:underline break-all">${esc(it.url)}</a>` : ''}
+                    </div>
+                    <div class="flex items-center gap-2 shrink-0">
+                      <button type="button" data-lib-edit="${it.id}" class="lib-edit-btn px-3 py-1.5 rounded-xl border border-borderwarm text-xs font-semibold hover:border-burgundy hover:text-burgundy">Редагувати</button>
+                      <button type="button" data-lib-del="${it.id}" class="lib-del-btn px-3 py-1.5 rounded-xl border border-borderwarm text-xs font-semibold text-muted hover:border-burgundy hover:text-burgundy">Видалити</button>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          ` : (a.tab === 'messages' ? `
             <div class="flex flex-wrap gap-1.5">
               ${[['all', `Усі (${a.msgCounts.all})`], ['new', `Нові (${a.msgCounts.new})`], ['replied', `Відповів (${a.msgCounts.replied})`], ['archived', `Архів (${a.msgCounts.archived})`]].map(([st, lab]) => `
                 <button type="button" data-amst="${st}" class="admin-mst-tab px-3.5 py-1.5 rounded-xl text-xs font-semibold border border-borderwarm ${a.msgStatus === st ? 'pill-active' : 'bg-white text-ink hover:border-burgundy'}">${lab}</button>
@@ -2165,7 +2615,7 @@
               </div>
             `).join('') : '<div class="bg-white rounded-2xl border border-borderwarm p-8 text-center text-sm text-muted">Повідомлень у цій категорії поки немає.</div>'}
           </div>
-          `}
+          `)}
         </div>
       `;
     }
@@ -2184,6 +2634,7 @@
         a.messages = mRes.items || [];
         a.msgCounts = mRes.counts || { all: 0, new: 0, replied: 0, archived: 0 };
         a.loaded = true;
+        if (!state.library.loaded) { try { const lr = await apiGet('library?limit=200'); state.library.items = lr.items || []; state.library.counts = lr.counts || { all: state.library.items.length }; state.library.loaded = true; } catch (_) {} }
         sessionStorage.setItem('kv_admin_key', a.key);
       } catch (err) {
         a.loaded = false;
@@ -2210,6 +2661,17 @@
         bindAdminEvents(); lucide.createIcons();
       });
       document.getElementById('admin-refresh')?.addEventListener('click', () => loadAdminReports());
+      document.getElementById('admin-lib-add-btn')?.addEventListener('click', () => openLibraryEditorModal(null));
+      document.querySelectorAll('.lib-edit-btn').forEach(btn => btn.addEventListener('click', () => openLibraryEditorModal(Number(btn.dataset.libEdit))));
+      document.querySelectorAll('.lib-del-btn').forEach(btn => btn.addEventListener('click', async () => {
+        const id = Number(btn.dataset.libDel);
+        if (!confirm('Видалити цей матеріал із Бібліотеки?')) return;
+        try {
+          await apiPost('library/delete', { id }, { 'X-Admin-Key': state.admin.key });
+          showToast('Матеріал видалено');
+          await loadLibraryData();
+        } catch (err) { showToast('Помилка: ' + err.message); }
+      }));
       document.querySelectorAll('.admin-st-tab').forEach(btn => btn.addEventListener('click', () => {
         state.admin.status = btn.dataset.ast;
         loadAdminReports();
@@ -2667,7 +3129,7 @@
       const s = state.stats;
       const topics = ['Питання по родоводу', 'Передати фото / матеріали', 'Долучитися до індексації', 'Пропозиція щодо порталу', 'Інше'];
       return `
-        <div class="max-w-5xl mx-auto space-y-6">
+        <div class="max-w-6xl mx-auto space-y-6">
           <!-- Герой-блок -->
           <section class="bg-white rounded-2xl border border-borderwarm shadow-sm overflow-hidden">
             <div class="h-1.5 bg-gradient-to-r from-burgundy via-ochre to-sage"></div>
@@ -2921,6 +3383,10 @@
           root.innerHTML = renderVillagesPage();
           bindVillagesEvents();
           initDecadeChart('villages-decade-chart');
+        } else if (state.route === 'library') {
+          root.innerHTML = renderLibraryPage();
+          bindLibraryEvents();
+          if (!state.library.loaded) loadLibraryData();
         } else if (state.route === 'cabinet') {
           root.innerHTML = renderCabinetPage();
           bindCabinetEvents();
@@ -2953,6 +3419,8 @@
         navigate('search');
       });
       document.getElementById('home-goto-family')?.addEventListener('click', () => navigate('family'));
+      document.getElementById('home-goto-library')?.addEventListener('click', () => navigate('library'));
+      document.querySelectorAll('.lib-read-btn').forEach(btn => btn.addEventListener('click', () => openLibraryArticleModal(Number(btn.dataset.libRead))));
       document.querySelectorAll('.quick-chip').forEach(b => b.addEventListener('click', () => {
         const val = b.dataset.quick;
         const isVill = (state.vocab.filters.births || []).includes(val);
@@ -3177,7 +3645,7 @@
         state.route = 'person';
         state.profileTarget = { type: parts[1] || 'birth', id: decodeURIComponent(parts[2] || ''), role: parts[3] || '' };
       }
-      else if (['home', 'search', 'family', 'births', 'marriages', 'deaths', 'graves', 'villages', 'about', 'admin', 'cabinet'].includes(h)) state.route = h;
+      else if (['home', 'search', 'family', 'births', 'marriages', 'deaths', 'graves', 'villages', 'library', 'about', 'admin', 'cabinet'].includes(h)) state.route = h;
     }
     window.addEventListener('hashchange', () => { parseHash(); renderRouteShell(); });
     initReportModalEvents();

@@ -252,3 +252,22 @@ CREATE TABLE IF NOT EXISTS user_notes (
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS idx_user_notes_uid_card ON user_notes(user_id, entry_type, entry_id);
+
+-- ==================== БІБЛІОТЕКА ДЖЕРЕЛ, СТАТЕЙ ТА НОВИН (ПОСТІЙНА ТАБЛИЦЯ) ====================
+CREATE TABLE IF NOT EXISTS library_items (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  category TEXT NOT NULL DEFAULT 'links',
+  title TEXT NOT NULL,
+  subtitle TEXT NOT NULL DEFAULT '',
+  years TEXT NOT NULL DEFAULT '',
+  description TEXT NOT NULL DEFAULT '',
+  content TEXT NOT NULL DEFAULT '',
+  url TEXT NOT NULL DEFAULT '',
+  source_type TEXT NOT NULL DEFAULT 'drive',
+  is_featured INTEGER NOT NULL DEFAULT 1,
+  is_pinned INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_lib_cat ON library_items(category, is_pinned DESC, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_lib_feat ON library_items(is_featured, created_at DESC);
