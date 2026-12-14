@@ -2551,28 +2551,28 @@
               <div class="flex items-center gap-2 text-xs font-semibold text-sage">
                 <span class="w-2.5 h-2.5 rounded-full bg-sage animate-pulse"></span>Зараз на сайті
               </div>
-              <p class="font-serif text-3xl font-bold text-ink mt-1.5">${fmt(d.onlineNow || 0)}</p>
+              <p class="font-serif text-3xl font-bold text-ink mt-1.5">${fmtNum(d.onlineNow || 0)}</p>
               <p class="text-[11px] text-muted mt-0.5">активні за останні 5 хв</p>
             </div>
             <div class="bg-white rounded-2xl border border-borderwarm p-4 shadow-sm">
               <p class="text-xs font-semibold text-muted">Сьогодні</p>
-              <p class="font-serif text-3xl font-bold text-burgundy mt-1.5">${fmt(sum.today?.views || 0)}</p>
-              <p class="text-[11px] text-muted mt-0.5">переглядів · ${fmt(sum.today?.sessions || 0)} сесій</p>
+              <p class="font-serif text-3xl font-bold text-burgundy mt-1.5">${fmtNum(sum.today?.views || 0)}</p>
+              <p class="text-[11px] text-muted mt-0.5">переглядів · ${fmtNum(sum.today?.sessions || 0)} сесій</p>
             </div>
             <div class="bg-white rounded-2xl border border-borderwarm p-4 shadow-sm">
               <p class="text-xs font-semibold text-muted">За 7 днів</p>
-              <p class="font-serif text-3xl font-bold text-ink mt-1.5">${fmt(sum.d7?.views || 0)}</p>
-              <p class="text-[11px] text-muted mt-0.5">переглядів · ${fmt(sum.d7?.sessions || 0)} сесій</p>
+              <p class="font-serif text-3xl font-bold text-ink mt-1.5">${fmtNum(sum.d7?.views || 0)}</p>
+              <p class="text-[11px] text-muted mt-0.5">переглядів · ${fmtNum(sum.d7?.sessions || 0)} сесій</p>
             </div>
             <div class="bg-white rounded-2xl border border-borderwarm p-4 shadow-sm">
               <p class="text-xs font-semibold text-muted">За 30 днів</p>
-              <p class="font-serif text-3xl font-bold text-ink mt-1.5">${fmt(sum.d30?.views || 0)}</p>
-              <p class="text-[11px] text-muted mt-0.5">переглядів · ${fmt(sum.d30?.sessions || 0)} сесій</p>
+              <p class="font-serif text-3xl font-bold text-ink mt-1.5">${fmtNum(sum.d30?.views || 0)}</p>
+              <p class="text-[11px] text-muted mt-0.5">переглядів · ${fmtNum(sum.d30?.sessions || 0)} сесій</p>
             </div>
             <div class="bg-white rounded-2xl border border-borderwarm p-4 shadow-sm col-span-2 lg:col-span-1">
               <p class="text-xs font-semibold text-muted">Кабінет дослідника</p>
-              <p class="font-serif text-3xl font-bold text-ochre mt-1.5">${fmt(d.cabinet?.users || 0)}</p>
-              <p class="text-[11px] text-muted mt-0.5">користувачів · ${fmt(d.cabinet?.bookmarks || 0)} обраних · ${fmt(d.cabinet?.notes || 0)} нотаток</p>
+              <p class="font-serif text-3xl font-bold text-ochre mt-1.5">${fmtNum(d.cabinet?.users || 0)}</p>
+              <p class="text-[11px] text-muted mt-0.5">користувачів · ${fmtNum(d.cabinet?.bookmarks || 0)} обраних · ${fmtNum(d.cabinet?.notes || 0)} нотаток</p>
             </div>
           </div>
 
@@ -2595,7 +2595,7 @@
               ${(d.topSearches || []).length ? `<div class="space-y-1.5">${d.topSearches.map((s, idx) => `
                 <div class="flex items-center justify-between text-xs py-1.5 border-b border-borderwarm/50 last:border-0">
                   <span class="font-medium text-ink"><span class="text-muted font-mono mr-2">${idx + 1}.</span>${esc(s.query)}</span>
-                  <span class="px-2 py-0.5 rounded-full bg-burgundyLight text-burgundy font-semibold">${fmt(s.count)}</span>
+                  <span class="px-2 py-0.5 rounded-full bg-burgundyLight text-burgundy font-semibold">${fmtNum(s.count)}</span>
                 </div>`).join('')}</div>` : '<p class="text-xs text-muted">Ще немає зафіксованих пошукових запитів.</p>'}
             </div>
 
@@ -2604,7 +2604,7 @@
               ${(d.topPages || []).length ? `<div class="space-y-1.5">${d.topPages.map(p => `
                 <div class="flex items-center justify-between text-xs py-1.5 border-b border-borderwarm/50 last:border-0">
                   <span class="font-medium text-ink">${esc(PAGE_LABELS[p.page] || p.page)}</span>
-                  <span class="text-muted"><strong class="text-ink">${fmt(p.views)}</strong> перегл. · ${fmt(p.sessions)} сесій</span>
+                  <span class="text-muted"><strong class="text-ink">${fmtNum(p.views)}</strong> перегл. · ${fmtNum(p.sessions)} сесій</span>
                 </div>`).join('')}</div>` : '<p class="text-xs text-muted">Дані збираються...</p>'}
             </div>
 
@@ -2613,7 +2613,7 @@
               ${(d.topPersons || []).length ? `<div class="space-y-1.5">${d.topPersons.map(p => `
                 <div class="flex items-center justify-between text-xs py-1.5 border-b border-borderwarm/50 last:border-0">
                   <button type="button" data-open-person="${esc(p.id)}" class="open-person-btn font-semibold text-burgundy hover:underline text-left">${esc(p.label)}</button>
-                  <span class="px-2 py-0.5 rounded-full bg-ochreLight text-ochre font-semibold">${fmt(p.count)}</span>
+                  <span class="px-2 py-0.5 rounded-full bg-ochreLight text-ochre font-semibold">${fmtNum(p.count)}</span>
                 </div>`).join('')}</div>` : '<p class="text-xs text-muted">Ще немає відкритих карток.</p>'}
             </div>
 
@@ -2623,7 +2623,7 @@
                 ${(d.sources || []).length ? `<div class="space-y-1.5">${d.sources.map(s => `
                   <div class="flex items-center justify-between text-xs py-1.5 border-b border-borderwarm/50 last:border-0">
                     <span class="font-medium text-ink">${esc(s.source)}</span>
-                    <span class="text-muted"><strong class="text-ink">${fmt(s.sessions)}</strong> сесій (${fmt(s.views)} перегл.)</span>
+                    <span class="text-muted"><strong class="text-ink">${fmtNum(s.sessions)}</strong> сесій (${fmtNum(s.views)} перегл.)</span>
                   </div>`).join('')}</div>` : '<p class="text-xs text-muted">Дані збираються...</p>'}
               </div>
               <div class="pt-2 border-t border-borderwarm/70">
@@ -2631,7 +2631,7 @@
                 <div class="flex flex-wrap gap-2">
                   ${(d.devices || []).map(dv => {
                     const pct = Math.round((dv.sessions / totalDev) * 100);
-                    return `<span class="px-3 py-1.5 rounded-xl bg-parchment border border-borderwarm text-xs font-semibold text-ink">${dv.device === 'mobile' ? '📱 Смартфони' : '💻 Комп’ютери'}: ${fmt(dv.sessions)} (${pct}%)</span>`;
+                    return `<span class="px-3 py-1.5 rounded-xl bg-parchment border border-borderwarm text-xs font-semibold text-ink">${dv.device === 'mobile' ? '📱 Смартфони' : '💻 Комп’ютери'}: ${fmtNum(dv.sessions)} (${pct}%)</span>`;
                   }).join('')}
                 </div>
               </div>
@@ -2659,11 +2659,11 @@
               <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 <div class="p-3.5 rounded-xl bg-parchment/70 border border-borderwarm">
                   <p class="text-[11px] text-muted">Візити Cloudflare (${an.days} дн.)</p>
-                  <p class="font-serif text-2xl font-bold text-ink mt-0.5">${fmt(cf.totals.visits || 0)}</p>
+                  <p class="font-serif text-2xl font-bold text-ink mt-0.5">${fmtNum(cf.totals.visits || 0)}</p>
                 </div>
                 <div class="p-3.5 rounded-xl bg-parchment/70 border border-borderwarm">
                   <p class="text-[11px] text-muted">Перегляди сторінок</p>
-                  <p class="font-serif text-2xl font-bold text-burgundy mt-0.5">${fmt(cf.totals.pageviews || 0)}</p>
+                  <p class="font-serif text-2xl font-bold text-burgundy mt-0.5">${fmtNum(cf.totals.pageviews || 0)}</p>
                 </div>
                 <div class="p-3.5 rounded-xl bg-parchment/70 border border-borderwarm">
                   <p class="text-[11px] text-muted">Країна №1</p>
@@ -2677,15 +2677,15 @@
               <div class="grid grid-cols-1 md:grid-cols-3 gap-4 pt-1">
                 <div>
                   <p class="text-xs font-bold uppercase text-muted mb-2">Топ країн</p>
-                  ${(cf.countries || []).slice(0, 6).map(c => `<div class="flex justify-between text-xs py-1 border-b border-borderwarm/40"><span>${esc(c.country)}</span><strong>${fmt(c.count)}</strong></div>`).join('') || '<p class="text-xs text-muted">Ще немає даних</p>'}
+                  ${(cf.countries || []).slice(0, 6).map(c => `<div class="flex justify-between text-xs py-1 border-b border-borderwarm/40"><span>${esc(c.country)}</span><strong>${fmtNum(c.count)}</strong></div>`).join('') || '<p class="text-xs text-muted">Ще немає даних</p>'}
                 </div>
                 <div>
                   <p class="text-xs font-bold uppercase text-muted mb-2">Топ переходів</p>
-                  ${(cf.topReferrers || []).slice(0, 6).map(r => `<div class="flex justify-between text-xs py-1 border-b border-borderwarm/40"><span class="truncate pr-2">${esc(r.host || 'Прямі')}</span><strong>${fmt(r.count)}</strong></div>`).join('') || '<p class="text-xs text-muted">Ще немає даних</p>'}
+                  ${(cf.topReferrers || []).slice(0, 6).map(r => `<div class="flex justify-between text-xs py-1 border-b border-borderwarm/40"><span class="truncate pr-2">${esc(r.host || 'Прямі')}</span><strong>${fmtNum(r.count)}</strong></div>`).join('') || '<p class="text-xs text-muted">Ще немає даних</p>'}
                 </div>
                 <div>
                   <p class="text-xs font-bold uppercase text-muted mb-2">Пристрої (Cloudflare)</p>
-                  ${(cf.devices || []).map(dv => `<div class="flex justify-between text-xs py-1 border-b border-borderwarm/40"><span>${esc(dv.device)}</span><strong>${fmt(dv.count)}</strong></div>`).join('') || '<p class="text-xs text-muted">Ще немає даних</p>'}
+                  ${(cf.devices || []).map(dv => `<div class="flex justify-between text-xs py-1 border-b border-borderwarm/40"><span>${esc(dv.device)}</span><strong>${fmtNum(dv.count)}</strong></div>`).join('') || '<p class="text-xs text-muted">Ще немає даних</p>'}
                 </div>
               </div>
             ` : ''}
