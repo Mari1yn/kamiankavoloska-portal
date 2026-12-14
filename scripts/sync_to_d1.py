@@ -105,25 +105,44 @@ def get_col(row, idx, *names) -> str:
     return ""
 
 
-def write_batches(prefix: str, insert_head: str, value_tuples: list, chunk_size: int = 400):
+def write_batches(prefix: str, insert_head: str, value_tuples: list, chunk_size: int = 400, max_stmt_bytes: int = 60000, max_rows_per_stmt: int = 25):
+    """Розбиває INSERT-и так, щоб жоден SQL-запит не перевищував 60 КБ (ліміт Cloudflare D1 — 100 КБ)."""
     files = []
+    head_bytes = len((insert_head + "\nVALUES\n").encode("utf-8"))
     for i in range(0, len(value_tuples), chunk_size):
         chunk = value_tuples[i:i + chunk_size]
         fpath = os.path.join(SQL_OUT_DIR, f"{prefix}_{i // chunk_size:04d}.sql")
         with open(fpath, "w", encoding="utf-8") as f:
-            for j in range(0, len(chunk), 50):
-                sub = chunk[j:j + 50]
+            sub = []
+            cur_bytes = head_bytes
+            for tup in chunk:
+                t_bytes = len(tup.encode("utf-8")) + 2
+                if sub and (len(sub) >= max_rows_per_stmt or cur_bytes + t_bytes > max_stmt_bytes):
+                    f.write(insert_head + "\nVALUES\n")
+                    f.write(",\n".join(sub) + ";\n")
+                    sub = []
+                    cur_bytes = head_bytes
+                sub.append(tup)
+                cur_bytes += t_bytes
+            if sub:
                 f.write(insert_head + "\nVALUES\n")
                 f.write(",\n".join(sub) + ";\n")
         files.append(fpath)
     return files
 
 
-def run_d1_file(sql_file: str):
+def run_d1_file(sql_file: str, retries: int = 3):
     cmd = ["npx", "wrangler", "d1", "execute", DB_NAME, "--remote", "--yes", "--file", sql_file]
-    res = subprocess.run(cmd, cwd=ROOT_DIR, capture_output=True, text=True)
-    if res.returncode != 0:
-        raise RuntimeError(f"Wrangler D1 error on {sql_file}:\n{res.stderr}\n{res.stdout}")
+    last_err = ""
+    for attempt in range(1, retries + 1):
+        res = subprocess.run(cmd, cwd=ROOT_DIR, capture_output=True, text=True)
+        if res.returncode == 0:
+            return
+        last_err = f"Wrangler D1 error on {sql_file} (attempt {attempt}/{retries}):\n{res.stderr}\n{res.stdout}"
+        print(last_err, flush=True)
+        if attempt < retries:
+            time.sleep(3 * attempt)
+    raise RuntimeError(last_err)
 
 
 def main():
