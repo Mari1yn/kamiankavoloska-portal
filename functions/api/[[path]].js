@@ -774,7 +774,9 @@ async function fetchChildrenForMarriage(db, m, limit = 18) {
 }
 
 
+let _errorReportsMigrated = false;
 async function ensureErrorReportsTable(db) {
+  if (_errorReportsMigrated) return;
   await db.prepare(`
     CREATE TABLE IF NOT EXISTS error_reports (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -788,9 +790,29 @@ async function ensureErrorReportsTable(db) {
       message TEXT NOT NULL DEFAULT '',
       reporter_name TEXT NOT NULL DEFAULT '',
       reporter_contact TEXT NOT NULL DEFAULT '',
-      admin_note TEXT NOT NULL DEFAULT ''
+      admin_note TEXT NOT NULL DEFAULT '',
+      user_id INTEGER NOT NULL DEFAULT 0,
+      reporter_email TEXT NOT NULL DEFAULT '',
+      reporter_picture TEXT NOT NULL DEFAULT '',
+      reporter_token TEXT NOT NULL DEFAULT '',
+      resolved_at TEXT NOT NULL DEFAULT '',
+      user_notified_at TEXT NOT NULL DEFAULT ''
     )
   `).run();
+  const extraCols = [
+    "ALTER TABLE error_reports ADD COLUMN user_id INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE error_reports ADD COLUMN reporter_email TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE error_reports ADD COLUMN reporter_picture TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE error_reports ADD COLUMN reporter_token TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE error_reports ADD COLUMN resolved_at TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE error_reports ADD COLUMN user_notified_at TEXT NOT NULL DEFAULT ''",
+    "CREATE INDEX IF NOT EXISTS idx_error_reports_user ON error_reports(user_id, id)",
+    "CREATE INDEX IF NOT EXISTS idx_error_reports_token ON error_reports(reporter_token, id)"
+  ];
+  for (const sql of extraCols) {
+    try { await db.prepare(sql).run(); } catch (_) {}
+  }
+  _errorReportsMigrated = true;
 }
 
 
@@ -1740,15 +1762,21 @@ export async function onRequest(context) {
       return jsonWithCookie({ ok: true }, cookie);
     }
 
-    // 0j. GET /api/cabinet (увесь особистий архів дослідника: обрані картки + усі нотатки)
+    // 0j. GET /api/cabinet (увесь особистий архів дослідника: обрані картки + усі нотатки + звернення)
     if (path === 'cabinet' && request.method === 'GET') {
       const user = await getAuthUser(request, env, db);
       if (!user) return jsonNoCache({ error: 'Потрібен вхід у Кабінет дослідника' }, 401);
-      const [bRes, nRes] = await Promise.all([
+      await ensureErrorReportsTable(db);
+      const token = String(request.headers.get('X-Reporter-Token') || '').trim().slice(0, 80);
+      const repQuery = token
+        ? db.prepare("SELECT * FROM error_reports WHERE user_id = ? OR (reporter_token != '' AND reporter_token = ?) ORDER BY id DESC LIMIT 100").bind(user.id, token).all()
+        : db.prepare('SELECT * FROM error_reports WHERE user_id = ? ORDER BY id DESC LIMIT 100').bind(user.id).all();
+      const [bRes, nRes, rRes] = await Promise.all([
         db.prepare('SELECT * FROM user_bookmarks WHERE user_id = ? ORDER BY created_at DESC LIMIT 500').bind(user.id).all(),
-        db.prepare('SELECT * FROM user_notes WHERE user_id = ? ORDER BY updated_at DESC LIMIT 1000').bind(user.id).all()
+        db.prepare('SELECT * FROM user_notes WHERE user_id = ? ORDER BY updated_at DESC LIMIT 1000').bind(user.id).all(),
+        repQuery
       ]);
-      return jsonNoCache({ user, bookmarks: bRes.results || [], notes: nRes.results || [] });
+      return jsonNoCache({ user, bookmarks: bRes.results || [], notes: nRes.results || [], reports: rRes.results || [] });
     }
 
     // 0k. GET /api/cabinet/card?type=...&id=... (стан обраного та приватні нотатки конкретної картки)
@@ -1837,30 +1865,87 @@ export async function onRequest(context) {
     // 0a. POST /api/report-error (користувацьке повідомлення про помилку в картці)
     if (path === 'report-error' && request.method === 'POST') {
       const body = await request.json().catch(() => null);
-      if (!body || typeof body !== 'object') return jsonResp({ error: 'Некоректний запит' }, 400);
+      if (!body || typeof body !== 'object') return jsonNoCache({ error: 'Некоректний запит' }, 400);
       // Антиспам honeypot: якщо приховане поле заповнене ботом — тихо повертаємо ok
       if (body.hp && String(body.hp).trim() !== '') {
-        return jsonResp({ ok: true, id: 0 });
+        return jsonNoCache({ ok: true, id: 0 });
       }
       const message = String(body.message || '').trim().slice(0, 2000);
       if (message.length < 3) {
-        return jsonResp({ error: 'Опишіть, будь ласка, що саме потрібно виправити (мінімум 3 символи)' }, 400);
+        return jsonNoCache({ error: 'Опишіть, будь ласка, що саме потрібно виправити (мінімум 3 символи)' }, 400);
       }
       const entryType = String(body.entryType || 'birth').trim().slice(0, 30);
       const entryId = String(body.entryId || '').trim().slice(0, 60);
       const personLabel = String(body.personLabel || '').trim().slice(0, 200);
       const pageUrl = String(body.pageUrl || '').trim().slice(0, 400);
       const category = String(body.category || 'Інше').trim().slice(0, 80);
-      const reporterName = String(body.reporterName || '').trim().slice(0, 120);
-      const reporterContact = String(body.reporterContact || '').trim().slice(0, 160);
+      let user = null;
+      try { user = await getAuthUser(request, env, db); } catch (_) {}
+      const userId = user?.id ? Number(user.id) : 0;
+      const reporterEmail = String(user?.email || '').trim().slice(0, 160);
+      const reporterPicture = String(user?.picture || '').trim().slice(0, 400);
+      const reporterName = (String(body.reporterName || '').trim() || String(user?.name || '').trim()).slice(0, 120);
+      const reporterContact = (String(body.reporterContact || '').trim() || reporterEmail).slice(0, 160);
+      const reporterToken = String(body.reporterToken || request.headers.get('X-Reporter-Token') || '').trim().slice(0, 80);
 
       await ensureErrorReportsTable(db);
       const res = await db.prepare(`
-        INSERT INTO error_reports (entry_type, entry_id, person_label, page_url, category, message, reporter_name, reporter_contact)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-      `).bind(entryType, entryId, personLabel, pageUrl, category, message, reporterName, reporterContact).run();
+        INSERT INTO error_reports (entry_type, entry_id, person_label, page_url, category, message, reporter_name, reporter_contact, user_id, reporter_email, reporter_picture, reporter_token)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).bind(entryType, entryId, personLabel, pageUrl, category, message, reporterName, reporterContact, userId, reporterEmail, reporterPicture, reporterToken).run();
 
-      return jsonResp({ ok: true, id: res?.meta?.last_row_id || 1 });
+      return jsonNoCache({ ok: true, id: res?.meta?.last_row_id || 1 });
+    }
+
+    // 0a2. GET /api/my-reports (звернення поточного користувача або гостя за токеном браузера)
+    if (path === 'my-reports' && request.method === 'GET') {
+      let user = null;
+      try { user = await getAuthUser(request, env, db); } catch (_) {}
+      const token = String(request.headers.get('X-Reporter-Token') || url.searchParams.get('token') || '').trim().slice(0, 80);
+      if (!user && !token) {
+        return jsonNoCache({ items: [], unread: [] });
+      }
+      await ensureErrorReportsTable(db);
+      let rows;
+      if (user && token) {
+        rows = await db.prepare("SELECT * FROM error_reports WHERE user_id = ? OR (reporter_token != '' AND reporter_token = ?) ORDER BY id DESC LIMIT 100").bind(user.id, token).all();
+      } else if (user) {
+        rows = await db.prepare('SELECT * FROM error_reports WHERE user_id = ? ORDER BY id DESC LIMIT 100').bind(user.id).all();
+      } else {
+        rows = await db.prepare("SELECT * FROM error_reports WHERE reporter_token = ? ORDER BY id DESC LIMIT 100").bind(token).all();
+      }
+      const items = rows.results || [];
+      const unread = items.filter(it =>
+        !it.user_notified_at &&
+        (it.status === 'fixed' || it.status === 'rejected' || (it.status === 'in_progress' && String(it.admin_note || '').trim() !== ''))
+      );
+      return jsonNoCache({ items, unread });
+    }
+
+    // 0a3. POST /api/my-reports/ack (позначити сповіщення про опрацьовані звернення як переглянуті)
+    if (path === 'my-reports/ack' && request.method === 'POST') {
+      const body = await request.json().catch(() => null);
+      let user = null;
+      try { user = await getAuthUser(request, env, db); } catch (_) {}
+      const token = String(body?.reporterToken || request.headers.get('X-Reporter-Token') || '').trim().slice(0, 80);
+      const ids = Array.isArray(body?.ids) ? body.ids.map(x => parseInt(x, 10)).filter(x => x > 0).slice(0, 50) : [];
+      if (!ids.length || (!user && !token)) {
+        return jsonNoCache({ ok: true, updated: 0 });
+      }
+      await ensureErrorReportsTable(db);
+      let updated = 0;
+      for (const id of ids) {
+        let res;
+        if (user && token) {
+          res = await db.prepare("UPDATE error_reports SET user_notified_at = datetime('now') WHERE id = ? AND (user_id = ? OR (reporter_token != '' AND reporter_token = ?))").bind(id, user.id, token).run();
+        } else if (user) {
+          res = await db.prepare("UPDATE error_reports SET user_notified_at = datetime('now') WHERE id = ? AND user_id = ?").bind(id, user.id).run();
+        } else {
+          res = await db.prepare("UPDATE error_reports SET user_notified_at = datetime('now') WHERE id = ? AND reporter_token = ?").bind(id, token).run();
+        }
+        if (res?.meta?.changes) updated += res.meta.changes;
+      }
+      return jsonNoCache({ ok: true, updated });
     }
 
     // 0b. GET /api/reports (адмін-список повідомлень про помилки)
@@ -1935,25 +2020,40 @@ export async function onRequest(context) {
       return jsonResp({ ok: true });
     }
 
-    // 0c. POST /api/reports/status (оновлення статусу повідомлення адміністратором)
+    // 0c. POST /api/reports/status (оновлення статусу та коментаря адміністратором із тригером сповіщення)
     if (path === 'reports/status' && request.method === 'POST') {
       if (!checkAdminKey(request, env)) {
-        return jsonResp({ error: 'Невірний код доступу адміністратора' }, 401);
+        return jsonNoCache({ error: 'Невірний код доступу адміністратора' }, 401);
       }
       const body = await request.json().catch(() => null);
       const id = parseInt(body?.id, 10);
       const status = String(body?.status || '').trim();
-      const adminNote = body?.admin_note !== undefined ? String(body.admin_note).trim().slice(0, 500) : null;
+      const hasNote = body?.admin_note !== undefined;
+      const adminNote = hasNote ? String(body.admin_note || '').trim().slice(0, 1500) : null;
       if (!id || !['new', 'in_progress', 'fixed', 'rejected'].includes(status)) {
-        return jsonResp({ error: 'Некоректні параметри статусу' }, 400);
+        return jsonNoCache({ error: 'Некоректні параметри статусу' }, 400);
       }
       await ensureErrorReportsTable(db);
-      if (adminNote !== null) {
-        await db.prepare('UPDATE error_reports SET status = ?, admin_note = ? WHERE id = ?').bind(status, adminNote, id).run();
+      const prev = await db.prepare('SELECT status, admin_note, resolved_at, user_notified_at FROM error_reports WHERE id = ?').bind(id).first();
+      if (!prev) return jsonNoCache({ error: 'Звернення не знайдено' }, 404);
+      const nextNote = hasNote ? adminNote : (prev.admin_note || '');
+      const statusChanged = prev.status !== status;
+      const noteChanged = hasNote && (prev.admin_note || '') !== nextNote;
+      const shouldNotify =
+        ((status === 'fixed' || status === 'rejected') && (statusChanged || noteChanged)) ||
+        (status === 'in_progress' && nextNote !== '' && noteChanged);
+
+      if (shouldNotify) {
+        await db.prepare("UPDATE error_reports SET status = ?, admin_note = ?, resolved_at = datetime('now'), user_notified_at = '' WHERE id = ?")
+          .bind(status, nextNote, id).run();
+      } else if (status === 'new') {
+        await db.prepare("UPDATE error_reports SET status = ?, admin_note = ?, resolved_at = '', user_notified_at = '' WHERE id = ?")
+          .bind(status, nextNote, id).run();
       } else {
-        await db.prepare('UPDATE error_reports SET status = ? WHERE id = ?').bind(status, id).run();
+        await db.prepare('UPDATE error_reports SET status = ?, admin_note = ? WHERE id = ?')
+          .bind(status, nextNote, id).run();
       }
-      return jsonResp({ ok: true });
+      return jsonNoCache({ ok: true, notifiedReset: shouldNotify });
     }
 
     // 1. GET /api/stats

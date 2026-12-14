@@ -191,6 +191,9 @@
     <span id="toast-text">Готово</span>
   </div>
 
+  <!-- Спливаюче сповіщення про опрацьовані звернення користувача -->
+  <div id="report-feedback-popup" class="fixed bottom-4 right-4 left-4 sm:left-auto z-50 hidden max-w-md w-auto sm:w-full"></div>
+
   <footer class="border-t border-borderwarm bg-white/80 mt-10">
     <div class="max-w-[1440px] mx-auto px-4 sm:px-6 py-5 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-muted">
       <span>kamiankavoloska.org · Генеалогічний портал парафії Кам'янка Волоська (1784–1938)</span>
@@ -234,6 +237,7 @@
       </div>
       <form id="rem-form" class="p-5 space-y-4">
         <input type="text" id="rem-hp" name="website" tabindex="-1" autocomplete="off" class="hidden" aria-hidden="true" />
+        <div id="rem-user-banner" class="hidden rounded-xl px-3.5 py-2.5 text-xs leading-relaxed"></div>
         <div>
           <label class="block text-xs font-semibold text-muted mb-1.5">Що саме не так?</label>
           <div id="rem-cats" class="flex flex-wrap gap-1.5">
@@ -285,7 +289,8 @@
       treeFullscreen: false,
       auth: { user: null, googleClientId: '', checked: false },
       cardCabinet: { key: '', bookmark: null, notes: [], editingNoteId: null },
-      cabinet: { tab: 'bookmarks', tagFilter: 'all', noteQuery: '', bookmarks: [], notes: [], loaded: false },
+      cabinet: { tab: 'bookmarks', tagFilter: 'all', noteQuery: '', bookmarks: [], notes: [], reports: [], loaded: false },
+      myUnreadReports: [],
       library: { items: [], counts: { all: 0 }, featured: [], loaded: false, cat: 'all', q: '' },
       treeError: '',
       admin: { key: sessionStorage.getItem('kv_admin_key') || '', tab: 'reports', status: 'all', items: [], counts: { all: 0, new: 0, in_progress: 0, fixed: 0, rejected: 0 }, msgStatus: 'all', messages: [], msgCounts: { all: 0, new: 0, replied: 0, archived: 0 }, analytics: { data: null, loading: false, error: '', days: 30, cfSaving: false, showCfSetup: false }, loaded: false, error: '' },
@@ -370,11 +375,26 @@
       return data;
     }
 
-    async function apiGet(path) {
-      const r = await fetch(`/api/${path}`);
+    async function apiGet(path, extraHeaders = {}) {
+      const r = await fetch(`/api/${path}`, Object.keys(extraHeaders).length ? { headers: extraHeaders } : undefined);
       const data = await r.json();
       if (!r.ok) throw new Error(data.error || `HTTP ${r.status}`);
       return data;
+    }
+
+    function getReporterToken() {
+      try {
+        let tok = localStorage.getItem('kv_reporter_token');
+        if (!tok) {
+          tok = (typeof crypto !== 'undefined' && crypto.randomUUID)
+            ? crypto.randomUUID()
+            : ('rt_' + Math.random().toString(36).slice(2) + Date.now().toString(36));
+          localStorage.setItem('kv_reporter_token', tok);
+        }
+        return tok;
+      } catch (_) {
+        return '';
+      }
     }
 
     async function ensureBootstrapData() {
@@ -2041,6 +2061,21 @@
       document.getElementById('rem-msg').value = '';
       document.getElementById('rem-hp').value = '';
       document.getElementById('rem-err').classList.add('hidden');
+      const u = state.auth.user;
+      const banner = document.getElementById('rem-user-banner');
+      const nameInp = document.getElementById('rem-name');
+      const contactInp = document.getElementById('rem-contact');
+      if (u) {
+        if (nameInp && !nameInp.value.trim()) nameInp.value = u.name || '';
+        if (contactInp && !contactInp.value.trim()) contactInp.value = u.email || '';
+        if (banner) {
+          banner.className = 'rounded-xl px-3.5 py-2.5 text-xs leading-relaxed bg-sageLight/80 border border-sage/25 text-ink flex items-start gap-2.5';
+          banner.innerHTML = `${u.picture ? `<img src="${esc(u.picture)}" alt="" class="w-6 h-6 rounded-full object-cover border border-borderwarm shrink-0 mt-0.5" referrerpolicy="no-referrer" />` : `<i data-lucide="bell-ring" class="w-4 h-4 text-sage shrink-0 mt-0.5"></i>`}<span>Ви увійшли як <strong>${esc(u.name || 'Дослідник')}</strong>${u.email ? ` (${esc(u.email)})` : ''}. Коли адміністратор опрацює звернення, ви отримаєте сповіщення на сайті та в розділі <strong>«Мої звернення»</strong> у Кабінеті.</span>`;
+        }
+      } else if (banner) {
+        banner.className = 'rounded-xl px-3.5 py-2.5 text-xs leading-relaxed bg-parchment border border-borderwarm text-muted flex items-start gap-2';
+        banner.innerHTML = `<i data-lucide="bell" class="w-4 h-4 text-ochre shrink-0 mt-0.5"></i><span>Після опрацювання помилки адміністратором ви побачите спливаюче сповіщення з відповіддю при наступному візиті на сайт із цього браузера.</span>`;
+      }
       document.querySelectorAll('.rem-cat-btn').forEach((b, i) => {
         b.classList.toggle('pill-active', i === 0);
         b.classList.toggle('bg-parchment', i !== 0);
@@ -2089,7 +2124,8 @@
         subBtn.disabled = true;
         subBtn.textContent = 'Надсилаємо...';
         try {
-          await apiPost('report-error', {
+          const repToken = getReporterToken();
+          const res = await apiPost('report-error', {
             entryType: _reportCtx.entryType,
             entryId: _reportCtx.entryId,
             personLabel: _reportCtx.personLabel,
@@ -2098,10 +2134,13 @@
             message: msg,
             reporterName: document.getElementById('rem-name').value.trim(),
             reporterContact: document.getElementById('rem-contact').value.trim(),
+            reporterToken: repToken,
             hp: document.getElementById('rem-hp').value.trim()
-          });
+          }, repToken ? { 'X-Reporter-Token': repToken } : {});
+          try { localStorage.setItem('kv_has_reports', '1'); } catch (_) {}
+          state.cabinet.loaded = false;
           closeReportModal();
-          showToast('Дякуємо! Повідомлення про помилку збережено для перевірки.');
+          showToast(`Дякуємо! Звернення #${res.id || ''} збережено. Ви отримаєте сповіщення після опрацювання.`);
         } catch (err) {
           errEl.textContent = err.message || 'Не вдалося надіслати повідомлення.';
           errEl.classList.remove('hidden');
@@ -2903,17 +2942,22 @@
           </div>
 
           <div class="space-y-3">
-            ${a.items.length ? a.items.map(it => `
-              <div class="bg-white rounded-2xl border border-borderwarm p-4 sm:p-5 shadow-sm space-y-2.5">
+            ${a.items.length ? a.items.map(it => {
+              const isGoogle = Number(it.user_id || 0) > 0 || Boolean(it.reporter_email);
+              const contactVal = it.reporter_contact || '';
+              const emailVal = it.reporter_email || (contactVal.includes('@') ? contactVal : '');
+              const hasPendingNotify = !it.user_notified_at && (it.status === 'fixed' || it.status === 'rejected' || (it.status === 'in_progress' && String(it.admin_note || '').trim() !== ''));
+              return `
+              <div class="bg-white rounded-2xl border border-borderwarm p-4 sm:p-5 shadow-sm space-y-3">
                 <div class="flex flex-wrap items-start justify-between gap-2">
-                  <div class="space-y-0.5">
+                  <div class="space-y-1">
                     <div class="flex flex-wrap items-center gap-2">
                       <span class="text-xs font-mono font-bold text-muted">#${it.id}</span>
                       <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold ${stColors[it.status] || 'bg-ivory text-muted'}">${stLabels[it.status] || it.status}</span>
                       <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-ivory text-ink">${esc(it.category || 'Інше')}</span>
                       <span class="text-xs text-muted">${esc(it.created_at || '')}</span>
                     </div>
-                    <p class="font-semibold text-sm text-ink mt-1">
+                    <p class="font-semibold text-sm text-ink">
                       ${esc(it.person_label || '—')}
                       <span class="text-xs font-normal text-muted">(${typeLab[it.entry_type] || it.entry_type} #${esc(it.entry_id)})</span>
                     </p>
@@ -2925,10 +2969,54 @@
                     </select>
                   </div>
                 </div>
+
+                <!-- Хто повідомив -->
+                <div class="flex flex-wrap items-center gap-2 text-xs text-muted bg-ivory/60 border border-borderwarm/60 rounded-xl px-3 py-2">
+                  ${isGoogle
+                    ? `${it.reporter_picture ? `<img src="${esc(it.reporter_picture)}" alt="" class="w-5 h-5 rounded-full object-cover border border-borderwarm" referrerpolicy="no-referrer" />` : `<span class="w-5 h-5 rounded-full bg-sage text-white text-[10px] font-bold flex items-center justify-center">${esc((it.reporter_name || it.reporter_email || 'G')[0].toUpperCase())}</span>`}
+                       <span class="px-1.5 py-0.5 rounded-md bg-sageLight text-sage text-[10px] font-semibold">Google</span>
+                       <strong class="text-ink">${esc(it.reporter_name || 'Користувач Google')}</strong>
+                       ${emailVal ? `<a href="mailto:${esc(emailVal)}?subject=${encodeURIComponent('Щодо звернення #' + it.id + ' на kamiankavoloska.org')}" class="text-burgundy hover:underline">${esc(emailVal)}</a>` : ''}
+                       ${contactVal && contactVal !== emailVal ? `<span>· ${esc(contactVal)}</span>` : ''}`
+                    : (it.reporter_name || contactVal
+                        ? `<span class="px-1.5 py-0.5 rounded-md bg-ochreLight text-ochre text-[10px] font-semibold">Гість</span>
+                           <strong class="text-ink">${esc(it.reporter_name || 'Відвідувач')}</strong>
+                           ${contactVal ? (contactVal.includes('@') ? `<a href="mailto:${esc(contactVal)}?subject=${encodeURIComponent('Щодо звернення #' + it.id + ' на kamiankavoloska.org')}" class="text-burgundy hover:underline">${esc(contactVal)}</a>` : `<span>· ${esc(contactVal)}</span>`) : ''}`
+                        : `<span class="px-1.5 py-0.5 rounded-md bg-white border border-borderwarm text-muted text-[10px] font-semibold">Анонім</span>
+                           <span>Відвідувач без входу</span>`)
+                  }
+                  ${it.reporter_token ? `<span class="ml-auto text-[10.5px] text-muted/80" title="Користувач отримає спливаюче сповіщення у своєму браузері">🔔 Сповіщення активне</span>` : (!isGoogle ? `<span class="ml-auto text-[10.5px] text-muted/60">Старе звернення (без токена)</span>` : '')}
+                </div>
+
                 <p class="text-sm text-ink bg-parchment/60 border border-borderwarm/70 rounded-xl p-3 whitespace-pre-wrap">${esc(it.message || '')}</p>
-                ${(it.reporter_name || it.reporter_contact) ? `<p class="text-xs text-muted">Від: <strong>${esc(it.reporter_name || 'Анонім')}</strong>${it.reporter_contact ? ` · ${esc(it.reporter_contact)}` : ''}</p>` : ''}
+
+                <!-- Відповідь адміністратора / закриття тікета -->
+                <div class="rounded-xl border border-borderwarm/80 bg-white p-3 space-y-2">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <label for="rep-note-${it.id}" class="text-xs font-semibold text-ink flex items-center gap-1.5">
+                      <i data-lucide="message-square-reply" class="w-3.5 h-3.5 text-burgundy"></i>
+                      Відповідь користувачу (коментар до тікета)
+                    </label>
+                    <div class="flex flex-wrap items-center gap-1.5">
+                      ${it.user_notified_at ? `<span class="px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-sageLight text-sage">✓ Переглянуто (${esc(it.user_notified_at)})</span>` : ''}
+                      ${hasPendingNotify ? `<span class="px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-ochreLight text-ochre">⏳ Очікує показу користувачу</span>` : ''}
+                    </div>
+                  </div>
+                  <textarea id="rep-note-${it.id}" data-rep-id="${it.id}" rows="2" placeholder="Опишіть, що виправлено або чому зміни не внесено — користувач побачить цей текст при наступному візиті..." class="rep-note-input w-full px-3 py-2 rounded-xl border border-borderwarm bg-parchment/30 text-xs sm:text-sm focus:outline-none focus:border-burgundy focus:bg-white">${esc(it.admin_note || '')}</textarea>
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex flex-wrap gap-1">
+                      <button type="button" data-rep-id="${it.id}" data-tpl="Виправлено в базі даних. Дякуємо за уважність і допомогу!" data-tpl-st="fixed" class="rep-tpl-btn px-2 py-1 rounded-lg bg-sageLight/70 text-sage text-[11px] font-semibold hover:bg-sage hover:text-white transition-colors">✓ Виправлено</button>
+                      <button type="button" data-rep-id="${it.id}" data-tpl="Перевірили за оригіналом метрики — запис відповідає архівному документу, тому залишили без змін." data-tpl-st="rejected" class="rep-tpl-btn px-2 py-1 rounded-lg bg-ivory text-muted text-[11px] font-semibold hover:bg-ink hover:text-white transition-colors">Не підтверджено</button>
+                      <button type="button" data-rep-id="${it.id}" data-tpl="Взяли в роботу, перевіряємо архівні скани. Повідомимо після уточнення." data-tpl-st="in_progress" class="rep-tpl-btn px-2 py-1 rounded-lg bg-ochreLight/70 text-ochre text-[11px] font-semibold hover:bg-ochre hover:text-white transition-colors">У роботі</button>
+                    </div>
+                    <button type="button" data-rep-id="${it.id}" class="rep-save-btn inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy/90">
+                      <i data-lucide="send" class="w-3.5 h-3.5"></i>Зберегти і сповістити
+                    </button>
+                  </div>
+                </div>
               </div>
-            `).join('') : '<div class="bg-white rounded-2xl border border-borderwarm p-8 text-center text-sm text-muted">Повідомлень у цій категорії поки немає.</div>'}
+              `;
+            }).join('') : '<div class="bg-white rounded-2xl border border-borderwarm p-8 text-center text-sm text-muted">Повідомлень у цій категорії поки немає.</div>'}
           </div>
           `))}
         </div>
@@ -3065,14 +3153,31 @@
       document.querySelectorAll('.open-rep-card-btn').forEach(btn => btn.addEventListener('click', () => {
         navigate('person', { type: btn.dataset.openRepType || 'birth', id: btn.dataset.openRepId });
       }));
-      document.querySelectorAll('.rep-status-select').forEach(sel => sel.addEventListener('change', async () => {
+      async function saveAdminReportUpdate(repId, overrideStatus) {
+        const sel = document.querySelector(`.rep-status-select[data-rep-id="${repId}"]`);
+        const noteEl = document.getElementById(`rep-note-${repId}`);
+        const status = overrideStatus || (sel ? sel.value : 'new');
+        const admin_note = noteEl ? noteEl.value.trim() : '';
         try {
-          await apiPost('reports/status', { id: Number(sel.dataset.repId), status: sel.value }, { 'X-Admin-Key': state.admin.key });
-          showToast('Статус оновлено');
+          const res = await apiPost('reports/status', { id: Number(repId), status, admin_note }, { 'X-Admin-Key': state.admin.key });
+          showToast(res.notifiedReset ? 'Збережено! Користувач побачить сповіщення при візиті.' : 'Звернення оновлено');
           loadAdminReports();
         } catch (err) {
           showToast('Помилка: ' + err.message);
         }
+      }
+      document.querySelectorAll('.rep-status-select').forEach(sel => sel.addEventListener('change', () => {
+        saveAdminReportUpdate(sel.dataset.repId, sel.value);
+      }));
+      document.querySelectorAll('.rep-save-btn').forEach(btn => btn.addEventListener('click', () => {
+        saveAdminReportUpdate(btn.dataset.repId);
+      }));
+      document.querySelectorAll('.rep-tpl-btn').forEach(btn => btn.addEventListener('click', () => {
+        const repId = btn.dataset.repId;
+        const noteEl = document.getElementById(`rep-note-${repId}`);
+        const sel = document.querySelector(`.rep-status-select[data-rep-id="${repId}"]`);
+        if (noteEl) { noteEl.value = btn.dataset.tpl || ''; noteEl.focus(); }
+        if (sel && btn.dataset.tplSt) sel.value = btn.dataset.tplSt;
       }));
       document.getElementById('admin-copy-gemini')?.addEventListener('click', () => {
         const list = state.admin.items.filter(x => x.status === 'new' || state.admin.status !== 'all');
@@ -3093,7 +3198,7 @@
         const rows = state.admin.items;
         if (!rows.length) return showToast('Немає даних для експорту');
         const escCsv = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
-        const header = ['id', 'created_at', 'status', 'entry_type', 'entry_id', 'person_label', 'category', 'message', 'reporter_name', 'reporter_contact', 'page_url'];
+        const header = ['id', 'created_at', 'status', 'entry_type', 'entry_id', 'person_label', 'category', 'message', 'reporter_name', 'reporter_email', 'reporter_contact', 'admin_note', 'resolved_at', 'user_notified_at', 'page_url'];
         const csv = '\uFEFF' + [header.join(','), ...rows.map(r => header.map(k => escCsv(r[k])).join(','))].join('\n');
         const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
         const a = document.createElement('a');
@@ -3199,7 +3304,113 @@
       } finally {
         state.auth.checked = true;
         renderAuthHeader();
+        checkMyReportNotifications();
       }
+    }
+
+    async function checkMyReportNotifications() {
+      if (window.location.protocol === 'file:') return;
+      const hasLocalReports = (() => { try { return localStorage.getItem('kv_has_reports') === '1'; } catch (_) { return false; } })();
+      if (!state.auth.user && !hasLocalReports) return;
+      try {
+        const tok = getReporterToken();
+        const res = await apiGet('my-reports', tok ? { 'X-Reporter-Token': tok } : {});
+        state.myUnreadReports = res.unread || [];
+        if (state.myUnreadReports.length) {
+          renderReportFeedbackPopup();
+        }
+      } catch (_) {}
+    }
+
+    async function ackReportNotifications(ids) {
+      if (!ids || !ids.length) return;
+      try {
+        const tok = getReporterToken();
+        await apiPost('my-reports/ack', { ids, reporterToken: tok }, tok ? { 'X-Reporter-Token': tok } : {});
+      } catch (_) {}
+      const idSet = new Set(ids.map(Number));
+      state.myUnreadReports = (state.myUnreadReports || []).filter(r => !idSet.has(Number(r.id)));
+      if (state.cabinet.reports?.length) {
+        const nowStr = new Date().toISOString().slice(0, 19).replace('T', ' ');
+        state.cabinet.reports.forEach(r => { if (idSet.has(Number(r.id))) r.user_notified_at = nowStr; });
+      }
+      renderReportFeedbackPopup();
+    }
+
+    function renderReportFeedbackPopup() {
+      const box = document.getElementById('report-feedback-popup');
+      if (!box) return;
+      const list = state.myUnreadReports || [];
+      if (!list.length) {
+        box.classList.add('hidden');
+        box.innerHTML = '';
+        return;
+      }
+      const typeLab = { birth: 'Народження', marriage: 'Шлюб', death: 'Смерть', grave: "Пам'ятник" };
+      const stInfo = {
+        fixed: { label: 'Виправлено', cls: 'bg-sageLight text-sage', defNote: 'Помилку виправлено в базі даних. Дякуємо за допомогу!' },
+        rejected: { label: 'Розглянуто (без змін)', cls: 'bg-ivory text-muted', defNote: 'Звернення розглянуто адміністратором, зміни наразі не внесені.' },
+        in_progress: { label: 'У роботі', cls: 'bg-ochreLight text-ochre', defNote: 'Ваше звернення взято в роботу.' }
+      };
+      const allIds = list.map(it => it.id);
+      box.innerHTML = `
+        <div class="bg-white rounded-2xl border border-borderwarm shadow-2xl overflow-hidden">
+          <div class="h-1.5 bg-gradient-to-r from-sage via-ochre to-burgundy"></div>
+          <div class="px-4 py-3 border-b border-borderwarm bg-parchment/70 flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <div class="w-7 h-7 rounded-lg bg-sageLight text-sage flex items-center justify-center shrink-0"><i data-lucide="bell-ring" class="w-4 h-4"></i></div>
+              <div>
+                <p class="font-serif text-sm font-bold text-ink">${list.length === 1 ? 'Ваше звернення опрацьовано' : `Опрацьовано звернень: ${list.length}`}</p>
+                <p class="text-[11px] text-muted">Відповідь адміністратора kamiankavoloska.org</p>
+              </div>
+            </div>
+            <button type="button" id="rfp-close-btn" class="p-1.5 rounded-lg text-muted hover:text-ink hover:bg-ivory" title="Закрити"><i data-lucide="x" class="w-4 h-4"></i></button>
+          </div>
+          <div class="p-4 space-y-3 max-h-[60vh] overflow-y-auto">
+            ${list.map(it => {
+              const si = stInfo[it.status] || stInfo.fixed;
+              const noteText = (it.admin_note || '').trim() || si.defNote;
+              return `
+                <div class="rounded-xl border border-borderwarm/80 bg-parchment/30 p-3 space-y-2">
+                  <div class="flex flex-wrap items-center justify-between gap-1.5">
+                    <div class="flex flex-wrap items-center gap-1.5">
+                      <span class="text-[11px] font-mono font-bold text-muted">#${it.id}</span>
+                      <span class="px-2 py-0.5 rounded-full text-[10.5px] font-semibold ${si.cls}">${si.label}</span>
+                    </div>
+                    ${it.resolved_at ? `<span class="text-[10.5px] text-muted">${esc(it.resolved_at.slice(0, 16))}</span>` : ''}
+                  </div>
+                  <p class="text-xs font-bold text-ink">${esc(it.person_label || 'Картка')} <span class="font-normal text-muted">(${typeLab[it.entry_type] || it.entry_type} #${esc(it.entry_id)})</span></p>
+                  <p class="text-[11.5px] text-muted line-clamp-2 italic">«${esc(it.message || '')}»</p>
+                  <div class="rounded-lg bg-white border border-borderwarm/70 px-3 py-2 text-xs text-ink whitespace-pre-wrap leading-relaxed">
+                    <span class="block text-[10.5px] font-semibold text-burgundy mb-0.5">Коментар адміністратора:</span>
+                    ${esc(noteText)}
+                  </div>
+                  <div class="flex items-center justify-end gap-2 pt-0.5">
+                    <button type="button" data-rfp-open-id="${it.id}" data-rfp-type="${esc(it.entry_type)}" data-rfp-eid="${esc(it.entry_id)}" class="rfp-open-card-btn px-2.5 py-1 rounded-lg bg-parchment border border-borderwarm text-[11.5px] font-semibold text-burgundy hover:border-burgundy">Відкрити картку →</button>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+          <div class="px-4 py-2.5 border-t border-borderwarm bg-parchment/40 flex items-center justify-between gap-2">
+            ${state.auth.user ? `<button type="button" id="rfp-go-cab-btn" class="text-xs font-semibold text-burgundy hover:underline">Усі мої звернення →</button>` : `<span class="text-[11px] text-muted">Дякуємо, що допомагаєте!</span>`}
+            <button type="button" id="rfp-ack-btn" class="px-3.5 py-1.5 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy/90">Зрозуміло</button>
+          </div>
+        </div>
+      `;
+      box.classList.remove('hidden');
+      lucide.createIcons();
+      document.getElementById('rfp-close-btn')?.addEventListener('click', () => ackReportNotifications(allIds));
+      document.getElementById('rfp-ack-btn')?.addEventListener('click', () => ackReportNotifications(allIds));
+      document.getElementById('rfp-go-cab-btn')?.addEventListener('click', () => {
+        ackReportNotifications(allIds);
+        state.cabinet.tab = 'reports';
+        navigate('cabinet');
+      });
+      box.querySelectorAll('.rfp-open-card-btn').forEach(btn => btn.addEventListener('click', () => {
+        ackReportNotifications([Number(btn.dataset.rfpOpenId)]);
+        navigate('person', { type: btn.dataset.rfpType || 'birth', id: btn.dataset.rfpEid });
+      }));
     }
 
     async function handleGoogleCredential(response) {
@@ -3221,6 +3432,7 @@
         } else if (state.route === 'cabinet') {
           await loadCabinetData();
         }
+        checkMyReportNotifications();
       } catch (err) {
         if (errEl) { errEl.textContent = err.message || 'Помилка входу через Google'; errEl.classList.remove('hidden'); }
       }
@@ -3378,9 +3590,11 @@
     async function loadCabinetData() {
       if (!state.auth.user) return;
       try {
-        const res = await apiGet('cabinet');
+        const tok = getReporterToken();
+        const res = await apiGet('cabinet', tok ? { 'X-Reporter-Token': tok } : {});
         state.cabinet.bookmarks = res.bookmarks || [];
         state.cabinet.notes = res.notes || [];
+        state.cabinet.reports = res.reports || [];
         state.cabinet.loaded = true;
       } catch (err) {
         showToast('Помилка завантаження кабінету: ' + err.message);
@@ -3419,7 +3633,7 @@
               ${u.picture ? `<img src="${esc(u.picture)}" alt="" class="w-14 h-14 rounded-2xl object-cover border border-borderwarm" referrerpolicy="no-referrer" />` : `<div class="w-14 h-14 rounded-2xl bg-burgundy text-white flex items-center justify-center font-serif text-2xl font-bold">${esc((u.name || 'Д')[0].toUpperCase())}</div>`}
               <div>
                 <h1 class="font-serif text-2xl font-bold text-ink">${esc(u.name || 'Дослідник')}</h1>
-                <p class="text-xs text-muted">${esc(u.email || '')} · Обраних карток: <strong>${c.bookmarks.length}</strong> · Приватних нотаток: <strong>${c.notes.length}</strong></p>
+                <p class="text-xs text-muted">${esc(u.email || '')} · Обраних карток: <strong>${c.bookmarks.length}</strong> · Приватних нотаток: <strong>${c.notes.length}</strong> · Звернень: <strong>${(c.reports || []).length}</strong></p>
               </div>
             </div>
             <div class="flex flex-wrap gap-2">
@@ -3428,9 +3642,10 @@
             </div>
           </section>
 
-          <nav class="bg-white rounded-xl border border-borderwarm px-2 flex">
+          <nav class="bg-white rounded-xl border border-borderwarm px-2 flex flex-wrap">
             <button type="button" data-ctab="bookmarks" class="cab-tab-btn px-4 py-3 text-sm font-semibold ${c.tab === 'bookmarks' ? 'tab-active' : 'text-muted hover:text-ink'}">Обрані картки (${c.bookmarks.length})</button>
             <button type="button" data-ctab="notes" class="cab-tab-btn px-4 py-3 text-sm font-semibold ${c.tab === 'notes' ? 'tab-active' : 'text-muted hover:text-ink'}">Усі мої нотатки (${c.notes.length})</button>
+            <button type="button" data-ctab="reports" class="cab-tab-btn inline-flex items-center gap-1.5 px-4 py-3 text-sm font-semibold ${c.tab === 'reports' ? 'tab-active' : 'text-muted hover:text-ink'}">Мої звернення (${(c.reports || []).length})${(state.myUnreadReports || []).length ? '<span class="w-2 h-2 rounded-full bg-sage"></span>' : ''}</button>
           </nav>
 
           ${c.tab === 'bookmarks' ? `
@@ -3463,6 +3678,39 @@
                 }).join('') : '<div class="sm:col-span-2 lg:col-span-3 bg-white rounded-2xl border border-borderwarm p-8 text-center text-sm text-muted">Обраних карток у цій категорії ще немає. Відкрийте будь-яку особу та натисніть «★ В обране».</div>'}
               </div>
             </div>
+          ` : (c.tab === 'reports' ? `
+            <div class="space-y-3">
+              ${(c.reports || []).length ? (c.reports || []).map(r => {
+                const stLabels = { new: 'Нове', in_progress: 'У роботі', fixed: 'Виправлено', rejected: 'Розглянуто (без змін)' };
+                const stColors = { new: 'bg-burgundyLight text-burgundy', in_progress: 'bg-ochreLight text-ochre', fixed: 'bg-sageLight text-sage', rejected: 'bg-ivory text-muted' };
+                return `
+                  <div class="bg-white rounded-2xl border border-borderwarm p-4 sm:p-5 shadow-sm space-y-2.5">
+                    <div class="flex flex-wrap items-start justify-between gap-2">
+                      <div>
+                        <div class="flex flex-wrap items-center gap-2">
+                          <span class="text-xs font-mono font-bold text-muted">#${r.id}</span>
+                          <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold ${stColors[r.status] || 'bg-ivory text-muted'}">${stLabels[r.status] || r.status}</span>
+                          <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-ivory text-ink">${esc(r.category || 'Інше')}</span>
+                          <span class="text-xs text-muted">${esc(r.created_at || '')}</span>
+                        </div>
+                        <p class="font-semibold text-sm text-ink mt-1">${esc(r.person_label || 'Картка')} <span class="text-xs font-normal text-muted">(${typeLab[r.entry_type] || r.entry_type} #${esc(r.entry_id)})</span></p>
+                      </div>
+                      <button type="button" data-open-cab-type="${esc(r.entry_type)}" data-open-cab-id="${esc(r.entry_id)}" class="open-cab-card-btn px-2.5 py-1 rounded-lg bg-parchment border border-borderwarm text-xs font-semibold text-burgundy hover:border-burgundy">Відкрити картку →</button>
+                    </div>
+                    <p class="text-sm text-ink bg-parchment/50 border border-borderwarm/70 rounded-xl p-3 whitespace-pre-wrap">${esc(r.message || '')}</p>
+                    ${(r.admin_note || r.status === 'fixed' || r.status === 'rejected') ? `
+                      <div class="rounded-xl border border-sage/30 bg-sageLight/40 p-3 space-y-1">
+                        <div class="flex items-center justify-between gap-2">
+                          <span class="text-xs font-semibold text-sage">Відповідь адміністратора</span>
+                          ${r.resolved_at ? `<span class="text-[11px] text-muted">${esc(r.resolved_at)}</span>` : ''}
+                        </div>
+                        <p class="text-sm text-ink whitespace-pre-wrap">${esc(r.admin_note || (r.status === 'fixed' ? 'Помилку виправлено в базі даних. Дякуємо за допомогу!' : 'Звернення розглянуто адміністратором.'))}</p>
+                      </div>
+                    ` : `<p class="text-xs text-muted">Очікує перевірки адміністратором.</p>`}
+                  </div>
+                `;
+              }).join('') : '<div class="bg-white rounded-2xl border border-borderwarm p-8 text-center text-sm text-muted">Ви ще не надсилали повідомлень про помилки. Якщо помітите неточність у будь-якій картці, натисніть «Знайшли помилку?» — тут з’явиться статус і відповідь адміністратора.</div>'}
+            </div>
           ` : `
             <div class="space-y-3">
               <input id="cab-note-search" type="text" value="${esc(c.noteQuery || '')}" placeholder="Пошук по ваших нотатках або іменах..." class="w-full max-w-md px-3.5 py-2 rounded-xl border border-borderwarm bg-white text-sm focus:outline-none focus:border-burgundy" />
@@ -3482,7 +3730,7 @@
                 `).join('') : '<div class="bg-white rounded-2xl border border-borderwarm p-8 text-center text-sm text-muted">Нотаток не знайдено.</div>'}
               </div>
             </div>
-          `}
+          `)}
         </div>
       `;
     }
@@ -3510,6 +3758,9 @@
       });
       document.querySelectorAll('.cab-tab-btn').forEach(b => b.addEventListener('click', () => {
         state.cabinet.tab = b.dataset.ctab;
+        if (state.cabinet.tab === 'reports' && state.myUnreadReports?.length) {
+          ackReportNotifications(state.myUnreadReports.map(x => x.id));
+        }
         document.getElementById('app-root').innerHTML = renderCabinetPage();
         bindCabinetEvents();
         lucide.createIcons();
