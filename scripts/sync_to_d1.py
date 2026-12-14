@@ -229,6 +229,12 @@ def main():
         ba = get_col(row, idx, "Вік дружини")
         bv = get_col(row, idx, "Населений пункт (ж)")
         bh = get_col(row, idx, "Номер будинку (ж)")
+        g_fn = get_col(row, idx, "Ім'я батька (ч)")
+        g_mn = get_col(row, idx, "Ім'я матері (ч)")
+        g_mm = get_col(row, idx, "Мати ч (дівоча фамілія)")
+        b_fn = get_col(row, idx, "Батько др (ім'я)")
+        b_mn = get_col(row, idx, "Мати др (ім'я)")
+        b_mm = get_col(row, idx, "Мати др (дівоча фамілія)")
         w1 = (get_col(row, idx, "Ім'я свідка 1") + " " + get_col(row, idx, "Фамілія свідка 1")).strip()
         w2 = (get_col(row, idx, "Ім'я свідка 2") + " " + get_col(row, idx, "Фамілія свідка 2")).strip()
         w = ", ".join(x for x in [w1, w2] if x)
@@ -247,11 +253,11 @@ def main():
         if bv: m_villages.add(bv)
         if yr: m_years[yr] += 1
         if bk: all_books.add(bk)
-        add_vocab_sur(gs, bs)
-        add_vocab_name(gn, bn)
+        add_vocab_sur(gs, bs, g_mm, b_mm)
+        add_vocab_name(gn, bn, g_fn, g_mn, b_fn, b_mn)
 
-        stxt = " ".join(x for x in [cid, gs, gn, gv, gh, bs, bn, bv, bh, w, bk, dt, nt] if x).lower()
-        vals = [cid, dt, yr, gn, gs, ga, gv, gh, bn, bs, ba, bv, bh, w, bk, pg, nt, u, gb, bb, gd, bd, gg, bg, stxt]
+        stxt = " ".join(x for x in [cid, gs, gn, gv, gh, g_fn, g_mn, g_mm, bs, bn, bv, bh, b_fn, b_mn, b_mm, w, bk, dt, nt] if x).lower()
+        vals = [cid, dt, yr, gn, gs, ga, gv, gh, bn, bs, ba, bv, bh, g_fn, g_mn, g_mm, b_fn, b_mn, b_mm, w, bk, pg, nt, u, gb, bb, gd, bd, gg, bg, stxt]
         m_tuples.append("(" + ",".join(sql_val(v) for v in vals) + ")")
     wb.close()
 
@@ -363,7 +369,7 @@ def main():
     )
     batch_files += write_batches(
         "02_marriages",
-        "INSERT OR REPLACE INTO marriages (id,marriage_date,year,groom_name,groom_surname,groom_age,groom_village,groom_house,bride_name,bride_surname,bride_age,bride_village,bride_house,witnesses,book,page,note,scan_url,groom_birth_id,bride_birth_id,groom_death_id,bride_death_id,groom_grave_id,bride_grave_id,search_text)",
+        "INSERT OR REPLACE INTO marriages (id,marriage_date,year,groom_name,groom_surname,groom_age,groom_village,groom_house,bride_name,bride_surname,bride_age,bride_village,bride_house,groom_father_name,groom_mother_name,groom_mother_maiden,bride_father_name,bride_mother_name,bride_mother_maiden,witnesses,book,page,note,scan_url,groom_birth_id,bride_birth_id,groom_death_id,bride_death_id,groom_grave_id,bride_grave_id,search_text)",
         m_tuples,
     )
     batch_files += write_batches(

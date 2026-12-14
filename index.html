@@ -1497,7 +1497,10 @@
         <div class="ft-node ${cls} ${sm}">
           <div class="flex items-center justify-between gap-1">
             <span class="ft-role">${esc(node.label || '')}</span>
-            ${node.birthId ? `<span class="text-[9.5px] font-mono font-semibold text-sage">#${esc(node.birthId)}</span>` : ''}
+            <span class="flex items-center gap-1">
+              ${node.inferredSourceLabel ? `<span class="px-1.5 py-0.5 rounded text-[9px] font-semibold bg-ochreLight text-ochre" title="${node.patronymicRaw ? `По батькові на пам'ятнику: ${esc(node.patronymicRaw)}` : 'Джерело даних про батьків'}">${esc(node.inferredSourceLabel)}</span>` : ''}
+              ${node.birthId ? `<span class="text-[9.5px] font-mono font-semibold text-sage">#${esc(node.birthId)}</span>` : ''}
+            </span>
           </div>
           <p class="ft-name">${esc(node.name || '—')} ${esc(node.surname || '')}</p>
           ${yrText ? `<p class="ft-meta">${esc(yrText)}${node.village ? ` · ${esc(node.village)}` : ''}</p>` : ''}
@@ -1752,7 +1755,11 @@
           title: `Шлюб: ${m.groom_name} ${m.groom_surname} + ${m.bride_name} ${m.bride_surname}`,
           details: [
             `Наречений: <strong>${esc(m.groom_name)} ${esc(m.groom_surname)}</strong>${m.groom_age ? `, вік: ${esc(m.groom_age)}` : ''}${m.groom_village ? `, ${esc(m.groom_village)}` : ''}${m.groom_house ? `, буд. №${esc(m.groom_house)}` : ''}`,
+            (m.groom_father_name || m.groom_mother_name || m.groom_mother_maiden)
+              ? `Батьки нареченого: <strong>${esc(m.groom_father_name || '—')}</strong> і <strong>${esc(m.groom_mother_name || '—')}</strong>${m.groom_mother_maiden ? ` (з дому ${esc(m.groom_mother_maiden)})` : ''}` : '',
             `Наречена: <strong>${esc(m.bride_name)} ${esc(m.bride_surname)}</strong>${m.bride_age ? `, вік: ${esc(m.bride_age)}` : ''}${m.bride_village ? `, ${esc(m.bride_village)}` : ''}${m.bride_house ? `, буд. №${esc(m.bride_house)}` : ''}`,
+            (m.bride_father_name || m.bride_mother_name || m.bride_mother_maiden)
+              ? `Батьки нареченої: <strong>${esc(m.bride_father_name || '—')}</strong> і <strong>${esc(m.bride_mother_name || '—')}</strong>${m.bride_mother_maiden ? ` (з дому ${esc(m.bride_mother_maiden)})` : ''}` : '',
             m.witnesses ? `Свідки: <strong>${esc(m.witnesses)}</strong>` : 'Свідки: не вказано',
             m.note ? `Примітка: ${esc(m.note)}` : ''
           ].filter(Boolean),
@@ -1882,7 +1889,53 @@
               </div>
               ${b.father_name && b.mother_name ? `<div class="flex flex-wrap gap-2"><button type="button" id="open-parents-family-btn" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sageLight text-sage text-xs font-semibold hover:bg-sage hover:text-white transition-colors"><i data-lucide="users" class="w-3.5 h-3.5"></i>Знайти всі згадки сім'ї батьків →</button></div>` : ''}
             </div>
-          ` : '<p class="text-xs text-muted bg-parchment/70 p-3 rounded-xl border border-borderwarm">Запис про народження цієї особи ще не прив\'язано — тому дані про батьків поки відсутні. Нижче показано знайдених подружжя та дітей.</p>'}
+          ` : (state.treeData?.parentFallback ? (() => {
+            const pf = state.treeData.parentFallback;
+            const pfFatherSur = toMaleSurname(pf.fatherSurname || '');
+            const pfEstF = pf.estChildYear ? (pf.estChildYear - 28) : '';
+            const pfEstM = pf.estChildYear ? (pf.estChildYear - 25) : '';
+            return `
+            <div class="space-y-3 pt-2 border-t border-borderwarm/70">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <p class="text-xs font-bold uppercase text-muted">Батьки та швидкий пошук предків</p>
+                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-ochreLight text-ochre">${esc(pf.sourceLabel)}</span>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div class="p-4 rounded-xl border border-borderwarm bg-parchment/60 flex flex-col justify-between gap-2.5">
+                  <div>
+                    <div class="flex items-center justify-between gap-2">
+                      <p class="text-xs text-muted">Батько${pf.patronymic ? ` · по батькові: «${esc(pf.patronymic)}»` : ''}</p>
+                      ${tf?.birthId ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-sageLight text-sage">Картка #${esc(tf.birthId)}</span>` : ''}
+                    </div>
+                    <p class="font-semibold text-ink mt-0.5">${esc(pf.fatherName || '—')} ${pf.fatherName ? esc(pfFatherSur) : ''}</p>
+                    ${tf?.parentsText ? `<p class="text-xs text-muted mt-1">Батьки: ${esc(tf.parentsText)}</p>` : ''}
+                  </div>
+                  ${pf.fatherName ? `
+                    <div class="flex flex-wrap gap-1.5 pt-1">
+                      ${tf?.birthId ? `<button type="button" data-open-person="${esc(tf.birthId)}" class="open-person-btn inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-sage text-white text-xs font-semibold hover:opacity-90">Відкрити картку →</button>` : ''}
+                      <button type="button" data-find-sur="${esc(pfFatherSur)}" data-find-name="${esc(pf.fatherName)}" data-find-year="${esc(tf?.estBirthYear || pfEstF)}" class="ft-find-person-btn inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-borderwarm text-xs font-semibold text-burgundy hover:border-burgundy"><i data-lucide="search" class="w-3.5 h-3.5"></i>Знайти батька в базі${tf && !tf.birthId && tf.candidatesCount ? ` (${tf.candidatesCount})` : ''}</button>
+                    </div>
+                  ` : ''}
+                </div>
+                ${(pf.motherName || pf.motherMaiden) ? `
+                <div class="p-4 rounded-xl border border-borderwarm bg-parchment/60 flex flex-col justify-between gap-2.5">
+                  <div>
+                    <div class="flex items-center justify-between gap-2">
+                      <p class="text-xs text-muted">Мати</p>
+                      ${tm?.birthId ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-sageLight text-sage">Картка #${esc(tm.birthId)}</span>` : ''}
+                    </div>
+                    <p class="font-semibold text-ink mt-0.5">${esc(pf.motherName || '—')} ${pf.motherMaiden ? `(з дому ${esc(pf.motherMaiden)})` : ''}</p>
+                    ${tm?.parentsText ? `<p class="text-xs text-muted mt-1">Батьки: ${esc(tm.parentsText)}</p>` : ''}
+                  </div>
+                  <div class="flex flex-wrap gap-1.5 pt-1">
+                    ${tm?.birthId ? `<button type="button" data-open-person="${esc(tm.birthId)}" class="open-person-btn inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-sage text-white text-xs font-semibold hover:opacity-90">Відкрити картку →</button>` : ''}
+                    <button type="button" data-find-sur="${esc(pf.motherMaiden || '')}" data-find-name="${esc(pf.motherName || '')}" data-find-year="${esc(tm?.estBirthYear || pfEstM)}" class="ft-find-person-btn inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-borderwarm text-xs font-semibold text-burgundy hover:border-burgundy"><i data-lucide="search" class="w-3.5 h-3.5"></i>Знайти матір в базі${tm && !tm.birthId && tm.candidatesCount ? ` (${tm.candidatesCount})` : ''}</button>
+                  </div>
+                </div>` : ''}
+              </div>
+              ${pf.fatherName && pf.motherName ? `<div class="flex flex-wrap gap-2"><button type="button" id="open-parents-family-btn" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sageLight text-sage text-xs font-semibold hover:bg-sage hover:text-white transition-colors"><i data-lucide="users" class="w-3.5 h-3.5"></i>Знайти всі згадки сім'ї батьків →</button></div>` : ''}
+            </div>`;
+          })() : '<p class="text-xs text-muted bg-parchment/70 p-3 rounded-xl border border-borderwarm">Запис про народження цієї особи ще не прив\'язано, а в шлюбах та на пам\'ятнику даних про батьків не знайдено. Нижче показано знайдених подружжя та дітей.</p>')}
           ${marriages.length ? `<div><p class="text-xs font-bold uppercase text-muted mb-2">Шлюби та подружжя (${marriages.length})</p><div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">${marriages.map(m => `
             <div class="p-3.5 rounded-xl border border-borderwarm bg-parchment/60 space-y-1.5">
               <p class="text-sm font-semibold">${esc(m.groom_name)} ${esc(m.groom_surname)} + ${esc(m.bride_name)} ${esc(m.bride_surname)}</p>
@@ -3525,12 +3578,17 @@
       });
       document.getElementById('open-parents-family-btn')?.addEventListener('click', () => {
         const b = state.personData.birth;
-        if (!b) return;
+        const pf = state.treeData?.parentFallback;
+        const sur = b?.surname || pf?.fatherSurname || '';
+        const fn = b?.father_name || pf?.fatherName || '';
+        const mm = b?.mother_maiden || pf?.motherMaiden || '';
+        const mn = b?.mother_name || pf?.motherName || '';
+        if (!fn && !mn) return;
         navigate('family', {
-          hSurname: b.surname ? [toMaleSurname(b.surname)] : [],
-          hName: b.father_name ? [b.father_name] : [],
-          wSurname: b.mother_maiden ? [b.mother_maiden] : [],
-          wName: b.mother_name ? [b.mother_name] : []
+          hSurname: sur ? [toMaleSurname(sur)] : [],
+          hName: fn ? [fn] : [],
+          wSurname: mm ? [mm] : [],
+          wName: mn ? [mn] : []
         });
       });
       // Кнопка ★ В обране в шапці картки

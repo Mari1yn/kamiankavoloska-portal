@@ -606,6 +606,103 @@ async function buildAncestorBranch(db, vocab, info, level, maxLevel) {
   return node;
 }
 
+
+const PATRONYMIC_TO_FATHER = {
+  'іванович': 'Іван', 'іванівна': 'Іван', 'йоанович': 'Іван', 'йоанівна': 'Іван',
+  'михайлович': 'Михайло', 'михайлівна': 'Михайло',
+  'васильович': 'Василь', 'василівна': 'Василь',
+  'петрович': 'Петро', 'петрівна': 'Петро',
+  'павлович': 'Павло', 'павлівна': 'Павло',
+  'степанович': 'Степан', 'степанівна': 'Степан',
+  'стефанович': 'Стефан', 'стефанівна': 'Стефан',
+  'григорович': 'Григорій', 'григорівна': 'Григорій',
+  'федорович': 'Федір', 'федорівна': 'Федір', 'теодорович': 'Теодор', 'теодорівна': 'Теодор',
+  'миколайович': 'Микола', 'миколаївна': 'Микола',
+  'дмитрович': 'Дмитро', 'дмитрівна': 'Дмитро',
+  'олексійович': 'Олексій', 'олексіївна': 'Олексій', 'алексійович': 'Олексій', 'алексіївна': 'Олексій',
+  'андрійович': 'Андрій', 'андріївна': 'Андрій',
+  'семенович': 'Семен', 'семенівна': 'Семен',
+  'йосипович': 'Йосип', 'йосипівна': 'Йосип', 'йосифович': 'Йосип', 'йосифівна': 'Йосип', 'осипович': 'Осип', 'осипівна': 'Осип',
+  'якович': 'Яків', 'яківна': 'Яків', 'яковлевич': 'Яків', 'яковлівна': 'Яків',
+  'ілліч': 'Ілля', 'іллівна': 'Ілля', 'ільїч': 'Ілля',
+  'юрійович': 'Юрій', 'юріївна': 'Юрій',
+  'лукич': 'Лука', 'луківна': 'Лука', 'лукович': 'Лука',
+  'хомич': 'Хома', 'хомівна': 'Хома', 'фомич': 'Хома',
+  'савич': 'Сава', 'савівна': 'Сава',
+  'кузьмич': 'Кузьма', 'кузьмівна': 'Кузьма',
+  'данилович': 'Данило', 'данилівна': 'Данило',
+  'кирилович': 'Кирило', 'кирилівна': 'Кирило',
+  'гаврилович': 'Гаврило', 'гаврилівна': 'Гаврило',
+  'самійлович': 'Самійло', 'самійлівна': 'Самійло', 'самойлович': 'Самійло',
+  'прокопович': 'Прокіп', 'прокопівна': 'Прокіп',
+  'максимович': 'Максим', 'максимівна': 'Максим',
+  'романович': 'Роман', 'романівна': 'Роман',
+  'богданович': 'Богдан', 'богданівна': 'Богдан',
+  'володимирович': 'Володимир', 'володимирівна': 'Володимир',
+  'тарасович': 'Тарас', 'тарасівна': 'Тарас',
+  'тимофійович': 'Тимофій', 'тимофіївна': 'Тимофій',
+  'онуфрійович': 'Онуфрій', 'онуфріївна': 'Онуфрій',
+  'матвійович': 'Матвій', 'матвіївна': 'Матвій',
+  'сергійович': 'Сергій', 'сергіївна': 'Сергій',
+  'євгенович': 'Євген', 'євгенівна': 'Євген', 'євгенійович': 'Євген', 'євгеніївна': 'Євген',
+  'олександрович': 'Олександр', 'олександрівна': 'Олександр',
+  'костянтинович': 'Костянтин', 'костянтинівна': 'Костянтин',
+  'антонович': 'Антон', 'антонівна': 'Антон',
+  'пилипович': 'Пилип', 'пилипівна': 'Пилип',
+  'гнатович': 'Гнат', 'гнатівна': 'Гнат', 'ігнатович': 'Ігнат', 'ігнатівна': 'Ігнат',
+  "дем'янович": "Дем'ян", "дем'янівна": "Дем'ян",
+  'омелянович': 'Омелян', 'омелянівна': 'Омелян',
+  "лук'янович": "Лук'ян", "лук'янівна": "Лук'ян",
+  "мар'янович": "Мар'ян", "мар'янівна": "Мар'ян",
+  'львович': 'Лев', 'львівна': 'Лев',
+  'ігорович': 'Ігор', 'ігорівна': 'Ігор',
+  'лазарович': 'Лазар', 'лазарівна': 'Лазар',
+  'назарович': 'Назар', 'назарівна': 'Назар',
+  'захарович': 'Захар', 'захарівна': 'Захар',
+  'миронович': 'Мирон', 'миронівна': 'Мирон',
+  'мартинович': 'Мартин', 'мартинівна': 'Мартин',
+  'францович': 'Франц', 'францівна': 'Франц',
+  'казимирович': 'Казимир', 'казимирівна': 'Казимир',
+  'станіславович': 'Станіслав', 'станіславівна': 'Станіслав',
+  'ярославович': 'Ярослав', 'ярославівна': 'Ярослав',
+  'сильвестрович': 'Сильвестр', 'сильвестрівна': 'Сильвестр',
+  'пантелеймонович': 'Пантелеймон', 'пантелеймонівна': 'Пантелеймон',
+  'адамович': 'Адам', 'адамівна': 'Адам',
+  'янович': 'Ян', 'янівна': 'Ян',
+  'панасович': 'Панас', 'панасівна': 'Панас',
+  'корнилович': 'Корнило', 'корнилівна': 'Корнило', 'корнійович': 'Корній', 'корніївна': 'Корній',
+  'леонтійович': 'Леонтій', 'леонтіївна': 'Леонтій',
+  'зиновійович': 'Зиновій', 'зиновіївна': 'Зиновій',
+  'зеновійович': 'Зеновій', 'зеновіївна': 'Зеновій',
+  'арсенович': 'Арсен', 'арсенівна': 'Арсен',
+  'маркович': 'Марко', 'марківна': 'Марко',
+  'ількович': 'Ілько', 'ільківна': 'Ілько',
+  'леськович': 'Лесько', 'леськівна': 'Лесько',
+  'юркович': 'Юрко', 'юрківна': 'Юрко',
+  'васькович': 'Васько', 'васьківна': 'Васько',
+  'грицькович': 'Грицько', 'грицьківна': 'Грицько',
+  'костевич': 'Кость', 'костівна': 'Кость'
+};
+
+function fatherNameFromPatronymic(raw) {
+  const cleaned = String(raw || '').trim().split(/[\s,;()]+/)[0] || '';
+  if (!cleaned || cleaned.length < 4) return '';
+  const low = cleaned.toLowerCase().replace(/[`’ʼ]/g, "'");
+  if (PATRONYMIC_TO_FATHER[low]) return PATRONYMIC_TO_FATHER[low];
+  let stem = '';
+  if (/(йович|ївна)$/.test(low)) stem = low.replace(/(йович|ївна)$/, 'й');
+  else if (/ьович$/.test(low)) stem = low.replace(/ьович$/, 'ь');
+  else if (/(ович|евич|івна|евна|овна)$/.test(low)) stem = low.replace(/(ович|евич|івна|евна|овна)$/, '');
+  else if (/ич$/.test(low) && low.length >= 5) stem = low.replace(/ич$/, '');
+  if (!stem || stem.length < 2) return '';
+  return stem.charAt(0).toUpperCase() + stem.slice(1);
+}
+
+function extractYearSimple(val) {
+  const m = String(val || '').match(/(1[789]\d{2}|20[012]\d)/);
+  return m ? parseInt(m[1], 10) : null;
+}
+
 function measureAncestorDepth(node) {
   if (!node) return 0;
   return 1 + Math.max(measureAncestorDepth(node.father), measureAncestorDepth(node.mother));
@@ -2548,8 +2645,13 @@ export async function onRequest(context) {
       const rootYear = birth?.year || null;
       const rootVillage = birth?.village || (isBride ? m0?.bride_village : m0?.groom_village) || death0?.village || grave0?.cemetery || '';
 
-      // 1) ПРЕДКИ (до 3 поколінь ВВЕРХ)
+      // 1) ПРЕДКИ (до 3 поколінь ВВЕРХ):
+      // Пріоритет 1: запис про народження
+      // Пріоритет 2: запис про шлюб (батьки нареченого / нареченої)
+      // Пріоритет 3: фото пам'ятника (ім'я батька з по батькові)
       let ancestors = { father: null, mother: null };
+      let parentFallback = null;
+
       if (birth && (birth.father_name || birth.mother_name || birth.mother_maiden)) {
         const [fatherBranch, motherBranch] = await Promise.all([
           birth.father_name ? buildAncestorBranch(db, vocab, {
@@ -2576,6 +2678,122 @@ export async function onRequest(context) {
           }, 1, 3) : Promise.resolve(null)
         ]);
         ancestors = { father: fatherBranch, mother: motherBranch };
+      }
+
+      // Пріоритет 2: якщо батьків немає (або частково відсутні) — беремо із запису про шлюб
+      if (!ancestors.father || !ancestors.mother) {
+        for (const m of marriages) {
+          const isBrideInM = (entryType === 'marriage' && role === 'bride' && String(m.id) === String(primaryMarriage?.id))
+            || (birth && String(m.bride_birth_id) === String(birth.id))
+            || (!birth && entryType !== 'marriage' && namesMatch(m.bride_name, rootName) && surnamesMatch(m.bride_surname, rootSurname));
+          const mFather = String(isBrideInM ? (m.bride_father_name || '') : (m.groom_father_name || '')).trim();
+          const mMother = String(isBrideInM ? (m.bride_mother_name || '') : (m.groom_mother_name || '')).trim();
+          const mMaiden = String(isBrideInM ? (m.bride_mother_maiden || '') : (m.groom_mother_maiden || '')).trim();
+          if (!mFather && !mMother && !mMaiden) continue;
+
+          const mSurname = String(isBrideInM ? (m.bride_surname || rootSurname) : (m.groom_surname || rootSurname)).trim();
+          const mVillage = String(isBrideInM ? (m.bride_village || rootVillage) : (m.groom_village || rootVillage)).trim();
+          const ageRaw = isBrideInM ? m.bride_age : m.groom_age;
+          const ageNum = parseInt(String(ageRaw || '').replace(/[^\d]/g, ''), 10);
+          const estChildYr = rootYear || (m.year ? (m.year - (ageNum >= 14 && ageNum <= 75 ? ageNum : 23)) : null);
+
+          const [fBranch, mBranch] = await Promise.all([
+            (!ancestors.father && mFather) ? buildAncestorBranch(db, vocab, {
+              label: 'Батько',
+              name: mFather,
+              surname: mSurname,
+              childYear: estChildYr,
+              village: mVillage,
+              isMother: false
+            }, 1, 3) : Promise.resolve(null),
+            (!ancestors.mother && (mMother || mMaiden)) ? buildAncestorBranch(db, vocab, {
+              label: 'Мати',
+              name: mMother,
+              surname: mMaiden,
+              childYear: estChildYr,
+              village: mVillage,
+              isMother: true
+            }, 1, 3) : Promise.resolve(null)
+          ]);
+
+          if (fBranch) {
+            fBranch.inferredSource = 'marriage';
+            fBranch.inferredSourceLabel = 'зі шлюбу';
+            ancestors.father = fBranch;
+          }
+          if (mBranch) {
+            mBranch.inferredSource = 'marriage';
+            mBranch.inferredSourceLabel = 'зі шлюбу';
+            ancestors.mother = mBranch;
+          }
+          if (!parentFallback && (fBranch || mBranch)) {
+            parentFallback = {
+              source: 'marriage',
+              sourceLabel: 'визначено із запису про шлюб',
+              marriageId: String(m.id),
+              marriageYear: m.year || null,
+              fatherName: mFather,
+              fatherSurname: mSurname,
+              motherName: mMother,
+              motherMaiden: mMaiden,
+              estChildYear: estChildYr
+            };
+          }
+          if (ancestors.father && ancestors.mother) break;
+        }
+      }
+
+      // Пріоритет 3: якщо батька досі немає — пробуємо визначити по батькові з фото пам'ятника
+      if (!ancestors.father) {
+        const graveCandidates = [];
+        if (grave0) graveCandidates.push(grave0);
+        const gIdsFromEntry = new Set([
+          ...splitIds(birth?.grave_ids),
+          ...splitIds(death0?.grave_ids),
+          ...marriages.flatMap(m => [m.groom_grave_id, m.bride_grave_id].filter(Boolean))
+        ]);
+        if (!grave0 && gIdsFromEntry.size) {
+          const gArr = [...gIdsFromEntry].slice(0, 4);
+          const gRes = await db.prepare(`SELECT * FROM graves WHERE id IN (${gArr.map(() => '?').join(',')}) LIMIT 4`).bind(...gArr).all();
+          (gRes.results || []).forEach(g => graveCandidates.push(g));
+        }
+        for (const g of graveCandidates) {
+          if (!g || !g.patronymic) continue;
+          const inferredFather = fatherNameFromPatronymic(g.patronymic);
+          if (!inferredFather) continue;
+          const gBirthYr = rootYear || extractYearSimple(g.birth_date) || null;
+          const fBranch = await buildAncestorBranch(db, vocab, {
+            label: 'Батько',
+            name: inferredFather,
+            surname: g.surname || rootSurname,
+            childYear: gBirthYr,
+            village: rootVillage || g.cemetery || '',
+            isMother: false
+          }, 1, 3);
+          if (fBranch) {
+            fBranch.inferredSource = 'grave';
+            fBranch.inferredSourceLabel = "з пам'ятника";
+            fBranch.patronymicRaw = g.patronymic;
+            ancestors.father = fBranch;
+            if (!parentFallback) {
+              parentFallback = {
+                source: 'grave',
+                sourceLabel: "визначено з пам'ятника (по батькові)",
+                graveId: String(g.id || g.row_id || ''),
+                patronymic: g.patronymic,
+                fatherName: inferredFather,
+                fatherSurname: g.surname || rootSurname,
+                motherName: '',
+                motherMaiden: '',
+                estChildYear: gBirthYr
+              };
+            } else {
+              parentFallback.fatherName = inferredFather;
+              parentFallback.patronymic = g.patronymic;
+            }
+          }
+          break;
+        }
       }
 
       // 2) НАЩАДКИ (до 3 поколінь ВНИЗ: діти -> онуки -> правнуки)
@@ -2758,6 +2976,7 @@ export async function onRequest(context) {
           spouses
         },
         ancestors,
+        parentFallback,
         descendants: cleanDesc,
         depthUp,
         depthDown
