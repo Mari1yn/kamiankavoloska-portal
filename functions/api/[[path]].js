@@ -1688,25 +1688,25 @@ export async function onRequest(context) {
           );
         }
       }
-      return json({ items: filtered.slice(0, limit), counts, total: filtered.length });
+      return jsonNoCache({ items: filtered.slice(0, limit), counts, total: filtered.length });
     }
 
     if (path.startsWith('library/') && request.method === 'GET') {
       const idNum = parseInt(path.slice('library/'.length), 10);
-      if (!idNum) return json({ error: 'Некоректний ID матеріалу' }, 400);
+      if (!idNum) return jsonNoCache({ error: 'Некоректний ID матеріалу' }, 400);
       await ensureLibraryTable(db);
       const item = await db.prepare('SELECT * FROM library_items WHERE id = ?').bind(idNum).first();
-      if (!item) return json({ error: 'Матеріал не знайдено' }, 404);
-      return json({ item });
+      if (!item) return jsonNoCache({ error: 'Матеріал не знайдено' }, 404);
+      return jsonNoCache({ item });
     }
 
     if (path === 'library' && request.method === 'POST') {
       const adminKey = (env.ADMIN_KEY || 'kamianka2026').trim();
       const reqKey = (request.headers.get('X-Admin-Key') || '').trim();
-      if (reqKey !== adminKey) return json({ error: 'Невірний код доступу адміністратора' }, 401);
+      if (reqKey !== adminKey) return jsonNoCache({ error: 'Невірний код доступу адміністратора' }, 401);
       await ensureLibraryTable(db);
       const body = await request.json().catch(() => null);
-      if (!body || !String(body.title || '').trim()) return json({ error: 'Вкажіть назву матеріалу' }, 400);
+      if (!body || !String(body.title || '').trim()) return jsonNoCache({ error: 'Вкажіть назву матеріалу' }, 400);
 
       const category = String(body.category || 'links').trim().slice(0, 40);
       const title = String(body.title || '').trim().slice(0, 300);
@@ -1723,17 +1723,17 @@ export async function onRequest(context) {
         (category, title, subtitle, years, description, content, url, source_type, is_featured, is_pinned)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       ).bind(category, title, subtitle, years, description, content, urlVal, sourceType, isFeatured, isPinned).run();
-      return json({ ok: true, id: ins.meta?.last_row_id || null });
+      return jsonNoCache({ ok: true, id: ins.meta?.last_row_id || null });
     }
 
     if (path === 'library/update' && request.method === 'POST') {
       const adminKey = (env.ADMIN_KEY || 'kamianka2026').trim();
       const reqKey = (request.headers.get('X-Admin-Key') || '').trim();
-      if (reqKey !== adminKey) return json({ error: 'Невірний код доступу адміністратора' }, 401);
+      if (reqKey !== adminKey) return jsonNoCache({ error: 'Невірний код доступу адміністратора' }, 401);
       await ensureLibraryTable(db);
       const body = await request.json().catch(() => null);
       const id = Number(body?.id || 0);
-      if (!id || !String(body?.title || '').trim()) return json({ error: 'Вкажіть ID та назву матеріалу' }, 400);
+      if (!id || !String(body?.title || '').trim()) return jsonNoCache({ error: 'Вкажіть ID та назву матеріалу' }, 400);
 
       await db.prepare(`UPDATE library_items
         SET category = ?, title = ?, subtitle = ?, years = ?, description = ?, content = ?, url = ?, source_type = ?,
@@ -1752,19 +1752,19 @@ export async function onRequest(context) {
         body.is_pinned ? 1 : 0,
         id
       ).run();
-      return json({ ok: true });
+      return jsonNoCache({ ok: true });
     }
 
     if (path === 'library/delete' && request.method === 'POST') {
       const adminKey = (env.ADMIN_KEY || 'kamianka2026').trim();
       const reqKey = (request.headers.get('X-Admin-Key') || '').trim();
-      if (reqKey !== adminKey) return json({ error: 'Невірний код доступу адміністратора' }, 401);
+      if (reqKey !== adminKey) return jsonNoCache({ error: 'Невірний код доступу адміністратора' }, 401);
       await ensureLibraryTable(db);
       const body = await request.json().catch(() => null);
       const id = Number(body?.id || 0);
-      if (!id) return json({ error: 'Некоректний ID' }, 400);
+      if (!id) return jsonNoCache({ error: 'Некоректний ID' }, 400);
       await db.prepare('DELETE FROM library_items WHERE id = ?').bind(id).run();
-      return json({ ok: true });
+      return jsonNoCache({ ok: true });
     }
 
     if (path === 'stats') {
