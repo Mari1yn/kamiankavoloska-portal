@@ -12,7 +12,6 @@ DROP TABLE IF EXISTS births;
 DROP TABLE IF EXISTS marriages;
 DROP TABLE IF EXISTS deaths;
 DROP TABLE IF EXISTS graves;
-DROP TABLE IF EXISTS portal_stats;
 
 -- 1. НАРОДЖЕННЯ (Записи про народження)
 CREATE TABLE births (
@@ -188,7 +187,7 @@ CREATE VIRTUAL TABLE graves_fts USING fts5(
 );
 
 -- 5. КЕШОВАНА СТАТИСТИКА ТА СЛОВНИК ПОРТАЛУ
-CREATE TABLE portal_stats (
+CREATE TABLE IF NOT EXISTS portal_stats (
   key TEXT PRIMARY KEY,
   value_json TEXT NOT NULL
 );

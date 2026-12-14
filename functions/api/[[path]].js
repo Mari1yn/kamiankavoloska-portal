@@ -15,6 +15,42 @@ const JSON_HEADERS = {
   'Cache-Control': 'public, max-age=30'
 };
 
+
+async function edgeCacheGet(cacheKeyUrl) {
+  try {
+    if (typeof caches !== 'undefined' && caches.default) {
+      return await caches.default.match(new Request(cacheKeyUrl, { method: 'GET' }));
+    }
+  } catch (_) {}
+  return null;
+}
+
+async function edgeCachePut(cacheKeyUrl, data, maxAgeSec = 300, context = null) {
+  const resp = new Response(JSON.stringify(data), {
+    status: 200,
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': `public, max-age=60, s-maxage=${maxAgeSec}`
+    }
+  });
+  try {
+    if (typeof caches !== 'undefined' && caches.default) {
+      const p = caches.default.put(new Request(cacheKeyUrl, { method: 'GET' }), resp.clone());
+      if (context && typeof context.waitUntil === 'function') context.waitUntil(p);
+      else await p;
+    }
+  } catch (_) {}
+  return resp;
+}
+
+async function edgeCachePurgePrefix(origin, paths) {
+  try {
+    if (typeof caches !== 'undefined' && caches.default) {
+      await Promise.all(paths.map(p => caches.default.delete(new Request(`${origin}${p}`, { method: 'GET' }))));
+    }
+  } catch (_) {}
+}
+
 function jsonResp(data, status = 200) {
   return new Response(JSON.stringify(data), { status, headers: JSON_HEADERS });
 }
@@ -194,10 +230,10 @@ async function getVocabAndFilters(db) {
         ) GROUP BY name ORDER BY c DESC LIMIT 1200
       `).all()
     ]);
-    memVocab = prepareVocab(
-      (sRes.results || []).map(r => [r.v, r.c]),
-      (nRes.results || []).map(r => [r.v, r.c])
-    );
+    const rawS = (sRes.results || []).map(r => [r.v, r.c]);
+    const rawN = (nRes.results || []).map(r => [r.v, r.c]);
+    memVocab = prepareVocab(rawS, rawN);
+    db.prepare("INSERT OR REPLACE INTO portal_stats (key, value_json) VALUES ('vocab', ?)").bind(JSON.stringify({ surnames: rawS, names: rawN })).run().catch(() => {});
   }
   return { vocab: memVocab, filters: memFilters };
 }
@@ -2016,6 +2052,7 @@ export async function onRequest(context) {
         body.is_pinned ? 1 : 0,
         id
       ).run();
+      await edgeCachePurgePrefix(url.origin, ['/api/library', '/api/library?limit=200']);
       return jsonNoCache({ ok: true });
     }
 
@@ -2028,6 +2065,7 @@ export async function onRequest(context) {
       const id = Number(body?.id || 0);
       if (!id) return jsonNoCache({ error: 'Некоректний ID' }, 400);
       await db.prepare('DELETE FROM library_items WHERE id = ?').bind(id).run();
+      await edgeCachePurgePrefix(url.origin, ['/api/library', '/api/library?limit=200']);
       return jsonNoCache({ ok: true });
     }
 
@@ -2165,6 +2203,9 @@ export async function onRequest(context) {
     }
 
     if (path === 'stats') {
+      const cacheKey = `${url.origin}/api/stats`;
+      const hit = await edgeCacheGet(cacheKey);
+      if (hit) return hit;
       const [row, featuredRes, { filters }] = await Promise.all([
         db.prepare('SELECT value_json FROM portal_stats WHERE key = ?').bind('main').first(),
         db.prepare(`
@@ -2177,17 +2218,20 @@ export async function onRequest(context) {
         getVocabAndFilters(db)
       ]);
       const stats = row ? JSON.parse(row.value_json) : null;
-      return jsonResp({ stats, featured: featuredRes.results || [], filters });
+      return await edgeCachePut(cacheKey, { stats, featured: featuredRes.results || [], filters }, 300, context);
     }
 
     // 2. GET /api/vocab (словник прізвищ, імен, сіл і книг для автопідказок і мультивибору)
     if (path === 'vocab') {
+      const cacheKey = `${url.origin}/api/vocab`;
+      const hit = await edgeCacheGet(cacheKey);
+      if (hit) return hit;
       const { vocab, filters } = await getVocabAndFilters(db);
-      return jsonResp({
+      return await edgeCachePut(cacheKey, {
         surnames: vocab.rawSurnames,
         names: vocab.rawNames,
         filters
-      });
+      }, 600, context);
     }
 
     // 3. GET /api/search (розумний пошук особи + ролі + рік ± N + нечіткий пошук + повний текст)
