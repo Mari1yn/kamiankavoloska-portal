@@ -4940,7 +4940,7 @@ ${_shareCtx.url}`;
               if(t.length>=25&&!/^(Подобається|Коментувати|Поділитися|Like|Comment|Share|Відповісти)$/i.test(t))out.push(t);
             });
           }
-          return out.join(' ').replace(/\\s+/g,' ').trim().slice(0,1400);
+          return out.join(' ').replace(/\\s+/g,' ').trim().slice(0,700);
         }
         var arts=Array.prototype.slice.call(document.querySelectorAll('[role="article"]'));
         arts.forEach(function(art){
@@ -4961,33 +4961,32 @@ ${_shareCtx.url}`;
         });
         if(!posts.length){
           var sel=(window.getSelection&&window.getSelection().toString()||'').trim();
-          if(sel.length>=25)posts.push({url:cleanUrl(location.href),text:sel.slice(0,1400)});
+          if(sel.length>=25)posts.push({url:cleanUrl(location.href),text:sel.slice(0,700)});
         }
         if(!posts.length){
           alert('Не знайдено видимих постів на сторінці. Прокрутіть стрічку групи Facebook трохи вниз або виділіть текст посту і натисніть закладку ще раз.');
           return;
         }
-        posts=posts.slice(0,25);
-        var payload={kv_fb_import:1,posts:posts};
-        try{navigator.clipboard&&navigator.clipboard.writeText(JSON.stringify(payload));}catch(e){}
-        var b=document.createElement('div');
-        b.style.cssText='position:fixed;top:16px;right:16px;z-index:2147483647;background:#241D17;color:#F8F5EE;padding:12px 16px;border-radius:12px;font:600 13px/1.4 system-ui,sans-serif;box-shadow:0 10px 28px rgba(0,0,0,.35);max-width:340px;';
-        b.textContent='Зібрано постів: '+posts.length+'. Відкриваю адмінку Кам’янки Волоської...';
-        document.body.appendChild(b);
-        var w=window.open(ORIGIN+'/#/admin/fb-import','_blank');
-        var sentAck=false;
-        function sendNow(){try{if(w&&!w.closed)w.postMessage({type:'KV_FB_IMPORT_DATA',posts:posts},ORIGIN);}catch(e){}}
-        function onMsg(ev){
-          if(ev.origin!==ORIGIN)return;
-          if(ev.data&&ev.data.type==='KV_FB_IMPORT_READY'){sendNow();}
-          if(ev.data&&ev.data.type==='KV_FB_IMPORT_ACK'){sentAck=true;b.style.background='#2F5D50';b.textContent='Готово! Передано '+posts.length+' постів у ШІ-розбір адмінки.';setTimeout(function(){b.remove();},3500);window.removeEventListener('message',onMsg);}
+        posts=posts.slice(0,20);
+        var jsonStr=JSON.stringify({kv_fb_import:1,posts:posts});
+        try{navigator.clipboard&&navigator.clipboard.writeText(jsonStr);}catch(e){}
+        function toB64Url(s){
+          var bytes=new TextEncoder().encode(s);
+          var bin='';
+          for(var i=0;i<bytes.length;i++)bin+=String.fromCharCode(bytes[i]);
+          return btoa(bin).replace(/\\+/g,'-').replace(/\\//g,'_').replace(/=+$/,'');
         }
-        window.addEventListener('message',onMsg);
-        var tries=0;
-        var iv=setInterval(function(){
-          if(sentAck||++tries>24){clearInterval(iv);if(!sentAck){b.textContent='Скопійовано '+posts.length+' постів у буфер. Якщо вкладка не підхопила автоматично — вставте Ctrl+V в адмінці.';setTimeout(function(){b.remove();},6000);}return;}
-          sendNow();
-        },500);
+        var encoded=toB64Url(jsonStr);
+        while(encoded.length>28000&&posts.length>1){
+          posts.pop();
+          encoded=toB64Url(JSON.stringify({kv_fb_import:1,posts:posts}));
+        }
+        var b=document.createElement('div');
+        b.style.cssText='position:fixed;top:16px;right:16px;z-index:2147483647;background:#2F5D50;color:#F8F5EE;padding:12px 16px;border-radius:12px;font:600 13px/1.4 system-ui,sans-serif;box-shadow:0 10px 28px rgba(0,0,0,.35);max-width:340px;';
+        b.textContent='Зібрано постів: '+posts.length+'. Відкриваю ШІ-розбір в адмінці...';
+        document.body.appendChild(b);
+        setTimeout(function(){b.remove();},3500);
+        window.open(ORIGIN+'/#/admin/fb-import?d='+encoded,'_blank');
       })();`;
       return 'javascript:' + encodeURIComponent(code.replace(/\n\s+/g, ' '));
     }
@@ -5302,6 +5301,64 @@ ${_shareCtx.url}`;
         bindAdminEvents();
         lucide.createIcons();
         initAdminAnalyticsChart();
+      });
+      document.getElementById('fb-bookmarklet-link')?.addEventListener('click', e => {
+        e.preventDefault();
+        showToast('Не натискайте тут — перетягніть цю кнопку на панель закладок браузера!');
+      });
+      document.getElementById('fb-copy-bm-btn')?.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(getFbBookmarkletHref());
+          showToast('Код закладки скопійовано — створіть закладку і вставте його в поле URL');
+        } catch (_) {
+          showToast('Не вдалося скопіювати автоматично — перетягніть кнопку мишкою на панель закладок');
+        }
+      });
+      document.getElementById('fb-toggle-manual-paste')?.addEventListener('click', () => {
+        state.admin.fbShowManualPaste = !state.admin.fbShowManualPaste;
+        document.getElementById('app-root').innerHTML = renderAdminPage();
+        bindAdminEvents(); lucide.createIcons();
+      });
+      document.getElementById('admin-fb-ai-paste-form')?.addEventListener('submit', async e => {
+        e.preventDefault();
+        const rawText = document.getElementById('fb-paste-text')?.value.trim() || '';
+        const url = document.getElementById('fb-paste-url')?.value.trim() || '';
+        if (!rawText) return;
+        await runFbTopicsAiAnalyze({ rawText, url });
+      });
+      document.getElementById('fb-clear-cands-btn')?.addEventListener('click', () => {
+        state.admin.fbImportCandidates = [];
+        state.admin.fbImportStats = null;
+        document.getElementById('app-root').innerHTML = renderAdminPage();
+        bindAdminEvents(); lucide.createIcons();
+      });
+      document.querySelectorAll('.fb-cand-chk').forEach(chk => chk.addEventListener('change', () => {
+        const i = Number(chk.dataset.candChk);
+        if (state.admin.fbImportCandidates[i]) {
+          state.admin.fbImportCandidates[i]._checked = chk.checked;
+          document.getElementById('app-root').innerHTML = renderAdminPage();
+          bindAdminEvents(); lucide.createIcons();
+        }
+      }));
+      document.querySelectorAll('.fb-cand-input').forEach(inp => inp.addEventListener('input', () => {
+        const i = Number(inp.dataset.candIdx);
+        const f = inp.dataset.candField;
+        if (state.admin.fbImportCandidates[i] && f) {
+          state.admin.fbImportCandidates[i][f] = inp.value;
+        }
+      }));
+      document.getElementById('fb-bulk-publish-btn')?.addEventListener('click', async () => {
+        const selected = (state.admin.fbImportCandidates || []).filter(c => c._checked);
+        if (!selected.length) return;
+        try {
+          const res = await apiPost('admin/fb-topics/bulk-save', { items: selected }, { 'X-Admin-Key': state.admin.key });
+          state.admin.fbTopics = res.items || [];
+          state.admin.fbImportCandidates = [];
+          state.admin.fbImportStats = null;
+          showToast(`Опубліковано тем у базу: ${res.addedCount || selected.length}`);
+          document.getElementById('app-root').innerHTML = renderAdminPage();
+          bindAdminEvents(); lucide.createIcons();
+        } catch (err) { showToast(err.message || 'Помилка пакетного збереження'); }
       });
       document.getElementById('admin-fb-topic-form')?.addEventListener('submit', async e => {
         e.preventDefault();
@@ -7242,6 +7299,11 @@ ${_shareCtx.url}`;
           root.innerHTML = renderAdminPage();
           bindAdminEvents();
           if (state.admin.key && !state.admin.loaded) loadAdminReports();
+          else if (state.admin.key && state.admin.loaded && state.admin.fbImportPendingPosts?.length && !state.admin.fbImportLoading) {
+            const pending = state.admin.fbImportPendingPosts.slice();
+            state.admin.fbImportPendingPosts = [];
+            runFbTopicsAiAnalyze({ posts: pending });
+          }
         } else {
           root.innerHTML = renderAboutPage();
           bindAboutEvents();
@@ -7536,15 +7598,32 @@ ${_shareCtx.url}`;
         state.library.cat = 'all';
         state.library.q = '';
       }
-      else if (h === 'admin/fb-import') {
+      else if (h === 'admin/fb-import' || h.startsWith('admin/fb-import?')) {
         state.route = 'admin';
         state.admin.tab = 'fbtopics';
-        state.admin.fbImportWaiting = true;
-        try {
-          if (window.opener && !window.opener.closed) {
-            window.opener.postMessage({ type: 'KV_FB_IMPORT_READY' }, '*');
+        state.admin.fbImportWaiting = false;
+        const qIdx = h.indexOf('?');
+        const params = qIdx >= 0 ? new URLSearchParams(h.slice(qIdx + 1)) : null;
+        const rawD = params ? params.get('d') : '';
+        if (rawD) {
+          try {
+            const b64 = rawD.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((rawD.length + 3) % 4);
+            const bin = atob(b64);
+            const bytes = new Uint8Array(bin.length);
+            for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+            const decoded = JSON.parse(new TextDecoder().decode(bytes));
+            const posts = Array.isArray(decoded?.posts) ? decoded.posts : (Array.isArray(decoded) ? decoded : []);
+            if (posts.length) {
+              state.admin.fbImportPendingPosts = posts;
+              try { history.replaceState(null, '', '#/admin'); } catch (_) {}
+            }
+          } catch (e) {
+            state.admin.fbImportError = 'Не вдалося розкодувати передані пости. Натисніть «Вставити текст посту / JSON» і вставте з буфера (Ctrl+V).';
+            state.admin.fbShowManualPaste = true;
           }
-        } catch (_) {}
+        } else {
+          state.admin.fbShowManualPaste = true;
+        }
       }
       else if (['home', 'search', 'family', 'births', 'marriages', 'deaths', 'graves', 'villages', 'library', 'about', 'admin', 'cabinet'].includes(h)) {
         state.route = h;
