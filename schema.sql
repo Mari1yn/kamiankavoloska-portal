@@ -359,3 +359,18 @@ CREATE TABLE IF NOT EXISTS fb_topics (
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS idx_fb_topics_created ON fb_topics(created_at);
+
+-- 15. ПІДТВЕРДЖЕНІ АБО ВІДХИЛЕНІ ЗВ'ЯЗКИ БУДИНКІВ (до ~1850 <-> після ~1850)
+CREATE TABLE IF NOT EXISTS house_links (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  old_village TEXT NOT NULL,
+  old_house TEXT NOT NULL,
+  new_village TEXT NOT NULL,
+  new_house TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'confirmed',
+  note TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_house_links_pair ON house_links(old_village, old_house, new_village, new_house);
+CREATE INDEX IF NOT EXISTS idx_house_links_old ON house_links(old_village, old_house);
+CREATE INDEX IF NOT EXISTS idx_house_links_new ON house_links(new_village, new_house);

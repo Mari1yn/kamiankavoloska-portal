@@ -2252,6 +2252,225 @@ async function fetchRelativeCandidates(db, ctx) {
 // ТЕМИ РОДІВ У FACEBOOK-ГРУПІ (автоматичний показ у Картці особи, без Бібліотеки)
 // ============================================================================
 let _fbTopicsSchemaReady = false;
+async function ensureHouseLinksTable(db) {
+  await db.batch([
+    db.prepare(`CREATE TABLE IF NOT EXISTS house_links (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      old_village TEXT NOT NULL,
+      old_house TEXT NOT NULL,
+      new_village TEXT NOT NULL,
+      new_house TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'confirmed',
+      note TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )`),
+    db.prepare(`CREATE UNIQUE INDEX IF NOT EXISTS idx_house_links_pair ON house_links(old_village, old_house, new_village, new_house)`),
+    db.prepare(`CREATE INDEX IF NOT EXISTS idx_house_links_old ON house_links(old_village, old_house)`),
+    db.prepare(`CREATE INDEX IF NOT EXISTS idx_house_links_new ON house_links(new_village, new_house)`)
+  ]);
+}
+
+function splitCsvIds(str) {
+  return String(str || '').split(/[,;\s]+/).map(s => s.trim()).filter(Boolean);
+}
+
+function isKamiankaMainVillage(v) {
+  const s = String(v || '').toLowerCase().replace(/['’`ʼ]/g, "'").trim();
+  return s === "кам'янка волоська" || s === "кам'янка-волоська" || s === "kamianka voloska";
+}
+
+async function computeHouseContinuity(db, village, house, births, marriages, deaths) {
+  await ensureHouseLinksTable(db);
+  const candMap = new Map();
+  const addCand = (targetVillage, targetHouse, weight, reason, direction) => {
+    const tv = String(targetVillage || '').trim();
+    const th = String(targetHouse || '').trim();
+    if (!tv || !th) return;
+    if (tv === village && th === house) return;
+    const key = `${direction}|${tv}|${th}`;
+    if (!candMap.has(key)) {
+      candMap.set(key, {
+        village: tv,
+        house: th,
+        direction, // 'forward' (до 1850 -> після 1850) або 'backward' (після 1850 -> до 1850)
+        score: 0,
+        parentMatches: 0,
+        lifeMatches: 0,
+        reasons: []
+      });
+    }
+    const c = candMap.get(key);
+    c.score += weight;
+    if (weight >= 5) c.parentMatches++;
+    else c.lifeMatches++;
+    if (reason && !c.reasons.includes(reason) && c.reasons.length < 4) {
+      c.reasons.push(reason);
+    }
+  };
+
+  // 1. Напрямок УПЕРЕД (до ~1850 єдина Кам'янка Волоська -> присілок після ~1850)
+  const earlyBirths = births.filter(b => Number(b.year || 0) > 0 && Number(b.year) <= 1856);
+  if (earlyBirths.length) {
+    // 1a. Пошук за тією самою парою батьків (найсильніший доказ — батьки ті самі, а табличка на хаті змінилась)
+    const parentPairs = [];
+    const seenPairs = new Set();
+    for (const b of earlyBirths) {
+      if (!b.surname || !b.father_name || !b.mother_name) continue;
+      const pk = `${b.surname}|${b.father_name}|${b.mother_name}`;
+      if (seenPairs.has(pk)) continue;
+      seenPairs.add(pk);
+      parentPairs.push({ surname: b.surname, father_name: b.father_name, mother_name: b.mother_name, mother_maiden: b.mother_maiden || '' });
+      if (parentPairs.length >= 12) break;
+    }
+    for (const pp of parentPairs) {
+      const r = await db.prepare(
+        `SELECT village, house, year, name FROM births
+         WHERE surname = ? AND father_name = ? AND mother_name = ?
+           AND year >= 1848 AND house != '' AND village != ''
+           AND NOT (village = ? AND house = ?)
+         LIMIT 25`
+      ).bind(pp.surname, pp.father_name, pp.mother_name, village, house).all();
+      for (const row of (r.results || [])) {
+        const label = `Батьки ${pp.father_name} і ${pp.mother_name} ${pp.surname}${pp.mother_maiden ? ` (${pp.mother_maiden})` : ''} — дит. ${row.name || ''} (${row.year})`;
+        addCand(row.village, row.house, 5, label, 'forward');
+      }
+    }
+
+    // 1b. Пошук через пов'язані шлюби та смерті людей, народжених у цьому будинку до 1856 р.
+    const marIds = new Set();
+    const deathIds = new Set();
+    for (const b of earlyBirths) {
+      splitCsvIds(b.marriage_ids).forEach(id => marIds.add(id));
+      splitCsvIds(b.death_ids).forEach(id => deathIds.add(id));
+    }
+    const marList = Array.from(marIds).slice(0, 40);
+    if (marList.length) {
+      const ph = marList.map(() => '?').join(',');
+      const mr = await db.prepare(
+        `SELECT id, year, groom_name, groom_surname, groom_village, groom_house, groom_birth_id,
+                bride_name, bride_surname, bride_village, bride_house, bride_birth_id
+         FROM marriages WHERE id IN (${ph}) AND year >= 1848`
+      ).bind(...marList).all();
+      const earlyBirthIdSet = new Set(earlyBirths.map(b => String(b.id)));
+      for (const m of (mr.results || [])) {
+        if (earlyBirthIdSet.has(String(m.groom_birth_id)) && m.groom_village && m.groom_house) {
+          addCand(m.groom_village, m.groom_house, 2, `Шлюб ${m.groom_name} ${m.groom_surname} (${m.year})`, 'forward');
+        }
+        if (earlyBirthIdSet.has(String(m.bride_birth_id)) && m.bride_village && m.bride_house) {
+          addCand(m.bride_village, m.bride_house, 2, `Шлюб ${m.bride_name} ${m.bride_surname} (${m.year})`, 'forward');
+        }
+      }
+    }
+    const deathList = Array.from(deathIds).slice(0, 40);
+    if (deathList.length) {
+      const ph = deathList.map(() => '?').join(',');
+      const dr = await db.prepare(
+        `SELECT id, year, name, surname, village, house FROM deaths WHERE id IN (${ph}) AND year >= 1848 AND house != ''`
+      ).bind(...deathList).all();
+      for (const d of (dr.results || [])) {
+        addCand(d.village, d.house, 2, `Смерть ${d.name} ${d.surname} (${d.year})`, 'forward');
+      }
+    }
+  }
+
+  // 2. Напрямок НАЗАД (присілок після ~1850 -> єдина Кам'янка Волоська до ~1850)
+  if (!isKamiankaMainVillage(village)) {
+    const midBirths = births.filter(b => Number(b.year || 0) >= 1848 && Number(b.year) <= 1885);
+    const parentPairs = [];
+    const seenPairs = new Set();
+    for (const b of midBirths) {
+      if (!b.surname || !b.father_name || !b.mother_name) continue;
+      const pk = `${b.surname}|${b.father_name}|${b.mother_name}`;
+      if (seenPairs.has(pk)) continue;
+      seenPairs.add(pk);
+      parentPairs.push({ surname: b.surname, father_name: b.father_name, mother_name: b.mother_name, mother_maiden: b.mother_maiden || '' });
+      if (parentPairs.length >= 12) break;
+    }
+    for (const pp of parentPairs) {
+      const r = await db.prepare(
+        `SELECT village, house, year, name FROM births
+         WHERE surname = ? AND father_name = ? AND mother_name = ?
+           AND year > 0 AND year <= 1856 AND house != '' AND village != ''
+           AND NOT (village = ? AND house = ?)
+         LIMIT 25`
+      ).bind(pp.surname, pp.father_name, pp.mother_name, village, house).all();
+      for (const row of (r.results || [])) {
+        if (!isKamiankaMainVillage(row.village)) continue;
+        const label = `Батьки ${pp.father_name} і ${pp.mother_name} ${pp.surname}${pp.mother_maiden ? ` (${pp.mother_maiden})` : ''} — дит. ${row.name || ''} (${row.year})`;
+        addCand(row.village, row.house, 5, label, 'backward');
+      }
+    }
+
+    // Пошук через birth_ids зі смертей і шлюбів у цьому присілку
+    const earlySourceBirthIds = new Set();
+    for (const d of deaths) splitCsvIds(d.birth_ids).forEach(id => earlySourceBirthIds.add(id));
+    for (const m of marriages) {
+      if (m.groom_village === village && m.groom_house === house && m.groom_birth_id) earlySourceBirthIds.add(String(m.groom_birth_id));
+      if (m.bride_village === village && m.bride_house === house && m.bride_birth_id) earlySourceBirthIds.add(String(m.bride_birth_id));
+    }
+    const bIdList = Array.from(earlySourceBirthIds).slice(0, 50);
+    if (bIdList.length) {
+      const ph = bIdList.map(() => '?').join(',');
+      const br = await db.prepare(
+        `SELECT id, year, name, surname, village, house FROM births WHERE id IN (${ph}) AND year > 0 AND year <= 1856 AND house != ''`
+      ).bind(...bIdList).all();
+      for (const b of (br.results || [])) {
+        if (!isKamiankaMainVillage(b.village)) continue;
+        addCand(b.village, b.house, 2, `Народження ${b.name} ${b.surname} (${b.year})`, 'backward');
+      }
+    }
+  }
+
+  // 3. Накладаємо ручні підтвердження/відхилення з таблиці house_links
+  const savedRes = await db.prepare(
+    `SELECT * FROM house_links WHERE (old_village = ? AND old_house = ?) OR (new_village = ? AND new_house = ?)`
+  ).bind(village, house, village, house).all();
+  const savedRows = savedRes.results || [];
+  const savedMap = new Map();
+  for (const row of savedRows) {
+    const isOldSide = (row.old_village === village && row.old_house === house);
+    const tv = isOldSide ? row.new_village : row.old_village;
+    const th = isOldSide ? row.new_house : row.old_house;
+    const dir = isOldSide ? 'forward' : 'backward';
+    savedMap.set(`${dir}|${tv}|${th}`, row);
+    if (row.status === 'confirmed' && !candMap.has(`${dir}|${tv}|${th}`)) {
+      candMap.set(`${dir}|${tv}|${th}`, {
+        village: tv,
+        house: th,
+        direction: dir,
+        score: 100,
+        parentMatches: 0,
+        lifeMatches: 0,
+        reasons: row.note ? [row.note] : ['Підтверджено адміністратором']
+      });
+    }
+  }
+
+  const list = [];
+  for (const [k, c] of candMap.entries()) {
+    const saved = savedMap.get(k);
+    const status = saved ? saved.status : 'auto';
+    list.push({
+      ...c,
+      status,
+      adminNote: saved?.note || '',
+      confidence: status === 'confirmed'
+        ? 'confirmed'
+        : (c.parentMatches >= 2 || c.score >= 10 ? 'high' : (c.parentMatches >= 1 || c.score >= 5 ? 'medium' : 'low'))
+    });
+  }
+
+  list.sort((a, b) => {
+    if (a.status === 'confirmed' && b.status !== 'confirmed') return -1;
+    if (b.status === 'confirmed' && a.status !== 'confirmed') return 1;
+    if (a.status === 'rejected' && b.status !== 'rejected') return 1;
+    if (b.status === 'rejected' && a.status !== 'rejected') return -1;
+    return b.score - a.score;
+  });
+
+  return list.slice(0, 12);
+}
+
 async function ensureFbTopicsTable(db) {
   if (_fbTopicsSchemaReady) return;
   await db.batch([
@@ -2822,6 +3041,102 @@ export async function onRequest(context) {
       }
     }
 
+
+    // ==================== КАРТКА БУДИНКУ / ДВОРИЩА ====================
+    // GET /api/house?village=...&house=...
+    if (path === 'house' && request.method === 'GET') {
+      const village = String(url.searchParams.get('village') || '').trim();
+      const house = String(url.searchParams.get('house') || '').trim();
+      if (!village || !house) {
+        return jsonNoCache({ error: 'Вкажіть село та номер будинку' }, 400);
+      }
+
+      const [bRes, mRes, dRes] = await Promise.all([
+        db.prepare(
+          `SELECT id, name, surname, birth_date, year, village, house, father_name, mother_name, mother_maiden, book, page, scan_url, marriage_ids, death_ids, grave_ids
+           FROM births WHERE village = ? AND house = ? ORDER BY COALESCE(year, 9999) ASC, id ASC LIMIT 500`
+        ).bind(village, house).all(),
+        db.prepare(
+          `SELECT id, marriage_date, year, groom_name, groom_surname, groom_age, groom_village, groom_house, groom_birth_id,
+                  bride_name, bride_surname, bride_age, bride_village, bride_house, bride_birth_id,
+                  groom_father_name, groom_mother_name, bride_father_name, bride_mother_name, book, page, scan_url
+           FROM marriages WHERE (groom_village = ? AND groom_house = ?) OR (bride_village = ? AND bride_house = ?)
+           ORDER BY COALESCE(year, 9999) ASC, id ASC LIMIT 500`
+        ).bind(village, house, village, house).all(),
+        db.prepare(
+          `SELECT id, name, surname, death_date, year, village, house, age, book, page, note, scan_url, birth_ids
+           FROM deaths WHERE village = ? AND house = ? ORDER BY COALESCE(year, 9999) ASC, id ASC LIMIT 500`
+        ).bind(village, house).all()
+      ]);
+
+      const births = bRes.results || [];
+      const marriages = mRes.results || [];
+      const deaths = dRes.results || [];
+
+      const continuity = await computeHouseContinuity(db, village, house, births, marriages, deaths);
+
+      // Збираємо сусідні номери будинків у цьому ж селі
+      const numVal = parseInt(house.replace(/[^\d]/g, ''), 10);
+      let nearbyHouses = [];
+      if (!Number.isNaN(numVal) && numVal > 0) {
+        const candNums = [];
+        for (let d = -3; d <= 3; d++) {
+          if (d !== 0 && numVal + d > 0) candNums.push(String(numVal + d));
+        }
+        if (candNums.length) {
+          const ph = candNums.map(() => '?').join(',');
+          const nr = await db.prepare(
+            `SELECT DISTINCT house FROM births WHERE village = ? AND house IN (${ph})
+             UNION
+             SELECT DISTINCT house FROM deaths WHERE village = ? AND house IN (${ph})`
+          ).bind(village, ...candNums, village, ...candNums).all();
+          nearbyHouses = (nr.results || [])
+            .map(r => String(r.house || '').trim())
+            .filter(Boolean)
+            .sort((a, b) => (parseInt(a, 10) || 0) - (parseInt(b, 10) || 0));
+        }
+      }
+
+      return jsonNoCache({
+        village,
+        house,
+        births,
+        marriages,
+        deaths,
+        continuity,
+        nearbyHouses
+      });
+    }
+
+    // POST /api/admin/house-links/save (підтвердити або приховати спадковість будинку)
+    if (path === 'admin/house-links/save' && request.method === 'POST') {
+      const adminKey = (env.ADMIN_KEY || 'kamianka2026').trim();
+      const reqKey = (request.headers.get('X-Admin-Key') || '').trim();
+      if (reqKey !== adminKey) return jsonNoCache({ error: 'Невірний код доступу адміністратора' }, 401);
+      await ensureHouseLinksTable(db);
+      const body = await request.json().catch(() => null);
+      const oldVillage = String(body?.old_village || '').trim();
+      const oldHouse = String(body?.old_house || '').trim();
+      const newVillage = String(body?.new_village || '').trim();
+      const newHouse = String(body?.new_house || '').trim();
+      const status = body?.status === 'rejected' ? 'rejected' : (body?.status === 'auto' ? 'auto' : 'confirmed');
+      const note = String(body?.note || '').trim().slice(0, 300);
+      if (!oldVillage || !oldHouse || !newVillage || !newHouse) {
+        return jsonNoCache({ error: 'Вкажіть обидва будинки' }, 400);
+      }
+      if (status === 'auto') {
+        await db.prepare('DELETE FROM house_links WHERE old_village = ? AND old_house = ? AND new_village = ? AND new_house = ?')
+          .bind(oldVillage, oldHouse, newVillage, newHouse).run();
+      } else {
+        await db.prepare(
+          `INSERT INTO house_links (old_village, old_house, new_village, new_house, status, note)
+           VALUES (?, ?, ?, ?, ?, ?)
+           ON CONFLICT(old_village, old_house, new_village, new_house)
+           DO UPDATE SET status = excluded.status, note = excluded.note`
+        ).bind(oldVillage, oldHouse, newVillage, newHouse, status, note).run();
+      }
+      return jsonNoCache({ ok: true, status });
+    }
 
     // ==================== ТЕМИ РОДІВ У FACEBOOK-ГРУПІ ====================
     // GET /api/fb-topics?surnames=...&village=... (публічний підбір тем для Картки особи)
