@@ -585,7 +585,8 @@
     }
 
     async function apiGet(path, extraHeaders = {}) {
-      const r = await fetch(`/api/${path}`, Object.keys(extraHeaders).length ? { headers: extraHeaders } : undefined);
+      const resolvedPath = typeof resolveLatinApiPath === 'function' ? resolveLatinApiPath(path) : path;
+      const r = await fetch(`/api/${resolvedPath}`, Object.keys(extraHeaders).length ? { headers: extraHeaders } : undefined);
       const data = await r.json();
       if (!r.ok) throw new Error(data.error || `HTTP ${r.status}`);
       return data;
@@ -632,7 +633,7 @@
 
     function showToast(msg) {
       const el = document.getElementById('toast');
-      document.getElementById('toast-text').textContent = msg;
+      document.getElementById('toast-text').textContent = (typeof translateUiPhrase === 'function' && (state.lang || 'ua') !== 'ua') ? translateUiPhrase(String(msg || ''), state.lang) : msg;
       el.classList.remove('hidden'); el.classList.add('flex');
       clearTimeout(toastTimer);
       toastTimer = setTimeout(() => { el.classList.add('hidden'); el.classList.remove('flex'); }, 2400);
@@ -658,8 +659,9 @@
       modalLockBackdrop = !!opts.lockBackdrop;
       modalDirtyGuard = typeof opts.isDirty === 'function' ? opts.isDirty : null;
       setDetailModalWide(!!opts.wide);
-      document.getElementById('modal-kicker').textContent = kicker || '';
-      document.getElementById('modal-title').textContent = title || '';
+      const _ml = state.lang || 'ua';
+      document.getElementById('modal-kicker').textContent = (_ml !== 'ua' && typeof translateUiPhrase === 'function') ? translateUiPhrase(kicker || '', _ml) : (kicker || '');
+      document.getElementById('modal-title').textContent = (_ml !== 'ua' && typeof translateUiPhrase === 'function') ? translateUiPhrase(title || '', _ml) : (title || '');
       document.getElementById('modal-body').innerHTML = html;
       const m = document.getElementById('detail-modal');
       m.classList.remove('hidden'); m.classList.add('flex');
@@ -9156,7 +9158,145 @@ ${_shareCtx.url}`;
         'Сімейне фото': 'Family photo',
         'Перенести в MyHeritage / GEDCOM': 'Export to MyHeritage / GEDCOM', 'Експорт GEDCOM 5.5.1 (.ged)': 'Export GEDCOM 5.5.1 (.ged)',
         'Поділитися знахідкою': 'Share discovery', 'Скопіювати архівну цитату': 'Copy archival citation',
-        'Повідомити про помилку': 'Report an error', 'Надіслати повідомлення': 'Send message', 'Контакти проєкту': 'Project contacts'
+        'Повідомити про помилку': 'Report an error', 'Надіслати повідомлення': 'Send message', 'Контакти проєкту': 'Project contacts',
+        "Статус для дерева знято": "Tree status cleared",
+        "Позначено як «Додано в дерево»!": "Marked as \"In tree\"!",
+        "Обрану картку збережено": "Bookmark saved",
+        "Картку прибрано з обраного": "Removed from bookmarks",
+        "Приватну нотатку збережено": "Private note saved",
+        "Нотатку видалено": "Note deleted",
+        "Нотатку з джерелами та сканами скопійовано!": "Note with sources and scans copied!",
+        "Нотатку події з джерелом та сканом скопійовано!": "Event note with source and scan copied!",
+        "Файл GEDCOM (.ged) завантажено!": "GEDCOM (.ged) file downloaded!",
+        "Архівну листівку PNG завантажено!": "Archival PNG card downloaded!",
+        "Не вдалося скопіювати": "Failed to copy",
+        "Дякуємо! Ваше повідомлення збережено для адміністратора.": "Thank you! Your message has been sent to the administrator.",
+        "Статус спадковості будинку оновлено": "House continuity status updated",
+        "Статус збереженості оновлено": "Survival status updated",
+        "Матеріал видалено": "Item deleted",
+        "Посилання скопійовано": "Link copied",
+        "Посилання скопійовано!": "Link copied!",
+        "Скопійовано!": "Copied!",
+        "Ім'я народженого": "Child's given name",
+        "Додаткове ім'я": "Additional given name",
+        "Прізвище": "Surname",
+        "Інша форма прізвища": "Alternate surname spelling",
+        "Дата народження": "Date of birth",
+        "Дата хрещення": "Date of baptism",
+        "Номер будинку": "House number",
+        "Перша дитина": "First child",
+        "Ім'я батька": "Father's given name",
+        "Звідки батько": "Father's origin",
+        "Дід по батькові (батько батька)": "Paternal grandfather (father of father)",
+        "Баба по батькові (мати батька)": "Paternal grandmother (mother of father)",
+        "Ім'я матері": "Mother's given name",
+        "Дівоче прізвище матері": "Mother's maiden surname",
+        "Прізвище за іншим шлюбом": "Surname from another marriage",
+        "Звідки мати": "Mother's origin",
+        "Дід по матері (батько матері)": "Maternal grandfather (father of mother)",
+        "Баба по матері (мати матері)": "Maternal grandmother (mother of mother)",
+        "Вік на момент шлюбу": "Age at marriage",
+        "Обчислений рік народження": "Estimated birth year",
+        "Орієнтовний рік народження": "Approximate birth year",
+        "Населений пункт і будинок": "Village and house #",
+        "Батько нареченого": "Groom's father",
+        "Мати нареченого": "Groom's mother",
+        "Батько нареченої": "Bride's father",
+        "Мати нареченої": "Bride's mother",
+        "Дівоче прізвище": "Maiden surname",
+        "Вік на момент смерті": "Age at death",
+        "Метрична книга": "Metric book",
+        "Номер сторінки": "Page number",
+        "Код запису в таблиці": "Record ID in table",
+        "Примітка з метрики / індексатора": "Metric / indexer note",
+        "Дані про батька в записі не вказані.": "Father details are not recorded in this entry.",
+        "Дані про матір в записі не вказані.": "Mother details are not recorded in this entry.",
+        "Запис не знайдено.": "Record not found.",
+        "Запис події не знайдено.": "Event record not found.",
+        "Запис про шлюб не знайдено.": "Marriage record not found.",
+        "Попередник до ~1850 р.": "Predecessor before ~1850",
+        "Продовження після ~1850 р.": "Continuation after ~1850",
+        "Висока ймовірність": "High confidence",
+        "Середня ймовірність": "Medium confidence",
+        "Можливий зв’язок": "Possible link",
+        "Підтверджено": "Confirmed",
+        "Приховано": "Hidden",
+        "Підтвердити місток": "Confirm link",
+        "Зняти підтвердження": "Remove confirmation",
+        "Приховати": "Hide",
+        "Відновити": "Restore",
+        "До ~1850 року нумерація була наскрізною для всієї Кам’янки Волоської, а після поділу на присілки змінилася. Нижче — адреси, знайдені за перехідними родинами в базі:": "Before ~1850, house numbering was shared across all of Kamianka Voloska and changed after the split into hamlets. Below are addresses linked through transitional families:",
+        "Швидке перенесення у веб-MyHeritage": "Quick transfer to MyHeritage Web",
+        "Готова нотатка / Джерело (для розділу «Біографія» або «Джерела»)": "Ready note / Source (for Biography or Sources)",
+        "Готова нотатка / Джерело для події в MyHeritage": "Ready note / Source for MyHeritage event",
+        "Копіювати нотатку": "Copy note",
+        "Стандартний файл GEDCOM 5.5.1 (UTF-8)": "Standard GEDCOM 5.5.1 file (UTF-8)",
+        "1 запис INDI з датами народження, смерті, поховання та повною нотаткою джерел.": "1 INDI record with birth, death, burial dates and full source citations.",
+        "Листівка для Instagram (PNG)": "Instagram card (PNG)",
+        "Завантажити PNG": "Download PNG",
+        "Посилання з красивим прев’ю": "Link with rich preview",
+        "Пост (1:1)": "Post (1:1)",
+        "Поділитися матеріалом": "Share article",
+        "Що саме не так?": "What is wrong?",
+        "Опишіть помилку та правильний варіант": "Describe the error and the correct version",
+        "Ваше ім'я (необов'язково)": "Your name (optional)",
+        "Ваше ім'я": "Your name",
+        "Email або Telegram для відповіді": "Email or Telegram for reply",
+        "Контакт (email / Telegram)": "Contact (email / Telegram)",
+        "Тема звернення": "Subject",
+        "Повідомлення": "Message",
+        "Повідомлення потрапить безпосередньо в панель адміністратора порталу.": "Your message goes directly to the portal administrator.",
+        "Написати адміністратору": "Contact administrator",
+        "Виправлення неточностей": "Error correction",
+        "Допомога з індексацією": "Help with indexing",
+        "Родинні архіви та фото": "Family archives & photos",
+        "Інше": "Other",
+        "Електронна пошта": "Email",
+        "Спільнота у Facebook": "Facebook community",
+        "Спільнота Facebook": "Facebook community",
+        "Перейти до спільноти у Facebook": "Go to Facebook community",
+        "Група дослідників →": "Researchers group →",
+        "Живе обговорення та історія громади": "Community discussions & local history",
+        "Читати у Facebook": "Read on Facebook",
+        "Помилкове об'єднання": "Incorrect merge",
+        "Автоматичний пошук і вирізка запису зі скану метрики": "Auto-locate and crop record from metric scan",
+        "Знайти й розшифрувати зі скану": "Locate & transcribe from scan",
+        "Розшифрувати та перекласти (ШІ)": "Transcribe & translate (AI)",
+        "ШІ-розшифровка скану": "AI scan transcription",
+        "ШІ-розшифровка фрагмента скану": "AI scan excerpt transcription",
+        "ШІ може помилятися на нерозбірливому почерку — звіряйте слова з [?].": "AI may make mistakes on difficult handwriting — verify words marked [?].",
+        "ШІ сам завантажить скан із Google Диску, знайде потрібний рядок, виріже його та розшифрує.": "AI will fetch the scan from Google Drive, locate the line, crop it, and transcribe it.",
+        "Найкраще працює обрізаний фрагмент 1–3 рядків метрики (латина, польська, стара українська).": "Works best with a cropped 1–3 line excerpt (Latin, Polish, or old Ukrainian).",
+        "Натисніть, перетягніть зображення або вставте скріншот (Ctrl+V)": "Click, drag an image, or paste a screenshot (Ctrl+V)",
+        "Натисніть тут, щоб замінити зображення, або вставте нове через Ctrl+V": "Click to replace the image, or paste a new one (Ctrl+V)",
+        "— або завантажте власний фрагмент вручну —": "— or upload your own excerpt manually —",
+        "Підказка для палеографа (необов'язково)": "Hint for paleographer (optional)",
+        "Ви увійшли як": "Signed in as",
+        "Згадок у цій ролі не знайдено.": "No mentions found in this role.",
+        "За цим фільтром записів немає.": "No records match this filter.",
+        "За вашим запитом у цій категорії джерел не знайдено.": "No sources found in this category for your query.",
+        "Немає подій для відображення.": "No events to display.",
+        "Немає збігів.": "No matches.",
+        "Текст відсутній.": "No text available.",
+        "Додати факт / подію": "Add fact / event",
+        "Картки": "Cards",
+        "Фото": "Photo",
+        "Скан / фото": "Scan / photo",
+        "Тип джерела": "Source type",
+        "Роки охоплення": "Years covered",
+        "Примітка архівіста:": "Archivist's note:",
+        "Знайдено:": "Found:",
+        "Латиницею:": "Latin script:",
+        "Прізвища:": "Surnames:",
+        "Народжень:": "Births:",
+        "· Шлюбів:": "· Marriages:",
+        "· Смертей:": "· Deaths:",
+        "Нар.(ч)": "Birth (H)",
+        "Нар.(др)": "Birth (W)",
+        "Показує, за які роки й села в базі вже є проіндексовані записи. Натисніть на будь-яку клітинку, щоб побачити деталі або перейти до пошуку.": "Shows which years and villages already have indexed records. Click any cell to view details or jump to search.",
+        "До ~1850 року парафіяльні книги велися спільно без поділу на присілки — шукайте записи за ці роки у рядку": "Before ~1850, parish books were kept jointly without splitting by hamlet — search those years in the row",
+        "· Примітка: до ~1850 р. усі присілки записані під «Кам'янка Волоська».": "· Note: before ~1850, all hamlets were recorded under \"Кам'янка Волоська\".",
+        "Для цієї особи поки немає прив'язаних батьків або нащадків — скористайтеся пошуком, щоб знайти пов'язані записи.": "No parents or descendants are linked to this person yet — use search to find related records."
       },
       pl: {
         // Navigation & Header
@@ -9354,7 +9494,145 @@ ${_shareCtx.url}`;
         'Сімейне фото': 'Zdjęcie rodzinne',
         'Перенести в MyHeritage / GEDCOM': 'Eksport do MyHeritage / GEDCOM', 'Експорт GEDCOM 5.5.1 (.ged)': 'Eksport GEDCOM 5.5.1 (.ged)',
         'Поділитися знахідкою': 'Udostępnij znalezisko', 'Скопіювати архівну цитату': 'Kopiuj cytat archiwalny',
-        'Повідомити про помилку': 'Zgłoś błąd', 'Надіслати повідомлення': 'Wyślij wiadomość', 'Контакти проєкту': 'Kontakt projektu'
+        'Повідомити про помилку': 'Zgłoś błąd', 'Надіслати повідомлення': 'Wyślij wiadomość', 'Контакти проєкту': 'Kontakt projektu',
+        "Статус для дерева знято": "Usunięto status w drzewie",
+        "Позначено як «Додано в дерево»!": "Oznaczono jako „Dodano do drzewa”!",
+        "Обрану картку збережено": "Zapisano zakładkę",
+        "Картку прибрано з обраного": "Usunięto z zapisanych",
+        "Приватну нотатку збережено": "Zapisano prywatną notatkę",
+        "Нотатку видалено": "Usunięto notatkę",
+        "Нотатку з джерелами та сканами скопійовано!": "Skopiowano notatkę ze źródłami i skanami!",
+        "Нотатку події з джерелом та сканом скопійовано!": "Skopiowano notatkę aktu ze źródłem i skanem!",
+        "Файл GEDCOM (.ged) завантажено!": "Pobrano plik GEDCOM (.ged)!",
+        "Архівну листівку PNG завантажено!": "Pobrano kartę archiwalną PNG!",
+        "Не вдалося скопіювати": "Nie udało się skopiować",
+        "Дякуємо! Ваше повідомлення збережено для адміністратора.": "Dziękujemy! Twoja wiadomość została wysłana do administratora.",
+        "Статус спадковості будинку оновлено": "Zaktualizowano status ciągłości domu",
+        "Статус збереженості оновлено": "Zaktualizowano status zachowania ksiąg",
+        "Матеріал видалено": "Usunięto materiał",
+        "Посилання скопійовано": "Skopiowano link",
+        "Посилання скопійовано!": "Skopiowano link!",
+        "Скопійовано!": "Skopiowano!",
+        "Ім'я народженого": "Imię dziecka",
+        "Додаткове ім'я": "Drugie imię",
+        "Прізвище": "Nazwisko",
+        "Інша форма прізвища": "Inny wariant nazwiska",
+        "Дата народження": "Data urodzenia",
+        "Дата хрещення": "Data chrztu",
+        "Номер будинку": "Numer domu",
+        "Перша дитина": "Pierwsze dziecko",
+        "Ім'я батька": "Imię ojca",
+        "Звідки батько": "Pochodzenie ojca",
+        "Дід по батькові (батько батька)": "Dziadek ze strony ojca (ojciec ojca)",
+        "Баба по батькові (мати батька)": "Babcia ze strony ojca (matka ojca)",
+        "Ім'я матері": "Imię matki",
+        "Дівоче прізвище матері": "Nazwisko panieńskie matki",
+        "Прізвище за іншим шлюбом": "Nazwisko z innego małżeństwa",
+        "Звідки мати": "Pochodzenie matki",
+        "Дід по матері (батько матері)": "Dziadek ze strony matki (ojciec matki)",
+        "Баба по матері (мати матері)": "Babcia ze strony matki (matka matki)",
+        "Вік на момент шлюбу": "Wiek w chwili ślubu",
+        "Обчислений рік народження": "Obliczony rok urodzenia",
+        "Орієнтовний рік народження": "Przybliżony rok urodzenia",
+        "Населений пункт і будинок": "Miejscowość i numer domu",
+        "Батько нареченого": "Ojciec pana młodego",
+        "Мати нареченого": "Matka pana młodego",
+        "Батько нареченої": "Ojciec panny młodej",
+        "Мати нареченої": "Matka panny młodej",
+        "Дівоче прізвище": "Nazwisko panieńskie",
+        "Вік на момент смерті": "Wiek w chwili zgonu",
+        "Метрична книга": "Księga metrykalna",
+        "Номер сторінки": "Numer strony",
+        "Код запису в таблиці": "Kod aktu w tabeli",
+        "Примітка з метрики / індексатора": "Uwaga z metryki / indeksatora",
+        "Дані про батька в записі не вказані.": "Dane ojca nie zostały podane w tym akcie.",
+        "Дані про матір в записі не вказані.": "Dane matki nie zostały podane w tym akcie.",
+        "Запис не знайдено.": "Nie znaleziono aktu.",
+        "Запис події не знайдено.": "Nie znaleziono aktu zdarzenia.",
+        "Запис про шлюб не знайдено.": "Nie znaleziono aktu małżeństwa.",
+        "Попередник до ~1850 р.": "Poprzednik przed ~1850 r.",
+        "Продовження після ~1850 р.": "Kontynuacja po ~1850 r.",
+        "Висока ймовірність": "Wysokie prawdopodobieństwo",
+        "Середня ймовірність": "Średnie prawdopodobieństwo",
+        "Можливий зв’язок": "Możliwe powiązanie",
+        "Підтверджено": "Potwierdzono",
+        "Приховано": "Ukryto",
+        "Підтвердити місток": "Potwierdź powiązanie",
+        "Зняти підтвердження": "Cofnij potwierdzenie",
+        "Приховати": "Ukryj",
+        "Відновити": "Przywróć",
+        "До ~1850 року нумерація була наскрізною для всієї Кам’янки Волоської, а після поділу на присілки змінилася. Нижче — адреси, знайдені за перехідними родинами в базі:": "Przed ~1850 r. numeracja była wspólna dla całej Kamionki Wołoskiej, a po podziale na przysiółki uległa zmianie. Poniżej — adresy powiązane przez rodziny przejściowe:",
+        "Швидке перенесення у веб-MyHeritage": "Szybkie przenoszenie do MyHeritage Web",
+        "Готова нотатка / Джерело (для розділу «Біографія» або «Джерела»)": "Gotowa notatka / Źródło (do sekcji Biografia lub Źródła)",
+        "Готова нотатка / Джерело для події в MyHeritage": "Gotowa notatka / Źródło dla zdarzenia w MyHeritage",
+        "Копіювати нотатку": "Kopiuj notatkę",
+        "Стандартний файл GEDCOM 5.5.1 (UTF-8)": "Standardowy plik GEDCOM 5.5.1 (UTF-8)",
+        "1 запис INDI з датами народження, смерті, поховання та повною нотаткою джерел.": "1 rekord INDI z datami urodzenia, zgonu, pochówku oraz pełnymi cytatami źródeł.",
+        "Листівка для Instagram (PNG)": "Karta na Instagram (PNG)",
+        "Завантажити PNG": "Pobierz PNG",
+        "Посилання з красивим прев’ю": "Link z podglądem",
+        "Пост (1:1)": "Post (1:1)",
+        "Поділитися матеріалом": "Udostępnij materiał",
+        "Що саме не так?": "Co jest nie tak?",
+        "Опишіть помилку та правильний варіант": "Opisz błąd i poprawną wersję",
+        "Ваше ім'я (необов'язково)": "Twoje imię (opcjonalnie)",
+        "Ваше ім'я": "Twoje imię",
+        "Email або Telegram для відповіді": "Email lub Telegram do odpowiedzi",
+        "Контакт (email / Telegram)": "Kontakt (email / Telegram)",
+        "Тема звернення": "Temat wiadomości",
+        "Повідомлення": "Wiadomość",
+        "Повідомлення потрапить безпосередньо в панель адміністратора порталу.": "Wiadomość trafi bezpośrednio do panelu administratora portalu.",
+        "Написати адміністратору": "Napisz do administratora",
+        "Виправлення неточностей": "Poprawianie nieścisłości",
+        "Допомога з індексацією": "Pomoc w indeksowaniu",
+        "Родинні архіви та фото": "Archiwa rodzinne i zdjęcia",
+        "Інше": "Inne",
+        "Електронна пошта": "Poczta e-mail",
+        "Спільнота у Facebook": "Społeczność na Facebooku",
+        "Спільнота Facebook": "Społeczność na Facebooku",
+        "Перейти до спільноти у Facebook": "Przejdź do grupy na Facebooku",
+        "Група дослідників →": "Grupa badaczy →",
+        "Живе обговорення та історія громади": "Dyskusje i historia społeczności",
+        "Читати у Facebook": "Czytaj na Facebooku",
+        "Помилкове об'єднання": "Błędne połączenie",
+        "Автоматичний пошук і вирізка запису зі скану метрики": "Automatyczne wyszukiwanie i wycinanie aktu ze skanu",
+        "Знайти й розшифрувати зі скану": "Znajdź i odczytaj ze skanu",
+        "Розшифрувати та перекласти (ШІ)": "Odczytaj i przetłumacz (AI)",
+        "ШІ-розшифровка скану": "Odczyt skanu AI",
+        "ШІ-розшифровка фрагмента скану": "Odczyt fragmentu skanu AI",
+        "ШІ може помилятися на нерозбірливому почерку — звіряйте слова з [?].": "AI może się mylić przy trudnym piśmie — sprawdzaj słowa z [?].",
+        "ШІ сам завантажить скан із Google Диску, знайде потрібний рядок, виріже його та розшифрує.": "AI pobierze skan z Dysku Google, znajdzie odpowiedni wiersz, wytnie go i odczyta.",
+        "Найкраще працює обрізаний фрагмент 1–3 рядків метрики (латина, польська, стара українська).": "Najlepiej działa przycięty fragment 1–3 wierszy metryki (łacina, polski, staroukraiński).",
+        "Натисніть, перетягніть зображення або вставте скріншот (Ctrl+V)": "Kliknij, przeciągnij obraz lub wklej zrzut ekranu (Ctrl+V)",
+        "Натисніть тут, щоб замінити зображення, або вставте нове через Ctrl+V": "Kliknij, aby zamienić obraz, lub wklej nowy (Ctrl+V)",
+        "— або завантажте власний фрагмент вручну —": "— lub prześlij własny fragment ręcznie —",
+        "Підказка для палеографа (необов'язково)": "Wskazówka dla paleografa (opcjonalnie)",
+        "Ви увійшли як": "Zalogowano jako",
+        "Згадок у цій ролі не знайдено.": "Nie znaleziono wzmianek w tej roli.",
+        "За цим фільтром записів немає.": "Brak akt dla tego filtra.",
+        "За вашим запитом у цій категорії джерел не знайдено.": "Nie znaleziono źródeł w tej kategorii.",
+        "Немає подій для відображення.": "Brak zdarzeń do wyświetlenia.",
+        "Немає збігів.": "Brak dopasowań.",
+        "Текст відсутній.": "Brak tekstu.",
+        "Додати факт / подію": "Dodaj fakt / zdarzenie",
+        "Картки": "Karty",
+        "Фото": "Zdjęcie",
+        "Скан / фото": "Skan / zdjęcie",
+        "Тип джерела": "Typ źródła",
+        "Роки охоплення": "Zakres lat",
+        "Примітка архівіста:": "Uwaga archiwisty:",
+        "Знайдено:": "Znaleziono:",
+        "Латиницею:": "Łacinką:",
+        "Прізвища:": "Nazwiska:",
+        "Народжень:": "Urodzeń:",
+        "· Шлюбів:": "· Małżeństw:",
+        "· Смертей:": "· Zgonów:",
+        "Нар.(ч)": "Ur.(M)",
+        "Нар.(др)": "Ur.(Ż)",
+        "Показує, за які роки й села в базі вже є проіндексовані записи. Натисніть на будь-яку клітинку, щоб побачити деталі або перейти до пошуку.": "Pokazuje, dla których lat i wsi w bazie są już zindeksowane akta. Kliknij dowolną komórkę, aby zobaczyć szczegóły lub przejść do wyszukiwania.",
+        "До ~1850 року парафіяльні книги велися спільно без поділу на присілки — шукайте записи за ці роки у рядку": "Przed ~1850 r. księgi parafialne prowadzono wspólnie bez podziału na przysiółki — szukaj akt z tych lat w wierszu",
+        "· Примітка: до ~1850 р. усі присілки записані під «Кам'янка Волоська».": "· Uwaga: przed ~1850 r. wszystkie przysiółki zapisywano pod «Кам'янка Волоська».",
+        "Для цієї особи поки немає прив'язаних батьків або нащадків — скористайтеся пошуком, щоб знайти пов'язані записи.": "Dla tej osoby nie ma jeszcze powiązanych rodziców ani potomków — użyj wyszukiwarki, aby znaleźć powiązane akta."
       }
     };
 
@@ -9377,16 +9655,179 @@ ${_shareCtx.url}`;
       return I18N[lang]?.[ukText] || I18N_NORM[lang]?.[n] || I18N_NORM[lang]?.[n.toLowerCase()] || ukText;
     }
 
-    // Поки що дані осіб (імена, прізвища, села) не транслітеруємо — працюємо виключно з інтерфейсом
-    function translitCyr(str, lang = 'ua') {
-      return String(str || '');
+    // ================= v17.9: СЛОВНИК ІМЕН, ПРІЗВИЩ І СІЛ (EN / PL) =================
+    const I18N_DICT = { loaded: false, names: new Map(), surnames: new Map(), villages: new Map(), revNames: new Map(), revSurnames: new Map(), revVillages: new Map(), villageEntries: [] };
+
+    function stripDiacritics(s) {
+      return String(s || '')
+        .replace(/ł/g, 'l').replace(/Ł/g, 'L')
+        .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase().trim();
     }
 
-    function fmtPersonHeading(display) {
+    function normDictUk(s) {
+      return String(s || '').replace(/[’ʼ`]/g, "'").replace(/\s+/g, ' ').trim().toLowerCase();
+    }
+
+    async function loadI18nDict() {
+      if (I18N_DICT.loaded) return;
+      try {
+        const res = await fetch('/assets/i18n_dict.json');
+        if (!res.ok) return;
+        const d = await res.json();
+        const addMap = (obj, fwd, rev, isVil = false) => {
+          for (const [uk, pair] of Object.entries(obj || {})) {
+            if (!Array.isArray(pair) || pair.length < 2) continue;
+            const nk = normDictUk(uk);
+            fwd.set(nk, pair);
+            if (isVil) I18N_DICT.villageEntries.push([uk, pair]);
+            for (const lat of pair) {
+              const lk = stripDiacritics(lat);
+              if (lk && !rev.has(lk)) rev.set(lk, uk);
+              // Also index without parentheticals
+              const base = stripDiacritics(lat.replace(/\([^)]*\)/g, ''));
+              if (base && !rev.has(base)) rev.set(base, uk);
+            }
+          }
+        };
+        addMap(d.names, I18N_DICT.names, I18N_DICT.revNames);
+        addMap(d.surnames, I18N_DICT.surnames, I18N_DICT.revSurnames);
+        addMap(d.villages, I18N_DICT.villages, I18N_DICT.revVillages, true);
+        I18N_DICT.villageEntries.sort((a, b) => b[0].length - a[0].length);
+        I18N_DICT.loaded = true;
+        if ((state.lang || 'ua') !== 'ua') {
+          applyStaticI18n();
+        }
+      } catch (_) {}
+    }
+
+    function resolveLatinToken(val, kind = 'any') {
+      const s = String(val || '').trim();
+      if (!s || /[А-Яа-яІіЇїЄєҐґ]/.test(s) || !I18N_DICT.loaded) return s;
+      const k = stripDiacritics(s);
+      if (kind === 'village') return I18N_DICT.revVillages.get(k) || s;
+      if (kind === 'name') return I18N_DICT.revNames.get(k) || s;
+      if (kind === 'surname') return I18N_DICT.revSurnames.get(k) || s;
+      return I18N_DICT.revSurnames.get(k) || I18N_DICT.revNames.get(k) || I18N_DICT.revVillages.get(k) || s;
+    }
+
+    function resolveLatinCsv(csv, kind = 'any') {
+      if (!csv || /[А-Яа-яІіЇїЄєҐґ]/.test(csv) || !I18N_DICT.loaded) return csv;
+      return String(csv).split(',').map(part => resolveLatinToken(part, kind)).join(',');
+    }
+
+    function resolveLatinApiPath(path) {
+      if (!I18N_DICT.loaded || !path || !path.includes('?')) return path;
+      const [base, qs] = path.split('?');
+      if (!qs) return path;
+      const sp = new URLSearchParams(qs);
+      const paramKinds = {
+        surnames: 'surname', hSurname: 'surname', wSurname: 'surname', motherMaiden: 'surname',
+        groomSurnames: 'surname', brideSurnames: 'surname', fmMaiden: 'surname', mmMaiden: 'surname',
+        names: 'name', hName: 'name', wName: 'name', fatherName: 'name', motherName: 'name',
+        groomNames: 'name', brideNames: 'name', ffName: 'name', fmName: 'name', mfName: 'name', mmName: 'name',
+        villages: 'village', groomVillages: 'village', brideVillages: 'village',
+        q: 'any'
+      };
+      let changed = false;
+      for (const [k, kind] of Object.entries(paramKinds)) {
+        if (!sp.has(k)) continue;
+        const orig = sp.get(k);
+        if (!orig || /[А-Яа-яІіЇїЄєҐґ]/.test(orig)) continue;
+        const mapped = k === 'q'
+          ? orig.split(/\s+/).map(tok => resolveLatinToken(tok, 'any')).join(' ')
+          : resolveLatinCsv(orig, kind);
+        if (mapped !== orig) {
+          sp.set(k, mapped);
+          changed = true;
+        }
+      }
+      return changed ? `${base}?${sp.toString()}` : path;
+    }
+
+    function translitCyrFallback(str, lang = 'en') {
+      const s = String(str || '');
+      if (!s || lang === 'ua') return s;
+      const isPl = lang === 'pl';
+      const map = isPl ? {
+        'А':'A','Б':'B','В':'W','Г':'H','Ґ':'G','Д':'D','Е':'E','Є':'Je','Ж':'Ż','З':'Z','И':'Y','І':'I','Ї':'Ji','Й':'J',
+        'К':'K','Л':'Ł','М':'M','Н':'N','О':'O','П':'P','Р':'R','С':'S','Т':'T','У':'U','Ф':'F','Х':'Ch','Ц':'C','Ч':'Cz','Ш':'Sz','Щ':'Szcz',
+        'Ю':'Ju','Я':'Ja','Ь':'','’':'',"'":'',
+        'а':'a','б':'b','в':'w','г':'h','ґ':'g','д':'d','е':'e','є':'je','ж':'ż','з':'z','и':'y','і':'i','ї':'ji','й':'j',
+        'к':'k','л':'ł','м':'m','н':'n','о':'o','п':'p','р':'r','с':'s','т':'t','у':'u','ф':'f','х':'ch','ц':'c','ч':'cz','ш':'sz','щ':'szcz',
+        'ю':'ju','я':'ja','ь':''
+      } : {
+        'А':'A','Б':'B','В':'V','Г':'H','Ґ':'G','Д':'D','Е':'E','Є':'Ye','Ж':'Zh','З':'Z','И':'Y','І':'I','Ї':'Yi','Й':'Y',
+        'К':'K','Л':'L','М':'M','Н':'N','О':'O','П':'P','Р':'R','С':'S','Т':'T','У':'U','Ф':'F','Х':'Kh','Ц':'Ts','Ч':'Ch','Ш':'Sh','Щ':'Shch',
+        'Ю':'Yu','Я':'Ya','Ь':'','’':'',"'":'',
+        'а':'a','б':'b','в':'v','г':'h','ґ':'g','д':'d','е':'e','є':'ye','ж':'zh','з':'z','и':'y','і':'i','ї':'yi','й':'y',
+        'к':'k','л':'l','м':'m','н':'n','о':'o','п':'p','р':'r','с':'s','т':'t','у':'u','ф':'f','х':'kh','ц':'ts','ч':'ch','ш':'sh','щ':'shch',
+        'ю':'yu','я':'ya','ь':''
+      };
+      return s.replace(/[А-Яа-яІіЇїЄєҐґЬь’']/g, ch => map[ch] !== undefined ? map[ch] : ch);
+    }
+
+    function dictWordLookup(word, lang, prefer = 'any') {
+      const idx = lang === 'pl' ? 1 : 0;
+      const nk = normDictUk(word);
+      if (I18N_DICT.loaded) {
+        if (prefer === 'village' && I18N_DICT.villages.has(nk)) return I18N_DICT.villages.get(nk)[idx];
+        if (prefer === 'name' && I18N_DICT.names.has(nk)) return I18N_DICT.names.get(nk)[idx];
+        if (prefer === 'surname' && I18N_DICT.surnames.has(nk)) return I18N_DICT.surnames.get(nk)[idx];
+        if (I18N_DICT.villages.has(nk)) return I18N_DICT.villages.get(nk)[idx];
+        if (I18N_DICT.names.has(nk)) return I18N_DICT.names.get(nk)[idx];
+        if (I18N_DICT.surnames.has(nk)) return I18N_DICT.surnames.get(nk)[idx];
+      }
+      return translitCyrFallback(word, lang);
+    }
+
+    function translitCyr(str, lang = (state.lang || 'ua'), prefer = 'any') {
+      let s = String(str || '');
+      if (!s || lang === 'ua' || !/[А-Яа-яІіЇїЄєҐґ]/.test(s)) return s;
+      const idx = lang === 'pl' ? 1 : 0;
+      const nk = normDictUk(s);
+      if (I18N_DICT.loaded) {
+        if (I18N_DICT.villages.has(nk)) return I18N_DICT.villages.get(nk)[idx];
+        if (prefer === 'name' && I18N_DICT.names.has(nk)) return I18N_DICT.names.get(nk)[idx];
+        if (prefer === 'surname' && I18N_DICT.surnames.has(nk)) return I18N_DICT.surnames.get(nk)[idx];
+        if (I18N_DICT.names.has(nk)) return I18N_DICT.names.get(nk)[idx];
+        if (I18N_DICT.surnames.has(nk)) return I18N_DICT.surnames.get(nk)[idx];
+        // Replace multi-word village names first (e.g. Старе Село, Кам'янка Волоська)
+        for (const [vUk, pair] of I18N_DICT.villageEntries) {
+          if (vUk.includes(' ') || vUk.includes('-')) {
+            const rx = new RegExp(vUk.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/['’]/g, "['’]"), 'gi');
+            if (rx.test(s)) s = s.replace(rx, pair[idx]);
+          }
+        }
+      }
+      return s.replace(/[А-Яа-яІіЇїЄєҐґ][А-Яа-яІіЇїЄєҐґ'’ʼ\-]*/g, tok => dictWordLookup(tok, lang, prefer));
+    }
+
+    function fatherNameFromPatronymic(pat) {
+      const p = String(pat || '').trim();
+      if (!p) return '';
+      return p
+        .replace(/(йович|ївич|йовна|ївна)$/iu, 'й')
+        .replace(/(ович|евич|івна|ївна)$/iu, '')
+        .replace(/Лук['’`ʼ]?ян$/iu, "Лук'ян");
+    }
+
+    function fmtPersonHeading(display, p) {
       const sur = String(display?.surname || '').trim();
       const nam = String(display?.name || '').trim();
       const pat = String(display?.patronymic || '').trim();
-      return esc([sur, nam, pat].filter(Boolean).join(' '));
+      const fullUa = [sur, nam, pat].filter(Boolean).join(' ');
+      const lang = state.lang || 'ua';
+      if (lang === 'ua') return esc(fullUa);
+
+      const rawFather = String(p?.births?.[0]?.father_name || p?.marriages?.[0]?.groom_father_name || '').trim()
+        || fatherNameFromPatronymic(pat);
+      const surLat = sur ? translitCyr(sur, lang, 'surname') : '';
+      const namLat = nam ? translitCyr(nam, lang, 'name') : '';
+      const baseLat = [surLat, namLat].filter(Boolean).join(' ');
+      const fatherLbl = lang === 'pl' ? 'ojciec' : 'father';
+      const fatherPart = rawFather ? ` <span class="text-muted font-normal text-[0.75em]">(${fatherLbl}: ${esc(translitCyr(rawFather, lang, 'name'))})</span>` : '';
+      return `${esc(baseLat)}${fatherPart} <span class="text-muted font-normal text-[0.72em] block sm:inline">· ${esc(fullUa)}</span>`;
     }
 
     function translateUiPhrase(raw, lang) {
@@ -9443,7 +9884,14 @@ ${_shareCtx.url}`;
         [/^Мої нотатки\s*\((\d+)\)$/i, 'Moje notatki ($1)'],
         [/^Родини, зафіксовані в цьому будинку\s*\((\d+)\)$/i, 'Rodziny odnotowane w tym domu ($1)'],
         [/^Точний рік$/i, 'Dokładny rok'],
-        [/^±\s*(\d+)\s+(роки|років)$/i, '± $1 lat']
+        [/^±\s*(\d+)\s+(роки|років)$/i, '± $1 lat'],
+        [/^Статус збережено:\s*(.+)$/i, (_, s) => 'Zapisano status: ' + tUi(s)],
+        [/^Помилка:\s*/i, 'Błąd: '],
+        [/^Не вдалося відкрити матеріал:\s*/i, 'Nie udało się otworzyć materiału: '],
+        [/^Не вдалося завантажити бібліотеку:\s*/i, 'Nie udało się załadować biblioteki: '],
+        [/^Дякуємо! Звернення #(\d*) збережено\..*$/i, 'Dziękujemy! Zgłoszenie #$1 zostało zapisane. Otrzymasz powiadomienie po rozpatrzeniu.'],
+        [/^•\s*Батьки\s+/i, '• Rodzice '],
+        [/\s+—\s+дит\.\s+/i, ' — dz. ']
       ] : [
         // Home hero & counters
         [/^Архів парафії\s+(.+?)\s*·\s*(\d+)\s+метричних книг\s*·\s*(\d+)\s+цвинтарі$/i, 'Parish Archive $1 · $2 metric books · $3 cemeteries'],
@@ -9487,7 +9935,14 @@ ${_shareCtx.url}`;
         [/^Мої нотатки\s*\((\d+)\)$/i, 'My notes ($1)'],
         [/^Родини, зафіксовані в цьому будинку\s*\((\d+)\)$/i, 'Families recorded in this house ($1)'],
         [/^Точний рік$/i, 'Exact year'],
-        [/^±\s*(\d+)\s+(роки|років)$/i, '± $1 years']
+        [/^±\s*(\d+)\s+(роки|років)$/i, '± $1 years'],
+        [/^Статус збережено:\s*(.+)$/i, (_, s) => 'Status saved: ' + tUi(s)],
+        [/^Помилка:\s*/i, 'Error: '],
+        [/^Не вдалося відкрити матеріал:\s*/i, 'Failed to open item: '],
+        [/^Не вдалося завантажити бібліотеку:\s*/i, 'Failed to load library: '],
+        [/^Дякуємо! Звернення #(\d*) збережено\..*$/i, 'Thank you! Report #$1 has been saved. You will be notified once reviewed.'],
+        [/^•\s*Батьки\s+/i, '• Parents '],
+        [/\s+—\s+дит\.\s+/i, ' — child ']
       ];
 
       let out = core;
@@ -9538,7 +9993,21 @@ ${_shareCtx.url}`;
             if (/[А-Яа-яІіЇїЄєҐґ]/.test(n.nodeValue || '')) nodes.push(n);
           }
           for (const tn of nodes) {
-            const nextVal = translateUiPhrase(tn.nodeValue, lang);
+            const p = tn.parentElement;
+            let nextVal = translateUiPhrase(tn.nodeValue, lang);
+            if (nextVal === tn.nodeValue && p && p.closest('td, .ft-name, .ft-meta, .quick-chip')) {
+              const core = tn.nodeValue.trim();
+              const lead = tn.nodeValue.match(/^\s*/)[0];
+              const trail = tn.nodeValue.match(/\s*$/)[0];
+              const m3 = core.match(/^([А-ЯІЇЄҐ][а-яіїєґ'’\-]+)\s+([А-ЯІЇЄҐ][а-яіїєґ'’\-]+)\s+([А-ЯІЇЄҐ][а-яіїєґ'’]+(?:ович|евич|йович|ївич|івна|ївна|овна|евна))$/);
+              if (m3) {
+                const father = fatherNameFromPatronymic(m3[3]);
+                const lbl = lang === 'pl' ? 'ojciec' : 'father';
+                nextVal = `${lead}${translitCyr(m3[1], lang, 'surname')} ${translitCyr(m3[2], lang, 'name')} (${lbl}: ${translitCyr(father, lang, 'name')})${trail}`;
+              } else if (core.length <= 70) {
+                nextVal = lead + translitCyr(core, lang) + trail;
+              }
+            }
             if (nextVal !== tn.nodeValue) tn.nodeValue = nextVal;
           }
         }
@@ -10184,6 +10653,7 @@ ${_shareCtx.url}`;
       applyStaticI18n();
       renderRouteShell();
     }));
+    loadI18nDict();
     initI18nObserver();
     initReportModalEvents();
     initShareModalEvents();
