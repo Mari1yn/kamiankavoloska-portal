@@ -1848,68 +1848,85 @@ async function callGeminiApi(env, opts) {
   const cfg = getAiConfig(env);
   if (!cfg.apiKey) {
     const e = new Error('ШІ-помічник ще не активовано: адміністратор має додати ключ GEMINI_API_KEY у налаштуваннях Cloudflare Pages (Variables and secrets). Ви можете без обмежень скористатися кнопкою «Скопіювати промпт для свого ШІ».');
-    e.status = 503;
+    e.status = 422;
     throw e;
-  }
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cfg.model)}:generateContent?key=${encodeURIComponent(cfg.apiKey)}`;
-  const userParts = [{ text: String(opts.userPrompt || '') }];
-  if (opts.imageBase64 && opts.mimeType) {
-    userParts.push({ inlineData: { mimeType: opts.mimeType, data: opts.imageBase64 } });
-  }
-  const genCfg = {
-    temperature: opts.temperature !== undefined ? opts.temperature : 0.25,
-    maxOutputTokens: opts.maxTokens || 2400
-  };
-  if (opts.jsonMode) {
-    genCfg.responseMimeType = 'application/json';
-  }
-  // Для gemini-2.5-flash вимикаємо thinkingBudget, щоб відповідь займала 1.5-3 сек і не впиралась у таймаут Cloudflare (502) та MAX_TOKENS
-  if (/2\.5-flash/i.test(cfg.model) && !opts.enableThinking) {
-    genCfg.thinkingConfig = { thinkingBudget: 0 };
-  }
-  const payload = {
-    contents: [{ role: 'user', parts: userParts }],
-    generationConfig: genCfg
-  };
-  if (opts.systemPrompt) {
-    payload.systemInstruction = { parts: [{ text: String(opts.systemPrompt) }] };
   }
 
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 24000);
-  let resp;
-  try {
-    resp = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-      signal: ctrl.signal
-    });
-  } catch (fetchErr) {
-    clearTimeout(timer);
-    const e = new Error(fetchErr?.name === 'AbortError'
-      ? 'Google Gemini API відповідав занадто довго (>24 сек). Спробуйте натиснути ще раз.'
-      : `Помилка з’єднання з Gemini API: ${fetchErr?.message || fetchErr}`);
-    e.status = 504;
-    throw e;
-  } finally {
-    clearTimeout(timer);
+  const runAttempt = async (modelName, useThinkingZero) => {
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent?key=${encodeURIComponent(cfg.apiKey)}`;
+    const userParts = [{ text: String(opts.userPrompt || '') }];
+    if (opts.imageBase64 && opts.mimeType) {
+      userParts.push({ inlineData: { mimeType: opts.mimeType, data: opts.imageBase64 } });
+    }
+    const genCfg = {
+      temperature: opts.temperature !== undefined ? opts.temperature : 0.25,
+      maxOutputTokens: opts.maxTokens || 2400
+    };
+    if (opts.jsonMode) {
+      genCfg.responseMimeType = 'application/json';
+    }
+    if (useThinkingZero && /2\.5-flash/i.test(modelName) && !opts.enableThinking) {
+      genCfg.thinkingConfig = { thinkingBudget: 0 };
+    }
+    const payload = {
+      contents: [{ role: 'user', parts: userParts }],
+      generationConfig: genCfg
+    };
+    if (opts.systemPrompt) {
+      payload.systemInstruction = { parts: [{ text: String(opts.systemPrompt) }] };
+    }
+
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 24000);
+    try {
+      return await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+        signal: ctrl.signal
+      });
+    } catch (fetchErr) {
+      const e = new Error(fetchErr?.name === 'AbortError'
+        ? 'Google Gemini API відповідав занадто довго (>24 сек). Спробуйте натиснути ще раз.'
+        : `Помилка з’єднання з Gemini API: ${fetchErr?.message || fetchErr}`);
+      e.status = 422;
+      throw e;
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
+  let activeModel = cfg.model;
+  let resp = await runAttempt(activeModel, true);
+
+  // Якщо модель повернула 400 через thinkingConfig — повторюємо без нього
+  if (resp.status === 400) {
+    const t0 = await resp.clone().text().catch(() => '');
+    if (/thinking/i.test(t0)) {
+      resp = await runAttempt(activeModel, false);
+    }
+  }
+  // Якщо обрана модель 404 — пробуємо запасну gemini-2.5-flash-lite
+  if (resp.status === 404 && activeModel !== 'gemini-2.5-flash-lite') {
+    activeModel = 'gemini-2.5-flash-lite';
+    resp = await runAttempt(activeModel, false);
   }
 
   if (!resp.ok) {
     const errText = await resp.text().catch(() => '');
+    let googleMsg = '';
+    try {
+      const ej = JSON.parse(errText);
+      googleMsg = ej?.error?.message || '';
+    } catch {}
+    const detail = (googleMsg || errText).replace(/\s+/g, ' ').trim().slice(0, 260);
     if (resp.status === 429) {
-      const e = new Error('Ліміт безкоштовного Gemini API тимчасово вичерпано. Спробуйте через хвилину або скористайтеся кнопкою «Скопіювати промпт для свого ШІ».');
+      const e = new Error(`Ліміт безкоштовного Gemini API тимчасово вичерпано (429). Спробуйте через хвилину або скористайтеся кнопкою «Скопіювати промпт для свого ШІ». ${detail ? `(${detail})` : ''}`);
       e.status = 429;
       throw e;
     }
-    if (resp.status === 400 || resp.status === 401 || resp.status === 403) {
-      const e = new Error('Помилка авторизації Gemini API. Перевірте налаштування ключа GEMINI_API_KEY у Cloudflare Pages.');
-      e.status = 502;
-      throw e;
-    }
-    const e = new Error(`Помилка Gemini API (HTTP ${resp.status}): ${errText.slice(0, 180)}`);
-    e.status = 502;
+    const e = new Error(`Gemini API (HTTP ${resp.status}): ${detail || 'Невідома помилка'}`);
+    e.status = 422;
     throw e;
   }
 
@@ -1920,10 +1937,10 @@ async function callGeminiApi(env, opts) {
   if (!text) {
     const reason = cand?.finishReason || 'EMPTY';
     const e = new Error(`ШІ не зміг сформувати відповідь (${reason}). Спробуйте уточнити запит.`);
-    e.status = 502;
+    e.status = 422;
     throw e;
   }
-  return { text, model: cfg.model };
+  return { text, model: activeModel };
 }
 
 function safeParseExtraJson(str) {
