@@ -1175,7 +1175,7 @@
       });
 
       try {
-        const qSummary = [...s.surnames, ...s.names, ...s.villages, s.q].filter(Boolean).join(' ').trim();
+        const qSummary = [...(sp.surnames || []), ...(sp.names || []), ...(sp.villages || []), sp.q].filter(Boolean).join(' ').trim();
         if (qSummary) trackEvent('search', { page: 'search', queryText: qSummary });
         const r = await apiGet(`search?${qs.toString()}`);
         if (mySeq !== reqSeq) return;
