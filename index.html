@@ -9318,6 +9318,7 @@ ${_shareCtx.url}`;
           root.innerHTML = renderAboutPage();
           bindAboutEvents();
         }
+        applyStaticI18n();
         lucide.createIcons();
       } catch (err) {
         root.innerHTML = `<div class="bg-white rounded-2xl border border-burgundy/30 p-8 text-center space-y-2"><p class="font-semibold text-burgundy">Помилка підключення до бази D1</p><p class="text-xs text-muted">${esc(err.message)}</p></div>`;
@@ -9768,6 +9769,13 @@ ${_shareCtx.url}`;
       }
     }
     window.addEventListener('hashchange', () => { parseHash(); renderRouteShell(); });
+    document.querySelectorAll('.lang-btn').forEach(btn => btn.addEventListener('click', () => {
+      const l = btn.dataset.setLang || 'ua';
+      state.lang = l;
+      try { localStorage.setItem('kv_lang', l); } catch (_) {}
+      applyStaticI18n();
+      renderRouteShell();
+    }));
     initReportModalEvents();
     initShareModalEvents();
     parseHash();
