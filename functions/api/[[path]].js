@@ -3469,7 +3469,8 @@ export async function onRequest(context) {
                  (SELECT d.death_date FROM deaths d WHERE d.id = TRIM(SUBSTR(b.death_ids || ',', 1, INSTR(b.death_ids || ',', ',') - 1)) LIMIT 1) AS death_date
           FROM births b
           WHERE b.marriage_ids != '' AND b.death_ids != '' AND b.grave_ids != ''
-          LIMIT 4
+          ORDER BY RANDOM()
+          LIMIT 40
         `).all(),
         getVocabAndFilters(db)
       ]);

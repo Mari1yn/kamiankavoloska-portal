@@ -901,15 +901,23 @@
 
           ${renderHomeNewsBlock()}
 
-          ${state.featured.length ? `
+          ${state.featured.length ? (() => {
+            const pick = [...state.featured].sort(() => Math.random() - 0.5).slice(0, 4);
+            return `
             <section class="space-y-4">
-              <h2 class="font-serif text-2xl font-bold text-ink">Повні профілі (4 із 4 джерел)</h2>
-              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                ${state.featured.map(b => `
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 class="font-serif text-2xl font-bold text-ink">Повні профілі (4 із 4 джерел)</h2>
+                  <p class="text-xs text-muted mt-0.5">Приклади карток, де поєднано народження, шлюб, смерть та фото пам’ятника на цвинтарі</p>
+                </div>
+                ${state.featured.length > 4 ? `<button type="button" id="shuffle-featured-btn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-borderwarm text-xs font-semibold text-muted hover:text-burgundy hover:border-burgundy transition-colors"><i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>Інші профілі</button>` : ''}
+              </div>
+              <div id="featured-profiles-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                ${pick.map(b => `
                   <button type="button" data-open-person="${esc(b.id)}" class="open-person-btn text-left bg-white rounded-2xl border border-borderwarm p-4 shadow-sm card-hover flex flex-col justify-between gap-3">
                     <div>
                       <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-sageLight text-sage">4/4 джерел</span>
-                      <h3 class="font-serif text-lg font-bold text-ink mt-2">${esc(b.name)} ${esc(b.surname)}</h3>
+                      <h3 class="font-serif text-lg font-bold text-ink mt-2">${esc(b.surname)} ${esc(b.name)}</h3>
                       <p class="text-xs text-muted mt-1">${esc(b.birth_date || b.year)} — ${esc(b.death_date || '?')}</p>
                       <p class="text-xs text-muted">${esc(b.village)}${b.house ? `, буд. №${esc(b.house)}` : ''}</p>
                     </div>
@@ -918,7 +926,8 @@
                 `).join('')}
               </div>
             </section>
-          ` : ''}
+            `;
+          })() : ''}
 
           <section class="grid grid-cols-1 lg:grid-cols-3 gap-6">
             <div class="lg:col-span-2 bg-white rounded-2xl border border-borderwarm p-5 sm:p-6 shadow-sm">
@@ -1162,10 +1171,25 @@
       if (!mount) return;
       const mySeq = ++reqSeq;
       const sp = state.search;
+      const surVals = tagControllers.s_sur ? tagControllers.s_sur.getValues() : (sp.surnames || []);
+      const namVals = tagControllers.s_nam ? tagControllers.s_nam.getValues() : (sp.names || []);
+      const vilVals = tagControllers.s_vil ? tagControllers.s_vil.getValues() : (sp.villages || []);
+      const hasCriteria = surVals.length > 0 || namVals.length > 0 || vilVals.length > 0 || String(sp.q || '').trim() !== '' || String(sp.birthYear || '').trim() !== '';
+      if (!hasCriteria) {
+        mount.innerHTML = `
+          <div class="bg-white rounded-2xl border border-borderwarm p-10 text-center space-y-2 shadow-sm">
+            <i data-lucide="search" class="w-8 h-8 text-ochre/70 mx-auto"></i>
+            <p class="font-serif text-lg font-bold text-ink">Введіть критерії пошуку</p>
+            <p class="text-xs text-muted max-w-md mx-auto">Вкажіть прізвище, ім’я, село, рік або скористайтеся рядком <strong>ШІ-пошуку людською мовою</strong> вище, щоб знайти записи в архіві.</p>
+          </div>
+        `;
+        lucide.createIcons();
+        return;
+      }
       const qs = new URLSearchParams({
-        surnames: (tagControllers.s_sur ? tagControllers.s_sur.getValues() : sp.surnames).join(','),
-        names: (tagControllers.s_nam ? tagControllers.s_nam.getValues() : sp.names).join(','),
-        villages: (tagControllers.s_vil ? tagControllers.s_vil.getValues() : sp.villages).join(','),
+        surnames: surVals.join(','),
+        names: namVals.join(','),
+        villages: vilVals.join(','),
         q: sp.q || '',
         birthYear: sp.birthYear || '',
         yearTol: sp.yearTol || '5',
@@ -6868,6 +6892,23 @@ ${_shareCtx.url}`;
       }));
       document.querySelectorAll('.kpi-btn').forEach(b => b.addEventListener('click', () => navigate(b.dataset.goto)));
       document.querySelectorAll('.vill-jump-btn').forEach(b => b.addEventListener('click', () => navigate('births', { village: b.dataset.vill })));
+      document.getElementById('shuffle-featured-btn')?.addEventListener('click', () => {
+        const grid = document.getElementById('featured-profiles-grid');
+        if (!grid || !state.featured.length) return;
+        const pick = [...state.featured].sort(() => Math.random() - 0.5).slice(0, 4);
+        grid.innerHTML = pick.map(b => `
+          <button type="button" data-open-person="${esc(b.id)}" class="open-person-btn text-left bg-white rounded-2xl border border-borderwarm p-4 shadow-sm card-hover flex flex-col justify-between gap-3">
+            <div>
+              <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-sageLight text-sage">4/4 джерел</span>
+              <h3 class="font-serif text-lg font-bold text-ink mt-2">${esc(b.surname)} ${esc(b.name)}</h3>
+              <p class="text-xs text-muted mt-1">${esc(b.birth_date || b.year)} — ${esc(b.death_date || '?')}</p>
+              <p class="text-xs text-muted">${esc(b.village)}${b.house ? `, буд. №${esc(b.house)}` : ''}</p>
+            </div>
+            <span class="text-xs font-semibold text-burgundy">Відкрити картку →</span>
+          </button>
+        `).join('');
+        bindResultClicks(grid);
+      });
       bindResultClicks(document.getElementById('app-root'));
     }
 
