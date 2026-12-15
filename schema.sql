@@ -328,3 +328,22 @@ CREATE TABLE IF NOT EXISTS analytics_events (
 );
 CREATE INDEX IF NOT EXISTS idx_aev_day_type ON analytics_events(day, event_type);
 CREATE INDEX IF NOT EXISTS idx_aev_type_created ON analytics_events(event_type, created_at);
+
+-- 11. ШІ-ПОМІЧНИК (КЕШ ВІДПОВІДЕЙ ТА ДЕННІ ЛІМІТИ — НЕ ВИДАЛЯЄТЬСЯ ПРИ СИНХРОНІЗАЦІЇ!)
+CREATE TABLE IF NOT EXISTS ai_cache (
+  cache_key TEXT PRIMARY KEY,
+  kind TEXT NOT NULL DEFAULT '',
+  content TEXT NOT NULL DEFAULT '',
+  model TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_ai_cache_kind ON ai_cache(kind, created_at);
+
+CREATE TABLE IF NOT EXISTS ai_usage (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  day TEXT NOT NULL DEFAULT (date('now')),
+  user_id INTEGER NOT NULL DEFAULT 0,
+  kind TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_ai_usage_day_user ON ai_usage(day, user_id);

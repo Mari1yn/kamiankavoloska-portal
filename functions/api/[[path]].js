@@ -1709,6 +1709,454 @@ async function ensureLibraryTable(db) {
   }
 }
 
+
+// ============================================================================
+// ШІ-ПОМІЧНИК (Google Gemini API Free Tier + D1 кеш + денні ліміти)
+// ============================================================================
+let _aiSchemaReady = false;
+async function ensureAiTables(db) {
+  if (_aiSchemaReady) return;
+  await db.batch([
+    db.prepare(`CREATE TABLE IF NOT EXISTS ai_cache (
+      cache_key TEXT PRIMARY KEY,
+      kind TEXT NOT NULL DEFAULT '',
+      content TEXT NOT NULL DEFAULT '',
+      model TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )`),
+    db.prepare(`CREATE INDEX IF NOT EXISTS idx_ai_cache_kind ON ai_cache(kind, created_at)`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS ai_usage (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      day TEXT NOT NULL DEFAULT (date('now')),
+      user_id INTEGER NOT NULL DEFAULT 0,
+      kind TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )`),
+    db.prepare(`CREATE INDEX IF NOT EXISTS idx_ai_usage_day_user ON ai_usage(day, user_id)`)
+  ]);
+  _aiSchemaReady = true;
+}
+
+function getAiConfig(env) {
+  const apiKey = String((env && env.GEMINI_API_KEY) || '').trim();
+  const model = String((env && env.GEMINI_MODEL) || 'gemini-2.5-flash').trim() || 'gemini-2.5-flash';
+  const userDailyLimit = Math.max(1, parseInt((env && env.AI_USER_DAILY_LIMIT) || '15', 10) || 15);
+  const globalDailyLimit = Math.max(10, parseInt((env && env.AI_GLOBAL_DAILY_LIMIT) || '200', 10) || 200);
+  return { apiKey, model, userDailyLimit, globalDailyLimit };
+}
+
+async function getAiLimits(db, env) {
+  const cfg = getAiConfig(env);
+  await ensureAnalyticsTables(db);
+  let userDailyLimit = cfg.userDailyLimit;
+  let globalDailyLimit = cfg.globalDailyLimit;
+  try {
+    const rows = await db.prepare("SELECT key, value FROM portal_settings WHERE key IN ('ai_user_daily_limit', 'ai_global_daily_limit')").all();
+    for (const r of (rows.results || [])) {
+      const n = parseInt(r.value, 10);
+      if (r.key === 'ai_user_daily_limit' && n >= 1 && n <= 500) userDailyLimit = n;
+      if (r.key === 'ai_global_daily_limit' && n >= 10 && n <= 5000) globalDailyLimit = n;
+    }
+  } catch {}
+  return { ...cfg, userDailyLimit, globalDailyLimit };
+}
+
+async function getAiQuotaStatus(db, env, user) {
+  const cfg = await getAiLimits(db, env);
+  await ensureAiTables(db);
+  const gRow = await db.prepare("SELECT COUNT(*) AS c FROM ai_usage WHERE day = date('now')").first();
+  const globalUsed = Number(gRow?.c || 0);
+  let userUsed = 0;
+  if (user && user.id) {
+    const uRow = await db.prepare("SELECT COUNT(*) AS c FROM ai_usage WHERE day = date('now') AND user_id = ?").bind(user.id).first();
+    userUsed = Number(uRow?.c || 0);
+  }
+  const userRem = Math.max(0, cfg.userDailyLimit - userUsed);
+  const globalRem = Math.max(0, cfg.globalDailyLimit - globalUsed);
+  return {
+    configured: !!cfg.apiKey,
+    model: cfg.model,
+    authenticated: !!(user && user.id),
+    userUsed,
+    limit: cfg.userDailyLimit,
+    globalUsed,
+    globalLimit: cfg.globalDailyLimit,
+    remaining: user && user.id ? Math.min(userRem, globalRem) : 0
+  };
+}
+
+async function getAdminAiStats(db, env) {
+  const cfg = await getAiLimits(db, env);
+  await ensureAiTables(db);
+  const [todayRow, weekRow, allRow, cacheRow, byKindRes, topUsersRes] = await Promise.all([
+    db.prepare("SELECT COUNT(*) AS c FROM ai_usage WHERE day = date('now')").first(),
+    db.prepare("SELECT COUNT(*) AS c FROM ai_usage WHERE day >= date('now', '-6 days')").first(),
+    db.prepare("SELECT COUNT(*) AS c FROM ai_usage").first(),
+    db.prepare("SELECT COUNT(*) AS c FROM ai_cache").first(),
+    db.prepare("SELECT kind, COUNT(*) AS c FROM ai_usage WHERE day = date('now') GROUP BY kind ORDER BY c DESC").all(),
+    db.prepare(`
+      SELECT u.user_id, COALESCE(usr.name, '') AS name, COALESCE(usr.email, '') AS email, COUNT(*) AS c
+      FROM ai_usage u
+      LEFT JOIN users usr ON usr.id = u.user_id
+      WHERE u.day = date('now')
+      GROUP BY u.user_id
+      ORDER BY c DESC LIMIT 10
+    `).all()
+  ]);
+  return {
+    configured: !!cfg.apiKey,
+    model: cfg.model,
+    userDailyLimit: cfg.userDailyLimit,
+    globalDailyLimit: cfg.globalDailyLimit,
+    todayTotal: Number(todayRow?.c || 0),
+    weekTotal: Number(weekRow?.c || 0),
+    allTimeTotal: Number(allRow?.c || 0),
+    cacheCount: Number(cacheRow?.c || 0),
+    byKindToday: (byKindRes.results || []).map(r => ({ kind: r.kind || 'other', count: Number(r.c || 0) })),
+    topUsersToday: (topUsersRes.results || []).map(r => ({
+      userId: Number(r.user_id || 0),
+      name: r.name || r.email || `Користувач #${r.user_id}`,
+      email: r.email || '',
+      count: Number(r.c || 0)
+    }))
+  };
+}
+
+async function consumeAiQuota(db, user, kind) {
+  await ensureAiTables(db);
+  await db.prepare("INSERT INTO ai_usage (day, user_id, kind) VALUES (date('now'), ?, ?)")
+    .bind(user ? user.id : 0, String(kind || '').slice(0, 40)).run();
+}
+
+function parseAiJson(rawText) {
+  let s = String(rawText || '').trim();
+  if (s.startsWith('```')) {
+    s = s.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '').trim();
+  }
+  try {
+    return JSON.parse(s);
+  } catch {
+    const m = s.match(/\{[\s\S]*\}/);
+    if (m) {
+      try { return JSON.parse(m[0]); } catch {}
+    }
+    throw new Error('ШІ повернув неочікуваний формат відповіді. Спробуйте ще раз.');
+  }
+}
+
+async function callGeminiApi(env, opts) {
+  const cfg = getAiConfig(env);
+  if (!cfg.apiKey) {
+    const e = new Error('ШІ-помічник ще не активовано: адміністратор має додати ключ GEMINI_API_KEY у налаштуваннях Cloudflare Pages (Variables and secrets). Ви можете без обмежень скористатися кнопкою «Скопіювати промпт для свого ШІ».');
+    e.status = 503;
+    throw e;
+  }
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cfg.model)}:generateContent?key=${encodeURIComponent(cfg.apiKey)}`;
+  const userParts = [{ text: String(opts.userPrompt || '') }];
+  if (opts.imageBase64 && opts.mimeType) {
+    userParts.push({ inlineData: { mimeType: opts.mimeType, data: opts.imageBase64 } });
+  }
+  const payload = {
+    contents: [{ role: 'user', parts: userParts }],
+    generationConfig: {
+      temperature: opts.temperature !== undefined ? opts.temperature : 0.25,
+      maxOutputTokens: opts.maxTokens || 2048
+    }
+  };
+  if (opts.systemPrompt) {
+    payload.systemInstruction = { parts: [{ text: String(opts.systemPrompt) }] };
+  }
+  if (opts.jsonMode) {
+    payload.generationConfig.responseMimeType = 'application/json';
+  }
+
+  const resp = await fetch(endpoint, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  });
+
+  if (!resp.ok) {
+    const errText = await resp.text().catch(() => '');
+    if (resp.status === 429) {
+      const e = new Error('Ліміт безкоштовного Gemini API тимчасово вичерпано. Спробуйте через хвилину або скористайтеся кнопкою «Скопіювати промпт для свого ШІ».');
+      e.status = 429;
+      throw e;
+    }
+    if (resp.status === 400 || resp.status === 401 || resp.status === 403) {
+      const e = new Error('Помилка авторизації Gemini API. Перевірте налаштування ключа GEMINI_API_KEY у Cloudflare Pages.');
+      e.status = 502;
+      throw e;
+    }
+    const e = new Error(`Помилка Gemini API (HTTP ${resp.status}): ${errText.slice(0, 180)}`);
+    e.status = 502;
+    throw e;
+  }
+
+  const data = await resp.json();
+  const cand = data?.candidates?.[0];
+  const parts = cand?.content?.parts || [];
+  const text = parts.map(p => p.text || '').join('').trim();
+  if (!text) {
+    const reason = cand?.finishReason || 'EMPTY';
+    const e = new Error(`ШІ не зміг сформувати відповідь (${reason}). Спробуйте уточнити запит.`);
+    e.status = 502;
+    throw e;
+  }
+  return { text, model: cfg.model };
+}
+
+function safeParseExtraJson(str) {
+  if (!str) return {};
+  try {
+    const o = JSON.parse(str);
+    return (o && typeof o === 'object') ? o : {};
+  } catch { return {}; }
+}
+
+async function buildPersonAiContext(db, entryType, entryId, role = '') {
+  const type = String(entryType || 'birth').trim();
+  const id = String(entryId || '').trim();
+  let birth = null;
+  let marriages = [];
+  let deaths = [];
+  let graves = [];
+  let siblings = [];
+  let children = [];
+
+  if (type === 'birth') {
+    birth = await db.prepare('SELECT * FROM births WHERE id = ?').bind(id).first();
+    if (!birth) return null;
+    const mIds = splitIds(birth.marriage_ids);
+    const dIds = splitIds(birth.death_ids);
+    const gIds = splitIds(birth.grave_ids);
+    [marriages, deaths, graves] = await Promise.all([
+      mIds.length ? db.prepare(`SELECT * FROM marriages WHERE id IN (${mIds.map(() => '?').join(',')})`).bind(...mIds).all().then(r => r.results || []) : Promise.resolve([]),
+      dIds.length ? db.prepare(`SELECT * FROM deaths WHERE id IN (${dIds.map(() => '?').join(',')})`).bind(...dIds).all().then(r => r.results || []) : Promise.resolve([]),
+      gIds.length ? db.prepare(`SELECT * FROM graves WHERE id IN (${gIds.map(() => '?').join(',')})`).bind(...gIds).all().then(r => r.results || []) : Promise.resolve([])
+    ]);
+  } else if (type === 'marriage') {
+    const m = await db.prepare('SELECT * FROM marriages WHERE id = ?').bind(id).first();
+    if (!m) return null;
+    marriages = [m];
+    const bId = role === 'bride' ? m.bride_birth_id : m.groom_birth_id;
+    if (bId) {
+      birth = await db.prepare('SELECT * FROM births WHERE id = ?').bind(bId).first();
+    }
+    const dId = role === 'bride' ? m.bride_death_id : m.groom_death_id;
+    if (dId) {
+      const d = await db.prepare('SELECT * FROM deaths WHERE id = ?').bind(dId).first();
+      if (d) deaths = [d];
+    }
+    const gId = role === 'bride' ? m.bride_grave_id : m.groom_grave_id;
+    if (gId) {
+      const g = await db.prepare('SELECT * FROM graves WHERE id = ? OR row_id = ? LIMIT 1').bind(gId, gId).first();
+      if (g) graves = [g];
+    }
+  } else if (type === 'death') {
+    const d = await db.prepare('SELECT * FROM deaths WHERE id = ?').bind(id).first();
+    if (!d) return null;
+    deaths = [d];
+    const bIds = splitIds(d.birth_ids);
+    if (bIds.length) birth = await db.prepare('SELECT * FROM births WHERE id = ?').bind(bIds[0]).first();
+    const mIds = splitIds(d.marriage_ids);
+    if (mIds.length) marriages = await db.prepare(`SELECT * FROM marriages WHERE id IN (${mIds.map(() => '?').join(',')})`).bind(...mIds).all().then(r => r.results || []);
+    const gIds = splitIds(d.grave_ids);
+    if (gIds.length) graves = await db.prepare(`SELECT * FROM graves WHERE id IN (${gIds.map(() => '?').join(',')})`).bind(...gIds).all().then(r => r.results || []);
+  } else if (type === 'grave') {
+    const g = await db.prepare('SELECT * FROM graves WHERE row_id = ? OR id = ? LIMIT 1').bind(id, id).first();
+    if (!g) return null;
+    graves = [g];
+    const bIds = splitIds(g.birth_ids);
+    if (bIds.length) birth = await db.prepare('SELECT * FROM births WHERE id = ?').bind(bIds[0]).first();
+    const dIds = splitIds(g.death_ids);
+    if (dIds.length) deaths = await db.prepare(`SELECT * FROM deaths WHERE id IN (${dIds.map(() => '?').join(',')})`).bind(...dIds).all().then(r => r.results || []);
+  }
+
+  if (birth && birth.village && birth.surname && birth.father_name && birth.mother_name) {
+    const sibRes = await db.prepare(`
+      SELECT id, name, surname, birth_date, year, house
+      FROM births
+      WHERE village = ? AND surname = ? AND father_name = ? AND mother_name = ? AND id != ?
+      ORDER BY year ASC LIMIT 15
+    `).bind(birth.village, birth.surname, birth.father_name, birth.mother_name, birth.id).all();
+    siblings = sibRes.results || [];
+  }
+  if (birth && marriages.length) {
+    const m0 = marriages[0];
+    const isGroom = String(m0.groom_birth_id) === String(birth.id) || role === 'groom';
+    const fName = isGroom ? birth.name : m0.groom_name;
+    const mMaiden = isGroom ? m0.bride_surname : birth.surname;
+    if (fName && mMaiden) {
+      const chRes = await db.prepare(`
+        SELECT id, name, surname, birth_date, year, village, house
+        FROM births WHERE father_name = ? AND mother_maiden = ?
+        ORDER BY year ASC LIMIT 15
+      `).bind(fName, mMaiden).all();
+      children = chRes.results || [];
+    }
+  }
+
+  const m0 = marriages[0];
+  const d0 = deaths[0];
+  const g0 = graves[0];
+  const isBride = role === 'bride';
+  const primaryName = birth?.name || (m0 ? (isBride ? m0.bride_name : m0.groom_name) : '') || d0?.name || g0?.name || '';
+  const primarySurname = birth?.surname || (m0 ? (isBride ? m0.bride_surname : m0.groom_surname) : '') || d0?.surname || g0?.surname || '';
+  const primaryVillage = birth?.village || (m0 ? (isBride ? m0.bride_village : m0.groom_village) : '') || d0?.village || g0?.cemetery || '';
+  const primaryHouse = birth?.house || (m0 ? (isBride ? m0.bride_house : m0.groom_house) : '') || d0?.house || '';
+  const primaryYear = birth?.year || m0?.year || d0?.year || null;
+
+  return {
+    entryType: type,
+    entryId: id,
+    role,
+    primary: { name: primaryName, surname: primarySurname, village: primaryVillage, house: primaryHouse, year: primaryYear },
+    birth, marriages, deaths, graves, siblings, children
+  };
+}
+
+async function fetchRelativeCandidates(db, ctx) {
+  const p = ctx.primary;
+  const excludeBirth = new Set([
+    ctx.birth?.id,
+    ...(ctx.siblings || []).map(x => x.id),
+    ...(ctx.children || []).map(x => x.id)
+  ].filter(Boolean).map(String));
+  const excludeMarriage = new Set((ctx.marriages || []).map(x => String(x.id)));
+  const excludeDeath = new Set((ctx.deaths || []).map(x => String(x.id)));
+
+  const candidates = [];
+  const seen = new Set();
+  const pushCand = (c) => {
+    const k = `${c.type}:${c.id}`;
+    if (seen.has(k) || candidates.length >= 25) return;
+    seen.add(k);
+    candidates.push(c);
+  };
+
+  const yr = Number(p.year) || 0;
+  const yFrom = yr ? yr - 32 : 1780;
+  const yTo = yr ? yr + 32 : 1945;
+
+  // 1. Той самий населений пункт і номер будинку (народження та смерті)
+  if (p.village && p.house) {
+    const [bHouse, dHouse] = await Promise.all([
+      db.prepare(`SELECT id, name, surname, birth_date, year, village, house, father_name, mother_name, mother_maiden, note FROM births WHERE village = ? AND house = ? AND year BETWEEN ? AND ? ORDER BY year ASC LIMIT 10`).bind(p.village, p.house, yFrom, yTo).all(),
+      db.prepare(`SELECT id, name, surname, death_date, year, village, house, age, note FROM deaths WHERE village = ? AND house = ? AND year BETWEEN ? AND ? ORDER BY year ASC LIMIT 6`).bind(p.village, p.house, yFrom, yTo).all()
+    ]);
+    for (const r of (bHouse.results || [])) {
+      if (excludeBirth.has(String(r.id))) continue;
+      pushCand({
+        type: 'birth', id: String(r.id),
+        label: `${r.name} ${r.surname}`.trim(),
+        date: r.birth_date || String(r.year || ''),
+        village: r.village, house: r.house,
+        parents: [r.father_name, r.mother_name ? `${r.mother_name} (${r.mother_maiden || '?'})` : ''].filter(Boolean).join(' + '),
+        note: (r.note || '').slice(0, 120),
+        signal: 'Той самий будинок і село'
+      });
+    }
+    for (const r of (dHouse.results || [])) {
+      if (excludeDeath.has(String(r.id))) continue;
+      pushCand({
+        type: 'death', id: String(r.id),
+        label: `${r.name} ${r.surname}`.trim(),
+        date: r.death_date || String(r.year || ''),
+        village: r.village, house: r.house,
+        parents: r.age ? `вік: ${r.age}` : '',
+        note: (r.note || '').slice(0, 120),
+        signal: 'Той самий будинок (запис про смерть)'
+      });
+    }
+  }
+
+  // 2. Потенційний шлюб батьків (якщо є народження без зв'язаного шлюбу батьків)
+  if (ctx.birth && ctx.birth.surname && ctx.birth.father_name) {
+    const pmRes = await db.prepare(`
+      SELECT id, marriage_date, year, groom_name, groom_surname, groom_village, groom_house, bride_name, bride_surname, bride_village, groom_father_name, bride_father_name
+      FROM marriages
+      WHERE groom_surname = ? COLLATE NOCASE AND groom_name LIKE ? AND year BETWEEN ? AND ?
+      ORDER BY year ASC LIMIT 6
+    `).bind(ctx.birth.surname, `${ctx.birth.father_name.slice(0, 4)}%`, yr ? yr - 35 : 1780, yr ? yr + 2 : 1945).all();
+    for (const m of (pmRes.results || [])) {
+      if (excludeMarriage.has(String(m.id))) continue;
+      pushCand({
+        type: 'marriage', id: String(m.id),
+        label: `${m.groom_name} ${m.groom_surname} + ${m.bride_name} ${m.bride_surname}`.trim(),
+        date: m.marriage_date || String(m.year || ''),
+        village: m.groom_village || m.bride_village, house: m.groom_house || '',
+        parents: `батьки: ${m.groom_father_name || '?'} / ${m.bride_father_name || '?'}`,
+        note: '',
+        signal: 'Ймовірний шлюб батьків або родичів'
+      });
+    }
+  }
+
+  // 3. Те саме прізвище та село в межах ±30 років (шлюби, народження, смерті)
+  if (p.surname) {
+    const [mSame, bSame, dSame] = await Promise.all([
+      db.prepare(`
+        SELECT id, marriage_date, year, groom_name, groom_surname, groom_village, groom_house, bride_name, bride_surname, bride_village, groom_father_name, bride_father_name
+        FROM marriages
+        WHERE (groom_surname = ? COLLATE NOCASE OR bride_surname = ? COLLATE NOCASE) AND year BETWEEN ? AND ?
+        ORDER BY year ASC LIMIT 8
+      `).bind(p.surname, p.surname, yFrom, yTo).all(),
+      db.prepare(`
+        SELECT id, name, surname, birth_date, year, village, house, father_name, mother_name, mother_maiden
+        FROM births
+        WHERE surname = ? COLLATE NOCASE AND (? = '' OR village = ?) AND year BETWEEN ? AND ?
+        ORDER BY year ASC LIMIT 8
+      `).bind(p.surname, p.village || '', p.village || '', yFrom, yTo).all(),
+      db.prepare(`
+        SELECT id, name, surname, death_date, year, village, house, age, note
+        FROM deaths
+        WHERE surname = ? COLLATE NOCASE AND (? = '' OR village = ?) AND year BETWEEN ? AND ?
+        ORDER BY year ASC LIMIT 6
+      `).bind(p.surname, p.village || '', p.village || '', yFrom, yTo).all()
+    ]);
+
+    for (const m of (mSame.results || [])) {
+      if (excludeMarriage.has(String(m.id))) continue;
+      pushCand({
+        type: 'marriage', id: String(m.id),
+        label: `${m.groom_name} ${m.groom_surname} + ${m.bride_name} ${m.bride_surname}`.trim(),
+        date: m.marriage_date || String(m.year || ''),
+        village: m.groom_village || m.bride_village, house: m.groom_house || '',
+        parents: `батьки: ${m.groom_father_name || '?'} / ${m.bride_father_name || '?'}`,
+        note: '',
+        signal: 'Спільне прізвище (шлюб)'
+      });
+    }
+    for (const r of (bSame.results || [])) {
+      if (excludeBirth.has(String(r.id))) continue;
+      pushCand({
+        type: 'birth', id: String(r.id),
+        label: `${r.name} ${r.surname}`.trim(),
+        date: r.birth_date || String(r.year || ''),
+        village: r.village, house: r.house,
+        parents: [r.father_name, r.mother_name ? `${r.mother_name} (${r.mother_maiden || '?'})` : ''].filter(Boolean).join(' + '),
+        note: '',
+        signal: 'Спільне прізвище і село (народження)'
+      });
+    }
+    for (const r of (dSame.results || [])) {
+      if (excludeDeath.has(String(r.id))) continue;
+      pushCand({
+        type: 'death', id: String(r.id),
+        label: `${r.name} ${r.surname}`.trim(),
+        date: r.death_date || String(r.year || ''),
+        village: r.village, house: r.house,
+        parents: r.age ? `вік: ${r.age}` : '',
+        note: (r.note || '').slice(0, 120),
+        signal: 'Спільне прізвище і село (смерть)'
+      });
+    }
+  }
+
+  return candidates;
+}
+
 export async function onRequest(context) {
   const { request, env } = context;
   const db = env.DB;
@@ -1731,6 +2179,394 @@ export async function onRequest(context) {
   }
 
   try {
+
+
+    // ==================== ШІ-ПОМІЧНИК (Google Gemini API Free Tier) ====================
+    // GET /api/ai/status
+    if (path === 'ai/status' && request.method === 'GET') {
+      const user = await getAuthUser(request, env, db);
+      const status = await getAiQuotaStatus(db, env, user);
+      return jsonNoCache(status);
+    }
+
+    // POST /api/ai/search — Пошук людською мовою -> структуровані фільтри D1
+    if (path === 'ai/search' && request.method === 'POST') {
+      const user = await getAuthUser(request, env, db);
+      if (!user) return jsonNoCache({ error: 'Увійдіть через Google, щоб користуватися ШІ-пошуком.' }, 401);
+      const body = await request.json().catch(() => null);
+      const query = String(body?.query || '').trim().slice(0, 400);
+      if (!query || query.length < 3) return jsonNoCache({ error: 'Введіть запит (щонайменше 3 символи).' }, 400);
+
+      const quota = await getAiQuotaStatus(db, env, user);
+      if (!quota.configured) return jsonNoCache({ error: 'ШІ-помічник ще не активовано (не задано GEMINI_API_KEY у Cloudflare Pages).' }, 503);
+      if (quota.remaining <= 0) return jsonNoCache({ error: `Денний ліміт ШІ-запитів вичерпано (${quota.userUsed}/${quota.limit}). Спробуйте завтра або скористайтеся звичайними фільтрами.` }, 429);
+
+      const villages = Array.isArray(body?.knownVillages) ? body.knownVillages.slice(0, 60) : [];
+      const systemPrompt = `Ти — помічник генеалогічного архіву села Кам'янка Волоська (Галичина, 1784–1938).
+Перетвори довільний запит користувача українською/польською/англійською на JSON-фільтри для пошуку в базі D1.
+Поверни ТІЛЬКИ валідний JSON без зайвого тексту за схемою:
+{
+  "route": "search" або "family",
+  "summary": "коротке пояснення українською, як ти зрозумів запит (1 речення)",
+  "surnames": ["прізвище у називному відмінку"],
+  "names": ["ім'я у називному відмінку"],
+  "villages": ["назва села зі списку відомих, якщо згадано"],
+  "birthYear": "рік YYYY або порожній рядок",
+  "yearTol": "0" | "2" | "5" | "10" | "20",
+  "yearMode": "birth" або "event",
+  "q": "номер будинку або ключове слово для текстового пошуку, якщо є (інакше порожній рядок)",
+  "hSurname": ["прізвище чоловіка, тільки якщо route=family"],
+  "hName": ["ім'я чоловіка, тільки якщо route=family"],
+  "wSurname": ["дівоче прізвище дружини, тільки якщо route=family"],
+  "wName": ["ім'я дружини, тільки якщо route=family"]
+}
+Правила:
+- Якщо користувач шукає подружжя / пару / батьків (напр. "Іван Солтис і Марія Сулим"), обирай route="family".
+- Інакше обирай route="search".
+- Зводь прізвища й імена до називного відмінка (напр. "Солтисів" -> "Солтис", "Івана" -> "Іван").
+- Якщо вказано приблизний рік ("близько 1890", "кінець 19 ст."), став yearTol="5" або "10".
+- Відомі населені пункти в базі: ${villages.join(', ') || "Кам'янка Волоська, Липник, Помлинів, Старе Село, Боброїди, Бишків, Крушина, Голе, Криве, Милява, Буди, Пільце, Березина"}.`;
+
+      try {
+        const res = await callGeminiApi(env, { systemPrompt, userPrompt: query, jsonMode: true, maxTokens: 700, temperature: 0.1 });
+        const parsed = parseAiJson(res.text);
+        await consumeAiQuota(db, user, 'search');
+        const newQuota = await getAiQuotaStatus(db, env, user);
+        const arr = v => Array.isArray(v) ? v.map(x => String(x || '').trim()).filter(Boolean).slice(0, 5) : [];
+        const filters = {
+          route: parsed.route === 'family' ? 'family' : 'search',
+          surnames: arr(parsed.surnames),
+          names: arr(parsed.names),
+          villages: arr(parsed.villages),
+          birthYear: String(parsed.birthYear || '').replace(/[^\d]/g, '').slice(0, 4),
+          yearTol: ['0', '2', '5', '10', '20'].includes(String(parsed.yearTol)) ? String(parsed.yearTol) : '5',
+          yearMode: parsed.yearMode === 'event' ? 'event' : 'birth',
+          q: String(parsed.q || '').trim().slice(0, 120),
+          hSurname: arr(parsed.hSurname),
+          hName: arr(parsed.hName),
+          wSurname: arr(parsed.wSurname),
+          wName: arr(parsed.wName)
+        };
+        return jsonNoCache({ ok: true, filters, summary: String(parsed.summary || '').slice(0, 260), model: res.model, quota: newQuota });
+      } catch (e) {
+        return jsonNoCache({ error: e.message || 'Помилка ШІ-пошуку' }, e.status || 500);
+      }
+    }
+
+    // POST /api/ai/bio — Біографічний нарис предка (з кешем у D1)
+    if (path === 'ai/bio' && request.method === 'POST') {
+      const user = await getAuthUser(request, env, db);
+      if (!user) return jsonNoCache({ error: 'Увійдіть через Google, щоб згенерувати біографічний нарис.' }, 401);
+      const body = await request.json().catch(() => null);
+      const entryType = String(body?.entryType || 'birth').trim();
+      const entryId = String(body?.entryId || '').trim();
+      const role = String(body?.role || '').trim();
+      const force = !!body?.force;
+      if (!entryId) return jsonNoCache({ error: 'Не вказано ID картки' }, 400);
+
+      await ensureAiTables(db);
+      const cacheKey = `bio:v1:${entryType}:${entryId}:${role}`;
+      if (!force) {
+        const cached = await db.prepare('SELECT content, model, created_at FROM ai_cache WHERE cache_key = ?').bind(cacheKey).first();
+        if (cached && cached.content) {
+          const quota = await getAiQuotaStatus(db, env, user);
+          return jsonNoCache({ ok: true, text: cached.content, cached: true, model: cached.model, createdAt: cached.created_at, quota });
+        }
+      }
+
+      const quota = await getAiQuotaStatus(db, env, user);
+      if (!quota.configured) return jsonNoCache({ error: 'ШІ-помічник ще не активовано (не задано GEMINI_API_KEY у Cloudflare Pages). Скористайтеся кнопкою «Скопіювати промпт для свого ШІ» нижче.' }, 503);
+      if (quota.remaining <= 0) return jsonNoCache({ error: `Денний ліміт ШІ-запитів вичерпано (${quota.userUsed}/${quota.limit}). Скористайтеся кнопкою «Скопіювати промпт для свого ШІ» без лімітів.` }, 429);
+
+      const ctx = await buildPersonAiContext(db, entryType, entryId, role);
+      if (!ctx) return jsonNoCache({ error: 'Картку особи не знайдено в базі.' }, 404);
+
+      const systemPrompt = `Ти — український історик-генеалог проєкту «Кам'янка Волоська».
+Напиши теплий, грамотний, документально точний біографічний нарис (2–4 короткі абзаци українською мовою) про предка ВИКЛЮЧНО на основі переданих архівних даних.
+Суворі правила:
+1. ЖОДНИХ вигаданих фактів, дат, професій чи історій. Якщо дата смерті, шлюбу або походження невідомі — чесно зазнач це або не згадуй.
+2. Обов'язково вказуй точні дати, село, номер будинку, імена батьків, дівоче прізвище матері, дружини/чоловіка, дітей, братів/сестер та номери метричних книг/сторінок, якщо вони є в даних.
+3. Пиши живою, людяною літературною українською мовою без канцеляризмів і без markdown-заголовків (простими абзацами).`;
+
+      const compactCtx = {
+        person: ctx.primary,
+        birth: ctx.birth ? { id: ctx.birth.id, date: ctx.birth.birth_date, year: ctx.birth.year, village: ctx.birth.village, house: ctx.birth.house, father: ctx.birth.father_name, mother: ctx.birth.mother_name, mother_maiden: ctx.birth.mother_maiden, ff: ctx.birth.ff_name, fm: ctx.birth.fm_name, fm_maiden: ctx.birth.fm_maiden, mf: ctx.birth.mf_name, mm: ctx.birth.mm_name, mm_maiden: ctx.birth.mm_maiden, book: ctx.birth.book, page: ctx.birth.page, status: ctx.birth.status, note: ctx.birth.note } : null,
+        marriages: (ctx.marriages || []).map(m => ({ id: m.id, date: m.marriage_date, year: m.year, groom: `${m.groom_name} ${m.groom_surname}`, groom_age: m.groom_age, groom_village: m.groom_village, groom_house: m.groom_house, bride: `${m.bride_name} ${m.bride_surname}`, bride_age: m.bride_age, bride_village: m.bride_village, bride_house: m.bride_house, witnesses: m.witnesses, book: m.book, page: m.page, note: m.note })),
+        deaths: (ctx.deaths || []).map(d => ({ id: d.id, date: d.death_date, year: d.year, village: d.village, house: d.house, age: d.age, book: d.book, page: d.page, note: d.note })),
+        graves: (ctx.graves || []).map(g => ({ id: g.id || g.row_id, cemetery: g.cemetery, birth_date: g.birth_date, death_date: g.death_date, note: g.note })),
+        siblings: (ctx.siblings || []).map(s => `${s.name} ${s.surname} (${s.birth_date || s.year || '?'})`),
+        children: (ctx.children || []).map(c => `${c.name} ${c.surname} (${c.birth_date || c.year || '?'})`)
+      };
+
+      try {
+        const res = await callGeminiApi(env, {
+          systemPrompt,
+          userPrompt: `Дані з архіву kamiankavoloska.org:\n${JSON.stringify(compactCtx, null, 2)}`,
+          jsonMode: false,
+          maxTokens: 1200,
+          temperature: 0.3
+        });
+        await db.prepare(`INSERT INTO ai_cache (cache_key, kind, content, model, created_at) VALUES (?, 'bio', ?, ?, datetime('now'))
+          ON CONFLICT(cache_key) DO UPDATE SET content = excluded.content, model = excluded.model, created_at = datetime('now')`)
+          .bind(cacheKey, res.text, res.model).run();
+        await consumeAiQuota(db, user, 'bio');
+        const newQuota = await getAiQuotaStatus(db, env, user);
+        return jsonNoCache({ ok: true, text: res.text, cached: false, model: res.model, quota: newQuota });
+      } catch (e) {
+        return jsonNoCache({ error: e.message || 'Помилка генерації біографії' }, e.status || 500);
+      }
+    }
+
+    // POST /api/ai/relatives — ШІ-детектив родинних зв'язків (тільки реальні записи з D1 + кеш)
+    if (path === 'ai/relatives' && request.method === 'POST') {
+      const user = await getAuthUser(request, env, db);
+      if (!user) return jsonNoCache({ error: 'Увійдіть через Google, щоб запустити ШІ-детектива.' }, 401);
+      const body = await request.json().catch(() => null);
+      const entryType = String(body?.entryType || 'birth').trim();
+      const entryId = String(body?.entryId || '').trim();
+      const role = String(body?.role || '').trim();
+      const force = !!body?.force;
+      if (!entryId) return jsonNoCache({ error: 'Не вказано ID картки' }, 400);
+
+      await ensureAiTables(db);
+      const cacheKey = `rel:v1:${entryType}:${entryId}:${role}`;
+      if (!force) {
+        const cached = await db.prepare('SELECT content, model, created_at FROM ai_cache WHERE cache_key = ?').bind(cacheKey).first();
+        if (cached && cached.content) {
+          const quota = await getAiQuotaStatus(db, env, user);
+          try {
+            return jsonNoCache({ ok: true, data: JSON.parse(cached.content), cached: true, model: cached.model, createdAt: cached.created_at, quota });
+          } catch {}
+        }
+      }
+
+      const quota = await getAiQuotaStatus(db, env, user);
+      if (!quota.configured) return jsonNoCache({ error: 'ШІ-помічник ще не активовано (не задано GEMINI_API_KEY у Cloudflare Pages). Скористайтеся кнопкою «Скопіювати промпт для свого ШІ».' }, 503);
+      if (quota.remaining <= 0) return jsonNoCache({ error: `Денний ліміт ШІ-запитів вичерпано (${quota.userUsed}/${quota.limit}).` }, 429);
+
+      const ctx = await buildPersonAiContext(db, entryType, entryId, role);
+      if (!ctx) return jsonNoCache({ error: 'Картку особи не знайдено в базі.' }, 404);
+      const candidates = await fetchRelativeCandidates(db, ctx);
+      const candMap = new Map(candidates.map(c => [`${c.type}:${c.id}`, c]));
+
+      const systemPrompt = `Ти — експерт-генеалог по галицьких метриках (Кам'янка Волоська, 1784–1938).
+Проаналізуй основну особу та список РЕАЛЬНИХ записів-кандидатів із бази D1, які ще НЕ прив'язані до неї.
+Знайди найімовірніших потенційних родичів (батьки, діди, брати/сестри, діти, подружжя, мешканці того ж будинку).
+Поверни ТІЛЬКИ валідний JSON:
+{
+  "summary": "короткий підсумок аналізу (1–2 речення українською)",
+  "hypotheses": [
+    {
+      "type": "birth" | "marriage" | "death",
+      "id": "точний id зі списку кандидатів",
+      "name": "ПІБ або пара з кандидата",
+      "relation": "ймовірний зв'язок (напр. Можливий шлюб батьків / Ймовірний брат / Запис про смерть цієї ж особи)",
+      "confidence": "high" | "medium" | "low",
+      "explanation": "конкретне обґрунтування на основі року, будинку, батьків (1–2 речення)"
+    }
+  ],
+  "next_steps": ["2–4 конкретні практичні поради, що перевірити далі в архіві"]
+}
+СУВОРЕ ПРАВИЛО: у hypotheses дозволено вказувати ВИКЛЮЧНО записи (type + id), які присутні в переданому масиві candidates. Ніколи не вигадуй ID! Відбери до 7 найкращих гіпотез.`;
+
+      const userPayload = {
+        target_person: ctx.primary,
+        birth: ctx.birth ? { id: ctx.birth.id, date: ctx.birth.birth_date, year: ctx.birth.year, village: ctx.birth.village, house: ctx.birth.house, father: ctx.birth.father_name, mother: ctx.birth.mother_name, mother_maiden: ctx.birth.mother_maiden, ff: ctx.birth.ff_name, fm_maiden: ctx.birth.fm_maiden, mf: ctx.birth.mf_name, mm_maiden: ctx.birth.mm_maiden } : null,
+        existing_marriages: (ctx.marriages || []).map(m => ({ id: m.id, date: m.marriage_date, groom: `${m.groom_name} ${m.groom_surname}`, bride: `${m.bride_name} ${m.bride_surname}` })),
+        existing_deaths: (ctx.deaths || []).map(d => ({ id: d.id, date: d.death_date, age: d.age })),
+        candidates
+      };
+
+      try {
+        const res = await callGeminiApi(env, {
+          systemPrompt,
+          userPrompt: JSON.stringify(userPayload),
+          jsonMode: true,
+          maxTokens: 1600,
+          temperature: 0.2
+        });
+        const parsed = parseAiJson(res.text);
+        const safeHyps = (Array.isArray(parsed.hypotheses) ? parsed.hypotheses : [])
+          .filter(h => candMap.has(`${h.type}:${h.id}`))
+          .slice(0, 8)
+          .map(h => {
+            const c = candMap.get(`${h.type}:${h.id}`);
+            return {
+              type: c.type,
+              id: c.id,
+              name: String(h.name || c.label),
+              date: c.date,
+              village: c.village,
+              house: c.house,
+              relation: String(h.relation || 'Ймовірний родич').slice(0, 120),
+              confidence: ['high', 'medium', 'low'].includes(h.confidence) ? h.confidence : 'medium',
+              explanation: String(h.explanation || '').slice(0, 320)
+            };
+          });
+        const resultData = {
+          summary: String(parsed.summary || '').slice(0, 400),
+          hypotheses: safeHyps,
+          next_steps: (Array.isArray(parsed.next_steps) ? parsed.next_steps : []).map(x => String(x || '').trim()).filter(Boolean).slice(0, 5),
+          candidatesChecked: candidates.length
+        };
+        await db.prepare(`INSERT INTO ai_cache (cache_key, kind, content, model, created_at) VALUES (?, 'relatives', ?, ?, datetime('now'))
+          ON CONFLICT(cache_key) DO UPDATE SET content = excluded.content, model = excluded.model, created_at = datetime('now')`)
+          .bind(cacheKey, JSON.stringify(resultData), res.model).run();
+        await consumeAiQuota(db, user, 'relatives');
+        const newQuota = await getAiQuotaStatus(db, env, user);
+        return jsonNoCache({ ok: true, data: resultData, cached: false, model: res.model, quota: newQuota });
+      } catch (e) {
+        return jsonNoCache({ error: e.message || 'Помилка аналізу родинних зв’язків' }, e.status || 500);
+      }
+    }
+
+    // POST /api/ai/explain-event — Пояснення латинських/польських термінів і запису події (з кешем)
+    if (path === 'ai/explain-event' && request.method === 'POST') {
+      const user = await getAuthUser(request, env, db);
+      if (!user) return jsonNoCache({ error: 'Увійдіть через Google, щоб пояснити архівні терміни за допомогою ШІ.' }, 401);
+      const body = await request.json().catch(() => null);
+      const type = String(body?.type || '').trim();
+      const id = String(body?.id || '').trim();
+      const force = !!body?.force;
+      if (!['birth', 'marriage', 'death'].includes(type) || !id) {
+        return jsonNoCache({ error: 'Некоректний тип або ID події' }, 400);
+      }
+
+      await ensureAiTables(db);
+      const cacheKey = `ev:v1:${type}:${id}`;
+      if (!force) {
+        const cached = await db.prepare('SELECT content, model, created_at FROM ai_cache WHERE cache_key = ?').bind(cacheKey).first();
+        if (cached && cached.content) {
+          const quota = await getAiQuotaStatus(db, env, user);
+          try {
+            return jsonNoCache({ ok: true, data: JSON.parse(cached.content), cached: true, model: cached.model, createdAt: cached.created_at, quota });
+          } catch {}
+        }
+      }
+
+      const quota = await getAiQuotaStatus(db, env, user);
+      if (!quota.configured) return jsonNoCache({ error: 'ШІ-помічник ще не активовано (не задано GEMINI_API_KEY у Cloudflare Pages).' }, 503);
+      if (quota.remaining <= 0) return jsonNoCache({ error: `Денний ліміт ШІ-запитів вичерпано (${quota.userUsed}/${quota.limit}).` }, 429);
+
+      const tbl = type === 'birth' ? 'births' : (type === 'marriage' ? 'marriages' : 'deaths');
+      const row = await db.prepare(`SELECT * FROM ${tbl} WHERE id = ?`).bind(id).first();
+      if (!row) return jsonNoCache({ error: 'Запис події не знайдено.' }, 404);
+
+      const extra = safeParseExtraJson(row.extra_json);
+      const cleanRow = { ...row };
+      delete cleanRow.search_text;
+      delete cleanRow.extra_json;
+
+      const systemPrompt = `Ти — палеограф і спеціаліст із галицьких греко-католицьких та римо-католицьких метричних книг (1784–1938, латина, польська, стара українська).
+Поясни користувачу простими словами українською мовою усі архівні терміни, латинські/польські скорочення, соціальні стани (kmieć, zagrodnik, chałupnik, inquilinus, honestus, laboriosus, famatus), причини смерті, помітки про шлюб/незаконнонародженість, хресних/свідків та історичний контекст цього конкретного запису.
+Поверни ТІЛЬКИ валідний JSON:
+{
+  "summary": "коротке зрозуміле пояснення суті цього запису (2–3 речення українською)",
+  "terms": [
+    { "original": "термін/слово/скорочення із запису", "meaning": "точний переклад і значення українською", "context": "що це означає для історії родини" }
+  ],
+  "historical_note": "1–2 речення про історичний чи обрядовий контекст того періоду (якщо доречно)",
+  "research_tip": "1 практична порада, що варто перевірити далі за цим записом"
+}
+Не вигадуй полів, яких немає в записі. Якщо всі слова прості — поясни структуру запису та важливі генеалогічні деталі.`;
+
+      try {
+        const res = await callGeminiApi(env, {
+          systemPrompt,
+          userPrompt: `Тип події: ${type}\nОсновні поля:\n${JSON.stringify(cleanRow, null, 2)}\nДодаткові колонки з метрики:\n${JSON.stringify(extra, null, 2)}`,
+          jsonMode: true,
+          maxTokens: 1500,
+          temperature: 0.2
+        });
+        const parsed = parseAiJson(res.text);
+        const resultData = {
+          summary: String(parsed.summary || '').slice(0, 600),
+          terms: (Array.isArray(parsed.terms) ? parsed.terms : []).slice(0, 12).map(t => ({
+            original: String(t.original || '').slice(0, 120),
+            meaning: String(t.meaning || '').slice(0, 260),
+            context: String(t.context || '').slice(0, 260)
+          })).filter(t => t.original || t.meaning),
+          historical_note: String(parsed.historical_note || '').slice(0, 500),
+          research_tip: String(parsed.research_tip || '').slice(0, 400)
+        };
+        await db.prepare(`INSERT INTO ai_cache (cache_key, kind, content, model, created_at) VALUES (?, 'explain_event', ?, ?, datetime('now'))
+          ON CONFLICT(cache_key) DO UPDATE SET content = excluded.content, model = excluded.model, created_at = datetime('now')`)
+          .bind(cacheKey, JSON.stringify(resultData), res.model).run();
+        await consumeAiQuota(db, user, 'explain_event');
+        const newQuota = await getAiQuotaStatus(db, env, user);
+        return jsonNoCache({ ok: true, data: resultData, cached: false, model: res.model, quota: newQuota });
+      } catch (e) {
+        return jsonNoCache({ error: e.message || 'Помилка пояснення термінів' }, e.status || 500);
+      }
+    }
+
+    // POST /api/ai/ocr-scan — Мультимодальна розшифровка фрагмента старого скану метрики
+    if (path === 'ai/ocr-scan' && request.method === 'POST') {
+      const user = await getAuthUser(request, env, db);
+      if (!user) return jsonNoCache({ error: 'Увійдіть через Google, щоб розшифровувати скани за допомогою ШІ.' }, 401);
+      const body = await request.json().catch(() => null);
+      const imageBase64 = String(body?.imageBase64 || '').replace(/^data:[^;]+;base64,/, '').trim();
+      const mimeType = String(body?.mimeType || 'image/jpeg').trim();
+      const hint = String(body?.hint || '').trim().slice(0, 260);
+      if (!imageBase64) return jsonNoCache({ error: 'Додайте зображення фрагмента метрики (файл або Ctrl+V).' }, 400);
+      if (!['image/jpeg', 'image/png', 'image/webp'].includes(mimeType)) {
+        return jsonNoCache({ error: 'Підтримуються лише формати JPG, PNG або WebP.' }, 400);
+      }
+      if (imageBase64.length > 4_200_000) {
+        return jsonNoCache({ error: 'Зображення завелике. Обріжте потрібний рядок або зменште розмір файлу.' }, 400);
+      }
+
+      const quota = await getAiQuotaStatus(db, env, user);
+      if (!quota.configured) return jsonNoCache({ error: 'ШІ-помічник ще не активовано (не задано GEMINI_API_KEY у Cloudflare Pages).' }, 503);
+      if (quota.remaining <= 0) return jsonNoCache({ error: `Денний ліміт ШІ-запитів вичерпано (${quota.userUsed}/${quota.limit}).` }, 429);
+
+      const systemPrompt = `Ти — досвідчений палеограф-архівіст, який читає галицькі рукописні метричні книги XVIII–XX ст. (латина, польська, церковнослов'янська, стара українська, німецька).
+Уважно прочитай текст на зображенні фрагмента скану. НЕ вигадуй слів, яких не видно! Якщо слово нерозбірливе — познач його як [?] і внеси до uncertain_words.
+Поверни ТІЛЬКИ валідний JSON:
+{
+  "language": "визначена мова оригіналу (напр. Латина / Польська / Українська)",
+  "transcription": "дослівна розшифровка тексту мовою оригіналу",
+  "translation": "точний і зрозумілий переклад українською мовою",
+  "extracted_fields": [
+    { "label": "Дата / Особа / Батьки / Село / Будинок / Хресні / Примітка тощо", "value": "значення" }
+  ],
+  "uncertain_words": ["слова або фрагменти, у прочитанні яких є сумнів"],
+  "notes": "короткі палеографічні зауваження (скорочення, почерк, на що звернути увагу)"
+}`;
+
+      const userPrompt = hint
+        ? `Розшифруй цей фрагмент архівного документа. Підказка від дослідника: ${hint}`
+        : `Розшифруй цей фрагмент архівного документа (метрична книга Кам'янки Волоської / Галичини).`;
+
+      try {
+        const res = await callGeminiApi(env, {
+          systemPrompt,
+          userPrompt,
+          imageBase64,
+          mimeType,
+          jsonMode: true,
+          maxTokens: 2048,
+          temperature: 0.15
+        });
+        const parsed = parseAiJson(res.text);
+        await consumeAiQuota(db, user, 'ocr_scan');
+        const newQuota = await getAiQuotaStatus(db, env, user);
+        const resultData = {
+          language: String(parsed.language || 'Не визначено').slice(0, 80),
+          transcription: String(parsed.transcription || '').slice(0, 4000),
+          translation: String(parsed.translation || '').slice(0, 4000),
+          extracted_fields: (Array.isArray(parsed.extracted_fields) ? parsed.extracted_fields : []).slice(0, 15).map(f => ({
+            label: String(f.label || '').slice(0, 80),
+            value: String(f.value || '').slice(0, 300)
+          })).filter(f => f.label && f.value),
+          uncertain_words: (Array.isArray(parsed.uncertain_words) ? parsed.uncertain_words : []).map(w => String(w || '').trim()).filter(Boolean).slice(0, 15),
+          notes: String(parsed.notes || '').slice(0, 800)
+        };
+        return jsonNoCache({ ok: true, data: resultData, model: res.model, quota: newQuota });
+      } catch (e) {
+        return jsonNoCache({ error: e.message || 'Помилка розшифровки зображення' }, e.status || 500);
+      }
+    }
 
     // 0g. GET /api/auth/me (перевірка поточної сесії + публічний Google Client ID)
     if (path === 'auth/me' && request.method === 'GET') {
@@ -2350,7 +3186,8 @@ export async function onRequest(context) {
           bookmarks: Number(cabBmRow?.cnt || 0),
           notes: Number(cabNotesRow?.cnt || 0)
         },
-        cloudflare
+        cloudflare,
+        aiStats: await getAdminAiStats(db, env).catch(() => null)
       });
     }
 
@@ -2380,6 +3217,24 @@ export async function onRequest(context) {
       const cfg = await getCloudflareConfig(db, env);
       const cloudflare = await fetchCloudflareWebAnalytics(cfg, 30);
       return jsonNoCache({ ok: true, cloudflare });
+    }
+
+    // 1d. POST /api/admin/ai-limits (налаштування денних лімітів ШІ з адмінки)
+    if (path === 'admin/ai-limits' && request.method === 'POST') {
+      const adminKey = (env.ADMIN_KEY || 'kamianka2026').trim();
+      const reqKey = (request.headers.get('X-Admin-Key') || '').trim();
+      if (reqKey !== adminKey) return jsonNoCache({ error: 'Невірний код доступу адміністратора' }, 401);
+
+      await ensureAnalyticsTables(db);
+      const body = await request.json().catch(() => null);
+      const userLimit = Math.max(1, Math.min(500, parseInt(body?.userDailyLimit, 10) || 15));
+      const globalLimit = Math.max(10, Math.min(5000, parseInt(body?.globalDailyLimit, 10) || 200));
+      await db.batch([
+        db.prepare("INSERT INTO portal_settings (key, value, updated_at) VALUES ('ai_user_daily_limit', ?, datetime('now')) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')").bind(String(userLimit)),
+        db.prepare("INSERT INTO portal_settings (key, value, updated_at) VALUES ('ai_global_daily_limit', ?, datetime('now')) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')").bind(String(globalLimit))
+      ]);
+      const aiStats = await getAdminAiStats(db, env);
+      return jsonNoCache({ ok: true, aiStats });
     }
 
     if (path === 'stats') {

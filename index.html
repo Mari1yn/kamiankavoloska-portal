@@ -378,6 +378,53 @@
     </div>
   </div>
 
+
+  <!-- Модальне вікно «ШІ-розшифровка фрагмента скану» -->
+  <div id="ai-ocr-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-ink/45 backdrop-blur-xs p-3 sm:p-4">
+    <div class="bg-white rounded-2xl border border-borderwarm shadow-xl w-full max-w-3xl max-h-[92vh] flex flex-col overflow-hidden">
+      <div class="h-1.5 bg-gradient-to-r from-burgundy via-ochre to-sage shrink-0"></div>
+      <div class="px-5 py-4 border-b border-borderwarm bg-parchment/70 flex items-center justify-between gap-3 shrink-0">
+        <div>
+          <h3 class="font-serif text-xl font-bold text-ink flex items-center gap-2">
+            <i data-lucide="scan-text" class="w-4 h-4 text-burgundy"></i>ШІ-розшифровка фрагмента скану
+          </h3>
+          <p class="text-xs text-muted mt-0.5">Завантажте фото/скріншот рядка метрики або просто натисніть <kbd class="px-1.5 py-0.5 rounded bg-ivory border border-borderwarm font-mono text-[10px]">Ctrl+V</kbd></p>
+        </div>
+        <button id="ai-ocr-close-btn" type="button" class="p-1.5 rounded-lg text-muted hover:text-ink hover:bg-ivory"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <div id="ai-ocr-body" class="p-5 space-y-4 overflow-y-auto flex-1">
+        <div id="ai-ocr-dropzone" class="rounded-2xl border-2 border-dashed border-borderwarm bg-parchment/40 p-5 text-center hover:border-burgundy transition-colors cursor-pointer">
+          <input id="ai-ocr-file" type="file" accept="image/jpeg,image/png,image/webp" class="hidden" />
+          <div id="ai-ocr-empty" class="space-y-1.5">
+            <i data-lucide="image-plus" class="w-7 h-7 text-ochre mx-auto"></i>
+            <p class="text-sm font-semibold text-ink">Натисніть, перетягніть зображення або вставте скріншот (Ctrl+V)</p>
+            <p class="text-xs text-muted">Найкраще працює обрізаний фрагмент 1–3 рядків метрики (латина, польська, стара українська).</p>
+          </div>
+          <div id="ai-ocr-preview-wrap" class="hidden space-y-2">
+            <img id="ai-ocr-preview" alt="Попередній перегляд фрагмента" class="max-h-56 mx-auto rounded-xl border border-borderwarm shadow-xs object-contain" />
+            <p class="text-[11px] text-muted">Натисніть тут, щоб замінити зображення, або вставте нове через Ctrl+V</p>
+          </div>
+        </div>
+        <div>
+          <label class="block text-[11px] font-bold uppercase tracking-wider text-muted mb-1">Підказка для палеографа (необов'язково)</label>
+          <input id="ai-ocr-hint" type="text" placeholder="Напр.: Народження ~1892, с. Липник, цікавить дівоче прізвище матері..." class="w-full px-3.5 py-2 rounded-xl border border-borderwarm bg-parchment/40 text-sm focus:outline-none focus:border-burgundy" />
+        </div>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <button id="ai-ocr-run-btn" type="button" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy/90 transition-colors disabled:opacity-50">
+            <i data-lucide="sparkles" class="w-4 h-4"></i>Розшифрувати та перекласти (ШІ)
+          </button>
+          <span id="ai-ocr-quota-lbl" class="text-xs text-muted"></span>
+        </div>
+        <div id="ai-ocr-status"></div>
+        <div id="ai-ocr-result" class="space-y-3"></div>
+      </div>
+      <div class="px-5 py-3 border-t border-borderwarm bg-parchment/50 flex items-center justify-between gap-2 shrink-0">
+        <span class="text-[11px] text-muted">ШІ може помилятися на нерозбірливому почерку — звіряйте слова з [?].</span>
+        <button id="ai-ocr-done-btn" type="button" class="px-3.5 py-1.5 rounded-xl border border-borderwarm bg-white text-xs font-semibold text-muted hover:text-ink">Закрити</button>
+      </div>
+    </div>
+  </div>
+
   <script>
     const state = {
       route: 'home',
@@ -402,6 +449,19 @@
       treeError: '',
       admin: { key: sessionStorage.getItem('kv_admin_key') || '', tab: 'reports', libCat: 'all', libSort: 'newest', status: 'all', items: [], counts: { all: 0, new: 0, in_progress: 0, fixed: 0, rejected: 0 }, msgStatus: 'all', messages: [], msgCounts: { all: 0, new: 0, replied: 0, archived: 0 }, analytics: { data: null, loading: false, error: '', days: 30, cfSaving: false, showCfSetup: false, showOnlineList: false }, loaded: false, error: '' },
       personTab: 'timeline',
+      ai: {
+        status: null,
+        searchQuery: '',
+        searchLoading: false,
+        searchBanner: '',
+        searchError: '',
+        cardKey: '',
+        bio: null, bioCached: false, bioLoading: false, bioError: '',
+        relatives: null, relCached: false, relLoading: false, relError: '',
+        eventKey: '',
+        eventExplain: null, eventCached: false, eventLoading: false, eventError: '',
+        ocr: { dataUrl: '', base64: '', mimeType: 'image/jpeg', hint: '', loading: false, error: '', result: null }
+      },
 
       // Стан глобального пошуку особи
       search: {
@@ -879,6 +939,23 @@
               </div>
             </div>
 
+            <div class="rounded-xl border border-borderwarm bg-parchment/60 p-3.5 space-y-2">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="inline-flex items-center gap-1.5 text-xs font-bold text-burgundy">
+                  <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>ШІ-пошук людською мовою
+                </span>
+                <span class="text-[11px] text-muted">Опишіть кого шукаєте — ШІ сам заповнить фільтри бази</span>
+              </div>
+              <div class="flex flex-col sm:flex-row gap-2">
+                <input id="ai-search-input" type="text" value="${esc(state.ai.searchQuery || '')}" placeholder="Напр.: «Іван Солтис із Липника, бл. 1890» або «шлюб Василя Сулима і Марії»" class="flex-1 px-3.5 py-2 rounded-xl border border-borderwarm bg-white text-sm focus:outline-none focus:border-burgundy" />
+                <button id="ai-search-btn" type="button" ${state.ai.searchLoading ? 'disabled' : ''} class="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-ochre text-white text-xs font-semibold hover:bg-ochre/90 transition-colors disabled:opacity-60 shrink-0">
+                  <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>${state.ai.searchLoading ? 'Аналізую...' : 'Знайти через ШІ'}
+                </button>
+              </div>
+              ${state.ai.searchBanner ? `<div class="text-xs text-sage bg-sageLight/70 border border-sage/20 rounded-lg px-3 py-1.5 flex items-center justify-between gap-2"><span>${esc(state.ai.searchBanner)}</span><button type="button" id="ai-search-banner-clear" class="text-[11px] underline shrink-0">Сховати</button></div>` : ''}
+              ${state.ai.searchError ? `<div class="text-xs text-burgundy bg-burgundyLight/60 border border-burgundy/20 rounded-lg px-3 py-1.5 flex flex-wrap items-center justify-between gap-2"><span>${esc(state.ai.searchError)}</span>${!state.auth.user ? '<button type="button" class="ai-open-login-btn underline font-semibold">Увійти через Google</button>' : ''}</div>` : ''}
+            </div>
+
             <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
               <div>
                 <label class="block text-[11px] font-bold uppercase tracking-wider text-muted mb-1">Прізвище (можна кілька)</label>
@@ -961,6 +1038,73 @@
       document.getElementById('s-q').addEventListener('input', e => { state.search.q = e.target.value; trigger(false); });
       document.getElementById('s-submit-btn').addEventListener('click', () => trigger(true));
       document.getElementById('goto-family-from-search').addEventListener('click', () => navigate('family'));
+      const runAiSearch = async () => {
+        const inp = document.getElementById('ai-search-input');
+        const q = (inp ? inp.value : state.ai.searchQuery || '').trim();
+        state.ai.searchQuery = q;
+        if (!q || q.length < 3) {
+          state.ai.searchError = 'Введіть запит (наприклад: «Іван Солтис з Липника бл. 1890»).';
+          renderRouteShell();
+          return;
+        }
+        if (!state.auth.user) {
+          state.ai.searchError = 'Для ШІ-пошуку потрібен безкоштовний вхід через Google.';
+          renderRouteShell();
+          return;
+        }
+        state.ai.searchLoading = true;
+        state.ai.searchError = '';
+        state.ai.searchBanner = '';
+        renderRouteShell();
+        try {
+          const res = await apiPost('ai/search', { query: q, knownVillages: allVillages.slice(0, 60) });
+          state.ai.searchLoading = false;
+          if (res.quota) state.ai.status = res.quota;
+          const f = res.filters || {};
+          state.ai.searchBanner = res.summary ? `ШІ зрозумів запит: ${res.summary}` : 'Фільтри заповнено за вашим запитом.';
+          if (f.route === 'family') {
+            state.family = {
+              hSurname: f.hSurname || [],
+              hName: f.hName || [],
+              wSurname: f.wSurname || [],
+              wName: f.wName || [],
+              villages: f.villages || [],
+              yFrom: f.birthYear ? String(Math.max(1750, Number(f.birthYear) - 15)) : '',
+              yTo: f.birthYear ? String(Number(f.birthYear) + 15) : '',
+              mode: 'variants'
+            };
+            showToast(state.ai.searchBanner);
+            navigate('family');
+            return;
+          }
+          state.search = {
+            ...state.search,
+            surnames: f.surnames || [],
+            names: f.names || [],
+            villages: f.villages || [],
+            birthYear: f.birthYear || '',
+            yearTol: f.yearTol || '5',
+            yearMode: f.yearMode || 'birth',
+            q: f.q || '',
+            mode: 'variants'
+          };
+          renderRouteShell();
+        } catch (err) {
+          state.ai.searchLoading = false;
+          state.ai.searchError = err.message || 'Не вдалося виконати ШІ-пошук.';
+          renderRouteShell();
+        }
+      };
+      document.getElementById('ai-search-btn')?.addEventListener('click', runAiSearch);
+      document.getElementById('ai-search-input')?.addEventListener('keydown', e => {
+        if (e.key === 'Enter') { e.preventDefault(); runAiSearch(); }
+      });
+      document.getElementById('ai-search-banner-clear')?.addEventListener('click', () => {
+        state.ai.searchBanner = '';
+        renderRouteShell();
+      });
+      document.querySelectorAll('.ai-open-login-btn').forEach(b => b.addEventListener('click', openAuthModal));
+
       document.getElementById('search-reset-btn').addEventListener('click', () => {
         state.search = { surnames: [], names: [], villages: [], q: '', birthYear: '', yearTol: '5', yearMode: 'birth', mode: 'variants', scope: 'person' };
         renderRouteShell();
@@ -2112,6 +2256,8 @@
         </div>`;
       } else if (state.personTab === 'notes') {
         body = renderPersonNotesTab();
+      } else if (state.personTab === 'ai') {
+        body = renderPersonAiTab();
       } else {
         body = `<div class="bg-white rounded-2xl border border-borderwarm p-5 sm:p-6 shadow-sm grid grid-cols-1 sm:grid-cols-2 gap-3.5">
           ${[
@@ -2159,7 +2305,7 @@
             </div>
           </section>
           <nav class="bg-white rounded-xl border border-borderwarm px-2 flex overflow-x-auto">
-            ${[['timeline', 'Хронологія та повні документи'], ['family', 'Родина і дерево'], ['links', 'Документи та ID'], ['notes', `Мої нотатки${state.cardCabinet.notes.length ? ` (${state.cardCabinet.notes.length})` : ''}`]].map(([tid, lab]) => `
+            ${[['timeline', 'Хронологія та повні документи'], ['family', 'Родина і дерево'], ['links', 'Документи та ID'], ['notes', `Мої нотатки${state.cardCabinet.notes.length ? ` (${state.cardCabinet.notes.length})` : ''}`], ['ai', '<i data-lucide="sparkles" class="w-3.5 h-3.5 inline-block mr-1.5 -mt-0.5 opacity-80"></i>ШІ-помічник']].map(([tid, lab]) => `
               <button type="button" data-ptab="${tid}" class="ptab-btn px-4 py-3 text-sm font-semibold whitespace-nowrap ${state.personTab === tid ? 'tab-active' : 'text-muted hover:text-ink'}">${lab}</button>
             `).join('')}
           </nav>
@@ -2428,6 +2574,12 @@
               <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i>Назад
             </button>
             <div class="flex flex-wrap items-center gap-2">
+              <button type="button" id="ev-ai-explain-btn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-parchment border border-borderwarm text-xs font-semibold text-ink hover:border-ochre hover:text-ochre transition-colors">
+                <i data-lucide="sparkles" class="w-3.5 h-3.5 text-ochre"></i>Пояснити терміни (ШІ)
+              </button>
+              <button type="button" id="ev-ai-ocr-btn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-parchment border border-borderwarm text-xs font-semibold text-ink hover:border-burgundy hover:text-burgundy transition-colors">
+                <i data-lucide="scan-text" class="w-3.5 h-3.5 text-burgundy"></i>Розшифрувати скан (ШІ)
+              </button>
               <button type="button" id="ev-myheritage-btn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-parchment border border-borderwarm text-xs font-semibold text-ink hover:border-sage hover:text-sage transition-colors">
                 <i data-lucide="git-branch" class="w-3.5 h-3.5 text-sage"></i>В MyHeritage
               </button>
@@ -2463,6 +2615,8 @@
               </div>
             </div>
           </section>
+
+          ${renderEventAiSection()}
 
           ${sectionsHtml}
 
@@ -2517,6 +2671,17 @@
         if (window.history.length > 1) window.history.back();
         else navigate(state.prevRoute || 'home');
       });
+      document.getElementById('ev-ai-explain-btn')?.addEventListener('click', () => runEventAiExplain(false));
+      document.getElementById('ev-ai-explain-refresh')?.addEventListener('click', () => runEventAiExplain(true));
+      document.getElementById('ev-ai-copy-prompt')?.addEventListener('click', () => copyText(buildEventExternalPrompt(), 'Промпт для вашого ШІ скопійовано'));
+      document.getElementById('ev-ai-ocr-btn')?.addEventListener('click', () => {
+        const d = state.eventData;
+        const r = d?.record || {};
+        const typeUk = d?.type === 'marriage' ? 'Шлюб' : (d?.type === 'death' ? 'Смерть' : 'Народження');
+        const hint = `${typeUk}, ${r.birth_date || r.marriage_date || r.death_date || r.year || ''}, ${r.village || r.groom_village || ''}, кн. ${r.book || '—'}, стор. ${r.page || '—'}`.replace(/\s+/g, ' ').trim();
+        openAiOcrModal(hint);
+      });
+      root.querySelectorAll('.ai-open-login-btn').forEach(b => b.addEventListener('click', openAuthModal));
       document.getElementById('ev-myheritage-btn')?.addEventListener('click', openEventMyHeritageModal);
       document.getElementById('ev-copy-link-btn')?.addEventListener('click', () => {
         const ctx = buildEventShareCtx();
@@ -3640,7 +3805,11 @@ ${_shareCtx.url}`;
                   Прямі посилання на метричні книги на Google Диску, фонди FamilySearch та AGAD, інвентарні описи 1762 та 1817 рр., кадастрові мапи, краєзнавчі книги, статті та фотоархіви цвинтарів.
                 </p>
               </div>
-
+              <div class="shrink-0">
+                <button type="button" id="lib-ai-ocr-btn" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-parchment border border-borderwarm text-xs font-semibold text-ink hover:border-burgundy hover:text-burgundy transition-colors shadow-xs">
+                  <i data-lucide="scan-text" class="w-4 h-4 text-burgundy"></i>ШІ-розшифровка скану
+                </button>
+              </div>
             </div>
 
             <div class="mt-5 flex flex-col sm:flex-row gap-3">
@@ -3917,6 +4086,7 @@ ${_shareCtx.url}`;
 
     function bindLibraryEvents() {
       document.getElementById('lib-add-btn')?.addEventListener('click', () => openLibraryEditorModal(null));
+      document.getElementById('lib-ai-ocr-btn')?.addEventListener('click', () => openAiOcrModal(''));
       const sInp = document.getElementById('lib-search-input');
       if (sInp) {
         sInp.addEventListener('input', () => {
@@ -4139,7 +4309,75 @@ ${_shareCtx.url}`;
             </div>
           </div>
 
-          <div class="bg-white rounded-2xl border border-borderwarm p-5 sm:p-6 shadow-sm space-y-4">
+                    ${(() => {
+            const aiS = d.aiStats;
+            if (!aiS) return '';
+            const kindLab = { search: 'ШІ-пошук', bio: 'Біографії', relatives: 'ШІ-детектив', explain_event: 'Пояснення термінів', ocr_scan: 'Розшифровка сканів' };
+            const pct = aiS.globalDailyLimit ? Math.min(100, Math.round((aiS.todayTotal / aiS.globalDailyLimit) * 100)) : 0;
+            return `
+            <div class="bg-white rounded-2xl border border-borderwarm p-5 shadow-sm space-y-4">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div class="flex flex-wrap items-center gap-2">
+                    <h2 class="font-serif text-lg font-bold text-ink flex items-center gap-2"><i data-lucide="sparkles" class="w-4 h-4 text-ochre"></i>ШІ-помічник (Gemini API) — лічильник та ліміти</h2>
+                    <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold ${aiS.configured ? 'bg-sageLight text-sage' : 'bg-burgundyLight text-burgundy'}">${aiS.configured ? `Підключено (${esc(aiS.model)})` : 'Ключ GEMINI_API_KEY не задано'}</span>
+                  </div>
+                  <p class="text-xs text-muted mt-0.5">Повторні перегляди з кешу D1 не витрачають квоту Google AI Studio.</p>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div class="p-3.5 rounded-xl bg-parchment/70 border border-borderwarm">
+                  <p class="text-[11px] text-muted">Запитів сьогодні</p>
+                  <p class="font-serif text-2xl font-bold text-burgundy mt-0.5">${fmtNum(aiS.todayTotal)} <span class="text-xs font-sans font-normal text-muted">/ ${fmtNum(aiS.globalDailyLimit)}</span></p>
+                  <div class="mt-1.5 h-1.5 rounded-full bg-ivory overflow-hidden"><div class="h-full bg-burgundy rounded-full" style="width:${pct}%"></div></div>
+                </div>
+                <div class="p-3.5 rounded-xl bg-parchment/70 border border-borderwarm">
+                  <p class="text-[11px] text-muted">За останні 7 днів</p>
+                  <p class="font-serif text-2xl font-bold text-ink mt-0.5">${fmtNum(aiS.weekTotal)}</p>
+                </div>
+                <div class="p-3.5 rounded-xl bg-parchment/70 border border-borderwarm">
+                  <p class="text-[11px] text-muted">Усього живих запитів</p>
+                  <p class="font-serif text-2xl font-bold text-ink mt-0.5">${fmtNum(aiS.allTimeTotal)}</p>
+                </div>
+                <div class="p-3.5 rounded-xl bg-parchment/70 border border-borderwarm">
+                  <p class="text-[11px] text-muted">Збережено в кеші D1</p>
+                  <p class="font-serif text-2xl font-bold text-sage mt-0.5">${fmtNum(aiS.cacheCount)}</p>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div class="p-3.5 rounded-xl bg-parchment/40 border border-borderwarm/80">
+                  <p class="text-xs font-bold uppercase text-muted mb-2">Сьогодні за інструментами</p>
+                  ${aiS.byKindToday.length
+                    ? aiS.byKindToday.map(k => `<div class="flex justify-between text-xs py-1 border-b border-borderwarm/40"><span>${esc(kindLab[k.kind] || k.kind)}</span><strong class="font-mono">${fmtNum(k.count)}</strong></div>`).join('')
+                    : '<p class="text-xs text-muted">Сьогодні ШІ-запитів ще не було.</p>'}
+                </div>
+                <div class="p-3.5 rounded-xl bg-parchment/40 border border-borderwarm/80">
+                  <p class="text-xs font-bold uppercase text-muted mb-2">Активні користувачі сьогодні</p>
+                  ${aiS.topUsersToday.length
+                    ? aiS.topUsersToday.map(u => `<div class="flex justify-between gap-2 text-xs py-1 border-b border-borderwarm/40"><span class="truncate">${esc(u.name)}${u.email && u.email !== u.name ? ` <span class="text-muted">(${esc(u.email)})</span>` : ''}</span><strong class="font-mono shrink-0">${fmtNum(u.count)} / ${fmtNum(aiS.userDailyLimit)}</strong></div>`).join('')
+                    : '<p class="text-xs text-muted">Поки що ніхто не запускав ШІ сьогодні.</p>'}
+                </div>
+              </div>
+
+              <form id="admin-ai-limits-form" class="p-4 rounded-xl bg-ivory/60 border border-borderwarm flex flex-wrap items-end gap-3">
+                <div>
+                  <label class="block text-[11px] font-semibold text-muted mb-1">Ліміт на 1 користувача / день</label>
+                  <input id="admin-ai-user-limit" type="number" min="1" max="500" value="${aiS.userDailyLimit}" class="w-36 px-3 py-1.5 rounded-xl border border-borderwarm bg-white text-sm font-semibold focus:outline-none focus:border-burgundy" />
+                </div>
+                <div>
+                  <label class="block text-[11px] font-semibold text-muted mb-1">Загальний ліміт порталу / день</label>
+                  <input id="admin-ai-global-limit" type="number" min="10" max="5000" value="${aiS.globalDailyLimit}" class="w-40 px-3 py-1.5 rounded-xl border border-borderwarm bg-white text-sm font-semibold focus:outline-none focus:border-burgundy" />
+                </div>
+                <button type="submit" class="px-4 py-2 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy/90 transition-colors">Зберегти ліміти</button>
+                <span class="text-[11px] text-muted">Діє одразу без перезапуску сайту</span>
+              </form>
+            </div>
+            `;
+          })()}
+
+<div class="bg-white rounded-2xl border border-borderwarm p-5 sm:p-6 shadow-sm space-y-4">
             <div class="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <div class="flex items-center gap-2">
@@ -4638,6 +4876,22 @@ ${_shareCtx.url}`;
         lucide.createIcons();
         initAdminAnalyticsChart();
       });
+      document.getElementById('admin-ai-limits-form')?.addEventListener('submit', async e => {
+        e.preventDefault();
+        const userDailyLimit = parseInt(document.getElementById('admin-ai-user-limit')?.value || '15', 10);
+        const globalDailyLimit = parseInt(document.getElementById('admin-ai-global-limit')?.value || '200', 10);
+        try {
+          const res = await apiPost('admin/ai-limits', { userDailyLimit, globalDailyLimit }, { 'X-Admin-Key': state.admin.key });
+          if (state.admin.analytics.data && res.aiStats) state.admin.analytics.data.aiStats = res.aiStats;
+          showToast(`Ліміти ШІ збережено (${userDailyLimit}/користувач, ${globalDailyLimit}/портал)`);
+          document.getElementById('app-root').innerHTML = renderAdminPage();
+          bindAdminEvents();
+          lucide.createIcons();
+          initAdminAnalyticsChart();
+        } catch (err) {
+          showToast(err.message || 'Не вдалося зберегти ліміти');
+        }
+      });
       document.getElementById('cf-analytics-form')?.addEventListener('submit', async e => {
         e.preventDefault();
         const an = state.admin.analytics;
@@ -5058,6 +5312,536 @@ ${_shareCtx.url}`;
       } catch {
         state.cardCabinet = { key, bookmark: null, notes: [], editingNoteId: null };
       }
+    }
+
+    // ==================== ШІ-ПОМІЧНИК (ФРОНТЕНД) ====================
+    function getCurrentPersonAiKey() {
+      const pt = state.profileTarget || {};
+      return `${pt.type || 'birth'}:${pt.id || ''}:${pt.role || ''}`;
+    }
+
+    function syncPersonAiKey() {
+      const k = getCurrentPersonAiKey();
+      if (state.ai.cardKey !== k) {
+        state.ai.cardKey = k;
+        state.ai.bio = null; state.ai.bioCached = false; state.ai.bioLoading = false; state.ai.bioError = '';
+        state.ai.relatives = null; state.ai.relCached = false; state.ai.relLoading = false; state.ai.relError = '';
+      }
+    }
+
+    async function refreshAiStatus() {
+      try {
+        state.ai.status = await apiGet('ai/status');
+      } catch {}
+    }
+
+    function buildPersonExternalPrompt() {
+      const p = state.personData || {};
+      const b = p.birth || null;
+      const d = p.display || {};
+      const lines = [
+        `Ти — досвідчений генеалог-архівіст по Галичині (село Кам'янка Волоська та присілки, 1784–1938).`,
+        `Проаналізуй цю картку предка з порталу kamiankavoloska.org, напиши короткий документальний біографічний нарис та підкажи, які ще архівні записи й гілки роду варто пошукати далі.`,
+        ``,
+        `Особа: ${d.name || ''} ${d.surname || ''} ${d.patronymic || ''}`.trim(),
+        `Село / будинок: ${d.village || '—'}${d.house ? `, буд. №${d.house}` : ''}`,
+        `Роки життя: ${d.birthDate || '?'} — ${d.deathDate || '?'}`
+      ];
+      if (b) {
+        lines.push(`Народження (#${b.id}): дата ${b.birth_date || b.year || '—'}, кн. ${b.book || '—'}, стор. ${b.page || '—'}`);
+        if (b.father_name || b.mother_name) lines.push(`Батьки: ${b.father_name || '?'} та ${b.mother_name || '?'} (дівоче: ${b.mother_maiden || '?'})`);
+        if (b.ff_name || b.fm_name || b.mf_name || b.mm_name) {
+          lines.push(`Діди/баби: по батькові — ${b.ff_name || '?'} і ${b.fm_name || '?'} (${b.fm_maiden || '?'}); по матері — ${b.mf_name || '?'} і ${b.mm_name || '?'} (${b.mm_maiden || '?'})`);
+        }
+        if (b.status) lines.push(`Статус/примітка: ${b.status}`);
+        if (b.note) lines.push(`Примітка метрики: ${b.note}`);
+        if (b.scan_url) lines.push(`Скан народження: ${b.scan_url}`);
+      }
+      if ((p.marriages || []).length) {
+        lines.push(``, `Шлюби:`);
+        p.marriages.forEach(m => {
+          lines.push(`- #${m.id} (${m.marriage_date || m.year || '—'}): ${m.groom_name} ${m.groom_surname} (${m.groom_village || '—'}, вік ${m.groom_age || '?'}) + ${m.bride_name} ${m.bride_surname} (${m.bride_village || '—'}, вік ${m.bride_age || '?'}), кн. ${m.book || '—'}, стор. ${m.page || '—'}${m.scan_url ? `, скан: ${m.scan_url}` : ''}`);
+        });
+      }
+      if ((p.deaths || []).length) {
+        lines.push(``, `Смерті:`);
+        p.deaths.forEach(x => lines.push(`- #${x.id} (${x.death_date || x.year || '—'}): ${x.village || '—'}, буд. ${x.house || '—'}, вік ${x.age || '?'}, кн. ${x.book || '—'}, стор. ${x.page || '—'}${x.note ? `, примітка: ${x.note}` : ''}${x.scan_url ? `, скан: ${x.scan_url}` : ''}`));
+      }
+      if ((p.graves || []).length) {
+        lines.push(``, `Пам'ятники на цвинтарі:`);
+        p.graves.forEach(g => lines.push(`- ${g.cemetery || '—'}: ${g.birth_date || '?'} — ${g.death_date || '?'}${g.note ? ` (${g.note})` : ''}${g.photo_url ? `, фото: ${g.photo_url}` : ''}`));
+      }
+      if ((p.siblings || []).length) lines.push(``, `Брати і сестри: ${p.siblings.map(s => `${s.name} ${s.surname} (${s.birth_date || s.year || '?'})`).join('; ')}`);
+      if ((p.children || []).length) lines.push(`Діти: ${p.children.map(c => `${c.name} ${c.surname} (${c.birth_date || c.year || '?'})`).join('; ')}`);
+      lines.push(``, `Посилання на картку: ${window.location.href}`);
+      return lines.join('\n');
+    }
+
+    function buildEventExternalPrompt() {
+      const d = state.eventData;
+      if (!d || !d.record) return '';
+      const r = { ...d.record };
+      delete r.search_text;
+      let extra = {};
+      try { extra = r.extra_json ? JSON.parse(r.extra_json) : {}; } catch {}
+      delete r.extra_json;
+      return [
+        `Ти — палеограф і генеалог по галицьких метричних книгах (Кам'янка Волоська, 1784–1938).`,
+        `Поясни простими словами українською всі латинські, польські та архівні терміни, скорочення і генеалогічний контекст цього запису (${d.type} #${r.id}):`,
+        ``,
+        JSON.stringify(r, null, 2),
+        Object.keys(extra).length ? `\nДодаткові колонки метрики:\n${JSON.stringify(extra, null, 2)}` : '',
+        `\nПосилання: ${window.location.href}`
+      ].filter(Boolean).join('\n');
+    }
+
+    function renderPersonAiTab() {
+      syncPersonAiKey();
+      const ai = state.ai;
+      const st = ai.status;
+      const isAuth = !!state.auth.user;
+      const quotaBadge = st && st.authenticated
+        ? `<span class="px-2.5 py-1 rounded-full bg-ivory border border-borderwarm text-[11px] font-semibold text-ink">Сьогодні залишилось: <strong class="text-burgundy">${st.remaining}/${st.limit}</strong> запитів</span>`
+        : (!isAuth ? `<button type="button" class="ai-open-login-btn inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-burgundyLight text-burgundy text-xs font-semibold hover:bg-burgundy hover:text-white transition-colors">Увійти через Google для ШІ</button>` : '');
+
+      const confBadge = c => c === 'high'
+        ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sageLight text-sage">Висока ймовірність</span>'
+        : (c === 'low'
+          ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-ivory text-muted">Низька ймовірність</span>'
+          : '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-ochreLight text-ochre">Середня ймовірність</span>');
+
+      return `
+        <div class="space-y-5">
+          <div class="bg-white rounded-2xl border border-borderwarm p-4 sm:p-5 shadow-sm flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="font-serif text-xl font-bold text-ink flex items-center gap-2">
+                <i data-lucide="sparkles" class="w-4 h-4 text-ochre"></i>ШІ-помічник дослідника
+              </h2>
+              <p class="text-xs text-muted mt-0.5">Працює виключно на реальних записах бази kamiankavoloska.org. Готові відповіді кешуються — повторний перегляд не витрачає ліміт.</p>
+            </div>
+            <div class="flex items-center gap-2">${quotaBadge}</div>
+          </div>
+
+          <!-- 1. Біографічний нарис предка -->
+          <section class="bg-white rounded-2xl border border-borderwarm p-5 sm:p-6 shadow-sm space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 class="font-serif text-lg font-bold text-ink flex items-center gap-2">
+                  <i data-lucide="feather" class="w-4 h-4 text-burgundy"></i>Біографічний нарис предка
+                </h3>
+                <p class="text-xs text-muted">Зв’язна документальна історія українською без вигадок — готово для сімейного альбому чи MyHeritage.</p>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                ${ai.bio ? `<button type="button" id="ai-bio-copy-btn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-parchment border border-borderwarm text-xs font-semibold text-ink hover:border-sage hover:text-sage"><i data-lucide="copy" class="w-3.5 h-3.5"></i>Скопіювати</button>` : ''}
+                ${ai.bio ? `<button type="button" id="ai-bio-regen-btn" ${ai.bioLoading ? 'disabled' : ''} class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-borderwarm text-xs font-semibold text-muted hover:text-burgundy disabled:opacity-50"><i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>Оновити</button>` : ''}
+                <button type="button" id="ai-bio-gen-btn" ${ai.bioLoading ? 'disabled' : ''} class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy/90 transition-colors disabled:opacity-50">
+                  <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>${ai.bioLoading ? 'Пишу нарис...' : (ai.bio ? 'Перечитати з кешу' : 'Згенерувати нарис')}
+                </button>
+              </div>
+            </div>
+            ${ai.bioError ? `<div class="text-xs text-burgundy bg-burgundyLight/60 border border-burgundy/20 rounded-xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2"><span>${esc(ai.bioError)}</span>${!isAuth ? '<button type="button" class="ai-open-login-btn underline font-semibold">Увійти через Google</button>' : ''}</div>` : ''}
+            ${ai.bio ? `
+              <div class="rounded-xl bg-parchment/60 border border-borderwarm p-4 sm:p-5 space-y-2.5">
+                <div class="text-sm text-ink leading-relaxed whitespace-pre-line">${esc(ai.bio)}</div>
+                <div class="pt-2 border-t border-borderwarm/70 flex items-center justify-between text-[11px] text-muted">
+                  <span>${ai.bioCached ? 'Завантажено з кешу бази (0 запитів витрачено)' : 'Згенеровано на основі записів kamiankavoloska.org'}</span>
+                  <span>Перевіряйте дати за сканами першоджерел</span>
+                </div>
+              </div>
+            ` : `<p class="text-xs text-muted italic">Натисніть «Згенерувати нарис», щоб ШІ склав коротку біографію на основі всіх прив’язаних метрик цієї картки.</p>`}
+          </section>
+
+          <!-- 2. ШІ-детектив родинних зв'язків -->
+          <section class="bg-white rounded-2xl border border-borderwarm p-5 sm:p-6 shadow-sm space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 class="font-serif text-lg font-bold text-ink flex items-center gap-2">
+                  <i data-lucide="search-check" class="w-4 h-4 text-sage"></i>ШІ-детектив родинних зв’язків
+                </h3>
+                <p class="text-xs text-muted">Перевіряє до 25 реальних неприв’язаних записів у базі (той самий будинок, село, прізвище ±30 років) і шукає ймовірних родичів.</p>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                ${ai.relatives ? `<button type="button" id="ai-rel-regen-btn" ${ai.relLoading ? 'disabled' : ''} class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-borderwarm text-xs font-semibold text-muted hover:text-sage disabled:opacity-50"><i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>Перевірити заново</button>` : ''}
+                <button type="button" id="ai-rel-gen-btn" ${ai.relLoading ? 'disabled' : ''} class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sage text-white text-xs font-semibold hover:bg-sage/90 transition-colors disabled:opacity-50">
+                  <i data-lucide="git-branch" class="w-3.5 h-3.5"></i>${ai.relLoading ? 'Шукаю зв’язки...' : 'Знайти можливих родичів'}
+                </button>
+              </div>
+            </div>
+            ${ai.relError ? `<div class="text-xs text-burgundy bg-burgundyLight/60 border border-burgundy/20 rounded-xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2"><span>${esc(ai.relError)}</span>${!isAuth ? '<button type="button" class="ai-open-login-btn underline font-semibold">Увійти через Google</button>' : ''}</div>` : ''}
+            ${ai.relatives ? `
+              <div class="space-y-3">
+                ${ai.relatives.summary ? `<p class="text-sm text-ink bg-parchment/60 border border-borderwarm rounded-xl px-4 py-3">${esc(ai.relatives.summary)}</p>` : ''}
+                ${(ai.relatives.hypotheses || []).length ? `
+                  <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    ${ai.relatives.hypotheses.map(h => `
+                      <div class="rounded-xl border border-borderwarm bg-parchment/40 p-3.5 flex flex-col justify-between gap-2.5">
+                        <div class="space-y-1.5">
+                          <div class="flex flex-wrap items-center justify-between gap-1.5">
+                            <span class="text-xs font-bold text-burgundy">${esc(h.relation)}</span>
+                            ${confBadge(h.confidence)}
+                          </div>
+                          <p class="font-serif text-base font-bold text-ink">${esc(h.name)}</p>
+                          <p class="text-[11px] text-muted">${esc(h.date || '—')} · ${esc(h.village || '—')}${h.house ? `, буд. №${esc(h.house)}` : ''} · #${esc(h.id)}</p>
+                          <p class="text-xs text-ink/90 leading-relaxed">${esc(h.explanation)}</p>
+                        </div>
+                        <div class="flex flex-wrap gap-2 pt-1">
+                          ${h.type === 'birth' ? `<button type="button" data-open-person="${esc(h.id)}" class="open-person-btn inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-borderwarm text-xs font-semibold text-ink hover:border-burgundy hover:text-burgundy">Картка особи →</button>` : ''}
+                          <button type="button" data-ev-type="${esc(h.type)}" data-ev-id="${esc(h.id)}" class="open-event-btn inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-borderwarm text-xs font-semibold text-sage hover:border-sage">Картка події →</button>
+                        </div>
+                      </div>
+                    `).join('')}
+                  </div>
+                ` : '<p class="text-xs text-muted">Серед неприв’язаних записів бази явних кандидатів у родичі не виявлено.</p>'}
+                ${(ai.relatives.next_steps || []).length ? `
+                  <div class="rounded-xl bg-ivory/70 border border-borderwarm p-3.5">
+                    <p class="text-xs font-bold uppercase tracking-wide text-muted mb-1.5">Що варто перевірити далі</p>
+                    <ul class="list-disc pl-4 space-y-1 text-xs text-ink">
+                      ${ai.relatives.next_steps.map(s => `<li>${esc(s)}</li>`).join('')}
+                    </ul>
+                  </div>
+                ` : ''}
+                <p class="text-[11px] text-muted">${ai.relCached ? 'Завантажено з кешу бази (0 запитів витрачено) · ' : ''}Перевірено реальних записів-кандидатів: ${fmtNum(ai.relatives.candidatesChecked || 0)}</p>
+              </div>
+            ` : `<p class="text-xs text-muted italic">Натисніть «Знайти можливих родичів», щоб ШІ проаналізував сусідні записи по будинку, прізвищу та роках.</p>`}
+          </section>
+
+          <!-- 3. Запитати у свого ШІ (без лімітів, працює навіть без входу) -->
+          <section class="bg-parchment/70 rounded-2xl border border-borderwarm p-5 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div class="space-y-1">
+              <h3 class="font-serif text-lg font-bold text-ink flex items-center gap-2">
+                <i data-lucide="clipboard-copy" class="w-4 h-4 text-ochre"></i>Запитати у свого ШІ (без лімітів)
+              </h3>
+              <p class="text-xs text-muted">Копіює всі дані цієї картки, батьків, шлюби, номери книг і посилання на скани у готовий промпт — вставте у свій Gemini, ChatGPT або Claude. Працює навіть без входу через Google.</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 shrink-0">
+              <button type="button" id="ai-copy-ext-prompt-btn" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-borderwarm text-xs font-semibold text-ink hover:border-burgundy hover:text-burgundy transition-colors">
+                <i data-lucide="copy" class="w-3.5 h-3.5"></i>Скопіювати промпт
+              </button>
+              <a href="https://gemini.google.com/" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-ivory border border-borderwarm text-xs font-semibold text-burgundy hover:bg-burgundyLight transition-colors">
+                Відкрити Gemini <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
+              </a>
+            </div>
+          </section>
+        </div>
+      `;
+    }
+
+    async function runPersonAiBio(force = false) {
+      syncPersonAiKey();
+      const pt = state.profileTarget || {};
+      if (!state.auth.user) {
+        state.ai.bioError = 'Увійдіть через Google, щоб згенерувати біографічний нарис (або скористайтеся кнопкою «Скопіювати промпт» нижче).';
+        document.getElementById('app-root').innerHTML = renderPersonPage(); bindPersonEvents(); lucide.createIcons();
+        return;
+      }
+      state.ai.bioLoading = true; state.ai.bioError = '';
+      document.getElementById('app-root').innerHTML = renderPersonPage(); bindPersonEvents(); lucide.createIcons();
+      try {
+        const res = await apiPost('ai/bio', { entryType: pt.type || 'birth', entryId: pt.id, role: pt.role || '', force });
+        state.ai.bio = res.text || '';
+        state.ai.bioCached = !!res.cached;
+        if (res.quota) state.ai.status = res.quota;
+      } catch (err) {
+        state.ai.bioError = err.message || 'Не вдалося згенерувати біографічний нарис.';
+      } finally {
+        state.ai.bioLoading = false;
+        document.getElementById('app-root').innerHTML = renderPersonPage(); bindPersonEvents(); lucide.createIcons();
+      }
+    }
+
+    async function runPersonAiRelatives(force = false) {
+      syncPersonAiKey();
+      const pt = state.profileTarget || {};
+      if (!state.auth.user) {
+        state.ai.relError = 'Увійдіть через Google, щоб запустити ШІ-детектива (або скористайтеся кнопкою «Скопіювати промпт» нижче).';
+        document.getElementById('app-root').innerHTML = renderPersonPage(); bindPersonEvents(); lucide.createIcons();
+        return;
+      }
+      state.ai.relLoading = true; state.ai.relError = '';
+      document.getElementById('app-root').innerHTML = renderPersonPage(); bindPersonEvents(); lucide.createIcons();
+      try {
+        const res = await apiPost('ai/relatives', { entryType: pt.type || 'birth', entryId: pt.id, role: pt.role || '', force });
+        state.ai.relatives = res.data || null;
+        state.ai.relCached = !!res.cached;
+        if (res.quota) state.ai.status = res.quota;
+      } catch (err) {
+        state.ai.relError = err.message || 'Не вдалося виконати аналіз родинних зв’язків.';
+      } finally {
+        state.ai.relLoading = false;
+        document.getElementById('app-root').innerHTML = renderPersonPage(); bindPersonEvents(); lucide.createIcons();
+      }
+    }
+
+    function bindPersonAiEvents() {
+      if (!state.ai.status) {
+        refreshAiStatus().then(() => {
+          if (state.route === 'person' && state.personTab === 'ai') {
+            document.getElementById('app-root').innerHTML = renderPersonPage();
+            bindPersonEvents();
+            lucide.createIcons();
+          }
+        });
+      }
+      document.getElementById('ai-bio-gen-btn')?.addEventListener('click', () => runPersonAiBio(false));
+      document.getElementById('ai-bio-regen-btn')?.addEventListener('click', () => runPersonAiBio(true));
+      document.getElementById('ai-bio-copy-btn')?.addEventListener('click', () => copyText(state.ai.bio || '', 'Біографічний нарис скопійовано'));
+      document.getElementById('ai-rel-gen-btn')?.addEventListener('click', () => runPersonAiRelatives(false));
+      document.getElementById('ai-rel-regen-btn')?.addEventListener('click', () => runPersonAiRelatives(true));
+      document.getElementById('ai-copy-ext-prompt-btn')?.addEventListener('click', () => copyText(buildPersonExternalPrompt(), 'Промпт для Gemini / ChatGPT скопійовано'));
+      document.querySelectorAll('.ai-open-login-btn').forEach(b => b.addEventListener('click', openAuthModal));
+    }
+
+    function renderEventAiSection() {
+      const d = state.eventData;
+      if (!d || !d.record) return '';
+      const key = `${d.type}:${d.record.id}`;
+      if (state.ai.eventKey !== key) {
+        state.ai.eventKey = key;
+        state.ai.eventExplain = null; state.ai.eventCached = false; state.ai.eventLoading = false; state.ai.eventError = '';
+      }
+      if (!state.ai.eventLoading && !state.ai.eventError && !state.ai.eventExplain) return '';
+      const ex = state.ai.eventExplain;
+      return `
+        <section class="bg-white rounded-2xl border border-ochre/40 p-5 sm:p-6 shadow-sm space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="font-serif text-xl font-bold text-ink flex items-center gap-2">
+              <i data-lucide="sparkles" class="w-4 h-4 text-ochre"></i>ШІ-пояснення архівних термінів
+            </h2>
+            <div class="flex flex-wrap items-center gap-2">
+              <button type="button" id="ev-ai-copy-prompt" class="inline-flex items-center gap-1 px-3 py-1 rounded-xl bg-parchment border border-borderwarm text-xs font-semibold text-ink hover:border-burgundy">
+                <i data-lucide="copy" class="w-3.5 h-3.5"></i>Промпт для свого ШІ
+              </button>
+              ${ex ? `<button type="button" id="ev-ai-explain-refresh" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border border-borderwarm text-xs font-semibold text-muted hover:text-burgundy"><i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>Оновити</button>` : ''}
+            </div>
+          </div>
+          ${state.ai.eventLoading ? '<p class="text-sm text-muted">Аналізую латинські, польські та архівні терміни запису...</p>' : ''}
+          ${state.ai.eventError ? `<div class="text-xs text-burgundy bg-burgundyLight/60 border border-burgundy/20 rounded-xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2"><span>${esc(state.ai.eventError)}</span>${!state.auth.user ? '<button type="button" class="ai-open-login-btn underline font-semibold">Увійти через Google</button>' : ''}</div>` : ''}
+          ${ex ? `
+            <div class="space-y-3">
+              ${ex.summary ? `<p class="text-sm text-ink leading-relaxed bg-parchment/60 border border-borderwarm rounded-xl p-3.5">${esc(ex.summary)}</p>` : ''}
+              ${(ex.terms || []).length ? `
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  ${ex.terms.map(t => `
+                    <div class="rounded-xl border border-borderwarm bg-white p-3 space-y-1">
+                      <p class="text-xs font-bold text-burgundy">${esc(t.original)}</p>
+                      <p class="text-xs font-semibold text-ink">${esc(t.meaning)}</p>
+                      ${t.context ? `<p class="text-[11px] text-muted">${esc(t.context)}</p>` : ''}
+                    </div>
+                  `).join('')}
+                </div>
+              ` : ''}
+              ${ex.historical_note ? `<p class="text-xs text-muted"><strong class="text-ink">Історичний контекст:</strong> ${esc(ex.historical_note)}</p>` : ''}
+              ${ex.research_tip ? `<p class="text-xs text-sage bg-sageLight/60 border border-sage/20 rounded-xl px-3.5 py-2"><strong>Порада досліднику:</strong> ${esc(ex.research_tip)}</p>` : ''}
+              ${state.ai.eventCached ? '<p class="text-[11px] text-muted">Завантажено з кешу бази (0 запитів витрачено)</p>' : ''}
+            </div>
+          ` : ''}
+        </section>
+      `;
+    }
+
+    async function runEventAiExplain(force = false) {
+      const d = state.eventData;
+      if (!d || !d.record) return;
+      state.ai.eventKey = `${d.type}:${d.record.id}`;
+      if (!state.auth.user) {
+        state.ai.eventError = 'Увійдіть через Google, щоб пояснити терміни через ШІ (або скористайтеся кнопкою «Промпт для свого ШІ»).';
+        document.getElementById('app-root').innerHTML = renderEventPage(); bindEventPageEvents(); lucide.createIcons();
+        return;
+      }
+      state.ai.eventLoading = true; state.ai.eventError = '';
+      document.getElementById('app-root').innerHTML = renderEventPage(); bindEventPageEvents(); lucide.createIcons();
+      try {
+        const res = await apiPost('ai/explain-event', { type: d.type, id: String(d.record.id), force });
+        state.ai.eventExplain = res.data || null;
+        state.ai.eventCached = !!res.cached;
+        if (res.quota) state.ai.status = res.quota;
+      } catch (err) {
+        state.ai.eventError = err.message || 'Не вдалося пояснити терміни.';
+      } finally {
+        state.ai.eventLoading = false;
+        document.getElementById('app-root').innerHTML = renderEventPage(); bindEventPageEvents(); lucide.createIcons();
+      }
+    }
+
+    // ==================== МОДАЛКА ШІ-РОЗШИФРОВКИ СКАНІВ ====================
+    let _aiOcrBound = false;
+    function resizeImageFileToJpeg(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error('Не вдалося прочитати зображення'));
+        reader.onload = () => {
+          const img = new Image();
+          img.onerror = () => reject(new Error('Пошкоджене або непідтримуване зображення'));
+          img.onload = () => {
+            const maxDim = 1600;
+            let w = img.width, h = img.height;
+            if (w > maxDim || h > maxDim) {
+              const ratio = Math.min(maxDim / w, maxDim / h);
+              w = Math.round(w * ratio);
+              h = Math.round(h * ratio);
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = w; canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#FFFFFF';
+            ctx.fillRect(0, 0, w, h);
+            ctx.drawImage(img, 0, 0, w, h);
+            const dataUrl = canvas.toDataURL('image/jpeg', 0.86);
+            resolve({ dataUrl, base64: dataUrl.split(',')[1] || '', mimeType: 'image/jpeg' });
+          };
+          img.src = reader.result;
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function setAiOcrImageFile(file) {
+      if (!file || !file.type || !file.type.startsWith('image/')) return;
+      try {
+        const res = await resizeImageFileToJpeg(file);
+        state.ai.ocr.dataUrl = res.dataUrl;
+        state.ai.ocr.base64 = res.base64;
+        state.ai.ocr.mimeType = res.mimeType;
+        state.ai.ocr.error = '';
+        const prev = document.getElementById('ai-ocr-preview');
+        const wrap = document.getElementById('ai-ocr-preview-wrap');
+        const empty = document.getElementById('ai-ocr-empty');
+        if (prev) prev.src = res.dataUrl;
+        if (wrap) wrap.classList.remove('hidden');
+        if (empty) empty.classList.add('hidden');
+        renderAiOcrStatusAndResult();
+      } catch (err) {
+        state.ai.ocr.error = err.message || 'Помилка обробки зображення';
+        renderAiOcrStatusAndResult();
+      }
+    }
+
+    function renderAiOcrStatusAndResult() {
+      const o = state.ai.ocr;
+      const stEl = document.getElementById('ai-ocr-status');
+      const resEl = document.getElementById('ai-ocr-result');
+      const qEl = document.getElementById('ai-ocr-quota-lbl');
+      const btn = document.getElementById('ai-ocr-run-btn');
+      if (btn) btn.disabled = !!o.loading;
+      if (qEl) {
+        const st = state.ai.status;
+        qEl.innerHTML = st && st.authenticated
+          ? `Залишилось запитів сьогодні: <strong class="text-burgundy">${st.remaining}/${st.limit}</strong>`
+          : (!state.auth.user ? '<button type="button" class="ai-open-login-btn underline text-burgundy font-semibold">Увійти через Google</button>' : '');
+        qEl.querySelectorAll('.ai-open-login-btn').forEach(b => b.addEventListener('click', () => { closeAiOcrModal(); openAuthModal(); }));
+      }
+      if (stEl) {
+        if (o.loading) {
+          stEl.innerHTML = '<div class="text-xs text-ochre bg-ochreLight/60 border border-ochre/30 rounded-xl px-3.5 py-2.5">Читаю рукопис і перекладаю... Зазвичай це займає 4–8 секунд.</div>';
+        } else if (o.error) {
+          stEl.innerHTML = `<div class="text-xs text-burgundy bg-burgundyLight/60 border border-burgundy/20 rounded-xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2"><span>${esc(o.error)}</span>${!state.auth.user ? '<button type="button" class="ai-open-login-btn underline font-semibold">Увійти через Google</button>' : ''}</div>`;
+          stEl.querySelectorAll('.ai-open-login-btn').forEach(b => b.addEventListener('click', () => { closeAiOcrModal(); openAuthModal(); }));
+        } else {
+          stEl.innerHTML = '';
+        }
+      }
+      if (resEl) {
+        if (!o.result) { resEl.innerHTML = ''; return; }
+        const r = o.result;
+        const fullCopyText = [
+          `Мова оригіналу: ${r.language || '—'}`,
+          `\nРозшифровка оригіналу:\n${r.transcription || '—'}`,
+          `\nПереклад українською:\n${r.translation || '—'}`,
+          (r.extracted_fields || []).length ? `\nКлючові поля:\n${r.extracted_fields.map(f => `- ${f.label}: ${f.value}`).join('\n')}` : '',
+          (r.uncertain_words || []).length ? `\nСумнівні слова: ${r.uncertain_words.join(', ')}` : '',
+          r.notes ? `\nПримітки: ${r.notes}` : ''
+        ].filter(Boolean).join('\n');
+        resEl.innerHTML = `
+          <div class="rounded-2xl border border-borderwarm bg-parchment/50 p-4 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="px-2.5 py-0.5 rounded-full bg-ivory border border-borderwarm text-xs font-semibold text-burgundy">Мова: ${esc(r.language || '—')}</span>
+              <button type="button" id="ai-ocr-copy-btn" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-white border border-borderwarm text-xs font-semibold text-ink hover:border-sage hover:text-sage"><i data-lucide="copy" class="w-3.5 h-3.5"></i>Скопіювати результат</button>
+            </div>
+            ${r.transcription ? `<div><p class="text-[11px] font-bold uppercase tracking-wide text-muted mb-1">Розшифровка оригіналу</p><div class="rounded-xl bg-white border border-borderwarm p-3 text-xs font-mono text-ink whitespace-pre-wrap leading-relaxed">${esc(r.transcription)}</div></div>` : ''}
+            ${r.translation ? `<div><p class="text-[11px] font-bold uppercase tracking-wide text-muted mb-1">Переклад українською</p><div class="rounded-xl bg-white border border-borderwarm p-3 text-sm text-ink whitespace-pre-wrap leading-relaxed">${esc(r.translation)}</div></div>` : ''}
+            ${(r.extracted_fields || []).length ? `
+              <div>
+                <p class="text-[11px] font-bold uppercase tracking-wide text-muted mb-1.5">Виділені дані</p>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  ${r.extracted_fields.map(f => `<div class="rounded-lg bg-white border border-borderwarm px-3 py-1.5 text-xs"><span class="text-muted">${esc(f.label)}:</span> <strong class="text-ink">${esc(f.value)}</strong></div>`).join('')}
+                </div>
+              </div>
+            ` : ''}
+            ${(r.uncertain_words || []).length ? `<p class="text-xs text-ochre"><strong>Потребує перевірки оком:</strong> ${esc(r.uncertain_words.join(', '))}</p>` : ''}
+            ${r.notes ? `<p class="text-xs text-muted">${esc(r.notes)}</p>` : ''}
+          </div>
+        `;
+        document.getElementById('ai-ocr-copy-btn')?.addEventListener('click', () => copyText(fullCopyText, 'Розшифровку скопійовано'));
+        lucide.createIcons();
+      }
+    }
+
+    function closeAiOcrModal() {
+      const m = document.getElementById('ai-ocr-modal');
+      if (m) { m.classList.add('hidden'); m.classList.remove('flex'); }
+    }
+
+    function openAiOcrModal(prefillHint = '') {
+      const m = document.getElementById('ai-ocr-modal');
+      if (!m) return;
+      if (!_aiOcrBound) {
+        _aiOcrBound = true;
+        document.getElementById('ai-ocr-close-btn')?.addEventListener('click', closeAiOcrModal);
+        document.getElementById('ai-ocr-done-btn')?.addEventListener('click', closeAiOcrModal);
+        const dz = document.getElementById('ai-ocr-dropzone');
+        const fi = document.getElementById('ai-ocr-file');
+        dz?.addEventListener('click', () => fi?.click());
+        fi?.addEventListener('change', e => { if (e.target.files?.[0]) setAiOcrImageFile(e.target.files[0]); });
+        dz?.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('border-burgundy'); });
+        dz?.addEventListener('dragleave', () => dz.classList.remove('border-burgundy'));
+        dz?.addEventListener('drop', e => {
+          e.preventDefault(); dz.classList.remove('border-burgundy');
+          if (e.dataTransfer?.files?.[0]) setAiOcrImageFile(e.dataTransfer.files[0]);
+        });
+        window.addEventListener('paste', e => {
+          const modal = document.getElementById('ai-ocr-modal');
+          if (!modal || modal.classList.contains('hidden')) return;
+          const items = e.clipboardData?.items || [];
+          for (const it of items) {
+            if (it.type && it.type.startsWith('image/')) {
+              const f = it.getAsFile();
+              if (f) { setAiOcrImageFile(f); break; }
+            }
+          }
+        });
+        document.getElementById('ai-ocr-run-btn')?.addEventListener('click', async () => {
+          const o = state.ai.ocr;
+          if (!state.auth.user) {
+            o.error = 'Увійдіть через Google, щоб розшифровувати скани через ШІ.';
+            renderAiOcrStatusAndResult();
+            return;
+          }
+          if (!o.base64) {
+            o.error = 'Спочатку додайте зображення фрагмента метрики (файл або Ctrl+V).';
+            renderAiOcrStatusAndResult();
+            return;
+          }
+          o.loading = true; o.error = ''; o.result = null;
+          o.hint = (document.getElementById('ai-ocr-hint')?.value || '').trim();
+          renderAiOcrStatusAndResult();
+          try {
+            const res = await apiPost('ai/ocr-scan', { imageBase64: o.base64, mimeType: o.mimeType, hint: o.hint });
+            o.result = res.data || null;
+            if (res.quota) state.ai.status = res.quota;
+          } catch (err) {
+            o.error = err.message || 'Не вдалося розшифрувати зображення.';
+          } finally {
+            o.loading = false;
+            renderAiOcrStatusAndResult();
+          }
+        });
+      }
+      const hintInp = document.getElementById('ai-ocr-hint');
+      if (hintInp && prefillHint) hintInp.value = prefillHint;
+      m.classList.remove('hidden'); m.classList.add('flex');
+      refreshAiStatus().then(renderAiOcrStatusAndResult);
+      renderAiOcrStatusAndResult();
+      lucide.createIcons();
     }
 
     function renderPersonNotesTab() {
@@ -5803,6 +6587,7 @@ ${_shareCtx.url}`;
         if (ctx) openShareModal(ctx);
       });
       document.getElementById('open-myheritage-btn')?.addEventListener('click', openMyHeritageModal);
+      if (state.personTab === 'ai') bindPersonAiEvents();
       document.querySelectorAll('.person-tree-status-btn').forEach(btn => btn.addEventListener('click', () => {
         setCurrentPersonTreeStatus(btn.dataset.treeSt || '');
       }));
