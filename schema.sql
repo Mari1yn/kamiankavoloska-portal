@@ -347,3 +347,15 @@ CREATE TABLE IF NOT EXISTS ai_usage (
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS idx_ai_usage_day_user ON ai_usage(day, user_id);
+
+-- 12. ТЕМИ РОДІВ У FACEBOOK-ГРУПІ (НЕ ВИДАЛЯЄТЬСЯ ПРИ СИНХРОНІЗАЦІЇ!)
+CREATE TABLE IF NOT EXISTS fb_topics (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  title TEXT NOT NULL DEFAULT '',
+  url TEXT NOT NULL DEFAULT '',
+  surnames TEXT NOT NULL DEFAULT '',
+  village TEXT NOT NULL DEFAULT '',
+  description TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_fb_topics_created ON fb_topics(created_at);

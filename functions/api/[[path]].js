@@ -2246,6 +2246,38 @@ async function fetchRelativeCandidates(db, ctx) {
   return candidates;
 }
 
+
+// ============================================================================
+// ТЕМИ РОДІВ У FACEBOOK-ГРУПІ (автоматичний показ у Картці особи, без Бібліотеки)
+// ============================================================================
+let _fbTopicsSchemaReady = false;
+async function ensureFbTopicsTable(db) {
+  if (_fbTopicsSchemaReady) return;
+  await db.batch([
+    db.prepare(`CREATE TABLE IF NOT EXISTS fb_topics (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      title TEXT NOT NULL DEFAULT '',
+      url TEXT NOT NULL DEFAULT '',
+      surnames TEXT NOT NULL DEFAULT '',
+      village TEXT NOT NULL DEFAULT '',
+      description TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )`),
+    db.prepare(`CREATE INDEX IF NOT EXISTS idx_fb_topics_created ON fb_topics(created_at)`)
+  ]);
+  _fbTopicsSchemaReady = true;
+}
+
+function normSurnameStem(s) {
+  let t = String(s || '').trim().toLowerCase().replace(/['’`]/g, '');
+  if (!t) return '';
+  // Зводимо типові українські/польські закінчення (-ський/-ська, -ий/-а, -ів/-ова) для кращого збігу роду
+  if (t.length >= 5) {
+    t = t.replace(/(ський|ська|ські|цький|цька|цькі)$/, m => m.slice(0, 2));
+  }
+  return t;
+}
+
 export async function onRequest(context) {
   const { request, env } = context;
   const db = env.DB;
@@ -2787,6 +2819,268 @@ export async function onRequest(context) {
       } catch (e) {
         return jsonNoCache({ error: e.message || 'Помилка автоматичної розшифровки скану' }, e.status || 422);
       }
+    }
+
+
+    // ==================== ТЕМИ РОДІВ У FACEBOOK-ГРУПІ ====================
+    // GET /api/fb-topics?surnames=...&village=... (публічний підбір тем для Картки особи)
+    if (path === 'fb-topics' && request.method === 'GET') {
+      await ensureFbTopicsTable(db);
+      const rawSur = String(url.searchParams.get('surnames') || '').trim();
+      const village = String(url.searchParams.get('village') || '').trim().toLowerCase();
+      const qSurs = rawSur.split(',').map(x => normSurnameStem(x)).filter(Boolean);
+      const res = await db.prepare('SELECT id, title, url, surnames, village, description, created_at FROM fb_topics ORDER BY id DESC LIMIT 300').all();
+      const all = res.results || [];
+      if (!qSurs.length) {
+        return jsonNoCache({ items: all });
+      }
+      const matched = all.filter(t => {
+        const tSurs = String(t.surnames || '').split(',').map(x => normSurnameStem(x)).filter(Boolean);
+        if (!tSurs.length) return false;
+        const surHit = qSurs.some(qs => tSurs.some(ts => ts === qs || (ts.length >= 4 && qs.length >= 4 && (ts.startsWith(qs) || qs.startsWith(ts)))));
+        if (!surHit) return false;
+        const tv = String(t.village || '').trim().toLowerCase();
+        if (tv && village && !tv.includes(village) && !village.includes(tv)) return false;
+        return true;
+      });
+      return jsonNoCache({ items: matched });
+    }
+
+    // GET /api/admin/fb-topics
+    if (path === 'admin/fb-topics' && request.method === 'GET') {
+      const adminKey = (env.ADMIN_KEY || 'kamianka2026').trim();
+      const reqKey = (request.headers.get('X-Admin-Key') || '').trim();
+      if (reqKey !== adminKey) return jsonNoCache({ error: 'Невірний код доступу адміністратора' }, 401);
+      await ensureFbTopicsTable(db);
+      const res = await db.prepare('SELECT * FROM fb_topics ORDER BY id DESC LIMIT 500').all();
+      return jsonNoCache({ items: res.results || [] });
+    }
+
+    // POST /api/admin/fb-topics/save (додати або оновити тему)
+    if (path === 'admin/fb-topics/save' && request.method === 'POST') {
+      const adminKey = (env.ADMIN_KEY || 'kamianka2026').trim();
+      const reqKey = (request.headers.get('X-Admin-Key') || '').trim();
+      if (reqKey !== adminKey) return jsonNoCache({ error: 'Невірний код доступу адміністратора' }, 401);
+      await ensureFbTopicsTable(db);
+      const body = await request.json().catch(() => null);
+      const id = Number(body?.id || 0);
+      const title = String(body?.title || '').trim().slice(0, 240);
+      const urlVal = String(body?.url || '').trim().slice(0, 600);
+      const surnames = String(body?.surnames || '').trim().slice(0, 300);
+      const village = String(body?.village || '').trim().slice(0, 120);
+      const description = String(body?.description || '').trim().slice(0, 600);
+      if (!title || !urlVal || !surnames) {
+        return jsonNoCache({ error: 'Заповніть назву теми, посилання на Facebook та хоча б одне прізвище.' }, 400);
+      }
+      if (id > 0) {
+        await db.prepare('UPDATE fb_topics SET title = ?, url = ?, surnames = ?, village = ?, description = ? WHERE id = ?')
+          .bind(title, urlVal, surnames, village, description, id).run();
+      } else {
+        await db.prepare('INSERT INTO fb_topics (title, url, surnames, village, description) VALUES (?, ?, ?, ?, ?)')
+          .bind(title, urlVal, surnames, village, description).run();
+      }
+      const res = await db.prepare('SELECT * FROM fb_topics ORDER BY id DESC LIMIT 500').all();
+      return jsonNoCache({ ok: true, items: res.results || [] });
+    }
+
+    // POST /api/admin/fb-topics/delete
+    if (path === 'admin/fb-topics/delete' && request.method === 'POST') {
+      const adminKey = (env.ADMIN_KEY || 'kamianka2026').trim();
+      const reqKey = (request.headers.get('X-Admin-Key') || '').trim();
+      if (reqKey !== adminKey) return jsonNoCache({ error: 'Невірний код доступу адміністратора' }, 401);
+      await ensureFbTopicsTable(db);
+      const body = await request.json().catch(() => null);
+      const id = Number(body?.id || 0);
+      if (!id) return jsonNoCache({ error: 'Не вказано ID теми' }, 400);
+      await db.prepare('DELETE FROM fb_topics WHERE id = ?').bind(id).run();
+      const res = await db.prepare('SELECT * FROM fb_topics ORDER BY id DESC LIMIT 500').all();
+      return jsonNoCache({ ok: true, items: res.results || [] });
+    }
+
+    // POST /api/admin/fb-topics/analyze (ШІ-розбір постів із букмарклета або вставленого тексту)
+    if (path === 'admin/fb-topics/analyze' && request.method === 'POST') {
+      const adminKey = (env.ADMIN_KEY || 'kamianka2026').trim();
+      const reqKey = (request.headers.get('X-Admin-Key') || '').trim();
+      if (reqKey !== adminKey) return jsonNoCache({ error: 'Невірний код доступу адміністратора' }, 401);
+      await ensureFbTopicsTable(db);
+      const body = await request.json().catch(() => null);
+
+      const cleanFbUrl = (u) => {
+        const s = String(u || '').trim();
+        if (!s) return '';
+        try {
+          const parsed = new URL(s);
+          // Видаляємо трекінгові параметри Facebook, залишаючи тільки ідентифікатор посту якщо він у query
+          const keep = new URLSearchParams();
+          for (const k of ['story_fbid', 'id', 'fbid', 'multi_permalinks']) {
+            if (parsed.searchParams.has(k)) keep.set(k, parsed.searchParams.get(k));
+          }
+          parsed.search = keep.toString() ? `?${keep.toString()}` : '';
+          parsed.hash = '';
+          return parsed.toString().replace(/\/+$/, '');
+        } catch (_) {
+          return s.split('?')[0].replace(/\/+$/, '');
+        }
+      };
+
+      let rawPosts = Array.isArray(body?.posts) ? body.posts : [];
+      if (!rawPosts.length && body?.rawText) {
+        const rt = String(body.rawText || '').trim();
+        // Перевіряємо, чи користувач вставив JSON із буфера букмарклета
+        let parsedJson = null;
+        if (rt.startsWith('{') || rt.startsWith('[')) {
+          try { parsedJson = JSON.parse(rt); } catch (_) {}
+        }
+        if (parsedJson && Array.isArray(parsedJson.posts)) {
+          rawPosts = parsedJson.posts;
+        } else if (Array.isArray(parsedJson)) {
+          rawPosts = parsedJson;
+        } else {
+          rawPosts = [{ url: String(body.url || '').trim(), text: rt }];
+        }
+      }
+
+      if (!rawPosts.length) {
+        return jsonNoCache({ error: 'Немає постів для аналізу. Передайте пости з букмарклета або вставте текст.' }, 400);
+      }
+
+      // Отримуємо існуючі URL, щоб автоматично пропустити дублікати
+      const existingRes = await db.prepare('SELECT url FROM fb_topics').all();
+      const existingUrls = new Set((existingRes.results || []).map(r => cleanFbUrl(r.url)).filter(Boolean));
+
+      const deduped = [];
+      const seenBatch = new Set();
+      let skippedDuplicates = 0;
+      for (const p of rawPosts.slice(0, 30)) {
+        const urlClean = cleanFbUrl(p?.url || '');
+        const textClean = String(p?.text || '').replace(/\s+/g, ' ').trim().slice(0, 1400);
+        if (textClean.length < 25) continue;
+        if (urlClean) {
+          if (existingUrls.has(urlClean) || seenBatch.has(urlClean)) {
+            skippedDuplicates++;
+            continue;
+          }
+          seenBatch.add(urlClean);
+        }
+        deduped.push({ idx: deduped.length + 1, url: urlClean, text: textClean });
+        if (deduped.length >= 20) break;
+      }
+
+      if (!deduped.length) {
+        return jsonNoCache({
+          ok: true,
+          candidates: [],
+          skippedDuplicates,
+          ignoredCount: 0,
+          message: skippedDuplicates > 0
+            ? `Усі знайдені пости (${skippedDuplicates}) вже є в базі тем Facebook.`
+            : 'Не знайдено постів із достатнім текстом для аналізу.'
+        });
+      }
+
+      const systemPrompt = `Ти — архівіст-генеалог порталу Кам'янка Волоська (Жовківщина / Равщина, Львівщина: Кам'янка Волоська, Липник, Помлинів, Старе Село, Боброїди, Бишків, Березина, Крушина, Голе, Криве, Милява, Буди, Пільце).
+Твоє завдання — проаналізувати список постів із Facebook-групи і виділити ТІЛЬКИ ті, що стосуються генеалогії, родоводів, пошуку предків, конкретних родин/прізвищ, старих сімейних фото або історії конкретних дворів/сіл.
+Відсівай шум (привітання зі святами, загальні новини, меми, прохання про допомогу без прізвищ, рекламу).
+Поверни СТРОГО JSON-об'єкт формату:
+{
+  "items": [
+    {
+      "idx": 1,
+      "relevant": true,
+      "title": "Коротка змістовна назва обговорення українською (до 105 символів)",
+      "surnames": "Прізвища у називному відмінку однини через кому (напр.: Солтис, Сулим, Думич)",
+      "village": "Назва села/присілка українською, якщо чітко згадано, або порожній рядок",
+      "description": "1–2 короткі речення про суть обговорення, роки чи знайдені факти (до 220 символів)"
+    }
+  ]
+}
+Правила:
+- Якщо пост НЕ стосується генеалогії або в ньому немає жодного прізвища — ставь "relevant": false.
+- Прізвища нормалізуй до називного відмінка однини (замість "Солтисів" -> "Солтис", замість "Сулимів" -> "Сулим").
+- Не вигадуй прізвищ чи сіл, яких немає в тексті посту.`;
+
+      const userPrompt = 'Проаналізуй ці пости з Facebook-групи:\n\n' + deduped.map(p =>
+        `=== ПОСТ #${p.idx} ===\nURL: ${p.url || '(не вказано)'}\nТЕКСТ: ${p.text}`
+      ).join('\n\n');
+
+      try {
+        const ai = await callGeminiApi(env, {
+          systemPrompt,
+          userPrompt,
+          jsonMode: true,
+          temperature: 0.15,
+          maxTokens: 3500
+        });
+        let parsed = null;
+        try {
+          parsed = JSON.parse(String(ai.text || '').replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim());
+        } catch (_) {
+          const m = String(ai.text || '').match(/\{[\s\S]*\}/);
+          if (m) parsed = JSON.parse(m[0]);
+        }
+        const aiItems = Array.isArray(parsed?.items) ? parsed.items : [];
+        const byIdx = new Map(deduped.map(p => [p.idx, p]));
+        const candidates = [];
+        let ignoredCount = 0;
+        for (const it of aiItems) {
+          const src = byIdx.get(Number(it?.idx || 0));
+          if (!src) continue;
+          const surnames = String(it?.surnames || '').trim().slice(0, 300);
+          if (!it?.relevant || !surnames) {
+            ignoredCount++;
+            continue;
+          }
+          candidates.push({
+            title: String(it.title || '').trim().slice(0, 240) || `Обговорення роду: ${surnames}`,
+            url: src.url || 'https://www.facebook.com/groups/448332028280505',
+            surnames,
+            village: String(it.village || '').trim().slice(0, 120),
+            description: String(it.description || '').trim().slice(0, 600),
+            excerpt: src.text.slice(0, 180)
+          });
+        }
+        return jsonNoCache({
+          ok: true,
+          candidates,
+          skippedDuplicates,
+          ignoredCount,
+          analyzedCount: deduped.length,
+          model: ai.model
+        });
+      } catch (err) {
+        return jsonNoCache({ error: err?.message || 'Не вдалося проаналізувати пости через ШІ' }, err?.status || 422);
+      }
+    }
+
+    // POST /api/admin/fb-topics/bulk-save (пакетне збереження підтверджених тем)
+    if (path === 'admin/fb-topics/bulk-save' && request.method === 'POST') {
+      const adminKey = (env.ADMIN_KEY || 'kamianka2026').trim();
+      const reqKey = (request.headers.get('X-Admin-Key') || '').trim();
+      if (reqKey !== adminKey) return jsonNoCache({ error: 'Невірний код доступу адміністратора' }, 401);
+      await ensureFbTopicsTable(db);
+      const body = await request.json().catch(() => null);
+      const list = Array.isArray(body?.items) ? body.items : [];
+      if (!list.length) return jsonNoCache({ error: 'Не вибрано жодної теми для збереження' }, 400);
+
+      const existingRes = await db.prepare('SELECT url FROM fb_topics').all();
+      const existingUrls = new Set((existingRes.results || []).map(r => String(r.url || '').trim().replace(/\/+$/, '')));
+      let addedCount = 0;
+      for (const raw of list.slice(0, 50)) {
+        const title = String(raw?.title || '').trim().slice(0, 240);
+        const urlVal = String(raw?.url || '').trim().slice(0, 600);
+        const surnames = String(raw?.surnames || '').trim().slice(0, 300);
+        const village = String(raw?.village || '').trim().slice(0, 120);
+        const description = String(raw?.description || '').trim().slice(0, 600);
+        if (!title || !urlVal || !surnames) continue;
+        const normU = urlVal.replace(/\/+$/, '');
+        if (normU !== 'https://www.facebook.com/groups/448332028280505' && existingUrls.has(normU)) continue;
+        existingUrls.add(normU);
+        await db.prepare('INSERT INTO fb_topics (title, url, surnames, village, description) VALUES (?, ?, ?, ?, ?)')
+          .bind(title, urlVal, surnames, village, description).run();
+        addedCount++;
+      }
+      const res = await db.prepare('SELECT * FROM fb_topics ORDER BY id DESC LIMIT 500').all();
+      return jsonNoCache({ ok: true, addedCount, items: res.results || [] });
     }
 
     // 0g. GET /api/auth/me (перевірка поточної сесії + публічний Google Client ID)

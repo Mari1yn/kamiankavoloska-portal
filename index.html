@@ -467,8 +467,9 @@
       myUnreadReports: [],
       library: { items: [], counts: { all: 0 }, featured: [], loaded: false, cat: 'all', q: '', targetId: 0 },
       treeError: '',
-      admin: { key: sessionStorage.getItem('kv_admin_key') || '', tab: 'reports', libCat: 'all', libSort: 'newest', status: 'all', items: [], counts: { all: 0, new: 0, in_progress: 0, fixed: 0, rejected: 0 }, msgStatus: 'all', messages: [], msgCounts: { all: 0, new: 0, replied: 0, archived: 0 }, analytics: { data: null, loading: false, error: '', days: 30, cfSaving: false, showCfSetup: false, showOnlineList: false }, loaded: false, error: '' },
+      admin: { key: sessionStorage.getItem('kv_admin_key') || '', tab: 'reports', libCat: 'all', libSort: 'newest', fbTopics: [], fbEditId: 0, fbImportWaiting: false, fbImportLoading: false, fbImportError: '', fbImportStats: null, fbImportPendingPosts: [], fbImportCandidates: [], fbShowManualPaste: false, status: 'all', items: [], counts: { all: 0, new: 0, in_progress: 0, fixed: 0, rejected: 0 }, msgStatus: 'all', messages: [], msgCounts: { all: 0, new: 0, replied: 0, archived: 0 }, analytics: { data: null, loading: false, error: '', days: 30, cfSaving: false, showCfSetup: false, showOnlineList: false }, loaded: false, error: '' },
       personTab: 'timeline',
+      personFbTopics: { key: '', items: [] },
       eventTab: 'details',
       ai: {
         status: null,
@@ -2382,8 +2383,67 @@
             `).join('')}
           </nav>
           ${body}
+          ${state.personTab === 'timeline' ? renderPersonFbTopicsBlock() : ''}
         </div>
       `;
+    }
+
+    function renderPersonFbTopicsBlock() {
+      const items = state.personFbTopics?.items || [];
+      if (!items.length) return '';
+      return `
+        <section class="bg-white rounded-2xl border border-borderwarm p-5 sm:p-6 shadow-sm space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="font-serif text-lg font-bold text-ink flex items-center gap-2">
+              <i data-lucide="messages-square" class="w-4 h-4 text-[#1877F2]"></i>Обговорення цього роду у Facebook-групі (${items.length})
+            </h2>
+            <a href="https://www.facebook.com/groups/448332028280505" target="_blank" rel="noopener noreferrer" class="text-xs font-semibold text-burgundy hover:underline">Група дослідників →</a>
+          </div>
+          <div class="space-y-2.5">
+            ${items.map(t => `
+              <div class="rounded-xl bg-parchment/60 border border-borderwarm p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div class="space-y-1">
+                  <p class="text-sm font-semibold text-ink">${esc(t.title)}</p>
+                  ${t.description ? `<p class="text-xs text-muted leading-relaxed">${esc(t.description)}</p>` : ''}
+                  <p class="text-[11px] text-muted">Прізвища: <strong class="text-ink">${esc(t.surnames)}</strong>${t.village ? ` · ${esc(t.village)}` : ''}</p>
+                </div>
+                <a href="${esc(t.url)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-borderwarm text-xs font-semibold text-ink hover:border-burgundy hover:text-burgundy transition-colors shrink-0">
+                  Читати у Facebook <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
+                </a>
+              </div>
+            `).join('')}
+          </div>
+        </section>
+      `;
+    }
+
+    async function ensurePersonFbTopics() {
+      const p = state.personData;
+      if (!p || !p.display) return;
+      const pt = state.profileTarget || {};
+      const key = `${pt.type || 'birth'}:${pt.id || ''}:${pt.role || ''}`;
+      if (state.personFbTopics.key === key) return;
+      state.personFbTopics = { key, items: [] };
+      const surSet = new Set();
+      if (p.display.surname) surSet.add(p.display.surname);
+      if (p.birth?.mother_maiden) surSet.add(p.birth.mother_maiden);
+      (p.marriages || []).forEach(m => {
+        if (m.groom_surname) surSet.add(m.groom_surname);
+        if (m.bride_surname) surSet.add(m.bride_surname);
+      });
+      const surnames = [...surSet].filter(Boolean).join(',');
+      if (!surnames) return;
+      try {
+        const qs = new URLSearchParams({ surnames, village: p.display.village || '' });
+        const res = await apiGet(`fb-topics?${qs.toString()}`);
+        if (state.personFbTopics.key !== key) return;
+        state.personFbTopics.items = res.items || [];
+        if (state.personFbTopics.items.length && state.route === 'person' && state.personTab === 'timeline') {
+          document.getElementById('app-root').innerHTML = renderPersonPage();
+          bindPersonEvents();
+          lucide.createIcons();
+        }
+      } catch {}
     }
 
     function renderVillagesPage() {
@@ -4638,6 +4698,7 @@ ${_shareCtx.url}`;
                 <button type="button" data-atab="reports" class="admin-main-tab px-3 py-1.5 rounded-xl text-xs font-semibold border border-borderwarm ${a.tab === 'reports' ? 'pill-active' : 'bg-parchment text-ink hover:border-burgundy'}">Помилки в картках (${a.counts.new} нових / ${a.counts.all})</button>
                 <button type="button" data-atab="messages" class="admin-main-tab px-3 py-1.5 rounded-xl text-xs font-semibold border border-borderwarm ${a.tab === 'messages' ? 'pill-active' : 'bg-parchment text-ink hover:border-burgundy'}">Звернення з «Про проєкт» (${a.msgCounts.new} нових / ${a.msgCounts.all})</button>
                 <button type="button" data-atab="library" class="admin-main-tab px-3 py-1.5 rounded-xl text-xs font-semibold border border-borderwarm ${a.tab === 'library' ? 'pill-active' : 'bg-parchment text-ink hover:border-burgundy'}">Бібліотека та новини (${state.library.counts.all || 0})</button>
+                <button type="button" data-atab="fbtopics" class="admin-main-tab inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border border-borderwarm transition-colors ${a.tab === 'fbtopics' ? 'pill-active' : 'bg-white text-ink hover:border-burgundy'}"><i data-lucide="messages-square" class="w-3.5 h-3.5"></i>Теми Facebook (${(a.fbTopics || []).length})</button>
                 <button type="button" data-atab="analytics" class="admin-main-tab inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border border-borderwarm ${a.tab === 'analytics' ? 'pill-active' : 'bg-parchment text-ink hover:border-burgundy'}"><span class="w-2 h-2 rounded-full ${a.analytics?.data?.onlineNow ? 'bg-sage animate-pulse' : 'bg-muted/40'}"></span>Аналітика${a.analytics?.data ? ` (${a.analytics.data.onlineNow} онлайн)` : ''}</button>
               </div>
             </div>
@@ -4649,7 +4710,7 @@ ${_shareCtx.url}`;
             </div>
           </div>
 
-          ${a.tab === 'analytics' ? renderAdminAnalyticsHtml() : (a.tab === 'library' ? (() => {
+          ${a.tab === 'fbtopics' ? renderAdminFbTopicsHtml() : (a.tab === 'analytics' ? renderAdminAnalyticsHtml() : (a.tab === 'library' ? (() => {
             const allLib = state.library.items || [];
             const catCur = a.libCat || 'all';
             const sortCur = a.libSort || 'newest';
@@ -4852,7 +4913,285 @@ ${_shareCtx.url}`;
               `;
             }).join('') : '<div class="bg-white rounded-2xl border border-borderwarm p-8 text-center text-sm text-muted">Повідомлень у цій категорії поки немає.</div>'}
           </div>
-          `))}
+          `)))}
+        </div>
+      `;
+    }
+
+    function getFbBookmarkletHref() {
+      const origin = (window.location.origin && window.location.origin.startsWith('http'))
+        ? window.location.origin
+        : 'https://kamiankavoloska.org';
+      const code = `(function(){
+        var ORIGIN='${origin}';
+        var seen={};var posts=[];
+        function cleanUrl(u){
+          try{var p=new URL(u,location.origin);if(p.searchParams.has('comment_id')||p.searchParams.has('reply_comment_id'))return '';var k=new URLSearchParams();['story_fbid','id','fbid','multi_permalinks'].forEach(function(x){if(p.searchParams.has(x))k.set(x,p.searchParams.get(x));});p.search=k.toString()?'?'+k.toString():'';p.hash='';return p.toString().replace(/\\/+$/,'');}catch(e){return '';}
+        }
+        function grabText(el){
+          var msgs=el.querySelectorAll('[data-ad-preview="message"],[data-ad-comet-preview="message"]');
+          var out=[];
+          if(msgs.length){msgs.forEach(function(m){var t=(m.innerText||'').trim();if(t)out.push(t);});}
+          if(!out.length){
+            var dirs=el.querySelectorAll('div[dir="auto"]');
+            dirs.forEach(function(d){
+              if(d.closest('[role="article"]')!==el)return;
+              var t=(d.innerText||'').trim();
+              if(t.length>=25&&!/^(Подобається|Коментувати|Поділитися|Like|Comment|Share|Відповісти)$/i.test(t))out.push(t);
+            });
+          }
+          return out.join(' ').replace(/\\s+/g,' ').trim().slice(0,1400);
+        }
+        var arts=Array.prototype.slice.call(document.querySelectorAll('[role="article"]'));
+        arts.forEach(function(art){
+          if(art.parentElement&&art.parentElement.closest('[role="article"]'))return;
+          var links=art.querySelectorAll('a[href*="/posts/"],a[href*="/permalink/"],a[href*="story_fbid"],a[href*="pfbid"]');
+          var bestUrl='';
+          for(var i=0;i<links.length;i++){
+            var cu=cleanUrl(links[i].href);
+            if(cu&&cu.indexOf('facebook.com')!==-1){bestUrl=cu;break;}
+          }
+          if(!bestUrl&&/\\/(posts|permalink)\\/|story_fbid|pfbid/.test(location.href))bestUrl=cleanUrl(location.href);
+          var txt=grabText(art);
+          if(txt.length<30)return;
+          var key=bestUrl||txt.slice(0,80);
+          if(seen[key])return;
+          seen[key]=1;
+          posts.push({url:bestUrl||cleanUrl(location.href),text:txt});
+        });
+        if(!posts.length){
+          var sel=(window.getSelection&&window.getSelection().toString()||'').trim();
+          if(sel.length>=25)posts.push({url:cleanUrl(location.href),text:sel.slice(0,1400)});
+        }
+        if(!posts.length){
+          alert('Не знайдено видимих постів на сторінці. Прокрутіть стрічку групи Facebook трохи вниз або виділіть текст посту і натисніть закладку ще раз.');
+          return;
+        }
+        posts=posts.slice(0,25);
+        var payload={kv_fb_import:1,posts:posts};
+        try{navigator.clipboard&&navigator.clipboard.writeText(JSON.stringify(payload));}catch(e){}
+        var b=document.createElement('div');
+        b.style.cssText='position:fixed;top:16px;right:16px;z-index:2147483647;background:#241D17;color:#F8F5EE;padding:12px 16px;border-radius:12px;font:600 13px/1.4 system-ui,sans-serif;box-shadow:0 10px 28px rgba(0,0,0,.35);max-width:340px;';
+        b.textContent='Зібрано постів: '+posts.length+'. Відкриваю адмінку Кам’янки Волоської...';
+        document.body.appendChild(b);
+        var w=window.open(ORIGIN+'/#/admin/fb-import','_blank');
+        var sentAck=false;
+        function sendNow(){try{if(w&&!w.closed)w.postMessage({type:'KV_FB_IMPORT_DATA',posts:posts},ORIGIN);}catch(e){}}
+        function onMsg(ev){
+          if(ev.origin!==ORIGIN)return;
+          if(ev.data&&ev.data.type==='KV_FB_IMPORT_READY'){sendNow();}
+          if(ev.data&&ev.data.type==='KV_FB_IMPORT_ACK'){sentAck=true;b.style.background='#2F5D50';b.textContent='Готово! Передано '+posts.length+' постів у ШІ-розбір адмінки.';setTimeout(function(){b.remove();},3500);window.removeEventListener('message',onMsg);}
+        }
+        window.addEventListener('message',onMsg);
+        var tries=0;
+        var iv=setInterval(function(){
+          if(sentAck||++tries>24){clearInterval(iv);if(!sentAck){b.textContent='Скопійовано '+posts.length+' постів у буфер. Якщо вкладка не підхопила автоматично — вставте Ctrl+V в адмінці.';setTimeout(function(){b.remove();},6000);}return;}
+          sendNow();
+        },500);
+      })();`;
+      return 'javascript:' + encodeURIComponent(code.replace(/\n\s+/g, ' '));
+    }
+
+    async function runFbTopicsAiAnalyze(payload) {
+      const a = state.admin;
+      if (!a.key) return;
+      a.fbImportLoading = true;
+      a.fbImportError = '';
+      a.fbImportWaiting = false;
+      if (state.route === 'admin') {
+        document.getElementById('app-root').innerHTML = renderAdminPage();
+        bindAdminEvents();
+        lucide.createIcons();
+      }
+      try {
+        const res = await apiPost('admin/fb-topics/analyze', payload, { 'X-Admin-Key': a.key });
+        a.fbImportCandidates = (res.candidates || []).map((c, i) => ({ ...c, _checked: true, _cid: Date.now() + i }));
+        a.fbImportStats = {
+          analyzedCount: res.analyzedCount || 0,
+          skippedDuplicates: res.skippedDuplicates || 0,
+          ignoredCount: res.ignoredCount || 0,
+          message: res.message || ''
+        };
+        a.fbImportPendingPosts = [];
+        if (a.fbImportCandidates.length) {
+          showToast(`ШІ виділив ${a.fbImportCandidates.length} родових тем — перевірте і збережіть`);
+        } else {
+          showToast(res.message || 'Нових родових тем не знайдено');
+        }
+      } catch (err) {
+        a.fbImportError = err.message || 'Помилка ШІ-аналізу';
+        showToast(a.fbImportError);
+      } finally {
+        a.fbImportLoading = false;
+        if (state.route === 'admin') {
+          document.getElementById('app-root').innerHTML = renderAdminPage();
+          bindAdminEvents();
+          lucide.createIcons();
+        }
+      }
+    }
+
+    function renderAdminFbTopicsHtml() {
+      const a = state.admin;
+      const items = a.fbTopics || [];
+      const editIt = a.fbEditId ? items.find(x => Number(x.id) === Number(a.fbEditId)) : null;
+      const bmHref = getFbBookmarkletHref();
+      const cands = a.fbImportCandidates || [];
+      const checkedCount = cands.filter(c => c._checked).length;
+
+      return `
+        <div class="space-y-4">
+          <!-- БЛОК 1: АВТОЗБІР ІЗ FACEBOOK (БУКМАРКЛЕТ + ШІ) -->
+          <div class="bg-white rounded-2xl border border-ochre/40 p-5 shadow-sm space-y-4">
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+              <div>
+                <h2 class="font-serif text-xl font-bold text-ink flex items-center gap-2"><i data-lucide="sparkles" class="w-5 h-5 text-ochre"></i>Збір тем із Facebook-групи (Букмарклет + ШІ)</h2>
+                <p class="text-xs text-muted mt-0.5">Працює прямо у вашому браузері без ризику блокування: скрипт зчитує видимі пости зі сторінки групи, а ШІ сам визначає прізвища, село, заголовок і відсіює дублікати.</p>
+              </div>
+              <div class="flex flex-wrap items-center gap-2 shrink-0">
+                <a href="${bmHref}" id="fb-bookmarklet-link" draggable="true" title="Перетягніть цю кнопку на панель закладок браузера" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy/90 transition-colors cursor-grab active:cursor-grabbing shadow-sm"><i data-lucide="bookmark-plus" class="w-4 h-4"></i>Зібрати пости FB → Кам’янка</a>
+                <button type="button" id="fb-copy-bm-btn" class="px-3 py-2 rounded-xl border border-borderwarm bg-parchment/70 text-xs font-semibold text-ink hover:border-burgundy transition-colors">Скопіювати код</button>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-2.5 text-xs">
+              <div class="p-3 rounded-xl bg-parchment/60 border border-borderwarm/80">
+                <p class="font-semibold text-ink">1. Перетягніть кнопку один раз</p>
+                <p class="text-muted mt-0.5">Схопіть бордову кнопку вище і перетягніть на панель закладок Chrome/Edge (Ctrl+Shift+B, якщо панель схована).</p>
+              </div>
+              <div class="p-3 rounded-xl bg-parchment/60 border border-borderwarm/80">
+                <p class="font-semibold text-ink">2. Прокрутіть групу і клікніть</p>
+                <p class="text-muted mt-0.5">Відкрийте <a href="https://www.facebook.com/groups/448332028280505" target="_blank" rel="noopener noreferrer" class="text-sage font-semibold hover:underline">групу у Facebook ↗</a>, прокрутіть стрічку (або відкрийте пост) і натисніть закладку.</p>
+              </div>
+              <div class="p-3 rounded-xl bg-parchment/60 border border-borderwarm/80">
+                <p class="font-semibold text-ink">3. Перевірте й опублікуйте</p>
+                <p class="text-muted mt-0.5">Пости автоматично прилетять сюди, ШІ розкладе їх по прізвищах — лишиться натиснути «Опублікувати вибрані».</p>
+              </div>
+            </div>
+
+            ${a.fbImportWaiting ? `
+              <div class="p-3.5 rounded-xl bg-ochre/10 border border-ochre/30 text-xs text-ink flex items-center gap-2">
+                <i data-lucide="loader-2" class="w-4 h-4 text-ochre animate-spin shrink-0"></i>
+                <span>Очікую передачу постів із вкладки Facebook... Якщо дані не з’явилися за 3 секунди — натисніть «Вставити вручну» нижче й вставте з буфера (<kbd class="px-1 py-0.5 rounded bg-white border border-borderwarm">Ctrl+V</kbd>).</span>
+              </div>
+            ` : ''}
+
+            ${a.fbImportLoading ? `
+              <div class="p-4 rounded-xl bg-parchment border border-borderwarm text-xs text-ink flex items-center gap-2.5">
+                <i data-lucide="loader-2" class="w-4 h-4 text-burgundy animate-spin shrink-0"></i>
+                <span>ШІ аналізує зібрані пости: виділяє родові обговорення, нормалізує прізвища й села та відсіює дублікати...</span>
+              </div>
+            ` : ''}
+
+            ${a.fbImportError ? `
+              <div class="p-3 rounded-xl bg-burgundyLight/60 border border-burgundy/30 text-xs text-burgundy">${esc(a.fbImportError)}</div>
+            ` : ''}
+
+            ${a.fbImportStats && !a.fbImportLoading ? `
+              <div class="p-3 rounded-xl bg-sageLight/60 border border-sage/30 text-xs text-ink flex flex-wrap items-center justify-between gap-2">
+                <span>
+                  ${a.fbImportStats.message
+                    ? esc(a.fbImportStats.message)
+                    : `Оброблено постів: <strong>${fmtNum(a.fbImportStats.analyzedCount)}</strong> · Родових тем: <strong>${fmtNum(cands.length)}</strong> · Дублікатів пропущено: <strong>${fmtNum(a.fbImportStats.skippedDuplicates)}</strong> · Відсіяно шуму: <strong>${fmtNum(a.fbImportStats.ignoredCount)}</strong>`}
+                </span>
+                ${cands.length ? '<button type="button" id="fb-clear-cands-btn" class="text-muted hover:text-burgundy underline">Очистити чергу</button>' : ''}
+              </div>
+            ` : ''}
+
+            ${cands.length ? `
+              <div class="space-y-2.5 pt-1">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <p class="text-xs font-bold uppercase tracking-wider text-muted">Черга ШІ-кандидатів на публікацію (${fmtNum(checkedCount)} з ${fmtNum(cands.length)})</p>
+                  <button type="button" id="fb-bulk-publish-btn" ${checkedCount ? '' : 'disabled'} class="px-4 py-2 rounded-xl bg-sage text-white text-xs font-semibold hover:bg-sage/90 disabled:opacity-40 transition-colors">Опублікувати вибрані (${fmtNum(checkedCount)})</button>
+                </div>
+                ${cands.map((c, idx) => `
+                  <div class="p-3.5 rounded-xl border ${c._checked ? 'border-sage/50 bg-sageLight/20' : 'border-borderwarm bg-parchment/30 opacity-70'} space-y-2">
+                    <div class="flex items-start gap-2.5">
+                      <input type="checkbox" data-cand-chk="${idx}" class="fb-cand-chk mt-1 w-4 h-4 accent-[#2F5D50]" ${c._checked ? 'checked' : ''} />
+                      <div class="flex-1 grid grid-cols-1 md:grid-cols-2 gap-2">
+                        <input type="text" data-cand-field="title" data-cand-idx="${idx}" value="${esc(c.title)}" placeholder="Назва теми" class="fb-cand-input px-2.5 py-1.5 rounded-lg border border-borderwarm bg-white text-xs font-semibold text-ink" />
+                        <input type="text" data-cand-field="surnames" data-cand-idx="${idx}" value="${esc(c.surnames)}" placeholder="Прізвища через кому" class="fb-cand-input px-2.5 py-1.5 rounded-lg border border-borderwarm bg-white text-xs text-ink" />
+                        <input type="text" data-cand-field="village" data-cand-idx="${idx}" value="${esc(c.village)}" placeholder="Село (необов’язково)" class="fb-cand-input px-2.5 py-1.5 rounded-lg border border-borderwarm bg-white text-xs text-ink" />
+                        <input type="url" data-cand-field="url" data-cand-idx="${idx}" value="${esc(c.url)}" placeholder="Посилання на пост" class="fb-cand-input px-2.5 py-1.5 rounded-lg border border-borderwarm bg-white text-xs text-sage" />
+                        <input type="text" data-cand-field="description" data-cand-idx="${idx}" value="${esc(c.description)}" placeholder="Короткий опис" class="fb-cand-input md:col-span-2 px-2.5 py-1.5 rounded-lg border border-borderwarm bg-white text-xs text-muted" />
+                      </div>
+                    </div>
+                  </div>
+                `).join('')}
+              </div>
+            ` : ''}
+
+            <div class="pt-1 border-t border-borderwarm/70">
+              <button type="button" id="fb-toggle-manual-paste" class="text-xs font-semibold text-burgundy hover:underline inline-flex items-center gap-1">
+                <i data-lucide="clipboard-paste" class="w-3.5 h-3.5"></i>${a.fbShowManualPaste ? 'Сховати ручну ШІ-вставку' : 'Або вставити текст посту / JSON із буфера для ШІ-розбору'}
+              </button>
+              ${a.fbShowManualPaste ? `
+                <form id="admin-fb-ai-paste-form" class="mt-3 p-3.5 rounded-xl bg-parchment/60 border border-borderwarm space-y-2.5">
+                  <input id="fb-paste-url" type="url" placeholder="Посилання на пост у Facebook (необов’язково, якщо вставляєте JSON із букмарклета)" class="w-full px-3 py-2 rounded-xl border border-borderwarm bg-white text-xs focus:outline-none focus:border-burgundy" />
+                  <textarea id="fb-paste-text" rows="4" required placeholder="Вставте сюди скопійований текст посту з Facebook або натисніть Ctrl+V після букмарклета..." class="w-full px-3 py-2 rounded-xl border border-borderwarm bg-white text-xs focus:outline-none focus:border-burgundy"></textarea>
+                  <button type="submit" ${a.fbImportLoading ? 'disabled' : ''} class="px-4 py-2 rounded-xl bg-ochre text-white text-xs font-semibold hover:bg-ochre/90 disabled:opacity-50 transition-colors">Розібрати через ШІ</button>
+                </form>
+              ` : ''}
+            </div>
+          </div>
+
+          <!-- БЛОК 2: РУЧНЕ ДОДАВАННЯ / РЕДАГУВАННЯ ОДНІЄЇ ТЕМИ -->
+          <div class="bg-white rounded-2xl border border-borderwarm p-5 shadow-sm space-y-4">
+            <div>
+              <h2 class="font-serif text-xl font-bold text-ink flex items-center gap-2"><i data-lucide="messages-square" class="w-5 h-5 text-[#1877F2]"></i>${editIt ? 'Редагувати тему з Facebook' : 'Додати тему вручну'}</h2>
+              <p class="text-xs text-muted mt-0.5">У Бібліотеці ці записи <strong>не показуються</strong> — вони автоматично з’являються лише в <strong>Картках осіб</strong>, у яких збігається прізвище (та село, якщо вказано).</p>
+            </div>
+            <form id="admin-fb-topic-form" class="p-4 rounded-xl bg-parchment/60 border border-borderwarm space-y-3">
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-[11px] font-bold uppercase text-muted mb-1">Назва обговорення *</label>
+                  <input id="fb-t-title" type="text" required value="${esc(editIt?.title || '')}" placeholder="Напр.: Старе весільне фото роду Солтисів із Липника (~1924)" class="w-full px-3 py-2 rounded-xl border border-borderwarm bg-white text-sm focus:outline-none focus:border-burgundy" />
+                </div>
+                <div>
+                  <label class="block text-[11px] font-bold uppercase text-muted mb-1">Посилання на пост у Facebook *</label>
+                  <input id="fb-t-url" type="url" required value="${esc(editIt?.url || '')}" placeholder="https://www.facebook.com/groups/448332028280505/posts/..." class="w-full px-3 py-2 rounded-xl border border-borderwarm bg-white text-sm focus:outline-none focus:border-burgundy" />
+                </div>
+                <div>
+                  <label class="block text-[11px] font-bold uppercase text-muted mb-1">Прізвища через кому *</label>
+                  <input id="fb-t-surnames" type="text" required value="${esc(editIt?.surnames || '')}" placeholder="Напр.: Солтис, Сулим, Коваль" class="w-full px-3 py-2 rounded-xl border border-borderwarm bg-white text-sm focus:outline-none focus:border-burgundy" />
+                </div>
+                <div>
+                  <label class="block text-[11px] font-bold uppercase text-muted mb-1">Село (необов’язково — порожнє для всіх сіл)</label>
+                  <input id="fb-t-village" type="text" value="${esc(editIt?.village || '')}" placeholder="Напр.: Липник" class="w-full px-3 py-2 rounded-xl border border-borderwarm bg-white text-sm focus:outline-none focus:border-burgundy" />
+                </div>
+              </div>
+              <div>
+                <label class="block text-[11px] font-bold uppercase text-muted mb-1">Короткий опис (1–2 речення, необов’язково)</label>
+                <input id="fb-t-desc" type="text" value="${esc(editIt?.description || '')}" placeholder="Про що саме це обговорення, які роки або деталі знайдено..." class="w-full px-3 py-2 rounded-xl border border-borderwarm bg-white text-sm focus:outline-none focus:border-burgundy" />
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <button type="submit" class="px-4 py-2 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy/90 transition-colors">${editIt ? 'Зберегти зміни' : '+ Додати тему з Facebook'}</button>
+                ${editIt ? '<button type="button" id="fb-t-cancel-edit" class="px-3 py-2 rounded-xl border border-borderwarm bg-white text-xs font-semibold text-muted hover:text-ink">Скасувати</button>' : ''}
+              </div>
+            </form>
+          </div>
+
+          <!-- БЛОК 3: СПИСОК ЗБЕРЕЖЕНИХ ТЕМ -->
+          <div class="space-y-2.5">
+            ${items.length ? items.map(it => `
+              <div class="bg-white rounded-2xl border border-borderwarm p-4 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div class="space-y-1 min-w-0">
+                  <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
+                    <span class="font-mono text-muted">#${it.id}</span>
+                    <span class="px-2 py-0.5 rounded-full bg-parchment border border-borderwarm font-semibold text-ink">${esc(it.surnames)}</span>
+                    ${it.village ? `<span class="px-2 py-0.5 rounded-full bg-sageLight text-sage font-semibold">${esc(it.village)}</span>` : '<span class="text-muted">Усі села</span>'}
+                  </div>
+                  <p class="font-serif font-bold text-ink text-base">${esc(it.title)}</p>
+                  ${it.description ? `<p class="text-xs text-muted">${esc(it.description)}</p>` : ''}
+                  <a href="${esc(it.url)}" target="_blank" rel="noopener noreferrer" class="text-xs text-sage hover:underline truncate block">${esc(it.url)}</a>
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                  <button type="button" data-fb-edit="${it.id}" class="fb-edit-btn px-3 py-1.5 rounded-xl border border-borderwarm bg-white text-xs font-semibold text-ink hover:border-burgundy">Редагувати</button>
+                  <button type="button" data-fb-del="${it.id}" class="fb-del-btn px-3 py-1.5 rounded-xl border border-borderwarm bg-white text-xs font-semibold text-burgundy hover:bg-burgundyLight">Видалити</button>
+                </div>
+              </div>
+            `).join('') : '<div class="bg-white rounded-2xl border border-borderwarm p-8 text-center text-sm text-muted">Поки що не додано жодної теми з Facebook-групи.</div>'}
+          </div>
         </div>
       `;
     }
@@ -4862,11 +5201,13 @@ ${_shareCtx.url}`;
       if (!a.key) return;
       a.error = '';
       try {
-        const [res, mRes] = await Promise.all([
+        const [res, mRes, fbRes] = await Promise.all([
           apiGetAdmin(`reports?status=${encodeURIComponent(a.status || 'all')}`, a.key),
-          apiGetAdmin(`messages?status=${encodeURIComponent(a.msgStatus || 'all')}`, a.key)
+          apiGetAdmin(`messages?status=${encodeURIComponent(a.msgStatus || 'all')}`, a.key),
+          apiGetAdmin('admin/fb-topics', a.key).catch(() => ({ items: [] }))
         ]);
         a.items = res.items || [];
+        a.fbTopics = fbRes?.items || [];
         a.counts = res.counts || { all: 0, new: 0, in_progress: 0, fixed: 0, rejected: 0 };
         a.messages = mRes.items || [];
         a.msgCounts = mRes.counts || { all: 0, new: 0, replied: 0, archived: 0 };
@@ -4874,6 +5215,11 @@ ${_shareCtx.url}`;
         if (!state.library.loaded) { try { const lr = await apiGet('library?limit=200'); state.library.items = lr.items || []; state.library.counts = lr.counts || { all: state.library.items.length }; state.library.loaded = true; } catch (_) {} }
         if (a.tab === 'analytics' || !a.analytics.data) { apiGetAdmin(`admin/analytics?days=${a.analytics.days || 30}`, a.key).then(r => { a.analytics.data = r; if (state.route === 'admin') { document.getElementById('app-root').innerHTML = renderAdminPage(); bindAdminEvents(); lucide.createIcons(); if (a.tab === 'analytics') initAdminAnalyticsChart(); } }).catch(() => {}); }
         sessionStorage.setItem('kv_admin_key', a.key);
+        if (a.fbImportPendingPosts && a.fbImportPendingPosts.length && !a.fbImportLoading) {
+          const pending = a.fbImportPendingPosts.slice();
+          a.fbImportPendingPosts = [];
+          setTimeout(() => runFbTopicsAiAnalyze({ posts: pending }), 50);
+        }
       } catch (err) {
         a.loaded = false;
         a.error = err.message || 'Помилка доступу';
@@ -4957,6 +5303,47 @@ ${_shareCtx.url}`;
         lucide.createIcons();
         initAdminAnalyticsChart();
       });
+      document.getElementById('admin-fb-topic-form')?.addEventListener('submit', async e => {
+        e.preventDefault();
+        const payload = {
+          id: state.admin.fbEditId || 0,
+          title: document.getElementById('fb-t-title')?.value.trim() || '',
+          url: document.getElementById('fb-t-url')?.value.trim() || '',
+          surnames: document.getElementById('fb-t-surnames')?.value.trim() || '',
+          village: document.getElementById('fb-t-village')?.value.trim() || '',
+          description: document.getElementById('fb-t-desc')?.value.trim() || ''
+        };
+        try {
+          const res = await apiPost('admin/fb-topics/save', payload, { 'X-Admin-Key': state.admin.key });
+          state.admin.fbTopics = res.items || [];
+          state.admin.fbEditId = 0;
+          showToast('Тему з Facebook збережено');
+          document.getElementById('app-root').innerHTML = renderAdminPage();
+          bindAdminEvents(); lucide.createIcons();
+        } catch (err) { showToast(err.message || 'Помилка збереження'); }
+      });
+      document.getElementById('fb-t-cancel-edit')?.addEventListener('click', () => {
+        state.admin.fbEditId = 0;
+        document.getElementById('app-root').innerHTML = renderAdminPage();
+        bindAdminEvents(); lucide.createIcons();
+      });
+      document.querySelectorAll('.fb-edit-btn').forEach(b => b.addEventListener('click', () => {
+        state.admin.fbEditId = Number(b.dataset.fbEdit || 0);
+        document.getElementById('app-root').innerHTML = renderAdminPage();
+        bindAdminEvents(); lucide.createIcons();
+      }));
+      document.querySelectorAll('.fb-del-btn').forEach(b => b.addEventListener('click', async () => {
+        const id = Number(b.dataset.fbDel || 0);
+        if (!id || !confirm('Видалити цю тему Facebook?')) return;
+        try {
+          const res = await apiPost('admin/fb-topics/delete', { id }, { 'X-Admin-Key': state.admin.key });
+          state.admin.fbTopics = res.items || [];
+          if (state.admin.fbEditId === id) state.admin.fbEditId = 0;
+          showToast('Тему видалено');
+          document.getElementById('app-root').innerHTML = renderAdminPage();
+          bindAdminEvents(); lucide.createIcons();
+        } catch (err) { showToast(err.message || 'Помилка видалення'); }
+      }));
       document.getElementById('admin-ai-limits-form')?.addEventListener('submit', async e => {
         e.preventDefault();
         const userDailyLimit = parseInt(document.getElementById('admin-ai-user-limit')?.value || '15', 10);
@@ -6994,6 +7381,7 @@ ${_shareCtx.url}`;
       });
       document.getElementById('open-myheritage-btn')?.addEventListener('click', openMyHeritageModal);
       if (state.personTab === 'ai') bindPersonAiEvents();
+      ensurePersonFbTopics();
       document.querySelectorAll('.person-tree-status-btn').forEach(btn => btn.addEventListener('click', () => {
         setCurrentPersonTreeStatus(btn.dataset.treeSt || '');
       }));
@@ -7147,6 +7535,16 @@ ${_shareCtx.url}`;
         state.library.targetId = parseInt(h.split('/')[1] || '0', 10) || 0;
         state.library.cat = 'all';
         state.library.q = '';
+      }
+      else if (h === 'admin/fb-import') {
+        state.route = 'admin';
+        state.admin.tab = 'fbtopics';
+        state.admin.fbImportWaiting = true;
+        try {
+          if (window.opener && !window.opener.closed) {
+            window.opener.postMessage({ type: 'KV_FB_IMPORT_READY' }, '*');
+          }
+        } catch (_) {}
       }
       else if (['home', 'search', 'family', 'births', 'marriages', 'deaths', 'graves', 'villages', 'library', 'about', 'admin', 'cabinet'].includes(h)) {
         state.route = h;
