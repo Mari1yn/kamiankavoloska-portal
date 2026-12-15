@@ -1906,10 +1906,11 @@ async function callGeminiApi(env, opts) {
       resp = await runAttempt(activeModel, false);
     }
   }
-  // Якщо обрана модель 404 — пробуємо актуальні запасні моделі
+  // Якщо обрана модель 404 або тимчасово перевантажена (503/429/500) — автоматично перемикаємося на запасну модель
   const fallbacks = ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-flash-latest'].filter(m => m !== activeModel);
   for (const fb of fallbacks) {
-    if (resp.status !== 404) break;
+    if (![404, 429, 500, 502, 503, 504].includes(resp.status)) break;
+    if (resp.status !== 404) await new Promise(r => setTimeout(r, 400));
     activeModel = fb;
     resp = await runAttempt(activeModel, false);
   }

@@ -4994,6 +4994,7 @@ ${_shareCtx.url}`;
     async function runFbTopicsAiAnalyze(payload) {
       const a = state.admin;
       if (!a.key) return;
+      a.fbImportLastPayload = payload;
       a.fbImportLoading = true;
       a.fbImportError = '';
       a.fbImportWaiting = false;
@@ -5083,7 +5084,10 @@ ${_shareCtx.url}`;
             ` : ''}
 
             ${a.fbImportError ? `
-              <div class="p-3 rounded-xl bg-burgundyLight/60 border border-burgundy/30 text-xs text-burgundy">${esc(a.fbImportError)}</div>
+              <div class="p-3 rounded-xl bg-burgundyLight/60 border border-burgundy/30 text-xs text-burgundy flex flex-wrap items-center justify-between gap-2">
+                <span>${esc(a.fbImportError)}</span>
+                ${a.fbImportLastPayload ? '<button type="button" id="fb-retry-analyze-btn" class="px-3 py-1.5 rounded-lg bg-burgundy text-white text-xs font-semibold hover:bg-burgundy/90 shrink-0">Повторити ШІ-розбір</button>' : ''}
+              </div>
             ` : ''}
 
             ${a.fbImportStats && !a.fbImportLoading ? `
@@ -5325,6 +5329,9 @@ ${_shareCtx.url}`;
         const url = document.getElementById('fb-paste-url')?.value.trim() || '';
         if (!rawText) return;
         await runFbTopicsAiAnalyze({ rawText, url });
+      });
+      document.getElementById('fb-retry-analyze-btn')?.addEventListener('click', () => {
+        if (state.admin.fbImportLastPayload) runFbTopicsAiAnalyze(state.admin.fbImportLastPayload);
       });
       document.getElementById('fb-clear-cands-btn')?.addEventListener('click', () => {
         state.admin.fbImportCandidates = [];
