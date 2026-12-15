@@ -1865,7 +1865,7 @@ async function callGeminiApi(env, opts) {
     if (opts.jsonMode) {
       genCfg.responseMimeType = 'application/json';
     }
-    if (useThinkingZero && /2\.5-flash/i.test(modelName) && !opts.enableThinking) {
+    if (useThinkingZero && /(2\.5|3\.5)-flash/i.test(modelName) && !opts.enableThinking) {
       genCfg.thinkingConfig = { thinkingBudget: 0 };
     }
     const payload = {
@@ -1877,7 +1877,7 @@ async function callGeminiApi(env, opts) {
     }
 
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 24000);
+    const timer = setTimeout(() => ctrl.abort(), 35000);
     try {
       return await fetch(endpoint, {
         method: 'POST',
@@ -1887,7 +1887,7 @@ async function callGeminiApi(env, opts) {
       });
     } catch (fetchErr) {
       const e = new Error(fetchErr?.name === 'AbortError'
-        ? 'Google Gemini API відповідав занадто довго (>24 сек). Спробуйте натиснути ще раз.'
+        ? 'Google Gemini API відповідав занадто довго (>35 сек). Спробуйте натиснути ще раз.'
         : `Помилка з’єднання з Gemini API: ${fetchErr?.message || fetchErr}`);
       e.status = 422;
       throw e;

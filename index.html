@@ -4996,38 +4996,85 @@ ${_shareCtx.url}`;
       if (!a.key) return;
       a.fbImportLastPayload = payload;
       a.fbImportLoading = true;
+      a.fbImportProgress = '';
       a.fbImportError = '';
       a.fbImportWaiting = false;
-      if (state.route === 'admin') {
-        document.getElementById('app-root').innerHTML = renderAdminPage();
-        bindAdminEvents();
-        lucide.createIcons();
-      }
-      try {
-        const res = await apiPost('admin/fb-topics/analyze', payload, { 'X-Admin-Key': a.key });
-        a.fbImportCandidates = (res.candidates || []).map((c, i) => ({ ...c, _checked: true, _cid: Date.now() + i }));
-        a.fbImportStats = {
-          analyzedCount: res.analyzedCount || 0,
-          skippedDuplicates: res.skippedDuplicates || 0,
-          ignoredCount: res.ignoredCount || 0,
-          message: res.message || ''
-        };
-        a.fbImportPendingPosts = [];
-        if (a.fbImportCandidates.length) {
-          showToast(`ШІ виділив ${a.fbImportCandidates.length} родових тем — перевірте і збережіть`);
-        } else {
-          showToast(res.message || 'Нових родових тем не знайдено');
-        }
-      } catch (err) {
-        a.fbImportError = err.message || 'Помилка ШІ-аналізу';
-        showToast(a.fbImportError);
-      } finally {
-        a.fbImportLoading = false;
+      a.fbImportCandidates = [];
+      a.fbImportStats = null;
+
+      const rerender = () => {
         if (state.route === 'admin') {
           document.getElementById('app-root').innerHTML = renderAdminPage();
           bindAdminEvents();
           lucide.createIcons();
         }
+      };
+
+      // Розпаковуємо пости (якщо прийшов масив або JSON з буфера) і ріжемо по 5 штук, щоб кожен ШІ-запит летів за 2–5 сек
+      let postsList = Array.isArray(payload?.posts) ? payload.posts : null;
+      if (!postsList && payload?.rawText) {
+        const rt = String(payload.rawText || '').trim();
+        if (rt.startsWith('{') || rt.startsWith('[')) {
+          try {
+            const j = JSON.parse(rt);
+            if (Array.isArray(j?.posts)) postsList = j.posts;
+            else if (Array.isArray(j)) postsList = j;
+          } catch (_) {}
+        }
+      }
+
+      const batches = [];
+      if (postsList && postsList.length > 5) {
+        for (let i = 0; i < postsList.length; i += 5) {
+          batches.push({ posts: postsList.slice(i, i + 5) });
+        }
+      } else {
+        batches.push(postsList ? { posts: postsList } : payload);
+      }
+
+      let totalAnalyzed = 0, totalSkipped = 0, totalIgnored = 0, lastMsg = '';
+      const errors = [];
+      rerender();
+
+      try {
+        for (let bi = 0; bi < batches.length; bi++) {
+          a.fbImportProgress = batches.length > 1
+            ? `ШІ аналізує пачку ${bi + 1} із ${batches.length}...`
+            : 'ШІ аналізує зібрані пости...';
+          rerender();
+          try {
+            const res = await apiPost('admin/fb-topics/analyze', batches[bi], { 'X-Admin-Key': a.key });
+            const newCands = (res.candidates || []).map((c, i) => ({ ...c, _checked: true, _cid: Date.now() + bi * 100 + i }));
+            a.fbImportCandidates = a.fbImportCandidates.concat(newCands);
+            totalAnalyzed += Number(res.analyzedCount || 0);
+            totalSkipped += Number(res.skippedDuplicates || 0);
+            totalIgnored += Number(res.ignoredCount || 0);
+            if (res.message) lastMsg = res.message;
+            a.fbImportStats = {
+              analyzedCount: totalAnalyzed,
+              skippedDuplicates: totalSkipped,
+              ignoredCount: totalIgnored,
+              message: totalAnalyzed ? '' : lastMsg
+            };
+          } catch (err) {
+            errors.push(err.message || 'Помилка ШІ-аналізу');
+          }
+        }
+        a.fbImportPendingPosts = [];
+        if (errors.length && !a.fbImportCandidates.length) {
+          a.fbImportError = errors[0];
+          showToast(a.fbImportError);
+        } else if (errors.length) {
+          a.fbImportError = `Частина постів не обробилась (${errors[0]}), але вже знайдено ${a.fbImportCandidates.length} тем нижче.`;
+        } else if (a.fbImportCandidates.length) {
+          showToast(`ШІ виділив ${a.fbImportCandidates.length} родових тем — перевірте і збережіть`);
+        } else {
+          showToast(lastMsg || 'Нових родових тем не знайдено');
+        }
+      } finally {
+        a.fbImportLoading = false;
+        a.fbImportProgress = '';
+        rerender();
       }
     }
 
@@ -5079,7 +5126,7 @@ ${_shareCtx.url}`;
             ${a.fbImportLoading ? `
               <div class="p-4 rounded-xl bg-parchment border border-borderwarm text-xs text-ink flex items-center gap-2.5">
                 <i data-lucide="loader-2" class="w-4 h-4 text-burgundy animate-spin shrink-0"></i>
-                <span>ШІ аналізує зібрані пости: виділяє родові обговорення, нормалізує прізвища й села та відсіює дублікати...</span>
+                <span>${esc(a.fbImportProgress || 'ШІ аналізує зібрані пости: виділяє родові обговорення, нормалізує прізвища й села та відсіює дублікати...')}</span>
               </div>
             ` : ''}
 
