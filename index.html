@@ -400,7 +400,7 @@
       myUnreadReports: [],
       library: { items: [], counts: { all: 0 }, featured: [], loaded: false, cat: 'all', q: '', targetId: 0 },
       treeError: '',
-      admin: { key: sessionStorage.getItem('kv_admin_key') || '', tab: 'reports', status: 'all', items: [], counts: { all: 0, new: 0, in_progress: 0, fixed: 0, rejected: 0 }, msgStatus: 'all', messages: [], msgCounts: { all: 0, new: 0, replied: 0, archived: 0 }, analytics: { data: null, loading: false, error: '', days: 30, cfSaving: false, showCfSetup: false, showOnlineList: false }, loaded: false, error: '' },
+      admin: { key: sessionStorage.getItem('kv_admin_key') || '', tab: 'reports', libCat: 'all', libSort: 'newest', status: 'all', items: [], counts: { all: 0, new: 0, in_progress: 0, fixed: 0, rejected: 0 }, msgStatus: 'all', messages: [], msgCounts: { all: 0, new: 0, replied: 0, archived: 0 }, analytics: { data: null, loading: false, error: '', days: 30, cfSaving: false, showCfSetup: false, showOnlineList: false }, loaded: false, error: '' },
       personTab: 'timeline',
 
       // Стан глобального пошуку особи
@@ -4330,18 +4330,70 @@ ${_shareCtx.url}`;
             </div>
           </div>
 
-          ${a.tab === 'analytics' ? renderAdminAnalyticsHtml() : (a.tab === 'library' ? `
-            <div class="bg-white rounded-2xl border border-borderwarm p-4 sm:p-5 shadow-sm flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h2 class="font-serif text-lg font-bold text-ink">Керування Бібліотекою та новинами</h2>
-                <p class="text-xs text-muted">Усі матеріали з позначкою «На головній» автоматично з’являються у блоці новин на стартовій сторінці.</p>
+          ${a.tab === 'analytics' ? renderAdminAnalyticsHtml() : (a.tab === 'library' ? (() => {
+            const allLib = state.library.items || [];
+            const catCur = a.libCat || 'all';
+            const sortCur = a.libSort || 'newest';
+            let filtered = catCur === 'all' ? [...allLib] : allLib.filter(it => it.category === catCur);
+            filtered.sort((x, y) => {
+              if (sortCur === 'newest') {
+                const dx = String(x.created_at || '');
+                const dy = String(y.created_at || '');
+                if (dy !== dx) return dy.localeCompare(dx);
+                return Number(y.id || 0) - Number(x.id || 0);
+              }
+              if (sortCur === 'oldest') {
+                const dx = String(x.created_at || '');
+                const dy = String(y.created_at || '');
+                if (dx !== dy) return dx.localeCompare(dy);
+                return Number(x.id || 0) - Number(y.id || 0);
+              }
+              if (sortCur === 'category') {
+                const cx = (LIB_CAT_MAP[x.category]?.label || x.category || '');
+                const cy = (LIB_CAT_MAP[y.category]?.label || y.category || '');
+                const cmp = cx.localeCompare(cy, 'uk');
+                return cmp !== 0 ? cmp : Number(y.id || 0) - Number(x.id || 0);
+              }
+              if (sortCur === 'title') {
+                return String(x.title || '').localeCompare(String(y.title || ''), 'uk');
+              }
+              // pinned (як на сайті)
+              const px = x.is_pinned ? 1 : 0;
+              const py = y.is_pinned ? 1 : 0;
+              return py !== px ? py - px : Number(y.id || 0) - Number(x.id || 0);
+            });
+            return `
+            <div class="bg-white rounded-2xl border border-borderwarm p-4 sm:p-5 shadow-sm space-y-3.5">
+              <div class="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 class="font-serif text-lg font-bold text-ink">Керування Бібліотекою та новинами</h2>
+                  <p class="text-xs text-muted">Усі матеріали з позначкою «На головній» автоматично з’являються у блоці новин на стартовій сторінці.</p>
+                </div>
+                <button type="button" id="admin-lib-add-btn" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy/90">
+                  <i data-lucide="plus" class="w-4 h-4"></i>Додати матеріал / статтю / новину
+                </button>
               </div>
-              <button type="button" id="admin-lib-add-btn" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy/90">
-                <i data-lucide="plus" class="w-4 h-4"></i>Додати матеріал / статтю / новину
-              </button>
+              <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pt-3 border-t border-borderwarm/70">
+                <div class="flex flex-wrap gap-1.5">
+                  ${LIB_CATS.map(c => {
+                    const cnt = c.id === 'all' ? allLib.length : allLib.filter(x => x.category === c.id).length;
+                    return `<button type="button" data-alib-cat="${c.id}" class="admin-lib-cat-btn px-2.5 py-1 rounded-xl text-xs font-semibold border border-borderwarm ${catCur === c.id ? 'pill-active' : 'bg-parchment/60 text-ink hover:border-burgundy'}">${esc(c.label)} (${cnt})</button>`;
+                  }).join('')}
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                  <label for="admin-lib-sort" class="text-xs font-semibold text-muted">Сортування:</label>
+                  <select id="admin-lib-sort" class="px-3 py-1.5 rounded-xl border border-borderwarm bg-white text-xs font-semibold text-ink focus:outline-none focus:border-burgundy">
+                    <option value="newest" ${sortCur === 'newest' ? 'selected' : ''}>Спочатку найновіші</option>
+                    <option value="oldest" ${sortCur === 'oldest' ? 'selected' : ''}>Спочатку найстаріші</option>
+                    <option value="pinned" ${sortCur === 'pinned' ? 'selected' : ''}>Закріплені зверху (як на сайті)</option>
+                    <option value="category" ${sortCur === 'category' ? 'selected' : ''}>За категорією (А–Я)</option>
+                    <option value="title" ${sortCur === 'title' ? 'selected' : ''}>За назвою (А–Я)</option>
+                  </select>
+                </div>
+              </div>
             </div>
             <div class="space-y-2.5">
-              ${(state.library.items || []).map(it => {
+              ${filtered.length ? filtered.map(it => {
                 const catInfo = LIB_CAT_MAP[it.category] || { label: it.category };
                 return `
                   <div class="bg-white rounded-2xl border border-borderwarm p-4 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -4352,6 +4404,7 @@ ${_shareCtx.url}`;
                         ${it.is_featured ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-sageLight text-sage">На головній</span>' : ''}
                         ${it.is_pinned ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-ochreLight text-ochre">Закріплено</span>' : ''}
                         ${it.years ? `<span class="text-[11px] font-mono text-muted">${esc(it.years)}</span>` : ''}
+                        ${it.created_at ? `<span class="text-[11px] text-muted">· ${esc(fmtLibDate(it.created_at))}</span>` : ''}
                       </div>
                       <p class="text-sm font-bold text-ink">${esc(it.title)}</p>
                       ${it.url ? `<a href="${esc(it.url)}" target="_blank" rel="noopener" class="text-xs text-sage hover:underline break-all">${esc(it.url)}</a>` : ''}
@@ -4362,9 +4415,9 @@ ${_shareCtx.url}`;
                     </div>
                   </div>
                 `;
-              }).join('')}
-            </div>
-          ` : (a.tab === 'messages' ? `
+              }).join('') : '<div class="bg-white rounded-2xl border border-borderwarm p-8 text-center text-sm text-muted">У цій категорії ще немає матеріалів.</div>'}
+            </div>`;
+          })() : (a.tab === 'messages' ? `
             <div class="flex flex-wrap gap-1.5">
               ${[['all', `Усі (${a.msgCounts.all})`], ['new', `Нові (${a.msgCounts.new})`], ['replied', `Відповів (${a.msgCounts.replied})`], ['archived', `Архів (${a.msgCounts.archived})`]].map(([st, lab]) => `
                 <button type="button" data-amst="${st}" class="admin-mst-tab px-3.5 py-1.5 rounded-xl text-xs font-semibold border border-borderwarm ${a.msgStatus === st ? 'pill-active' : 'bg-white text-ink hover:border-burgundy'}">${lab}</button>
@@ -4528,6 +4581,18 @@ ${_shareCtx.url}`;
       });
       document.getElementById('admin-refresh')?.addEventListener('click', () => loadAdminReports());
       document.getElementById('admin-lib-add-btn')?.addEventListener('click', () => openLibraryEditorModal(null));
+      document.querySelectorAll('.admin-lib-cat-btn').forEach(btn => btn.addEventListener('click', () => {
+        state.admin.libCat = btn.dataset.alibCat || 'all';
+        document.getElementById('app-root').innerHTML = renderAdminPage();
+        bindAdminEvents();
+        lucide.createIcons();
+      }));
+      document.getElementById('admin-lib-sort')?.addEventListener('change', e => {
+        state.admin.libSort = e.target.value || 'newest';
+        document.getElementById('app-root').innerHTML = renderAdminPage();
+        bindAdminEvents();
+        lucide.createIcons();
+      });
       document.querySelectorAll('.lib-edit-btn').forEach(btn => btn.addEventListener('click', () => openLibraryEditorModal(Number(btn.dataset.libEdit))));
       document.querySelectorAll('.lib-del-btn').forEach(btn => btn.addEventListener('click', async () => {
         const id = Number(btn.dataset.libDel);
