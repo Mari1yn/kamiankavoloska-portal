@@ -140,8 +140,8 @@
           <button type="button" data-route="about" class="nav-btn px-2.5 py-2 rounded-lg text-sm font-medium transition-colors">Про проєкт</button>
       </nav>
 
-      <div class="flex items-center gap-2">
-        <div id="auth-header-slot" class="flex items-center gap-1.5"></div>
+      <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <div id="auth-header-slot" class="flex items-center gap-1.5 shrink-0"></div>
         <button id="header-search-btn" type="button" class="lg:hidden inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-ivory text-ink border border-borderwarm">
           <i data-lucide="search" class="w-3.5 h-3.5 text-burgundy"></i>
           <span>Пошук</span>
@@ -195,17 +195,19 @@
   <div id="report-feedback-popup" class="fixed bottom-4 right-4 left-4 sm:left-auto z-50 hidden max-w-md w-auto sm:w-full"></div>
 
   <footer class="border-t border-borderwarm bg-white/80 mt-10">
-    <div class="max-w-[1440px] mx-auto px-4 sm:px-6 py-5 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-muted">
-      <span>kamiankavoloska.org · Генеалогічний портал парафії Кам'янка Волоська (1784–1938)</span>
-      <span>Працює на Cloudflare Pages + D1 (SQLite FTS5)</span>
+    <div class="max-w-[1440px] mx-auto px-4 sm:px-6 py-5 space-y-3 text-xs text-muted">
+      <div class="flex flex-col sm:flex-row items-center justify-between gap-1.5 text-center sm:text-left">
+        <span class="leading-relaxed"><strong class="text-ink/85 font-semibold">kamiankavoloska.org</strong> · Генеалогічний портал парафії Кам'янка Волоська (1784–1938)</span>
+        <span class="text-[11px] text-muted/80">Працює на Cloudflare Pages + D1 (SQLite FTS5)</span>
+      </div>
+      <div class="pt-3 border-t border-borderwarm/60 flex flex-col sm:flex-row items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center justify-center sm:justify-start gap-x-5 gap-y-2">
+          <a href="https://www.facebook.com/groups/448332028280505" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 font-medium text-ink/80 hover:text-burgundy transition-colors"><i data-lucide="users" class="w-3.5 h-3.5 text-burgundy"></i>Спільнота у Facebook</a>
+          <a href="mailto:info@kamiankavoloska.org" class="inline-flex items-center gap-1.5 font-medium text-ink/80 hover:text-burgundy transition-colors"><i data-lucide="mail" class="w-3.5 h-3.5 text-burgundy"></i>info@kamiankavoloska.org</a>
+        </div>
+        <button id="footer-admin-btn" type="button" class="text-[11px] text-muted/70 hover:text-burgundy inline-flex items-center gap-1 transition-colors"><i data-lucide="shield" class="w-3 h-3"></i>Панель адміністратора</button>
+      </div>
     </div>
-    <div class="max-w-[1440px] mx-auto px-4 sm:px-6 pb-4 flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
-    <div class="flex flex-wrap items-center gap-4">
-      <a href="https://www.facebook.com/groups/448332028280505" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 font-medium text-ink/80 hover:text-burgundy transition-colors"><i data-lucide="users" class="w-3.5 h-3.5 text-burgundy"></i>Спільнота у Facebook</a>
-      <a href="mailto:info@kamiankavoloska.org" class="inline-flex items-center gap-1.5 font-medium text-ink/80 hover:text-burgundy transition-colors"><i data-lucide="mail" class="w-3.5 h-3.5 text-burgundy"></i>info@kamiankavoloska.org</a>
-    </div>
-    <button id="footer-admin-btn" type="button" class="text-[11px] text-muted/65 hover:text-burgundy inline-flex items-center gap-1"><i data-lucide="shield" class="w-3 h-3"></i>Панель адміністратора</button>
-  </div>
   </footer>
 
 
@@ -2361,20 +2363,22 @@
                   <p class="text-sm text-muted">${esc(display.village || '—')}${display.house ? `, буд. №${esc(display.house)}` : ''} · ${esc(display.birthDate || '?')} — ${esc(display.deathDate || '?')}</p>
                 </div>
               </div>
-              <div class="self-start flex flex-wrap items-center gap-2">
-                <button id="toggle-bookmark-btn" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-semibold transition-colors ${state.cardCabinet.bookmark ? 'bg-ochreLight border-ochre/50 text-ochre' : 'bg-parchment border-borderwarm text-ink hover:border-ochre hover:text-ochre'}"><i data-lucide="star" class="w-3.5 h-3.5 ${state.cardCabinet.bookmark ? 'fill-current' : ''}"></i>${state.cardCabinet.bookmark ? 'В обраному' : 'В обране'}</button>
-                <button id="open-myheritage-btn" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-parchment border border-borderwarm text-ink text-xs font-semibold hover:border-sage hover:text-sage transition-colors"><i data-lucide="git-branch" class="w-3.5 h-3.5 text-sage"></i>В MyHeritage / GEDCOM</button>
-                <button id="open-report-error-btn" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-parchment border border-borderwarm text-ink text-xs font-semibold hover:border-burgundy hover:text-burgundy transition-colors"><i data-lucide="flag" class="w-3.5 h-3.5 text-burgundy"></i>Знайшли помилку?</button>
-                <button id="copy-person-cite" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy/90 transition-colors"><i data-lucide="share-2" class="w-3.5 h-3.5"></i>Поділитися</button>
+              <div class="self-stretch sm:self-start grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
+                <button id="toggle-bookmark-btn" type="button" class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-semibold transition-colors ${state.cardCabinet.bookmark ? 'bg-ochreLight border-ochre/50 text-ochre' : 'bg-parchment border-borderwarm text-ink hover:border-ochre hover:text-ochre'}"><i data-lucide="star" class="w-3.5 h-3.5 shrink-0 ${state.cardCabinet.bookmark ? 'fill-current' : ''}"></i><span>${state.cardCabinet.bookmark ? 'В обраному' : 'В обране'}</span></button>
+                <button id="open-myheritage-btn" type="button" class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-parchment border border-borderwarm text-ink text-xs font-semibold hover:border-sage hover:text-sage transition-colors"><i data-lucide="git-branch" class="w-3.5 h-3.5 text-sage shrink-0"></i><span class="truncate">В MyHeritage</span></button>
+                <button id="open-report-error-btn" type="button" class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-parchment border border-borderwarm text-ink text-xs font-semibold hover:border-burgundy hover:text-burgundy transition-colors"><i data-lucide="flag" class="w-3.5 h-3.5 text-burgundy shrink-0"></i><span>Помилка?</span></button>
+                <button id="copy-person-cite" type="button" class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy/90 transition-colors"><i data-lucide="share-2" class="w-3.5 h-3.5 shrink-0"></i><span>Поділитися</span></button>
               </div>
             </div>
-            <div class="px-5 sm:px-7 py-2.5 border-t border-borderwarm/70 bg-parchment/45 flex flex-wrap items-center gap-2">
-              <span class="text-[11px] font-semibold uppercase tracking-wide text-muted mr-1">Моє дерево:</span>
-              ${TREE_STATUSES.map(ts => {
-                const isAct = (state.cardCabinet.bookmark?.tree_status || '') === ts.key;
-                return `<button type="button" data-tree-st="${ts.key}" class="person-tree-status-btn inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11.5px] font-semibold transition-colors ${isAct ? ts.active : 'bg-white border-borderwarm text-ink hover:border-burgundy'}">${esc(ts.label)}</button>`;
-              }).join('')}
-              ${!state.auth.user ? '<span class="text-[11px] text-muted ml-auto">Увійдіть через Google, щоб зберігати статус</span>' : ''}
+            <div class="px-5 sm:px-7 py-3 border-t border-borderwarm/70 bg-parchment/45 flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2">
+              <span class="text-[11px] font-semibold uppercase tracking-wide text-muted sm:mr-1">Моє дерево:</span>
+              <div class="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
+                ${TREE_STATUSES.map(ts => {
+                  const isAct = (state.cardCabinet.bookmark?.tree_status || '') === ts.key;
+                  return `<button type="button" data-tree-st="${ts.key}" class="person-tree-status-btn inline-flex items-center justify-center gap-1 px-2.5 py-1.5 sm:py-1 rounded-lg border text-[11.5px] font-semibold transition-colors ${isAct ? ts.active : 'bg-white border-borderwarm text-ink hover:border-burgundy'}">${esc(ts.label)}</button>`;
+                }).join('')}
+              </div>
+              ${!state.auth.user ? '<span class="text-[11px] text-muted sm:ml-auto">Увійдіть через Google, щоб зберігати статус</span>' : ''}
             </div>
           </section>
           <nav class="bg-white rounded-xl border border-borderwarm px-2 flex overflow-x-auto">
@@ -2754,19 +2758,21 @@
 
       return `
         <div class="max-w-5xl mx-auto space-y-5">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <button type="button" id="ev-back-btn" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-white border border-borderwarm text-xs font-semibold text-ink hover:border-burgundy">
-              <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i>Назад
-            </button>
-            <div class="flex flex-wrap items-center gap-2">
-              <button type="button" id="ev-myheritage-btn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-parchment border border-borderwarm text-xs font-semibold text-ink hover:border-sage hover:text-sage transition-colors">
-                <i data-lucide="git-branch" class="w-3.5 h-3.5 text-sage"></i>В MyHeritage
+          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+            <div class="flex items-center justify-between gap-2 sm:contents">
+              <button type="button" id="ev-back-btn" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-white border border-borderwarm text-xs font-semibold text-ink hover:border-burgundy sm:order-1">
+                <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i>Назад
               </button>
-              <button type="button" id="ev-copy-link-btn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy/90 transition-colors">
+              <button type="button" id="ev-copy-link-btn" class="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy/90 transition-colors sm:order-3">
                 <i data-lucide="share-2" class="w-3.5 h-3.5"></i>Поділитися
               </button>
-              <button type="button" id="ev-report-btn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-borderwarm text-xs font-semibold text-burgundy hover:bg-burgundyLight/50">
-                <i data-lucide="flag" class="w-3.5 h-3.5"></i>Знайшли помилку?
+            </div>
+            <div class="grid grid-cols-2 sm:flex sm:items-center gap-2 sm:order-2 sm:ml-auto">
+              <button type="button" id="ev-myheritage-btn" class="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl bg-parchment border border-borderwarm text-xs font-semibold text-ink hover:border-sage hover:text-sage transition-colors">
+                <i data-lucide="git-branch" class="w-3.5 h-3.5 text-sage shrink-0"></i><span>В MyHeritage</span>
+              </button>
+              <button type="button" id="ev-report-btn" class="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-borderwarm text-xs font-semibold text-burgundy hover:bg-burgundyLight/50">
+                <i data-lucide="flag" class="w-3.5 h-3.5 shrink-0"></i><span>Знайшли помилку?</span>
               </button>
             </div>
           </div>
@@ -3565,7 +3571,7 @@
         if (activeMhMode === 'person') state.cardCabinet.bookmark = res.bookmark || null;
         state.cabinet.loaded = false;
         closeMyHeritageModal();
-        showToast('Позначено як «✓ Додано в дерево»!');
+        showToast('Позначено як «Додано в дерево»!');
         if (state.route === 'person') {
           document.getElementById('app-root').innerHTML = renderPersonPage();
           bindPersonEvents();
@@ -5583,7 +5589,7 @@ ${_shareCtx.url}`;
     const CABINET_TAGS = ['Лінія батька', 'Лінія матері', 'Рідня / свідки', 'Перевірити', 'Інше'];
     const TREE_STATUSES = [
       { key: 'to_add', label: 'Додати в дерево', badge: 'bg-ochreLight text-ochre border-ochre/45', active: 'bg-ochre text-white border-ochre' },
-      { key: 'in_tree', label: '✓ Додано в дерево', badge: 'bg-sageLight text-sage border-sage/45', active: 'bg-sage text-white border-sage' },
+      { key: 'in_tree', label: 'Додано в дерево', badge: 'bg-sageLight text-sage border-sage/45', active: 'bg-sage text-white border-sage' },
       { key: 'verify', label: 'Потребує перевірки', badge: 'bg-burgundyLight text-burgundy border-burgundy/40', active: 'bg-burgundy text-white border-burgundy' },
       { key: 'not_mine', label: 'Не моя лінія', badge: 'bg-ivory text-muted border-borderwarm', active: 'bg-ink text-white border-ink' }
     ];
@@ -5606,15 +5612,15 @@ ${_shareCtx.url}`;
       if (u) {
         const firstName = (u.name || 'Кабінет').split(' ')[0];
         slot.innerHTML = `
-          <button id="hdr-cabinet-btn" type="button" class="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-xl border ${state.route === 'cabinet' ? 'border-burgundy bg-burgundyLight text-burgundy' : 'border-borderwarm bg-parchment hover:border-burgundy text-ink'} text-xs font-semibold transition-colors">
-            ${u.picture ? `<img src="${esc(u.picture)}" alt="" class="w-5 h-5 rounded-full object-cover" referrerpolicy="no-referrer" />` : `<span class="w-5 h-5 rounded-full bg-burgundy text-white flex items-center justify-center text-[10px] font-bold">${esc((u.name || 'Д')[0].toUpperCase())}</span>`}
+          <button id="hdr-cabinet-btn" type="button" aria-label="Кабінет дослідника" class="inline-flex items-center justify-center sm:justify-start gap-2 w-9 h-9 sm:w-auto sm:h-auto p-0 sm:px-2.5 sm:py-1.5 rounded-full sm:rounded-xl shrink-0 border ${state.route === 'cabinet' ? 'border-burgundy bg-burgundyLight text-burgundy' : 'border-borderwarm bg-parchment hover:border-burgundy text-ink'} text-xs font-semibold transition-colors">
+            ${u.picture ? `<img src="${esc(u.picture)}" alt="" class="w-7 h-7 sm:w-5 sm:h-5 rounded-full object-cover shrink-0 aspect-square" referrerpolicy="no-referrer" />` : `<span class="w-7 h-7 sm:w-5 sm:h-5 rounded-full bg-burgundy text-white flex items-center justify-center text-xs sm:text-[10px] font-bold shrink-0">${esc((u.name || 'Д')[0].toUpperCase())}</span>`}
             <span class="hidden sm:inline max-w-[110px] truncate">${esc(firstName)}</span>
           </button>
         `;
         document.getElementById('hdr-cabinet-btn')?.addEventListener('click', () => navigate('cabinet'));
       } else {
         slot.innerHTML = `
-          <button id="hdr-login-btn" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-borderwarm bg-white hover:border-burgundy hover:text-burgundy text-xs font-semibold text-ink transition-colors">
+          <button id="hdr-login-btn" type="button" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl shrink-0 whitespace-nowrap border border-borderwarm bg-white hover:border-burgundy hover:text-burgundy text-xs font-semibold text-ink transition-colors">
             <i data-lucide="user" class="w-3.5 h-3.5 text-burgundy"></i>
             <span>Увійти</span>
           </button>
@@ -6212,15 +6218,15 @@ ${_shareCtx.url}`;
                 </h3>
                 <p class="text-xs text-muted">${isDrive ? 'Скан доступний на Google Диску — ШІ сам знайде потрібний рядок, виріже його та перекладе українською.' : 'Розшифровка рукописного рядка метрики (латина, польська, стара українська) із перекладом.'}</p>
               </div>
-              <div class="flex flex-wrap items-center gap-2">
+              <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
                 ${isDrive ? `
-                  ${ocr ? `<button type="button" id="ev-inline-ocr-regen" ${ai.eventOcrLoading ? 'disabled' : ''} class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-borderwarm text-xs font-semibold text-muted hover:text-burgundy disabled:opacity-50"><i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>Повторити</button>` : ''}
-                  <button type="button" id="ev-inline-ocr-run" ${ai.eventOcrLoading ? 'disabled' : ''} class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sage text-white text-xs font-semibold hover:bg-sage/90 transition-colors disabled:opacity-50">
-                    <i data-lucide="wand-2" class="w-3.5 h-3.5"></i>${ai.eventOcrLoading ? 'Шукаю та читаю скан...' : 'Знайти й розшифрувати зі скану'}
+                  ${ocr ? `<button type="button" id="ev-inline-ocr-regen" ${ai.eventOcrLoading ? 'disabled' : ''} class="inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-xl border border-borderwarm text-xs font-semibold text-muted hover:text-burgundy disabled:opacity-50 w-full sm:w-auto"><i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>Повторити</button>` : ''}
+                  <button type="button" id="ev-inline-ocr-run" ${ai.eventOcrLoading ? 'disabled' : ''} class="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 sm:py-2 rounded-xl bg-sage text-white text-xs font-semibold hover:bg-sage/90 transition-colors disabled:opacity-50 w-full sm:w-auto">
+                    <i data-lucide="wand-2" class="w-3.5 h-3.5 shrink-0"></i>${ai.eventOcrLoading ? 'Шукаю та читаю скан...' : 'Знайти й розшифрувати зі скану'}
                   </button>
                 ` : `
-                  <button type="button" id="ev-open-manual-ocr" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy/90 transition-colors">
-                    <i data-lucide="scan-text" class="w-3.5 h-3.5"></i>Вставити фрагмент скану (Ctrl+V)
+                  <button type="button" id="ev-open-manual-ocr" class="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 sm:py-2 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy/90 transition-colors w-full sm:w-auto">
+                    <i data-lucide="scan-text" class="w-3.5 h-3.5 shrink-0"></i>Вставити фрагмент скану (Ctrl+V)
                   </button>
                 `}
               </div>
@@ -6272,7 +6278,7 @@ ${_shareCtx.url}`;
                 ${ocr.notes ? `<p class="text-xs text-muted">${esc(ocr.notes)}</p>` : ''}
                 ${ai.eventOcrCached ? '<p class="text-[11px] text-muted">Завантажено з кешу бази (0 запитів витрачено)</p>' : ''}
               </div>
-            ` : (isDrive ? `<p class="text-xs text-muted">Потрібно розшифрувати інший фрагмент? <button type="button" id="ev-open-manual-ocr" class="underline text-burgundy font-semibold">Завантажити або вставити скріншот вручну (Ctrl+V)</button></p>` : `<p class="text-xs text-muted">Підказка події підставиться автоматично: <em>${esc(autoHint)}</em></p>`)}
+            ` : (isDrive ? `<div class="pt-3 border-t border-borderwarm/60 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-center sm:text-left"><span class="text-xs text-muted">Потрібно розшифрувати інший фрагмент?</span><button type="button" id="ev-open-manual-ocr" class="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl border border-borderwarm bg-parchment/70 hover:border-burgundy text-xs font-semibold text-burgundy transition-colors w-full sm:w-auto"><i data-lucide="upload" class="w-3.5 h-3.5 shrink-0"></i><span>Завантажити або вставити скріншот</span></button></div>` : `<p class="text-xs text-muted">Підказка події підставиться автоматично: <em>${esc(autoHint)}</em></p>`)}
           </section>
 
           <!-- 2. Пояснення архівних термінів -->
