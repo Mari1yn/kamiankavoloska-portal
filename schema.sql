@@ -40,6 +40,7 @@ CREATE TABLE births (
   marriage_ids TEXT NOT NULL DEFAULT '',
   death_ids TEXT NOT NULL DEFAULT '',
   grave_ids TEXT NOT NULL DEFAULT '',
+  extra_json TEXT NOT NULL DEFAULT '',
   search_text TEXT NOT NULL DEFAULT ''
 );
 
@@ -100,6 +101,7 @@ CREATE TABLE marriages (
   bride_death_id TEXT NOT NULL DEFAULT '',
   groom_grave_id TEXT NOT NULL DEFAULT '',
   bride_grave_id TEXT NOT NULL DEFAULT '',
+  extra_json TEXT NOT NULL DEFAULT '',
   search_text TEXT NOT NULL DEFAULT ''
 );
 
@@ -137,6 +139,7 @@ CREATE TABLE deaths (
   birth_ids TEXT NOT NULL DEFAULT '',
   marriage_ids TEXT NOT NULL DEFAULT '',
   grave_ids TEXT NOT NULL DEFAULT '',
+  extra_json TEXT NOT NULL DEFAULT '',
   search_text TEXT NOT NULL DEFAULT ''
 );
 

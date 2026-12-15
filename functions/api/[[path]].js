@@ -2864,6 +2864,87 @@ export async function onRequest(context) {
     }
 
 
+    // 6. GET /api/event?type=birth|marriage|death&id=...
+    // Повна картка події з усіма полями відповідної таблиці, зв'язками та сусідніми записами на сторінці
+    if (path === 'event' && request.method === 'GET') {
+      const evType = (url.searchParams.get('type') || 'birth').toLowerCase().trim();
+      const evId = (url.searchParams.get('id') || '').trim();
+      if (!evId || !['birth', 'marriage', 'death'].includes(evType)) {
+        return jsonResp({ error: 'Некоректний тип або ID події' }, 400);
+      }
+      const tableMap = { birth: 'births', marriage: 'marriages', death: 'deaths' };
+      const tbl = tableMap[evType];
+      const row = await db.prepare(`SELECT * FROM ${tbl} WHERE id = ?`).bind(evId).first();
+      if (!row) return jsonResp({ error: 'Запис події не знайдено' }, 404);
+
+      let extra = {};
+      if (row.extra_json) {
+        try { extra = JSON.parse(row.extra_json) || {}; } catch (_) {}
+      }
+      const record = { ...row };
+      delete record.search_text;
+      delete record.extra_json;
+
+      const fetchList = async (tName, ids) => {
+        const cleanIds = [...new Set((ids || []).map(x => String(x || '').trim()).filter(Boolean))].slice(0, 20);
+        if (!cleanIds.length) return [];
+        const ph = cleanIds.map(() => '?').join(',');
+        const res = await db.prepare(`SELECT * FROM ${tName} WHERE id IN (${ph})`).bind(...cleanIds).all();
+        return (res.results || []).map(r => { const c = { ...r }; delete c.search_text; delete c.extra_json; return c; });
+      };
+
+      const links = {};
+      if (evType === 'birth') {
+        const [marriages, deaths, graves] = await Promise.all([
+          fetchList('marriages', splitIds(row.marriage_ids)),
+          fetchList('deaths', splitIds(row.death_ids)),
+          fetchList('graves', splitIds(row.grave_ids)),
+        ]);
+        links.marriages = marriages;
+        links.deaths = deaths;
+        links.graves = graves;
+      } else if (evType === 'marriage') {
+        const [gBirths, bBirths, gDeaths, bDeaths, gGraves, bGraves] = await Promise.all([
+          fetchList('births', splitIds(row.groom_birth_id)),
+          fetchList('births', splitIds(row.bride_birth_id)),
+          fetchList('deaths', splitIds(row.groom_death_id)),
+          fetchList('deaths', splitIds(row.bride_death_id)),
+          fetchList('graves', splitIds(row.groom_grave_id)),
+          fetchList('graves', splitIds(row.bride_grave_id)),
+        ]);
+        links.groomBirth = gBirths[0] || null;
+        links.brideBirth = bBirths[0] || null;
+        links.groomDeaths = gDeaths;
+        links.brideDeaths = bDeaths;
+        links.groomGraves = gGraves;
+        links.brideGraves = bGraves;
+      } else if (evType === 'death') {
+        const [births, marriages, graves] = await Promise.all([
+          fetchList('births', splitIds(row.birth_ids)),
+          fetchList('marriages', splitIds(row.marriage_ids)),
+          fetchList('graves', splitIds(row.grave_ids)),
+        ]);
+        links.births = births;
+        links.marriages = marriages;
+        links.graves = graves;
+      }
+
+      let samePage = [];
+      if (row.book && row.page) {
+        const spCols = evType === 'marriage'
+          ? 'id, marriage_date AS ev_date, groom_name, groom_surname, bride_name, bride_surname, groom_village AS village'
+          : (evType === 'birth'
+              ? 'id, birth_date AS ev_date, name, surname, village, house'
+              : 'id, death_date AS ev_date, name, surname, village, age');
+        const spRes = await db.prepare(`SELECT ${spCols} FROM ${tbl} WHERE book = ? AND page = ? AND id != ? LIMIT 12`)
+          .bind(row.book, row.page, evId).all();
+        samePage = spRes.results || [];
+      }
+
+      return jsonResp({ type: evType, record, extra, links, samePage });
+    }
+
+
     // 6a. GET /api/profile?type=birth|marriage|death|grave&id=...&role=groom|bride
     // Єдина повна картка особи незалежно від таблиці, з якої відкрито запис
     if (path === 'profile') {

@@ -95,6 +95,11 @@ def read_sheet(path: str, tab_name: str):
     return wb, rows, idx
 
 
+def pack_extra(d: dict) -> str:
+    cleaned = {k: v for k, v in d.items() if v}
+    return json.dumps(cleaned, ensure_ascii=False, separators=(",", ":")) if cleaned else ""
+
+
 def get_col(row, idx, *names) -> str:
     for name in names:
         i = idx.get(name)
@@ -224,8 +229,32 @@ def main():
         add_vocab_sur(sur, ms, fms, mms)
         add_vocab_name(name, fn, mn, ff, fm, mf, mm)
 
-        stxt = " ".join(x for x in [cid, sur, name, vill, house, fn, mn, ms, ff, fm, fms, mf, mm, mms, bk, dt, nt] if x).lower()
-        vals = [cid, name, sur, dt, yr, vill, house, fn, mn, ms, ff, fm, fms, mf, mm, mms, bk, pg, st, nt, u, gu, m_ids, d_ids, g_ids, stxt]
+        gf = (get_col(row, idx, "Ім'я хрещеного") + " " + get_col(row, idx, "Фамілія хрещеного")).strip()
+        gm = (get_col(row, idx, "Ім'я хрещеної") + " " + get_col(row, idx, "Фамілія хрещеної")).strip()
+        fc_raw = get_col(row, idx, "Перша дитина").lower()
+        b_extra = pack_extra({
+            "baptism_date": get_col(row, idx, "Дата хрещення"),
+            "house_extra": get_col(row, idx, "Дод номер будинку"),
+            "name_extra": get_col(row, idx, "Дод ім'я"),
+            "surname_alt": get_col(row, idx, "Інша фамілія"),
+            "father_name_extra": get_col(row, idx, "Дод ім'я батька"),
+            "ff_name_extra": get_col(row, idx, "Батько батька (дод ім'я)"),
+            "fm_name_extra": get_col(row, idx, "Мати батька (дод ім'я)"),
+            "fm_surname_alt": get_col(row, idx, "Мати батька (ін фамілія)"),
+            "father_origin": get_col(row, idx, "Звідки батько"),
+            "mother_name_extra": get_col(row, idx, "Дод ім'я матері"),
+            "mother_surname_alt": get_col(row, idx, "Мати (ін фамілія)"),
+            "mother_prev_marriage": get_col(row, idx, "Мати (фамілія за ін шлюбом)"),
+            "mf_name_extra": get_col(row, idx, "Батько матері (дод ім'я)"),
+            "mm_name_extra": get_col(row, idx, "Мати матері (дод ім'я)"),
+            "mm_surname_alt": get_col(row, idx, "Мати матері (ін фамілія)"),
+            "mother_origin": get_col(row, idx, "Звідки мати"),
+            "godfather": gf,
+            "godmother": gm,
+            "first_child": "Так" if fc_raw in ("true", "1", "так") else "",
+        })
+        stxt = " ".join(x for x in [cid, sur, name, vill, house, fn, mn, ms, ff, fm, fms, mf, mm, mms, gf, gm, bk, dt, nt] if x).lower()
+        vals = [cid, name, sur, dt, yr, vill, house, fn, mn, ms, ff, fm, fms, mf, mm, mms, bk, pg, st, nt, u, gu, m_ids, d_ids, g_ids, b_extra, stxt]
         b_tuples.append("(" + ",".join(sql_val(v) for v in vals) + ")")
     wb.close()
 
@@ -275,8 +304,29 @@ def main():
         add_vocab_sur(gs, bs, g_mm, b_mm)
         add_vocab_name(gn, bn, g_fn, g_mn, b_fn, b_mn)
 
+        m_extra = pack_extra({
+            "groom_name_extra": get_col(row, idx, "Дод ім'я"),
+            "groom_surname_alt": get_col(row, idx, "Інша фамілія (ч)"),
+            "groom_father_extra": get_col(row, idx, "Дод ім'я батька (ч)"),
+            "groom_mother_extra": get_col(row, idx, "Дод ім'я матері (ч)"),
+            "groom_mother_alt": get_col(row, idx, "Мати ч (ін фамілія)"),
+            "groom_father_origin": get_col(row, idx, "Звідки батько ч"),
+            "groom_status": get_col(row, idx, "Вид діяльності ч"),
+            "groom_calc_birth": get_col(row, idx, "Обчислена дата народження чоловіка"),
+            "groom_birth_scan": get_col(row, idx, "Лінк на скан про народження (ч)"),
+            "bride_name_extra": get_col(row, idx, "Дод ім'я дружини"),
+            "bride_surname_alt": get_col(row, idx, "Дружина (ін фамілія)"),
+            "bride_prev_marriage": get_col(row, idx, "Дружина (фамілія за ін шлюбом)"),
+            "bride_father_extra": get_col(row, idx, "Батько др (дод ім'я)"),
+            "bride_mother_extra": get_col(row, idx, "Мати др (дод ім'я)"),
+            "bride_mother_alt": get_col(row, idx, "Мати др (ін фамілія)"),
+            "bride_mother_origin": get_col(row, idx, "Звідки мати"),
+            "bride_status": get_col(row, idx, "Вид діяльності (ж)"),
+            "bride_calc_birth": get_col(row, idx, "Обчислена дата народження дружини"),
+            "bride_birth_scan": get_col(row, idx, "Лінк на скан про народження (др)"),
+        })
         stxt = " ".join(x for x in [cid, gs, gn, gv, gh, g_fn, g_mn, g_mm, bs, bn, bv, bh, b_fn, b_mn, b_mm, w, bk, dt, nt] if x).lower()
-        vals = [cid, dt, yr, gn, gs, ga, gv, gh, bn, bs, ba, bv, bh, g_fn, g_mn, g_mm, b_fn, b_mn, b_mm, w, bk, pg, nt, u, gb, bb, gd, bd, gg, bg, stxt]
+        vals = [cid, dt, yr, gn, gs, ga, gv, gh, bn, bs, ba, bv, bh, g_fn, g_mn, g_mm, b_fn, b_mn, b_mm, w, bk, pg, nt, u, gb, bb, gd, bd, gg, bg, m_extra, stxt]
         m_tuples.append("(" + ",".join(sql_val(v) for v in vals) + ")")
     wb.close()
 
@@ -308,8 +358,11 @@ def main():
         add_vocab_sur(sur)
         add_vocab_name(name)
 
+        d_extra = pack_extra({
+            "calc_birth_year": get_col(row, idx, "Орієнтовна_дата_народження"),
+        })
         stxt = " ".join(x for x in [cid, sur, name, vill, house, age, bk, dt, nt] if x).lower()
-        vals = [cid, name, sur, dt, yr, vill, house, age, bk, pg, nt, u, b_ids, m_ids, g_ids, stxt]
+        vals = [cid, name, sur, dt, yr, vill, house, age, bk, pg, nt, u, b_ids, m_ids, g_ids, d_extra, stxt]
         d_tuples.append("(" + ",".join(sql_val(v) for v in vals) + ")")
     wb.close()
 
@@ -383,17 +436,17 @@ def main():
     batch_files = []
     batch_files += write_batches(
         "01_births",
-        "INSERT OR REPLACE INTO births (id,name,surname,birth_date,year,village,house,father_name,mother_name,mother_maiden,ff_name,fm_name,fm_maiden,mf_name,mm_name,mm_maiden,book,page,status,note,scan_url,grave_url,marriage_ids,death_ids,grave_ids,search_text)",
+        "INSERT OR REPLACE INTO births (id,name,surname,birth_date,year,village,house,father_name,mother_name,mother_maiden,ff_name,fm_name,fm_maiden,mf_name,mm_name,mm_maiden,book,page,status,note,scan_url,grave_url,marriage_ids,death_ids,grave_ids,extra_json,search_text)",
         b_tuples,
     )
     batch_files += write_batches(
         "02_marriages",
-        "INSERT OR REPLACE INTO marriages (id,marriage_date,year,groom_name,groom_surname,groom_age,groom_village,groom_house,bride_name,bride_surname,bride_age,bride_village,bride_house,groom_father_name,groom_mother_name,groom_mother_maiden,bride_father_name,bride_mother_name,bride_mother_maiden,witnesses,book,page,note,scan_url,groom_birth_id,bride_birth_id,groom_death_id,bride_death_id,groom_grave_id,bride_grave_id,search_text)",
+        "INSERT OR REPLACE INTO marriages (id,marriage_date,year,groom_name,groom_surname,groom_age,groom_village,groom_house,bride_name,bride_surname,bride_age,bride_village,bride_house,groom_father_name,groom_mother_name,groom_mother_maiden,bride_father_name,bride_mother_name,bride_mother_maiden,witnesses,book,page,note,scan_url,groom_birth_id,bride_birth_id,groom_death_id,bride_death_id,groom_grave_id,bride_grave_id,extra_json,search_text)",
         m_tuples,
     )
     batch_files += write_batches(
         "03_deaths",
-        "INSERT OR REPLACE INTO deaths (id,name,surname,death_date,year,village,house,age,book,page,note,scan_url,birth_ids,marriage_ids,grave_ids,search_text)",
+        "INSERT OR REPLACE INTO deaths (id,name,surname,death_date,year,village,house,age,book,page,note,scan_url,birth_ids,marriage_ids,grave_ids,extra_json,search_text)",
         d_tuples,
     )
     batch_files += write_batches(

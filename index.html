@@ -273,6 +273,86 @@
     </div>
   </div>
 
+
+  <!-- Модальне вікно «Поділитися» у стриманому архівному стилі -->
+  <div id="share-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-ink/45 backdrop-blur-xs p-4">
+    <div class="bg-white rounded-2xl border border-borderwarm shadow-xl w-full max-w-lg max-h-[92vh] flex flex-col overflow-hidden">
+      <div class="h-1.5 bg-gradient-to-r from-burgundy via-ochre to-sage shrink-0"></div>
+      <div class="px-5 py-4 border-b border-borderwarm bg-parchment/70 flex items-center justify-between gap-3 shrink-0">
+        <div>
+          <h3 class="font-serif text-xl font-bold text-ink flex items-center gap-2"><i data-lucide="share-2" class="w-4 h-4 text-burgundy"></i>Поділитися знахідкою</h3>
+          <p id="sm-subtitle-top" class="text-xs text-muted mt-0.5 truncate max-w-xs sm:max-w-sm"></p>
+        </div>
+        <button id="sm-close-btn" type="button" class="p-1.5 rounded-lg text-muted hover:text-ink hover:bg-ivory"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <div class="p-5 space-y-4 overflow-y-auto">
+        <!-- Архівне міні-прев'ю -->
+        <div class="rounded-xl border border-borderwarm bg-parchment/60 p-3.5 space-y-1">
+          <span id="sm-badge" class="inline-block px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-burgundyLight text-burgundy"></span>
+          <p id="sm-title" class="font-serif text-lg font-bold text-ink leading-snug"></p>
+          <p id="sm-desc" class="text-xs text-muted leading-relaxed"></p>
+        </div>
+
+        <!-- Стримані кнопки соцмереж у палітрі сайту -->
+        <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+          <button type="button" id="sm-fb-btn" class="inline-flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-parchment/70 border border-borderwarm text-ink text-xs font-semibold hover:border-burgundy hover:bg-white hover:text-burgundy transition-colors">
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13.5 21v-7.5h2.5l.4-3h-2.9V8.6c0-.9.3-1.5 1.5-1.5h1.6V4.4c-.3 0-1.3-.1-2.4-.1-2.4 0-4 1.4-4 4.1v2.1H7.7v3h2.5V21h3.3z"/></svg>
+            <span>Facebook</span>
+          </button>
+          <button type="button" id="sm-tg-btn" class="inline-flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-parchment/70 border border-borderwarm text-ink text-xs font-semibold hover:border-burgundy hover:bg-white hover:text-burgundy transition-colors">
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21.2 4.3 2.8 11.4c-1.2.5-1.2 1.2-.2 1.5l4.7 1.5 11-6.9c.5-.3 1-.1.6.2l-8.9 8-.3 4.8c.5 0 .7-.2 1-.5l2.3-2.2 4.8 3.5c.9.5 1.5.2 1.7-.8l3.1-14.6c.3-1.3-.5-1.9-1.6-1.6z"/></svg>
+            <span>Telegram</span>
+          </button>
+          <button type="button" id="sm-vb-btn" class="inline-flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-parchment/70 border border-borderwarm text-ink text-xs font-semibold hover:border-burgundy hover:bg-white hover:text-burgundy transition-colors">
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8v.5z"/><path d="M9.5 9.5c.3 1.7 1.8 3.2 3.5 3.5l1.2-1.2a.8.8 0 0 1 .9-.1l1.4.7a.8.8 0 0 1 .4.9 2.3 2.3 0 0 1-2.2 1.7c-3.2 0-5.7-2.5-5.7-5.7A2.3 2.3 0 0 1 10.7 7a.8.8 0 0 1 .9.4l.7 1.4a.8.8 0 0 1-.1.9L11 10.9"/></svg>
+            <span>Viber</span>
+          </button>
+          <button type="button" id="sm-wa-btn" class="inline-flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-parchment/70 border border-borderwarm text-ink text-xs font-semibold hover:border-burgundy hover:bg-white hover:text-burgundy transition-colors">
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 11.8a8.5 8.5 0 0 1-12.6 7.5L3.5 20.5l1.3-4.3A8.5 8.5 0 1 1 20.5 11.8z"/><path d="M9.3 8.8c.2-.4.4-.4.7-.4h.5c.2 0 .4.1.5.4l.7 1.6c.1.2.1.5-.1.7l-.5.6c.5 1 1.4 1.8 2.4 2.3l.6-.5c.2-.2.5-.2.7-.1l1.6.7c.3.1.4.3.4.5v.5c0 .3 0 .5-.4.7-.5.3-1.4.5-2.6.1-1.9-.6-4.1-2.8-4.7-4.7-.4-1.2-.2-2.1.2-2.4z"/></svg>
+            <span>WhatsApp</span>
+          </button>
+          <button type="button" id="sm-ig-toggle-btn" class="sm:col-span-2 inline-flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-ivory/80 border border-borderwarm text-ink text-xs font-semibold hover:border-burgundy hover:bg-white hover:text-burgundy transition-colors">
+            <svg class="w-4 h-4 shrink-0 text-burgundy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor"/></svg>
+            <span>Листівка для Instagram (PNG)</span>
+          </button>
+        </div>
+
+        <!-- Генератор архівної PNG-листівки для Instagram / Stories -->
+        <div id="sm-insta-panel" class="hidden rounded-xl border border-borderwarm bg-parchment/50 p-3.5 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex gap-1.5">
+              <button type="button" data-igfmt="post" class="sm-igfmt-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold border border-borderwarm pill-active">Пост (1:1)</button>
+              <button type="button" data-igfmt="story" class="sm-igfmt-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold border border-borderwarm bg-white text-ink hover:border-burgundy">Stories (9:16)</button>
+            </div>
+            <button type="button" id="sm-ig-dl-btn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sage text-white text-xs font-semibold hover:bg-sage/90"><i data-lucide="download" class="w-3.5 h-3.5"></i>Завантажити PNG</button>
+          </div>
+          <div class="flex justify-center bg-ivory/80 rounded-xl p-2.5 border border-borderwarm/70">
+            <canvas id="sm-insta-canvas" class="rounded-lg shadow-sm max-h-64 w-auto"></canvas>
+          </div>
+        </div>
+
+        <!-- Посилання з Open Graph прев'ю -->
+        <div class="space-y-1.5">
+          <label class="text-[11px] font-semibold uppercase tracking-wide text-muted">Посилання з красивим прев’ю</label>
+          <div class="flex gap-1.5">
+            <input id="sm-url-input" type="text" readonly class="flex-1 px-3 py-2 rounded-xl border border-borderwarm bg-ivory/60 text-xs font-mono text-ink focus:outline-none" />
+            <button type="button" id="sm-copy-url-btn" class="px-3.5 py-2 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy/90 shrink-0">Копіювати</button>
+          </div>
+        </div>
+
+        <!-- Нижній рядок: архівна цитата + системний Web Share -->
+        <div class="pt-2 border-t border-borderwarm/70 flex flex-wrap items-center justify-between gap-2">
+          <button type="button" id="sm-copy-cite-btn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-parchment border border-borderwarm text-xs font-semibold text-ink hover:border-burgundy hover:text-burgundy transition-colors">
+            <i data-lucide="quote" class="w-3.5 h-3.5 text-ochre"></i>Скопіювати архівну цитату
+          </button>
+          <button type="button" id="sm-native-btn" class="hidden inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-borderwarm text-xs font-semibold text-muted hover:text-ink hover:border-burgundy">
+            <i data-lucide="smartphone" class="w-3.5 h-3.5"></i>Інші додатки…
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <script>
     const state = {
       route: 'home',
@@ -282,6 +362,8 @@
       prevRoute: 'births',
       profileTarget: { type: 'birth', id: null, role: '' },
       personData: null,
+      eventTarget: null,
+      eventData: null,
       treeData: null,
       treeLoading: false,
       treeKey: '',
@@ -291,7 +373,7 @@
       cardCabinet: { key: '', bookmark: null, notes: [], editingNoteId: null },
       cabinet: { tab: 'bookmarks', tagFilter: 'all', noteQuery: '', bookmarks: [], notes: [], reports: [], loaded: false },
       myUnreadReports: [],
-      library: { items: [], counts: { all: 0 }, featured: [], loaded: false, cat: 'all', q: '' },
+      library: { items: [], counts: { all: 0 }, featured: [], loaded: false, cat: 'all', q: '', targetId: 0 },
       treeError: '',
       admin: { key: sessionStorage.getItem('kv_admin_key') || '', tab: 'reports', status: 'all', items: [], counts: { all: 0, new: 0, in_progress: 0, fixed: 0, rejected: 0 }, msgStatus: 'all', messages: [], msgCounts: { all: 0, new: 0, replied: 0, archived: 0 }, analytics: { data: null, loading: false, error: '', days: 30, cfSaving: false, showCfSetup: false }, loaded: false, error: '' },
       personTab: 'timeline',
@@ -616,6 +698,10 @@
       }));
       container.querySelectorAll('.open-grave-btn').forEach(b => b.addEventListener('click', () => {
         navigate('person', { type: 'grave', id: b.dataset.openGrave });
+      }));
+      container.querySelectorAll('.open-event-btn').forEach(b => b.addEventListener('click', e => {
+        e.stopPropagation();
+        navigate('event', { type: b.dataset.evType || 'birth', id: b.dataset.evId });
       }));
     }
 
@@ -1386,7 +1472,7 @@
               <td class="px-4 py-3 whitespace-nowrap">${esc(r.birth_date || r.year || '—')}</td>
               <td class="px-4 py-3">${esc(r.village || '—')}${r.house ? `, №${esc(r.house)}` : ''}</td>
               <td class="px-4 py-3 text-xs text-muted hidden md:table-cell">${esc(r.father_name || '—')} / ${esc(r.mother_name || '—')} ${r.mother_maiden ? `(${esc(r.mother_maiden)})` : ''}</td>
-              <td class="px-4 py-3"><div class="flex flex-wrap gap-1">${r.marriage_ids ? '<span class="px-2 py-0.5 rounded text-[11px] font-semibold bg-burgundyLight text-burgundy">Шлюб</span>' : ''}${r.death_ids ? '<span class="px-2 py-0.5 rounded text-[11px] font-semibold bg-ivory text-ink">Смерть</span>' : ''}${r.grave_ids ? '<span class="px-2 py-0.5 rounded text-[11px] font-semibold bg-ochreLight text-ochre">Фото</span>' : ''}</div></td>
+              <td class="px-4 py-3"><div class="flex flex-wrap items-center gap-1">${r.marriage_ids ? '<span class="px-2 py-0.5 rounded text-[11px] font-semibold bg-burgundyLight text-burgundy">Шлюб</span>' : ''}${r.death_ids ? '<span class="px-2 py-0.5 rounded text-[11px] font-semibold bg-ivory text-ink">Смерть</span>' : ''}${r.grave_ids ? '<span class="px-2 py-0.5 rounded text-[11px] font-semibold bg-ochreLight text-ochre">Фото</span>' : ''}<button type="button" data-ev-type="birth" data-ev-id="${esc(r.id)}" class="open-event-btn ml-auto px-2 py-0.5 rounded-lg border border-borderwarm bg-white text-[11px] font-semibold text-sage hover:border-sage hover:bg-sageLight/50 transition-colors" title="Відкрити повну картку події народження">Подія →</button></div></td>
             </tr>`).join('');
         } else if (type === 'marriages') {
           head = '<tr><th class="px-4 py-3 text-left">Наречений</th><th class="px-4 py-3 text-left">Наречена</th><th class="px-4 py-3 text-left">Дата</th><th class="px-4 py-3 text-left hidden md:table-cell">Село / Книга</th><th class="px-4 py-3 text-left">Картки</th></tr>';
@@ -1396,7 +1482,7 @@
               <td class="px-4 py-3 font-semibold">${esc(r.bride_name)} ${esc(r.bride_surname)}</td>
               <td class="px-4 py-3 whitespace-nowrap">${esc(r.marriage_date || r.year || '—')}</td>
               <td class="px-4 py-3 text-xs text-muted hidden md:table-cell">${esc(r.groom_village || r.bride_village || '—')} · ${esc(r.book || '—')}</td>
-              <td class="px-4 py-3"><div class="flex gap-1">${r.groom_birth_id ? '<span class="px-2 py-0.5 rounded text-[11px] font-semibold bg-sageLight text-sage">Нар.(ч)</span>' : ''}${r.bride_birth_id ? '<span class="px-2 py-0.5 rounded text-[11px] font-semibold bg-sageLight text-sage">Нар.(др)</span>' : ''}</div></td>
+              <td class="px-4 py-3"><div class="flex flex-wrap items-center gap-1">${r.groom_birth_id ? '<span class="px-2 py-0.5 rounded text-[11px] font-semibold bg-sageLight text-sage">Нар.(ч)</span>' : ''}${r.bride_birth_id ? '<span class="px-2 py-0.5 rounded text-[11px] font-semibold bg-sageLight text-sage">Нар.(др)</span>' : ''}<button type="button" data-ev-type="marriage" data-ev-id="${esc(r.id)}" class="open-event-btn ml-auto px-2 py-0.5 rounded-lg border border-borderwarm bg-white text-[11px] font-semibold text-burgundy hover:border-burgundy hover:bg-burgundyLight/50 transition-colors" title="Відкрити повну картку події шлюбу">Подія →</button></div></td>
             </tr>`).join('');
         } else if (type === 'deaths') {
           head = '<tr><th class="px-4 py-3 text-left">Особа</th><th class="px-4 py-3 text-left">Дата смерті</th><th class="px-4 py-3 text-left">Вік</th><th class="px-4 py-3 text-left hidden md:table-cell">Село</th><th class="px-4 py-3 text-left">Зв\'язок</th></tr>';
@@ -1406,7 +1492,7 @@
               <td class="px-4 py-3 whitespace-nowrap">${esc(r.death_date || r.year || '—')}</td>
               <td class="px-4 py-3">${esc(r.age || '—')}</td>
               <td class="px-4 py-3 text-xs text-muted hidden md:table-cell">${esc(r.village || '—')}</td>
-              <td class="px-4 py-3">${r.birth_ids ? `<span class="px-2 py-0.5 rounded text-[11px] font-semibold bg-sageLight text-sage">#${esc(splitIds(r.birth_ids)[0])}</span>` : '—'}</td>
+              <td class="px-4 py-3"><div class="flex flex-wrap items-center gap-1">${r.birth_ids ? `<span class="px-2 py-0.5 rounded text-[11px] font-semibold bg-sageLight text-sage">#${esc(splitIds(r.birth_ids)[0])}</span>` : ''}<button type="button" data-ev-type="death" data-ev-id="${esc(r.id)}" class="open-event-btn ml-auto px-2 py-0.5 rounded-lg border border-borderwarm bg-white text-[11px] font-semibold text-ink hover:border-burgundy hover:text-burgundy transition-colors" title="Відкрити повну картку події смерті">Подія →</button></div></td>
             </tr>`).join('');
         } else {
           head = '<tr><th class="px-4 py-3 text-left">Напис</th><th class="px-4 py-3 text-left">Цвинтар</th><th class="px-4 py-3 text-left">Дати</th><th class="px-4 py-3 text-left hidden md:table-cell">Файл</th><th class="px-4 py-3 text-left">Зв\'язок</th></tr>';
@@ -1767,6 +1853,7 @@
             b.status ? `Вид діяльності / статус: ${esc(b.status)}` : '',
             b.note ? `Примітка: ${esc(b.note)}` : ''
           ].filter(Boolean),
+          actions: [`<button type="button" data-ev-type="birth" data-ev-id="${esc(b.id)}" class="open-event-btn px-2.5 py-1 rounded-lg bg-sageLight text-sage text-xs font-semibold hover:bg-sage hover:text-white transition-colors">Картка події →</button>`],
           ref: `Кн. ${b.book || '—'}${b.page ? `, стор. ${b.page}` : ''} · Код ${b.id}`,
           url: b.scan_url, urlLabel: 'Відкрити скан народження'
         });
@@ -1788,6 +1875,7 @@
             m.note ? `Примітка: ${esc(m.note)}` : ''
           ].filter(Boolean),
           actions: [
+            `<button type="button" data-ev-type="marriage" data-ev-id="${esc(m.id)}" class="open-event-btn px-2.5 py-1 rounded-lg bg-burgundyLight text-burgundy text-xs font-semibold hover:bg-burgundy hover:text-white transition-colors">Картка події шлюбу →</button>`,
             m.groom_birth_id && (!b || String(m.groom_birth_id) !== String(b.id)) ? `<button type="button" data-open-person="${esc(m.groom_birth_id)}" class="open-person-btn px-2.5 py-1 rounded-lg bg-sageLight text-sage text-xs font-semibold hover:bg-sage hover:text-white transition-colors">Картка нареченого →</button>` : '',
             m.bride_birth_id && (!b || String(m.bride_birth_id) !== String(b.id)) ? `<button type="button" data-open-person="${esc(m.bride_birth_id)}" class="open-person-btn px-2.5 py-1 rounded-lg bg-burgundyLight text-burgundy text-xs font-semibold hover:bg-burgundy hover:text-white transition-colors">Картка нареченої →</button>` : ''
           ].filter(Boolean),
@@ -1804,7 +1892,10 @@
           details: [
             `${esc(ch.village || '—')}${ch.house ? `, буд. №${esc(ch.house)}` : ''}`
           ],
-          actions: [`<button type="button" data-open-person="${esc(ch.id)}" class="open-person-btn px-2.5 py-1 rounded-lg bg-ivory text-ink text-xs font-semibold hover:bg-burgundy hover:text-white transition-colors">Відкрити картку дитини →</button>`],
+          actions: [
+            `<button type="button" data-open-person="${esc(ch.id)}" class="open-person-btn px-2.5 py-1 rounded-lg bg-ivory text-ink text-xs font-semibold hover:bg-burgundy hover:text-white transition-colors">Відкрити картку дитини →</button>`,
+            `<button type="button" data-ev-type="birth" data-ev-id="${esc(ch.id)}" class="open-event-btn px-2.5 py-1 rounded-lg bg-sageLight text-sage text-xs font-semibold hover:bg-sage hover:text-white transition-colors">Картка події →</button>`
+          ],
           ref: `Кн. ${ch.book || '—'}${ch.page ? `, стор. ${ch.page}` : ''} · Код ${ch.id}`,
           url: ch.scan_url, urlLabel: 'Скан народження дитини'
         });
@@ -1820,6 +1911,7 @@
             d.village || d.house ? `Місце: <strong>${esc(d.village || '—')}</strong>${d.house ? `, буд. №<strong>${esc(d.house)}</strong>` : ''}` : '',
             d.note ? `Примітка: <span class="whitespace-pre-line">${esc(d.note)}</span>` : ''
           ].filter(Boolean),
+          actions: [`<button type="button" data-ev-type="death" data-ev-id="${esc(d.id)}" class="open-event-btn px-2.5 py-1 rounded-lg bg-ivory text-ink text-xs font-semibold hover:bg-ink hover:text-white transition-colors">Картка події смерті →</button>`],
           ref: `Кн. ${d.book || '—'}${d.page ? `, стор. ${d.page}` : ''} · ID смерті ${d.id}`,
           url: d.scan_url, urlLabel: 'Відкрити скан смерті'
         });
@@ -1848,6 +1940,7 @@
           <div class="flex flex-wrap gap-1.5">
             <button type="button" data-swrole="groom" class="sw-role-btn px-3 py-1.5 rounded-xl text-xs font-semibold border border-borderwarm transition-colors ${role==='groom'?'pill-active':'bg-parchment text-ink hover:border-burgundy'}">Наречений: ${esc(primaryMarriage.groom_name)} ${esc(primaryMarriage.groom_surname)}</button>
             <button type="button" data-swrole="bride" class="sw-role-btn px-3 py-1.5 rounded-xl text-xs font-semibold border border-borderwarm transition-colors ${role==='bride'?'pill-active':'bg-parchment text-ink hover:border-burgundy'}">Наречена: ${esc(primaryMarriage.bride_name)} ${esc(primaryMarriage.bride_surname)}</button>
+            <button type="button" data-ev-type="marriage" data-ev-id="${esc(primaryMarriage.id)}" class="open-event-btn px-3 py-1.5 rounded-xl text-xs font-semibold border border-burgundy/40 bg-burgundyLight/60 text-burgundy hover:bg-burgundy hover:text-white transition-colors">Картка події шлюбу →</button>
           </div>
         </div>
       ` : '';
@@ -2008,7 +2101,7 @@
               <div class="self-start flex flex-wrap items-center gap-2">
                 <button id="toggle-bookmark-btn" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-semibold transition-colors ${state.cardCabinet.bookmark ? 'bg-ochreLight border-ochre/50 text-ochre' : 'bg-parchment border-borderwarm text-ink hover:border-ochre hover:text-ochre'}"><i data-lucide="star" class="w-3.5 h-3.5 ${state.cardCabinet.bookmark ? 'fill-current' : ''}"></i>${state.cardCabinet.bookmark ? 'В обраному' : 'В обране'}</button>
                 <button id="open-report-error-btn" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-parchment border border-borderwarm text-ink text-xs font-semibold hover:border-burgundy hover:text-burgundy transition-colors"><i data-lucide="flag" class="w-3.5 h-3.5 text-burgundy"></i>Знайшли помилку?</button>
-                <button id="copy-person-cite" type="button" class="px-4 py-2 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy/90 transition-colors">Скопіювати посилання</button>
+                <button id="copy-person-cite" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy/90 transition-colors"><i data-lucide="share-2" class="w-3.5 h-3.5"></i>Поділитися</button>
               </div>
             </div>
           </section>
@@ -2049,6 +2142,348 @@
       `;
     }
 
+
+
+    // ==================== КАРТКА ПОДІЇ (НАРОДЖЕННЯ / ШЛЮБ / СМЕРТЬ) ====================
+    function renderEventField(label, val, opts = {}) {
+      if (val == null || String(val).trim() === '') return '';
+      const cls = opts.full ? 'sm:col-span-2' : '';
+      const valHtml = opts.raw ? val : esc(val);
+      return `
+        <div class="${cls} rounded-xl bg-parchment/55 border border-borderwarm/70 px-3.5 py-2.5">
+          <p class="text-[11px] font-semibold uppercase tracking-wide text-muted">${esc(label)}</p>
+          <div class="text-sm font-medium text-ink mt-0.5 break-words ${opts.pre ? 'whitespace-pre-wrap leading-relaxed' : ''}">${valHtml}</div>
+        </div>
+      `;
+    }
+
+    function renderEventPage() {
+      const data = state.eventData;
+      if (!data || !data.record) {
+        return '<div class="bg-white rounded-2xl border border-borderwarm p-8 text-center text-muted">Запис події не знайдено.</div>';
+      }
+      const { type, record: r, extra: ex = {}, links = {}, samePage = [] } = data;
+      const meta = {
+        birth: {
+          badge: 'Подія: Народження',
+          icon: 'baby',
+          ribbon: 'from-sage via-emerald-600 to-ochre',
+          badgeCls: 'bg-sageLight text-sage',
+          title: `${r.name || ''} ${r.surname || ''}`.trim() || `Народження #${r.id}`,
+          date: r.birth_date || (r.year ? `${r.year} р.` : 'Дата не вказана'),
+          place: [r.village, r.house ? `буд. №${r.house}` : ''].filter(Boolean).join(', ')
+        },
+        marriage: {
+          badge: 'Подія: Одруження (Шлюб)',
+          icon: 'heart',
+          ribbon: 'from-burgundy via-rose-700 to-ochre',
+          badgeCls: 'bg-burgundyLight text-burgundy',
+          title: `${r.groom_name || ''} ${r.groom_surname || ''} + ${r.bride_name || ''} ${r.bride_surname || ''}`.trim(),
+          date: r.marriage_date || (r.year ? `${r.year} р.` : 'Дата не вказана'),
+          place: [r.groom_village || r.bride_village].filter(Boolean).join(', ')
+        },
+        death: {
+          badge: 'Подія: Смерть',
+          icon: 'flame',
+          ribbon: 'from-ink via-stone-700 to-ochre',
+          badgeCls: 'bg-ivory text-ink',
+          title: `${r.name || ''} ${r.surname || ''}`.trim() || `Смерть #${r.id}`,
+          date: r.death_date || (r.year ? `${r.year} р.` : 'Дата не вказана'),
+          place: [r.village, r.house ? `буд. №${r.house}` : ''].filter(Boolean).join(', ')
+        }
+      }[type];
+
+      let sectionsHtml = '';
+
+      if (type === 'birth') {
+        const mainFields = [
+          renderEventField("Ім'я народженого", r.name),
+          renderEventField("Додаткове ім'я", ex.name_extra),
+          renderEventField('Прізвище', r.surname),
+          renderEventField('Інша форма прізвища', ex.surname_alt),
+          renderEventField('Дата народження', r.birth_date || (r.year ? String(r.year) : '')),
+          renderEventField('Дата хрещення', ex.baptism_date),
+          renderEventField('Населений пункт', r.village),
+          renderEventField('Номер будинку', r.house ? `№${r.house}${ex.house_extra ? ` (дод. №${ex.house_extra})` : ''}` : ex.house_extra),
+          renderEventField('Вид діяльності / статус', r.status),
+          renderEventField('Перша дитина', ex.first_child)
+        ].filter(Boolean).join('');
+
+        const fatherFields = [
+          renderEventField("Ім'я батька", [r.father_name, ex.father_name_extra ? `(${ex.father_name_extra})` : ''].filter(Boolean).join(' ')),
+          renderEventField('Звідки батько', ex.father_origin),
+          renderEventField("Дід по батькові (батько батька)", [r.ff_name, ex.ff_name_extra ? `(${ex.ff_name_extra})` : ''].filter(Boolean).join(' ')),
+          renderEventField("Баба по батькові (мати батька)", [r.fm_name, ex.fm_name_extra ? `(${ex.fm_name_extra})` : '', r.fm_maiden ? `з дому ${r.fm_maiden}` : '', ex.fm_surname_alt ? `/ ${ex.fm_surname_alt}` : ''].filter(Boolean).join(' '))
+        ].filter(Boolean).join('');
+
+        const motherFields = [
+          renderEventField("Ім'я матері", [r.mother_name, ex.mother_name_extra ? `(${ex.mother_name_extra})` : ''].filter(Boolean).join(' ')),
+          renderEventField('Дівоче прізвище матері', [r.mother_maiden, ex.mother_surname_alt ? `/ ${ex.mother_surname_alt}` : ''].filter(Boolean).join(' ')),
+          renderEventField('Прізвище за іншим шлюбом', ex.mother_prev_marriage),
+          renderEventField('Звідки мати', ex.mother_origin),
+          renderEventField("Дід по матері (батько матері)", [r.mf_name, ex.mf_name_extra ? `(${ex.mf_name_extra})` : ''].filter(Boolean).join(' ')),
+          renderEventField("Баба по матері (мати матері)", [r.mm_name, ex.mm_name_extra ? `(${ex.mm_name_extra})` : '', r.mm_maiden ? `з дому ${r.mm_maiden}` : '', ex.mm_surname_alt ? `/ ${ex.mm_surname_alt}` : ''].filter(Boolean).join(' '))
+        ].filter(Boolean).join('');
+
+        const godpFields = [
+          ex.godfather ? renderEventField('Хрещений батько', `<button type="button" data-ev-search="${esc(ex.godfather)}" class="ev-quick-search text-burgundy hover:underline font-semibold text-left">${esc(ex.godfather)} ↗</button>`, { raw: true }) : '',
+          ex.godmother ? renderEventField('Хрещена мати', `<button type="button" data-ev-search="${esc(ex.godmother)}" class="ev-quick-search text-burgundy hover:underline font-semibold text-left">${esc(ex.godmother)} ↗</button>`, { raw: true }) : ''
+        ].filter(Boolean).join('');
+
+        sectionsHtml = `
+          <section class="bg-white rounded-2xl border border-borderwarm p-5 sm:p-6 shadow-sm space-y-3">
+            <h2 class="font-serif text-xl font-bold text-ink flex items-center gap-2"><i data-lucide="user" class="w-4 h-4 text-sage"></i>Основні дані про народження</h2>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">${mainFields}</div>
+          </section>
+
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            <section class="bg-white rounded-2xl border border-borderwarm p-5 shadow-sm space-y-3">
+              <h2 class="font-serif text-xl font-bold text-ink flex items-center gap-2"><i data-lucide="users" class="w-4 h-4 text-sage"></i>Батько та лінія батька</h2>
+              ${fatherFields ? `<div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">${fatherFields}</div>` : '<p class="text-sm text-muted">Дані про батька в записі не вказані.</p>'}
+            </section>
+            <section class="bg-white rounded-2xl border border-borderwarm p-5 shadow-sm space-y-3">
+              <h2 class="font-serif text-xl font-bold text-ink flex items-center gap-2"><i data-lucide="users" class="w-4 h-4 text-burgundy"></i>Мати та лінія матері</h2>
+              ${motherFields ? `<div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">${motherFields}</div>` : '<p class="text-sm text-muted">Дані про матір в записі не вказані.</p>'}
+            </section>
+          </div>
+
+          ${godpFields ? `
+            <section class="bg-white rounded-2xl border border-borderwarm p-5 shadow-sm space-y-3">
+              <h2 class="font-serif text-xl font-bold text-ink flex items-center gap-2"><i data-lucide="sparkles" class="w-4 h-4 text-ochre"></i>Хрещені батьки</h2>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">${godpFields}</div>
+            </section>
+          ` : ''}
+        `;
+      } else if (type === 'marriage') {
+        const groomFields = [
+          renderEventField("Ім'я", [r.groom_name, ex.groom_name_extra ? `(${ex.groom_name_extra})` : ''].filter(Boolean).join(' ')),
+          renderEventField('Прізвище', [r.groom_surname, ex.groom_surname_alt ? `/ ${ex.groom_surname_alt}` : ''].filter(Boolean).join(' ')),
+          renderEventField('Вік на момент шлюбу', r.groom_age),
+          renderEventField('Обчислений рік народження', ex.groom_calc_birth),
+          renderEventField('Населений пункт і будинок', [r.groom_village, r.groom_house ? `буд. №${r.groom_house}` : ''].filter(Boolean).join(', ')),
+          renderEventField('Вид діяльності / статус', ex.groom_status),
+          renderEventField('Батько нареченого', [r.groom_father_name, ex.groom_father_extra ? `(${ex.groom_father_extra})` : ''].filter(Boolean).join(' ')),
+          renderEventField('Звідки батько', ex.groom_father_origin),
+          renderEventField('Мати нареченого', [r.groom_mother_name, ex.groom_mother_extra ? `(${ex.groom_mother_extra})` : '', r.groom_mother_maiden ? `з дому ${r.groom_mother_maiden}` : '', ex.groom_mother_alt ? `/ ${ex.groom_mother_alt}` : ''].filter(Boolean).join(' '), { full: true })
+        ].filter(Boolean).join('');
+
+        const brideFields = [
+          renderEventField("Ім'я", [r.bride_name, ex.bride_name_extra ? `(${ex.bride_name_extra})` : ''].filter(Boolean).join(' ')),
+          renderEventField('Дівоче прізвище', [r.bride_surname, ex.bride_surname_alt ? `/ ${ex.bride_surname_alt}` : ''].filter(Boolean).join(' ')),
+          renderEventField('Прізвище за іншим шлюбом', ex.bride_prev_marriage),
+          renderEventField('Вік на момент шлюбу', r.bride_age),
+          renderEventField('Обчислений рік народження', ex.bride_calc_birth),
+          renderEventField('Населений пункт і будинок', [r.bride_village, r.bride_house ? `буд. №${r.bride_house}` : ''].filter(Boolean).join(', ')),
+          renderEventField('Вид діяльності / статус', ex.bride_status),
+          renderEventField('Батько нареченої', [r.bride_father_name, ex.bride_father_extra ? `(${ex.bride_father_extra})` : ''].filter(Boolean).join(' ')),
+          renderEventField('Мати нареченої', [r.bride_mother_name, ex.bride_mother_extra ? `(${ex.bride_mother_extra})` : '', r.bride_mother_maiden ? `з дому ${r.bride_mother_maiden}` : '', ex.bride_mother_alt ? `/ ${ex.bride_mother_alt}` : ''].filter(Boolean).join(' '), { full: true }),
+          renderEventField('Звідки мати', ex.bride_mother_origin)
+        ].filter(Boolean).join('');
+
+        const witnessesList = String(r.witnesses || '').split(',').map(x => x.trim()).filter(Boolean);
+
+        sectionsHtml = `
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            <section class="bg-white rounded-2xl border border-borderwarm p-5 shadow-sm space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <h2 class="font-serif text-xl font-bold text-ink flex items-center gap-2"><i data-lucide="user" class="w-4 h-4 text-sage"></i>Наречений</h2>
+                <div class="flex flex-wrap gap-1.5">
+                  ${r.groom_birth_id ? `<button type="button" data-open-person="${esc(r.groom_birth_id)}" class="open-person-btn px-2.5 py-1 rounded-lg bg-sageLight text-sage text-xs font-semibold hover:bg-sage hover:text-white transition-colors">Картка особи →</button>` : `<button type="button" data-open-marriage="${esc(r.id)}" data-role="groom" class="open-marriage-btn px-2.5 py-1 rounded-lg bg-parchment border border-borderwarm text-xs font-semibold text-ink hover:border-burgundy">Профіль →</button>`}
+                  ${ex.groom_birth_scan ? `<a href="${esc(ex.groom_birth_scan)}" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1 rounded-lg bg-white border border-borderwarm text-xs font-semibold text-burgundy hover:border-burgundy">Скан нар. ↗</a>` : ''}
+                </div>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">${groomFields}</div>
+            </section>
+
+            <section class="bg-white rounded-2xl border border-borderwarm p-5 shadow-sm space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <h2 class="font-serif text-xl font-bold text-ink flex items-center gap-2"><i data-lucide="user" class="w-4 h-4 text-burgundy"></i>Наречена</h2>
+                <div class="flex flex-wrap gap-1.5">
+                  ${r.bride_birth_id ? `<button type="button" data-open-person="${esc(r.bride_birth_id)}" class="open-person-btn px-2.5 py-1 rounded-lg bg-burgundyLight text-burgundy text-xs font-semibold hover:bg-burgundy hover:text-white transition-colors">Картка особи →</button>` : `<button type="button" data-open-marriage="${esc(r.id)}" data-role="bride" class="open-marriage-btn px-2.5 py-1 rounded-lg bg-parchment border border-borderwarm text-xs font-semibold text-ink hover:border-burgundy">Профіль →</button>`}
+                  ${ex.bride_birth_scan ? `<a href="${esc(ex.bride_birth_scan)}" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1 rounded-lg bg-white border border-borderwarm text-xs font-semibold text-burgundy hover:border-burgundy">Скан нар. ↗</a>` : ''}
+                </div>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">${brideFields}</div>
+            </section>
+          </div>
+
+          ${witnessesList.length ? `
+            <section class="bg-white rounded-2xl border border-borderwarm p-5 shadow-sm space-y-3">
+              <h2 class="font-serif text-xl font-bold text-ink flex items-center gap-2"><i data-lucide="users" class="w-4 h-4 text-ochre"></i>Свідки шлюбу</h2>
+              <div class="flex flex-wrap gap-2">
+                ${witnessesList.map((w, i) => `
+                  <button type="button" data-ev-search="${esc(w)}" class="ev-quick-search inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-parchment border border-borderwarm text-sm font-semibold text-ink hover:border-burgundy hover:text-burgundy transition-colors">
+                    <span class="text-xs text-muted">Свідок ${i + 1}:</span> ${esc(w)} <i data-lucide="search" class="w-3.5 h-3.5 text-muted"></i>
+                  </button>
+                `).join('')}
+              </div>
+            </section>
+          ` : ''}
+        `;
+      } else if (type === 'death') {
+        const deathFields = [
+          renderEventField("Ім'я", r.name),
+          renderEventField('Прізвище', r.surname),
+          renderEventField('Дата смерті', r.death_date || (r.year ? String(r.year) : '')),
+          renderEventField('Вік на момент смерті', r.age),
+          renderEventField('Орієнтовний рік народження', ex.calc_birth_year),
+          renderEventField('Населений пункт', r.village),
+          renderEventField('Номер будинку', r.house ? `№${r.house}` : '')
+        ].filter(Boolean).join('');
+
+        sectionsHtml = `
+          <section class="bg-white rounded-2xl border border-borderwarm p-5 sm:p-6 shadow-sm space-y-3">
+            <h2 class="font-serif text-xl font-bold text-ink flex items-center gap-2"><i data-lucide="flame" class="w-4 h-4 text-ink"></i>Дані про смерть</h2>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">${deathFields}</div>
+          </section>
+        `;
+      }
+
+      // Архівне джерело, примітка та пов'язані записи
+      const sourceFields = [
+        renderEventField('Метрична книга', r.book),
+        renderEventField('Номер сторінки', r.page),
+        renderEventField('Код запису в таблиці', `${r.id}`),
+        r.note ? renderEventField('Примітка з метрики / індексатора', r.note, { full: true, pre: true }) : ''
+      ].filter(Boolean).join('');
+
+      const linkedChips = [];
+      if (type === 'birth') {
+        linkedChips.push(`<button type="button" data-open-person="${esc(r.id)}" class="open-person-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sageLight text-sage text-xs font-semibold hover:bg-sage hover:text-white transition-colors"><i data-lucide="user" class="w-3.5 h-3.5"></i>Картка особи: ${esc(r.name)} ${esc(r.surname)} →</button>`);
+        (links.marriages || []).forEach(m => linkedChips.push(`<button type="button" data-ev-type="marriage" data-ev-id="${esc(m.id)}" class="open-event-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-burgundyLight text-burgundy text-xs font-semibold hover:bg-burgundy hover:text-white transition-colors"><i data-lucide="heart" class="w-3.5 h-3.5"></i>Подія шлюбу #${esc(m.id)} (${esc(m.marriage_date || m.year || '')}) →</button>`));
+        (links.deaths || []).forEach(d => linkedChips.push(`<button type="button" data-ev-type="death" data-ev-id="${esc(d.id)}" class="open-event-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-ivory text-ink text-xs font-semibold hover:bg-ink hover:text-white transition-colors"><i data-lucide="flame" class="w-3.5 h-3.5"></i>Подія смерті #${esc(d.id)} (${esc(d.death_date || d.year || '')}) →</button>`));
+        (links.graves || []).forEach(g => linkedChips.push(`<button type="button" data-open-grave="${esc(g.row_id)}" class="open-grave-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-ochreLight text-ochre text-xs font-semibold hover:bg-ochre hover:text-white transition-colors"><i data-lucide="camera" class="w-3.5 h-3.5"></i>Пам'ятник (${esc(g.cemetery || 'цвинтар')}) →</button>`));
+        if (r.grave_url) linkedChips.push(`<a href="${esc(r.grave_url)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-borderwarm text-xs font-semibold text-ochre hover:border-ochre"><i data-lucide="external-link" class="w-3.5 h-3.5"></i>Фото пам'ятника ↗</a>`);
+      } else if (type === 'marriage') {
+        if (links.groomBirth) linkedChips.push(`<button type="button" data-ev-type="birth" data-ev-id="${esc(links.groomBirth.id)}" class="open-event-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sageLight text-sage text-xs font-semibold hover:bg-sage hover:text-white transition-colors"><i data-lucide="baby" class="w-3.5 h-3.5"></i>Народження нареченого #${esc(links.groomBirth.id)} →</button>`);
+        if (links.brideBirth) linkedChips.push(`<button type="button" data-ev-type="birth" data-ev-id="${esc(links.brideBirth.id)}" class="open-event-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sageLight text-sage text-xs font-semibold hover:bg-sage hover:text-white transition-colors"><i data-lucide="baby" class="w-3.5 h-3.5"></i>Народження нареченої #${esc(links.brideBirth.id)} →</button>`);
+        (links.groomDeaths || []).forEach(d => linkedChips.push(`<button type="button" data-ev-type="death" data-ev-id="${esc(d.id)}" class="open-event-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-ivory text-ink text-xs font-semibold hover:bg-ink hover:text-white transition-colors"><i data-lucide="flame" class="w-3.5 h-3.5"></i>Смерть нареченого #${esc(d.id)} →</button>`));
+        (links.brideDeaths || []).forEach(d => linkedChips.push(`<button type="button" data-ev-type="death" data-ev-id="${esc(d.id)}" class="open-event-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-ivory text-ink text-xs font-semibold hover:bg-ink hover:text-white transition-colors"><i data-lucide="flame" class="w-3.5 h-3.5"></i>Смерть нареченої #${esc(d.id)} →</button>`));
+        (links.groomGraves || []).forEach(g => linkedChips.push(`<button type="button" data-open-grave="${esc(g.row_id)}" class="open-grave-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-ochreLight text-ochre text-xs font-semibold hover:bg-ochre hover:text-white transition-colors"><i data-lucide="camera" class="w-3.5 h-3.5"></i>Пам'ятник нареченого →</button>`));
+        (links.brideGraves || []).forEach(g => linkedChips.push(`<button type="button" data-open-grave="${esc(g.row_id)}" class="open-grave-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-ochreLight text-ochre text-xs font-semibold hover:bg-ochre hover:text-white transition-colors"><i data-lucide="camera" class="w-3.5 h-3.5"></i>Пам'ятник нареченої →</button>`));
+      } else if (type === 'death') {
+        linkedChips.push(`<button type="button" data-open-death="${esc(r.id)}" class="open-death-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-burgundyLight text-burgundy text-xs font-semibold hover:bg-burgundy hover:text-white transition-colors"><i data-lucide="user" class="w-3.5 h-3.5"></i>Картка особи →</button>`);
+        (links.births || []).forEach(b => linkedChips.push(`<button type="button" data-ev-type="birth" data-ev-id="${esc(b.id)}" class="open-event-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sageLight text-sage text-xs font-semibold hover:bg-sage hover:text-white transition-colors"><i data-lucide="baby" class="w-3.5 h-3.5"></i>Подія народження #${esc(b.id)} (${esc(b.birth_date || b.year || '')}) →</button>`));
+        (links.marriages || []).forEach(m => linkedChips.push(`<button type="button" data-ev-type="marriage" data-ev-id="${esc(m.id)}" class="open-event-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-burgundyLight text-burgundy text-xs font-semibold hover:bg-burgundy hover:text-white transition-colors"><i data-lucide="heart" class="w-3.5 h-3.5"></i>Подія шлюбу #${esc(m.id)} (${esc(m.marriage_date || m.year || '')}) →</button>`));
+        (links.graves || []).forEach(g => linkedChips.push(`<button type="button" data-open-grave="${esc(g.row_id)}" class="open-grave-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-ochreLight text-ochre text-xs font-semibold hover:bg-ochre hover:text-white transition-colors"><i data-lucide="camera" class="w-3.5 h-3.5"></i>Пам'ятник (${esc(g.cemetery || 'цвинтар')}) →</button>`));
+      }
+
+      return `
+        <div class="max-w-5xl mx-auto space-y-5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <button type="button" id="ev-back-btn" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-white border border-borderwarm text-xs font-semibold text-ink hover:border-burgundy">
+              <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i>Назад
+            </button>
+            <div class="flex flex-wrap items-center gap-2">
+              <button type="button" id="ev-copy-link-btn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy/90 transition-colors">
+                <i data-lucide="share-2" class="w-3.5 h-3.5"></i>Поділитися
+              </button>
+              <button type="button" id="ev-report-btn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-borderwarm text-xs font-semibold text-burgundy hover:bg-burgundyLight/50">
+                <i data-lucide="flag" class="w-3.5 h-3.5"></i>Знайшли помилку?
+              </button>
+            </div>
+          </div>
+
+          <!-- Шапка картки події -->
+          <section class="bg-white rounded-2xl border border-borderwarm shadow-sm overflow-hidden">
+            <div class="h-1.5 bg-gradient-to-r ${meta.ribbon}"></div>
+            <div class="p-5 sm:p-7 flex flex-col md:flex-row md:items-start justify-between gap-4">
+              <div class="space-y-2">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold ${meta.badgeCls}">
+                    <i data-lucide="${meta.icon}" class="w-3.5 h-3.5"></i>${meta.badge}
+                  </span>
+                  <span class="px-2.5 py-1 rounded-full text-xs font-mono font-semibold bg-ivory text-muted">Код #${esc(r.id)}</span>
+                  ${r.book ? `<span class="text-xs text-muted">Кн. ${esc(r.book)}${r.page ? `, стор. ${esc(r.page)}` : ''}</span>` : ''}
+                </div>
+                <h1 class="font-serif text-2xl sm:text-3xl font-bold text-ink leading-tight">${esc(meta.title)}</h1>
+                <div class="flex flex-wrap items-center gap-3 text-sm text-muted">
+                  <span class="inline-flex items-center gap-1.5 font-semibold text-burgundy"><i data-lucide="calendar" class="w-4 h-4"></i>${esc(meta.date)}</span>
+                  ${meta.place ? `<span class="inline-flex items-center gap-1.5"><i data-lucide="map-pin" class="w-4 h-4 text-ochre"></i>${esc(meta.place)}</span>` : ''}
+                </div>
+              </div>
+              <div class="flex flex-wrap gap-2 shrink-0">
+                ${r.scan_url ? `<a href="${esc(r.scan_url)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy/90 shadow-xs"><i data-lucide="external-link" class="w-4 h-4"></i>Відкрити скан метрики</a>` : ''}
+              </div>
+            </div>
+          </section>
+
+          ${sectionsHtml}
+
+          <!-- Архівне джерело та примітки -->
+          <section class="bg-white rounded-2xl border border-borderwarm p-5 sm:p-6 shadow-sm space-y-3">
+            <h2 class="font-serif text-xl font-bold text-ink flex items-center gap-2"><i data-lucide="book-open" class="w-4 h-4 text-burgundy"></i>Архівне джерело та примітки</h2>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">${sourceFields}</div>
+          </section>
+
+          <!-- Пов'язані картки та події -->
+          ${linkedChips.length ? `
+            <section class="bg-white rounded-2xl border border-borderwarm p-5 sm:p-6 shadow-sm space-y-3">
+              <h2 class="font-serif text-xl font-bold text-ink flex items-center gap-2"><i data-lucide="git-branch" class="w-4 h-4 text-sage"></i>Пов'язані картки та події в базі</h2>
+              <div class="flex flex-wrap gap-2">${linkedChips.join('')}</div>
+            </section>
+          ` : ''}
+
+          <!-- Сусідні записи на тій самій сторінці метрики -->
+          ${samePage.length ? `
+            <section class="bg-white rounded-2xl border border-borderwarm p-5 sm:p-6 shadow-sm space-y-3">
+              <div>
+                <h2 class="font-serif text-xl font-bold text-ink flex items-center gap-2"><i data-lucide="files" class="w-4 h-4 text-ochre"></i>Інші записи на цій сторінці метрики (стор. ${esc(r.page)})</h2>
+                <p class="text-xs text-muted mt-0.5">Книга ${esc(r.book)} · інші події, записані поруч на тому самому аркуші</p>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                ${samePage.map(sp => {
+                  const spTitle = type === 'marriage'
+                    ? `${sp.groom_name || ''} ${sp.groom_surname || ''} + ${sp.bride_name || ''} ${sp.bride_surname || ''}`.trim()
+                    : `${sp.name || ''} ${sp.surname || ''}`.trim();
+                  return `
+                    <button type="button" data-ev-type="${esc(type)}" data-ev-id="${esc(sp.id)}" class="open-event-btn text-left p-3 rounded-xl border border-borderwarm bg-parchment/40 hover:bg-parchment hover:border-burgundy transition-colors">
+                      <div class="flex items-center justify-between gap-2 text-[11px] text-muted">
+                        <span class="font-semibold text-burgundy">${esc(sp.ev_date || '—')}</span>
+                        <span class="font-mono">#${esc(sp.id)}</span>
+                      </div>
+                      <p class="text-sm font-semibold text-ink mt-0.5 truncate">${esc(spTitle || '—')}</p>
+                      ${sp.village ? `<p class="text-xs text-muted truncate">${esc(sp.village)}${sp.house ? `, №${esc(sp.house)}` : ''}${sp.age ? ` · ${esc(sp.age)}` : ''}</p>` : ''}
+                    </button>
+                  `;
+                }).join('')}
+              </div>
+            </section>
+          ` : ''}
+        </div>
+      `;
+    }
+
+    function bindEventPageEvents() {
+      const root = document.getElementById('app-root');
+      bindResultClicks(root);
+      document.getElementById('ev-back-btn')?.addEventListener('click', () => {
+        if (window.history.length > 1) window.history.back();
+        else navigate(state.prevRoute || 'home');
+      });
+      document.getElementById('ev-copy-link-btn')?.addEventListener('click', () => {
+        const ctx = buildEventShareCtx();
+        if (ctx) openShareModal(ctx);
+      });
+      document.getElementById('ev-report-btn')?.addEventListener('click', () => {
+        const d = state.eventData;
+        if (!d || !d.record) return;
+        const r = d.record;
+        const label = d.type === 'marriage'
+          ? `${r.groom_name || ''} ${r.groom_surname || ''} + ${r.bride_name || ''} ${r.bride_surname || ''}`.trim()
+          : `${r.name || ''} ${r.surname || ''}`.trim();
+        openReportModal({
+          entryType: d.type,
+          entryId: String(r.id),
+          personLabel: label || `#${r.id}`,
+          pageUrl: window.location.href
+        });
+      });
+      root.querySelectorAll('.ev-quick-search').forEach(btn => btn.addEventListener('click', () => {
+        const q = (btn.dataset.evSearch || '').trim();
+        if (q) navigate('search', { reset: true, q });
+      }));
+    }
 
     // ==================== МОДАЛКА ПОВІДОМЛЕННЯ ПРО ПОМИЛКУ ====================
     let _reportCtx = { entryType: 'birth', entryId: '', personLabel: '', pageUrl: '', category: "Прізвище / ім'я" };
@@ -2091,6 +2526,268 @@
       if (!modal) return;
       modal.classList.add('hidden');
       modal.classList.remove('flex');
+    }
+
+
+    // ==================== МОДАЛКА «ПОДІЛИТИСЯ» + ГЕНЕРАТОР PNG-ЛИСТІВКИ ====================
+    let _shareCtx = null;
+    let _shareIgFmt = 'post';
+
+    function getShareOrigin() {
+      return (window.location.origin && window.location.origin !== 'null' && !window.location.origin.startsWith('file:'))
+        ? window.location.origin
+        : 'https://kamiankavoloska.org';
+    }
+
+    function buildPersonShareCtx() {
+      const p = state.personData;
+      const pt = state.profileTarget || { type: 'birth', id: '', role: '' };
+      if (!p) return null;
+      const b = p.birth, d = p.death, g = p.grave, pm = p.primaryMarriage;
+      const name = b ? `${b.name || ''} ${b.surname || ''}`.trim()
+        : (d ? `${d.name || ''} ${d.surname || ''}`.trim()
+        : (g ? `${g.name || ''} ${g.surname || ''} ${g.patronymic || ''}`.trim()
+        : (pm ? (pt.role === 'bride' ? `${pm.bride_name} ${pm.bride_surname}` : `${pm.groom_name} ${pm.groom_surname}`).trim() : `Особа #${pt.id}`)));
+      const bDate = b?.birth_date || (b?.year ? String(b.year) : (g?.birth_date || ''));
+      const dDate = (p.deaths?.[0]?.death_date) || d?.death_date || g?.death_date || '';
+      const years = (bDate || dDate) ? `${bDate || '?'} — ${dDate || '?'}` : '';
+      const vill = b?.village || d?.village || g?.cemetery || pm?.groom_village || pm?.bride_village || "Кам'янка Волоська";
+      const parents = (b && (b.father_name || b.mother_name))
+        ? `Батьки: ${b.father_name || '—'} і ${b.mother_name || '—'}${b.mother_maiden ? ` (${b.mother_maiden})` : ''}`
+        : '';
+      const shareUrl = pt.type === 'birth'
+        ? `${getShareOrigin()}/s/person/${encodeURIComponent(pt.id)}`
+        : `${getShareOrigin()}/s/profile/${encodeURIComponent(pt.type)}/${encodeURIComponent(pt.id)}${pt.role ? '/' + encodeURIComponent(pt.role) : ''}`;
+      const desc = [vill, b?.house ? `буд. №${b.house}` : '', years, parents].filter(Boolean).join(' · ');
+      const meta = b?.book ? `Метрична книга ${b.book}${b.page ? `, стор. ${b.page}` : ''} · Код #${b.id}` : `Генеалогічний портал kamiankavoloska.org`;
+      return {
+        badge: 'Картка особи',
+        title: years ? `${name} (${years})` : name,
+        desc: desc || "Запис у генеалогічному архіві Кам'янки Волоської",
+        meta,
+        url: shareUrl,
+        cite: `${name}${years ? ` (${years})` : ''}, ${desc}. Джерело: ${meta} · ${shareUrl}`,
+        accent: '#7A2E2E',
+        badgeBg: '#F4E6E6',
+        filename: `kamianka_person_${pt.id}`
+      };
+    }
+
+    function buildEventShareCtx() {
+      const data = state.eventData;
+      if (!data || !data.record) return null;
+      const { type, record: r } = data;
+      const shareUrl = `${getShareOrigin()}/s/event/${encodeURIComponent(type)}/${encodeURIComponent(r.id)}`;
+      if (type === 'birth') {
+        const title = `Народження: ${r.name || ''} ${r.surname || ''}`.trim();
+        const desc = [r.birth_date || r.year, r.village ? `${r.village}${r.house ? `, буд. №${r.house}` : ''}` : '', (r.father_name || r.mother_name) ? `Батьки: ${r.father_name || '—'} та ${r.mother_name || '—'}${r.mother_maiden ? ` (${r.mother_maiden})` : ''}` : ''].filter(Boolean).join(' · ');
+        const meta = `Кн. ${r.book || '—'}${r.page ? `, стор. ${r.page}` : ''} · Код #${r.id}`;
+        return { badge: 'Подія: Народження', title, desc, meta, url: shareUrl, cite: `${title}. ${desc}. Джерело: ${meta} · ${shareUrl}`, accent: '#3E6252', badgeBg: '#E5EFEA', filename: `kamianka_birth_${r.id}` };
+      }
+      if (type === 'marriage') {
+        const title = `Шлюб: ${r.groom_name || ''} ${r.groom_surname || ''} + ${r.bride_name || ''} ${r.bride_surname || ''}`.trim();
+        const vills = [r.groom_village, r.bride_village].filter((v, i, a) => v && a.indexOf(v) === i).join(' / ');
+        const desc = [r.marriage_date || r.year, vills, r.witnesses ? `Свідки: ${r.witnesses}` : ''].filter(Boolean).join(' · ');
+        const meta = `Кн. ${r.book || '—'}${r.page ? `, стор. ${r.page}` : ''} · Код #${r.id}`;
+        return { badge: 'Подія: Одруження', title, desc, meta, url: shareUrl, cite: `${title}. ${desc}. Джерело: ${meta} · ${shareUrl}`, accent: '#7A2E2E', badgeBg: '#F4E6E6', filename: `kamianka_marriage_${r.id}` };
+      }
+      const title = `Смерть: ${r.name || ''} ${r.surname || ''}`.trim();
+      const desc = [r.death_date || r.year, r.age ? `вік: ${r.age}` : '', r.village ? `${r.village}${r.house ? `, буд. №${r.house}` : ''}` : ''].filter(Boolean).join(' · ');
+      const meta = `Кн. ${r.book || '—'}${r.page ? `, стор. ${r.page}` : ''} · Код #${r.id}`;
+      return { badge: 'Подія: Смерть', title, desc, meta, url: shareUrl, cite: `${title}. ${desc}. Джерело: ${meta} · ${shareUrl}`, accent: '#4A3F37', badgeBg: '#EAE3D8', filename: `kamianka_death_${r.id}` };
+    }
+
+    function buildLibraryShareCtx(it) {
+      if (!it) return null;
+      const catInfo = LIB_CAT_MAP[it.category] || { label: 'Бібліотека' };
+      const shareUrl = `${getShareOrigin()}/s/library/${it.id}`;
+      const desc = [it.subtitle, it.description].filter(Boolean).join(' · ').slice(0, 220) || "Архівний матеріал із Бібліотеки Кам'янки Волоської";
+      const meta = [catInfo.label, it.years].filter(Boolean).join(' · ') || 'Бібліотека kamiankavoloska.org';
+      return {
+        badge: `Бібліотека: ${catInfo.label}`,
+        title: it.title || 'Архівний матеріал',
+        desc,
+        meta,
+        url: shareUrl,
+        cite: `${it.title}${it.years ? ` (${it.years})` : ''}${it.subtitle ? ` — ${it.subtitle}` : ''}. Бібліотека kamiankavoloska.org · ${shareUrl}`,
+        accent: '#A6722E',
+        badgeBg: '#F7EEDF',
+        filename: `kamianka_library_${it.id}`
+      };
+    }
+
+    function openShareModal(ctx) {
+      _shareCtx = ctx;
+      const modal = document.getElementById('share-modal');
+      if (!modal || !ctx) return;
+      document.getElementById('sm-subtitle-top').textContent = ctx.title;
+      document.getElementById('sm-badge').textContent = ctx.badge;
+      document.getElementById('sm-title').textContent = ctx.title;
+      document.getElementById('sm-desc').textContent = ctx.desc;
+      document.getElementById('sm-url-input').value = ctx.url;
+      document.getElementById('sm-insta-panel').classList.add('hidden');
+      const natBtn = document.getElementById('sm-native-btn');
+      if (natBtn) natBtn.classList.toggle('hidden', !navigator.share);
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      lucide.createIcons();
+    }
+
+    function closeShareModal() {
+      const modal = document.getElementById('share-modal');
+      if (!modal) return;
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function drawShareCardCanvas(ctxData, fmt) {
+      const canvas = document.getElementById('sm-insta-canvas');
+      if (!canvas || !ctxData) return;
+      const isStory = fmt === 'story';
+      const W = 1080, H = isStory ? 1920 : 1080;
+      canvas.width = W; canvas.height = H;
+      const c = canvas.getContext('2d');
+      c.fillStyle = '#FAF6F0';
+      c.fillRect(0, 0, W, H);
+      c.strokeStyle = '#D9CBB5';
+      c.lineWidth = 4;
+      c.strokeRect(42, 42, W - 84, H - 84);
+      c.strokeStyle = ctxData.accent || '#7A2E2E';
+      c.lineWidth = 2;
+      c.strokeRect(58, 58, W - 116, H - 116);
+      c.fillStyle = ctxData.accent || '#7A2E2E';
+      c.fillRect(58, 58, W - 116, 18);
+
+      const topY = isStory ? 260 : 155;
+      c.fillStyle = '#6E6257';
+      c.font = '600 25px Inter, sans-serif';
+      c.textAlign = 'center';
+      c.fillText("ГЕНЕАЛОГІЧНИЙ АРХІВ · КАМ'ЯНКА ВОЛОСЬКА", W / 2, topY);
+
+      const badgeText = String(ctxData.badge || '').toUpperCase();
+      c.font = '700 22px Inter, sans-serif';
+      const bw = Math.min(W - 180, c.measureText(badgeText).width + 64);
+      c.fillStyle = ctxData.badgeBg || '#F4E6E6';
+      c.beginPath();
+      if (c.roundRect) c.roundRect(W / 2 - bw / 2, topY + 40, bw, 50, 25);
+      else c.rect(W / 2 - bw / 2, topY + 40, bw, 50);
+      c.fill();
+      c.fillStyle = ctxData.accent || '#7A2E2E';
+      c.fillText(badgeText, W / 2, topY + 73);
+
+      const wrapText = (text, maxW, maxLines) => {
+        const words = String(text || '').split(/\s+/).filter(Boolean);
+        const lines = [];
+        let cur = '';
+        for (const w of words) {
+          const test = cur ? `${cur} ${w}` : w;
+          if (c.measureText(test).width > maxW && cur) {
+            lines.push(cur);
+            cur = w;
+            if (lines.length >= maxLines) break;
+          } else cur = test;
+        }
+        if (cur && lines.length < maxLines) lines.push(cur);
+        return lines;
+      };
+
+      c.fillStyle = '#2C241E';
+      c.font = '700 66px "Cormorant Garamond", Georgia, serif';
+      const tLines = wrapText(ctxData.title, W - 200, 3);
+      let y = topY + (isStory ? 215 : 175);
+      tLines.forEach(ln => { c.fillText(ln, W / 2, y); y += 78; });
+
+      c.strokeStyle = '#C9B89E';
+      c.lineWidth = 2;
+      c.beginPath();
+      c.moveTo(W / 2 - 140, y + 8);
+      c.lineTo(W / 2 + 140, y + 8);
+      c.stroke();
+
+      c.fillStyle = '#4A3F37';
+      c.font = '500 31px Inter, sans-serif';
+      const dLines = wrapText(ctxData.desc, W - 220, isStory ? 6 : 4);
+      y += 66;
+      dLines.forEach(ln => { c.fillText(ln, W / 2, y); y += 45; });
+
+      const boxY = isStory ? H - 420 : H - 260;
+      c.fillStyle = '#F2EBE0';
+      c.beginPath();
+      if (c.roundRect) c.roundRect(110, boxY, W - 220, 92, 18);
+      else c.rect(110, boxY, W - 220, 92);
+      c.fill();
+      c.fillStyle = '#6E6257';
+      c.font = '500 23px Inter, sans-serif';
+      c.fillText(String(ctxData.meta || '').slice(0, 68), W / 2, boxY + 54);
+
+      c.fillStyle = '#7A2E2E';
+      c.font = '700 34px Inter, sans-serif';
+      c.fillText('kamiankavoloska.org', W / 2, H - 102);
+    }
+
+    function initShareModalEvents() {
+      document.getElementById('sm-close-btn')?.addEventListener('click', closeShareModal);
+      document.getElementById('share-modal')?.addEventListener('click', e => { if (e.target.id === 'share-modal') closeShareModal(); });
+      document.getElementById('sm-fb-btn')?.addEventListener('click', () => {
+        if (!_shareCtx) return;
+        window.open(`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(_shareCtx.url)}`, '_blank', 'noopener,noreferrer,width=640,height=520');
+      });
+      document.getElementById('sm-tg-btn')?.addEventListener('click', () => {
+        if (!_shareCtx) return;
+        const txt = `${_shareCtx.title}
+${_shareCtx.desc}`;
+        window.open(`https://t.me/share/url?url=${encodeURIComponent(_shareCtx.url)}&text=${encodeURIComponent(txt)}`, '_blank', 'noopener,noreferrer');
+      });
+      document.getElementById('sm-vb-btn')?.addEventListener('click', () => {
+        if (!_shareCtx) return;
+        const txt = `${_shareCtx.title} — ${_shareCtx.url}`;
+        window.open(`viber://forward?text=${encodeURIComponent(txt)}`, '_blank', 'noopener,noreferrer');
+      });
+      document.getElementById('sm-wa-btn')?.addEventListener('click', () => {
+        if (!_shareCtx) return;
+        const txt = `${_shareCtx.title}
+${_shareCtx.desc}
+${_shareCtx.url}`;
+        window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(txt)}`, '_blank', 'noopener,noreferrer');
+      });
+      document.getElementById('sm-ig-toggle-btn')?.addEventListener('click', () => {
+        const panel = document.getElementById('sm-insta-panel');
+        if (!panel) return;
+        const wasHidden = panel.classList.contains('hidden');
+        panel.classList.toggle('hidden');
+        if (wasHidden && _shareCtx) {
+          (document.fonts ? document.fonts.ready : Promise.resolve()).then(() => drawShareCardCanvas(_shareCtx, _shareIgFmt));
+        }
+      });
+      document.querySelectorAll('.sm-igfmt-btn').forEach(btn => btn.addEventListener('click', () => {
+        _shareIgFmt = btn.dataset.igfmt || 'post';
+        document.querySelectorAll('.sm-igfmt-btn').forEach(b => {
+          const act = b.dataset.igfmt === _shareIgFmt;
+          b.classList.toggle('pill-active', act);
+          b.classList.toggle('bg-white', !act);
+          b.classList.toggle('text-ink', !act);
+        });
+        if (_shareCtx) drawShareCardCanvas(_shareCtx, _shareIgFmt);
+      }));
+      document.getElementById('sm-ig-dl-btn')?.addEventListener('click', () => {
+        const c = document.getElementById('sm-insta-canvas');
+        if (!c || !_shareCtx) return;
+        const a = document.createElement('a');
+        a.download = `${_shareCtx.filename || 'kamianka_card'}_${_shareIgFmt}.png`;
+        a.href = c.toDataURL('image/png');
+        a.click();
+        showToast('Архівну листівку PNG завантажено!');
+      });
+      document.getElementById('sm-copy-url-btn')?.addEventListener('click', () => {
+        if (_shareCtx) copyText(_shareCtx.url, 'Посилання з прев’ю скопійовано!');
+      });
+      document.getElementById('sm-copy-cite-btn')?.addEventListener('click', () => {
+        if (_shareCtx) copyText(_shareCtx.cite, 'Архівну цитату скопійовано!');
+      });
+      document.getElementById('sm-native-btn')?.addEventListener('click', async () => {
+        if (!_shareCtx || !navigator.share) return;
+        try { await navigator.share({ title: _shareCtx.title, text: _shareCtx.desc, url: _shareCtx.url }); } catch (_) {}
+      });
     }
 
     function initReportModalEvents() {
@@ -2140,6 +2837,7 @@
           try { localStorage.setItem('kv_has_reports', '1'); } catch (_) {}
           state.cabinet.loaded = false;
           closeReportModal();
+        closeShareModal();
           showToast(`Дякуємо! Звернення #${res.id || ''} збережено. Ви отримаєте сповіщення після опрацювання.`);
         } catch (err) {
           errEl.textContent = err.message || 'Не вдалося надіслати повідомлення.';
@@ -2251,6 +2949,14 @@
         document.getElementById('app-root').innerHTML = renderLibraryPage();
         bindLibraryEvents();
         lucide.createIcons();
+        if (state.library.targetId) {
+          const tid = Number(state.library.targetId);
+          const found = (state.library.items || []).find(x => Number(x.id) === tid);
+          if (found) {
+            if (found.has_content) openLibraryArticleModal(tid);
+            else setTimeout(() => document.getElementById(`lib-card-${tid}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 120);
+          }
+        }
       } else if (state.route === 'admin') {
         document.getElementById('app-root').innerHTML = renderAdminPage();
         bindAdminEvents();
@@ -2319,7 +3025,7 @@
                 const badgeCls = LIB_CAT_BADGE[it.category] || 'bg-ivory text-ink';
                 const srcIc = LIB_SRC_ICON[it.source_type] || 'external-link';
                 return `
-                  <article class="bg-white rounded-2xl border ${it.is_pinned ? 'border-burgundy/40' : 'border-borderwarm'} p-5 shadow-sm card-hover flex flex-col justify-between gap-3">
+                  <article id="lib-card-${it.id}" class="bg-white rounded-2xl border ${Number(lib.targetId) === Number(it.id) ? 'border-burgundy ring-2 ring-burgundy/25' : (it.is_pinned ? 'border-burgundy/40' : 'border-borderwarm')} p-5 shadow-sm card-hover flex flex-col justify-between gap-3">
                     <div class="space-y-2">
                       <div class="flex flex-wrap items-center justify-between gap-1.5">
                         <div class="flex items-center gap-1.5">
@@ -2333,9 +3039,10 @@
                       ${it.description ? `<p class="text-xs text-muted leading-relaxed">${esc(it.description)}</p>` : ''}
                     </div>
                     <div class="pt-3 border-t border-borderwarm/70 flex flex-wrap items-center justify-between gap-2">
-                      <div class="flex flex-wrap items-center gap-2">
+                      <div class="flex flex-wrap items-center gap-1.5">
                         ${it.has_content ? `<button type="button" data-lib-read="${it.id}" class="lib-read-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy/90"><i data-lucide="book-open" class="w-3.5 h-3.5"></i>Читати</button>` : ''}
                         ${it.url ? `<a href="${esc(it.url)}" target="_blank" rel="noopener" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sageLight text-sage text-xs font-semibold hover:bg-sage hover:text-white transition-colors"><i data-lucide="${srcIc}" class="w-3.5 h-3.5"></i>Відкрити ↗</a>` : ''}
+                        <button type="button" data-lib-share="${it.id}" class="lib-share-btn inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-parchment border border-borderwarm text-muted hover:text-burgundy hover:border-burgundy text-xs font-semibold transition-colors" title="Поділитися матеріалом"><i data-lucide="share-2" class="w-3.5 h-3.5"></i></button>
                       </div>
                       ${isAdmin ? `
                         <div class="flex items-center gap-1">
@@ -2379,15 +3086,21 @@
             <div class="space-y-3 bg-parchment/50 border border-borderwarm rounded-2xl p-5">
               ${paras || '<p class="text-sm text-muted">Текст відсутній.</p>'}
             </div>
-            ${it.url ? `
-              <div class="flex flex-wrap items-center justify-end gap-2 pt-2">
+            <div class="flex flex-wrap items-center justify-end gap-2 pt-2">
+              <button type="button" id="lib-modal-share-btn" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-parchment border border-borderwarm text-ink text-xs font-semibold hover:border-burgundy hover:text-burgundy transition-colors">
+                <i data-lucide="share-2" class="w-3.5 h-3.5 text-burgundy"></i>Поділитися матеріалом
+              </button>
+              ${it.url ? `
                 <a href="${esc(it.url)}" target="_blank" rel="noopener" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy/90">
                   <i data-lucide="external-link" class="w-3.5 h-3.5"></i>Відкрити першоджерело ↗
                 </a>
-              </div>
-            ` : ''}
+              ` : ''}
+            </div>
           </div>
         `;
+        document.getElementById('lib-modal-share-btn')?.addEventListener('click', () => {
+          openShareModal(buildLibraryShareCtx(it));
+        });
         lucide.createIcons();
       } catch (err) {
         bodyEl.innerHTML = `<p class="text-sm text-burgundy">Помилка завантаження: ${esc(err.message)}</p>`;
@@ -2544,6 +3257,10 @@
         lucide.createIcons();
       }));
       document.querySelectorAll('.lib-read-btn').forEach(btn => btn.addEventListener('click', () => openLibraryArticleModal(Number(btn.dataset.libRead))));
+      document.querySelectorAll('.lib-share-btn').forEach(btn => btn.addEventListener('click', () => {
+        const it = (state.library.items || []).find(x => Number(x.id) === Number(btn.dataset.libShare));
+        if (it) openShareModal(buildLibraryShareCtx(it));
+      }));
       document.querySelectorAll('.lib-edit-btn').forEach(btn => btn.addEventListener('click', () => openLibraryEditorModal(Number(btn.dataset.libEdit))));
       document.querySelectorAll('.lib-del-btn').forEach(btn => btn.addEventListener('click', async () => {
         const id = Number(btn.dataset.libDel);
@@ -3972,9 +4689,14 @@
     // ==================== НАВІГАЦІЯ ТА РЕНДЕР ОБОЛОНКИ ====================
     async function navigate(route, params) {
       if (state.treeFullscreen) { state.treeFullscreen = false; document.body.style.overflow = ''; }
-      if (route === 'person' && state.route !== 'person') state.prevRoute = state.route;
+      if ((route === 'person' || route === 'event') && state.route !== 'person' && state.route !== 'event') state.prevRoute = state.route;
       state.route = route;
-      if (route === 'person' && params && params.id) {
+      if (route === 'event' && params && params.id) {
+        const eType = params.type || 'birth';
+        state.eventTarget = { type: eType, id: String(params.id) };
+        state.eventData = null;
+        window.location.hash = `#/event/${encodeURIComponent(eType)}/${encodeURIComponent(params.id)}`;
+      } else if (route === 'person' && params && params.id) {
         const pType = params.type || 'birth';
         const pRole = params.role || '';
         state.profileTarget = { type: pType, id: String(params.id), role: pRole };
@@ -4029,6 +4751,10 @@
           const pLabel = pInfo ? `${pInfo.name || ''} ${pInfo.surname || ''}`.trim() : (state.personData.marriage ? `${state.personData.marriage.groom_surname || ''} / ${state.personData.marriage.bride_surname || ''}` : `#${pt.id}`);
           trackEvent('person', { page: 'person', targetId: String(pt.id), targetLabel: pLabel });
           await loadCardCabinet();
+        } else if (state.route === 'event' && state.eventTarget && state.eventTarget.id) {
+          const et = state.eventTarget;
+          const qs = new URLSearchParams({ type: et.type || 'birth', id: et.id });
+          state.eventData = await apiGet(`event?${qs.toString()}`);
         }
         if (state.route !== 'admin') trackEvent('pageview', { page: state.route });
 
@@ -4045,6 +4771,9 @@
         } else if (['births', 'marriages', 'deaths', 'graves'].includes(state.route)) {
           root.innerHTML = renderRegistryShell(state.route);
           bindRegistryShell(state.route);
+        } else if (state.route === 'event') {
+          root.innerHTML = renderEventPage();
+          bindEventPageEvents();
         } else if (state.route === 'person') {
           root.innerHTML = renderPersonPage();
           bindPersonEvents();
@@ -4180,7 +4909,10 @@
           vp.scrollTop = scrollT - (e.clientY - startY);
         });
       }
-      document.getElementById('copy-person-cite')?.addEventListener('click', () => copyText(window.location.href, 'Посилання на картку скопійовано'));
+      document.getElementById('copy-person-cite')?.addEventListener('click', () => {
+        const ctx = buildPersonShareCtx();
+        if (ctx) openShareModal(ctx);
+      });
       document.getElementById('open-report-error-btn')?.addEventListener('click', () => {
         const p = state.personData;
         if (!p) return;
@@ -4313,16 +5045,31 @@
 
     function parseHash() {
       const h = (window.location.hash || '').replace(/^#\/?/, '');
-      if (h.startsWith('person/')) { state.route = 'person'; state.profileTarget = { type: 'birth', id: decodeURIComponent(h.split('/')[1] || ''), role: '' }; }
+      if (h.startsWith('event/')) {
+        const parts = h.split('/');
+        state.route = 'event';
+        state.eventTarget = { type: parts[1] || 'birth', id: decodeURIComponent(parts[2] || '') };
+      }
+      else if (h.startsWith('person/')) { state.route = 'person'; state.profileTarget = { type: 'birth', id: decodeURIComponent(h.split('/')[1] || ''), role: '' }; }
       else if (h.startsWith('profile/')) {
         const parts = h.split('/');
         state.route = 'person';
         state.profileTarget = { type: parts[1] || 'birth', id: decodeURIComponent(parts[2] || ''), role: parts[3] || '' };
       }
-      else if (['home', 'search', 'family', 'births', 'marriages', 'deaths', 'graves', 'villages', 'library', 'about', 'admin', 'cabinet'].includes(h)) state.route = h;
+      else if (h.startsWith('library/')) {
+        state.route = 'library';
+        state.library.targetId = parseInt(h.split('/')[1] || '0', 10) || 0;
+        state.library.cat = 'all';
+        state.library.q = '';
+      }
+      else if (['home', 'search', 'family', 'births', 'marriages', 'deaths', 'graves', 'villages', 'library', 'about', 'admin', 'cabinet'].includes(h)) {
+        state.route = h;
+        if (h === 'library') state.library.targetId = 0;
+      }
     }
     window.addEventListener('hashchange', () => { parseHash(); renderRouteShell(); });
     initReportModalEvents();
+    initShareModalEvents();
     parseHash();
     checkAuthSession().then(() => renderRouteShell());
   </script>
