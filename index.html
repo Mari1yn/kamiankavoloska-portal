@@ -8960,28 +8960,107 @@ ${_shareCtx.url}`;
 
     // ==================== НАВІГАЦІЯ ТА РЕНДЕР ОБОЛОНКИ ====================
     const I18N = {
-      ua: {},
       en: {
+        // Navigation & Header
         'Головна': 'Home', 'Пошук': 'Search', 'Пошук особи': 'Person Search',
         "Пошук сім'ї": 'Family Search', 'Народження': 'Births', 'Шлюби': 'Marriages',
         'Смерті': 'Deaths', 'Цвинтарі': 'Cemeteries', 'Села': 'Villages',
-        'Бібліотека': 'Library', 'Про проєкт': 'About',
-        'Увійти': 'Sign in', 'Назад': 'Back', 'Поділитися': 'Share',
-        'Знайшли помилку?': 'Report error', 'В обране': 'Save', 'В обраному': 'Saved',
-        'Хронологія та повні документи': 'Timeline & Records', 'Родина і дерево': 'Family & Tree',
-        'Документи та ID': 'Documents & IDs', 'ШІ-помічник': 'AI Assistant',
-        'Шукати': 'Search', 'Скинути': 'Reset',
+        'Села і статистика': 'Villages & Stats', 'Бібліотека': 'Library', 'Про проєкт': 'About',
+        'Увійти': 'Sign in', 'Вийти': 'Sign out', 'Назад': 'Back', 'Вперед': 'Next',
+        'Поділитися': 'Share', 'Знайшли помилку?': 'Report error', 'В обране': 'Save', 'В обраному': 'Saved',
+        'В MyHeritage': 'To MyHeritage', 'Відкрити скан метрики': 'Open metric scan',
+        'Запис і джерела': 'Record & sources', 'Кабінет дослідника': 'Researcher Cabinet',
+        "Кам'янка Волоська": 'Kamianka Voloska', 'Кам’янка Волоська': 'Kamianka Voloska',
+
+        // Tabs & Actions
+        'Хронологія та повні документи': 'Timeline & full records', 'Родина і дерево': 'Family & tree',
+        'Документи та ID': 'Records & IDs', 'ШІ-помічник': 'AI Assistant',
+        'Мої нотатки': 'My notes', 'Шукати': 'Search', 'Скинути': 'Reset', 'Очистити': 'Clear',
+        'Знайти особу': 'Find person', "Знайти сім'ю": 'Find family', 'Пошук сім\'ї →': 'Family search →',
+        'Розширений пошук по полях': 'Advanced field search', 'Згорнути розширений пошук': 'Hide advanced search',
+        'Точність:': 'Match:', 'Точний': 'Exact', 'Варіації імен + рід': 'Name variants + family',
+        'Нечіткий (1–2 літери)': 'Fuzzy (1–2 letters)', "Лише зі зв'язками": 'Linked records only',
+        'Картка →': 'Card →', 'Профіль →': 'Profile →', 'Подія →': 'Event →', 'До картки →': 'Open card →',
+        'Відкрити картку →': 'Open card →', 'Картка особи →': 'Person card →', 'Картка події →': 'Event card →',
+        'Картка чоловіка →': 'Husband card →', 'Картка дружини →': 'Wife card →',
+        'Картка нареченого →': 'Groom card →', 'Картка нареченої →': 'Bride card →',
+        'Сортування:': 'Sort:', 'Закрити': 'Close', 'Скасувати': 'Cancel', 'Зберегти': 'Save', 'Копіювати': 'Copy', 'Скопіювати': 'Copy',
+
+        // Registries & Forms
+        'Метрики народжень': 'Birth Metric Books', 'Записи про народження': 'Birth Records',
+        'Метрики шлюбів': 'Marriage Metric Books', 'Записи про шлюби': 'Marriage Records',
+        'Метрики смертей': 'Death Metric Books', 'Записи про смерть': 'Death Records',
+        "Фото пам'ятників": 'Gravestone Photos', "Фото пам'ятників (цвинтарі)": 'Gravestone Photos (Cemeteries)',
+        "Пошук сім'ї (чоловік + жінка)": 'Family Search (Husband + Wife)',
+        'Знаходить усі згадки про подружню пару: їхній шлюб, усіх їхніх дітей (як батьки) та всіх онуків (як дідусь і бабуся по лінії сина й по лінії дочки).':
+          'Finds every mention of a married couple: their marriage, all children (as parents), and all grandchildren (as paternal or maternal grandparents).',
+        'Чоловік (батько / дід)': 'Husband (Father / Grandfather)',
+        'Дружина (мати / баба)': 'Wife (Mother / Grandmother)',
+        'Прізвище чоловіка': "Husband's surname", "Ім'я чоловіка": "Husband's first name",
+        "Дівоче прізвище дружини (необов'язково)": "Wife's maiden surname (optional)",
+        "Ім'я дружини": "Wife's first name",
+        "Село (необов'язково)": 'Village (optional)', 'Село (необов’язково)': 'Village (optional)',
+        'Рік від': 'Year from', 'Рік до': 'Year to', 'Рік': 'Year', 'Допуск': 'Tolerance',
+        'Прізвище (можна кілька)': 'Surname (multiple allowed)',
+        "Ім'я (можна кілька)": 'First name (multiple allowed)',
+        'Село / цвинтар (можна кілька)': 'Village / cemetery (multiple allowed)',
+        'Цвинтар (можна кілька)': 'Cemetery (multiple allowed)',
+        'Село (можна кілька)': 'Village (multiple allowed)',
+        'Або швидкий запит / код / текст': 'Or quick query / code / text',
         'Розумний пошук по архіву': 'Smart Archive Search',
-        'ШІ-пошук людською мовою': 'AI Natural-Language Search',
+        'ШІ-пошук людською мовою': 'AI Natural Language Search',
+        "Введіть дані чоловіка та/або дружини (наприклад: Солтис Іван + Марія), щоб побачити всі згадки про сім'ю.":
+          "Enter husband and/or wife details (e.g., Soltys Ivan + Mariya) to see all mentions of the family.",
+        "Введіть дані чоловіка та/або дружини, щоб знайти всі згадки про сім'ю.":
+          "Enter husband and/or wife details to find all family mentions.",
+        'Введіть прізвище, ім’я або слово для пошуку в архіві.': 'Enter a surname, given name, or keyword to search the archive.',
+
+        // Placeholders
+        'Прізвище...': 'Surname...', "Ім'я...": 'First name...', 'Цвинтар...': 'Cemetery...', 'Село...': 'Village...',
+        'Усі села...': 'All villages...', 'Напр. Солтис': 'E.g. Soltys', 'Напр. Іван': 'E.g. Ivan',
+        'Напр. Сулим': 'E.g. Sulym', 'Напр. Марія': 'E.g. Mariya',
+        'Прізвище (напр. Солтис)': 'Surname (e.g. Soltys)', "Ім'я (напр. Іван)": 'First name (e.g. Ivan)',
+        'Код, буд., примітка...': 'Code, house #, note...', 'Вільний пошук по тексту': 'Free text search',
+        'Від': 'From', 'До': 'To', 'Рік ±5': 'Year ±5', 'Номер будинку': 'House #', 'Метрична книга': 'Metric book',
+        'Сторінка': 'Page', 'Текст у примітці': 'Note text', 'Точний Код запису': 'Exact record code', 'Точний ID': 'Exact ID',
+        "Ім'я батька": "Father's name", "Ім'я матері": "Mother's name", 'Дівоче прізвище матері': "Mother's maiden name",
+        "Дід по батьку (ім'я)": "Paternal grandfather", "Баба по батьку (ім'я)": "Paternal grandmother",
+        'Баба по батьку (дівоче)': "Paternal grandmother maiden", "Дід по матері (ім'я)": "Maternal grandfather",
+        "Баба по матері (ім'я)": "Maternal grandmother", 'Баба по матері (дівоче)': "Maternal grandmother maiden",
+        'Прізвище нареченого': "Groom's surname", "Ім'я нареченого": "Groom's name", 'Село нареченого': "Groom's village", 'Будинок нареченого': "Groom's house",
+        'Дівоче прізв. нареченої': "Bride's maiden name", "Ім'я нареченої": "Bride's name", 'Село нареченої': "Bride's village", 'Будинок нареченої': "Bride's house",
+        'Свідки': 'Witnesses', 'Вік (напр. 65)': 'Age (e.g. 65)', 'По батькові': 'Patronymic', 'Назва фотофайлу': 'Photo filename',
+        'Рік / дата народження': 'Birth year / date', 'Рік / дата смерті': 'Death year / date',
+        'Вид діяльності / статус': 'Occupation / status',
+
+        // Table headers
+        'Напис': 'Inscription', 'Цвинтар': 'Cemetery', 'Дати': 'Dates', 'Файл': 'File',
+        "Зв'язок": 'Link', "Зв'язки": 'Links', 'Дата': 'Date', 'Дата / рік': 'Date / year',
+        'Дата смерті': 'Death date', 'Особа': 'Person', 'Батьки': 'Parents', 'Батьки / родина': 'Parents / family',
+        'Село': 'Village', 'Село / буд.': 'Village / house', 'Село / будинок': 'Village / house', 'Село / Книга': 'Village / book',
+        'Наречений': 'Groom', 'Наречена': 'Bride', 'Вік': 'Age', 'Примітка': 'Note', 'Скан / джерело': 'Scan / source',
+        'Населений пункт': 'Village / hamlet', 'Населені пункти': 'Villages & Hamlets', 'Найпоширеніші прізвища': 'Most Common Surnames',
+
+        // Home, House, Villages, Surnames, Kumivstvo, Memories
+        "Історія родин Кам'янки Волоської та навколишніх сіл": 'Family History of Kamianka Voloska & Surrounding Hamlets',
         'Картка будинку / дворища': 'House / Homestead Card',
-        'Матриця збереженості та оцифрування метрик (1780–1939)': 'Parish Register Coverage Matrix (1780–1939)',
-        'Населені пункти': 'Villages & Hamlets', 'Найпоширеніші прізвища': 'Most Common Surnames',
+        'Імовірна спадковість адреси (~1850 р.)': 'Likely Address Continuity (~1850)',
+        'Родини, зафіксовані в цьому будинку': 'Families recorded in this house',
+        'Повна хронологія будинку': 'Full House Timeline',
+        'Матриця збереженості та оцифрування метрик (1780–1939)': 'Metric Book Survival & Digitization Matrix (1780–1939)',
+        'Охоплення метрик по десятиліттях': 'Metric Coverage by Decade',
+        'Динаміка по десятиліттях': 'Records by Decade',
+        'Основні села': 'Main Villages', 'Повні профілі (4 із 4 джерел)': 'Complete Profiles (4 of 4 sources)',
+        'Бібліотека та джерела Кам’янки Волоської': 'Library & Sources of Kamianka Voloska',
+        'Про проєкт kamiankavoloska.org': 'About kamiankavoloska.org',
+        'Подія: Народження': 'Event: Birth', 'Подія: Одруження (Шлюб)': 'Event: Marriage', 'Подія: Смерть': 'Event: Death',
+        'Основні дані про народження': 'Core Birth Details', 'Батько та лінія батька': 'Father & Paternal Line',
+        'Мати та лінія матері': 'Mother & Maternal Line', 'Хрещені батьки': 'Godparents',
         'Згадується як хресний / свідок (кумівство)': 'Mentioned as Godparent / Witness',
         'Пошук згадок у хресних батьках та свідках шлюбів...': 'Searching godparent and marriage witness records...',
         'Згадок як хресного чи свідка не знайдено': 'No godparent or witness mentions found',
         'Хрещений батько': 'Godfather', 'Хрещена мати': 'Godmother', 'Свідок шлюбу': 'Marriage Witness',
-        'Усі': 'All', 'Хресні': 'Godparents', 'Свідки': 'Witnesses',
-        'Той самий н.п.': 'Same village', 'Батьки': 'Parents', 'Запис': 'Record',
+        'Усі': 'All', 'Хресні': 'Godparents', 'Той самий н.п.': 'Same village', 'Запис': 'Record',
         'Підібрано за іменем, прізвищем та віковим вікном': 'Matched by name, surname, and age window',
         'У селах трапляються тезки — перевіряйте за номером будинку та родинним контекстом.': 'Namesakes are common in villages — verify by house number and family context.',
         'Показано перші': 'Showing first', 'із': 'of',
@@ -8993,49 +9072,129 @@ ${_shareCtx.url}`;
         'Західна': 'West', 'Східна': 'East', 'Історичні': 'Historic',
         'Умовна межа поділу парафій (~1850)': 'Approx. parish split line (~1850)',
         'записів у базі': 'records in archive', 'Шукати записи': 'Search records',
+        'Індекс родів парафії': 'Parish Surname Index', 'Усі прізвища': 'All surnames',
+        'Присілки та номери будинків': 'Hamlets & House Numbers',
+        'Споріднені роди (за шлюбами)': 'Allied Families (by marriage)',
+        'Найдавніші зафіксовані записи': 'Earliest Recorded Entries',
         'Родинні фото та спогади нащадків': 'Descendant Photos & Family Memories',
         'Сімейні світлини, листи та усні історії, передані нащадками': 'Family photos, letters, and oral histories shared by descendants',
         'Додати сімейне фото або спогад': 'Add family photo or memory',
-        'Завантаження спогадів...': 'Loading memories...',
-        'Збільшити': 'Enlarge', 'Надіслав(ла)': 'Submitted by',
+        'Завантаження спогадів...': 'Loading memories...', 'Збільшити': 'Enlarge', 'Надіслав(ла)': 'Submitted by',
         'Поки що немає схвалених спогадів. Якщо це ваша родина — поділіться старим фото або родинною історією (публікація після перевірки адміністратором).': 'No approved memories yet. If this is your family, share an old photo or family story (published after admin review).',
-        'Особа': 'Person', 'Рід / прізвище': 'Family / surname',
-        'Ваше ім’я або підпис': 'Your name or signature',
+        'Рід / прізвище': 'Family / surname', 'Ваше ім’я або підпис': 'Your name or signature',
         'Напр.: Олена Коваль (правнучка)': 'E.g., Olena Koval (great-granddaughter)',
         'Контакт (e-mail / телефон, приватно)': 'Contact (email / phone, private)',
-        'Бачить лише адміністратор': 'Visible to admin only',
-        'Рік або період фото': 'Photo year or period', 'Напр.: бл. 1932': 'E.g., ca. 1932',
-        'Присілок': 'Hamlet', '№ будинку': 'House #',
+        'Бачить лише адміністратор': 'Visible to admin only', 'Рік або період фото': 'Photo year or period',
+        'Напр.: бл. 1932': 'E.g., ca. 1932', 'Присілок': 'Hamlet', '№ будинку': 'House #',
         'Родинний спогад або історія': 'Family memory or story',
         'Розкажіть про родину, долю предків, переїзд або людей на фото...': 'Share details about the family, ancestors, migration, or people in the photo...',
         'Старе фото (необов’язково, авто-стиснення)': 'Old photo (optional, auto-compressed)',
         'Прибрати фото': 'Remove photo', 'Публікується після перевірки адміністратором.': 'Published after admin review.',
-        'Скасувати': 'Cancel', 'Надіслати на модерацію': 'Submit for review',
-        'Дякуємо за родинну пам’ять!': 'Thank you for sharing!',
+        'Надіслати на модерацію': 'Submit for review', 'Дякуємо за родинну пам’ять!': 'Thank you for sharing!',
         'Ваш спогад надіслано на пре-модерацію. Після перевірки адміністратором він з’явиться на порталі.': 'Your memory has been submitted for pre-moderation. It will appear on the portal after admin approval.',
-        'Закрити': 'Close', 'Сімейне фото': 'Family photo'
+        'Сімейне фото': 'Family photo'
       },
       pl: {
+        // Navigation & Header
         'Головна': 'Start', 'Пошук': 'Szukaj', 'Пошук особи': 'Szukaj osoby',
         "Пошук сім'ї": 'Szukaj rodziny', 'Народження': 'Urodzenia', 'Шлюби': 'Małżeństwa',
         'Смерті': 'Zgony', 'Цвинтарі': 'Cmentarze', 'Села': 'Wsie',
-        'Бібліотека': 'Biblioteka', 'Про проєкт': 'O projekcie',
-        'Увійти': 'Zaloguj', 'Назад': 'Wstecz', 'Поділитися': 'Udostępnij',
-        'Знайшли помилку?': 'Zgłoś błąd', 'В обране': 'Zapisz', 'В обраному': 'Zapisano',
+        'Села і статистика': 'Wsie i statystyki', 'Бібліотека': 'Biblioteka', 'Про проєкт': 'O projekcie',
+        'Увійти': 'Zaloguj', 'Вийти': 'Wyloguj', 'Назад': 'Wstecz', 'Вперед': 'Dalej',
+        'Поділитися': 'Udostępnij', 'Знайшли помилку?': 'Zgłoś błąd', 'В обране': 'Zapisz', 'В обраному': 'Zapisano',
+        'В MyHeritage': 'Do MyHeritage', 'Відкрити скан метрики': 'Otwórz skan metryki',
+        'Запис і джерела': 'Akt i źródła', 'Кабінет дослідника': 'Gabinet badacza',
+        "Кам'янка Волоська": 'Kamionka Wołoska', 'Кам’янка Волоська': 'Kamionka Wołoska',
+
+        // Tabs & Actions
         'Хронологія та повні документи': 'Kalendarium i akta', 'Родина і дерево': 'Rodzina i drzewo',
         'Документи та ID': 'Dokumenty i ID', 'ШІ-помічник': 'Asystent AI',
-        'Шукати': 'Szukaj', 'Скинути': 'Wyczyść',
-        'Розумний пошук по архіву': 'Inteligentna wyszukiwarka',
+        'Мої нотатки': 'Moje notatki', 'Шукати': 'Szukaj', 'Скинути': 'Wyczyść', 'Очистити': 'Wyczyść',
+        'Знайти особу': 'Znajdź osobę', "Знайти сім'ю": 'Znajdź rodzinę', "Пошук сім'ї →": 'Szukaj rodziny →',
+        'Розширений пошук по полях': 'Zaawansowane wyszukiwanie', 'Згорнути розширений пошук': 'Zwiń zaawansowane',
+        'Точність:': 'Dokładność:', 'Точний': 'Dokładny', 'Варіації імен + рід': 'Warianty imion + ród',
+        'Нечіткий (1–2 літери)': 'Przybliżony (1–2 litery)', "Лише зі зв'язками": 'Tylko powiązane',
+        'Картка →': 'Karta →', 'Профіль →': 'Profil →', 'Подія →': 'Akt →', 'До картки →': 'Otwórz kartę →',
+        'Відкрити картку →': 'Otwórz kartę →', 'Картка особи →': 'Karta osoby →', 'Картка події →': 'Karta aktu →',
+        'Картка чоловіка →': 'Karta męża →', 'Картка дружини →': 'Karta żony →',
+        'Картка нареченого →': 'Karta pana młodego →', 'Картка нареченої →': 'Karta panny młodej →',
+        'Сортування:': 'Sortowanie:', 'Закрити': 'Zamknij', 'Скасувати': 'Anuluj', 'Зберегти': 'Zapisz', 'Копіювати': 'Kopiuj', 'Скопіювати': 'Kopiuj',
+
+        // Registries & Forms
+        'Метрики народжень': 'Księgi urodzeń', 'Записи про народження': 'Akta urodzeń',
+        'Метрики шлюбів': 'Księgi małżeństw', 'Записи про шлюби': 'Akta małżeństw',
+        'Метрики смертей': 'Księgi zgonów', 'Записи про смерть': 'Akta zgonów',
+        "Фото пам'ятників": 'Zdjęcia nagrobków', "Фото пам'ятників (цвинтарі)": 'Zdjęcia nagrobków (cmentarze)',
+        "Пошук сім'ї (чоловік + жінка)": 'Szukaj rodziny (mąż + żona)',
+        'Знаходить усі згадки про подружню пару: їхній шлюб, усіх їхніх дітей (як батьки) та всіх онуків (як дідусь і бабуся по лінії сина й по лінії дочки).':
+          'Znajduje wszystkie wzmianki o małżeństwie: ich ślub, wszystkie dzieci (jako rodzice) oraz wnuki (jako dziadkowie ze strony syna i córki).',
+        'Чоловік (батько / дід)': 'Mąż (ojciec / dziadek)',
+        'Дружина (мати / баба)': 'Żona (matka / babcia)',
+        'Прізвище чоловіка': 'Nazwisko męża', "Ім'я чоловіка": 'Imię męża',
+        "Дівоче прізвище дружини (необов'язково)": 'Nazwisko panieńskie żony (opcjonalnie)',
+        "Ім'я дружини": 'Imię żony',
+        "Село (необов'язково)": 'Wieś (opcjonalnie)', 'Село (необов’язково)': 'Wieś (opcjonalnie)',
+        'Рік від': 'Rok od', 'Рік до': 'Rok do', 'Рік': 'Rok', 'Допуск': 'Tolerancja',
+        'Прізвище (можна кілька)': 'Nazwisko (można kilka)',
+        "Ім'я (можна кілька)": 'Imię (można kilka)',
+        'Село / цвинтар (можна кілька)': 'Wieś / cmentarz (można kilka)',
+        'Цвинтар (можна кілька)': 'Cmentarz (można kilka)',
+        'Село (можна кілька)': 'Wieś (można kilka)',
+        'Або швидкий запит / код / текст': 'Lub szybkie zapytanie / kod / tekst',
+        'Розумний пошук по архіву': 'Inteligentna wyszukiwarka archiwum',
         'ШІ-пошук людською мовою': 'Wyszukiwanie AI',
+        "Введіть дані чоловіка та/або дружини (наприклад: Солтис Іван + Марія), щоб побачити всі згадки про сім'ю.":
+          'Wpisz dane męża i/lub żony (np. Sołtys Iwan + Marija), aby zobaczyć wszystkie wzmianki o rodzinie.',
+        "Введіть дані чоловіка та/або дружини, щоб знайти всі згадки про сім'ю.":
+          'Wpisz dane męża i/lub żony, aby znaleźć wszystkie wzmianki o rodzinie.',
+        'Введіть прізвище, ім’я або слово для пошуку в архіві.': 'Wpisz nazwisko, imię lub słowo kluczowe, aby przeszukać archiwum.',
+
+        // Placeholders
+        'Прізвище...': 'Nazwisko...', "Ім'я...": 'Imię...', 'Цвинтар...': 'Cmentarz...', 'Село...': 'Wieś...',
+        'Усі села...': 'Wszystkie wsie...', 'Напр. Солтис': 'Np. Sołtys', 'Напр. Іван': 'Np. Iwan',
+        'Напр. Сулим': 'Np. Sułym', 'Напр. Марія': 'Np. Marija',
+        'Прізвище (напр. Солтис)': 'Nazwisko (np. Sołtys)', "Ім'я (напр. Іван)": 'Imię (np. Iwan)',
+        'Код, буд., примітка...': 'Kod, nr domu, uwaga...', 'Вільний пошук по тексту': 'Dowolny tekst',
+        'Від': 'Od', 'До': 'Do', 'Рік ±5': 'Rok ±5', 'Номер будинку': 'Nr domu', 'Метрична книга': 'Księga metrykalna',
+        'Сторінка': 'Strona', 'Текст у примітці': 'Tekst w uwadze', 'Точний Код запису': 'Dokładny kod aktu', 'Точний ID': 'Dokładne ID',
+        "Ім'я батька": 'Imię ojca', "Ім'я матері": 'Imię matki', 'Дівоче прізвище матері': 'Nazwisko panieńskie matki',
+        "Дід по батьку (ім'я)": 'Dziadek ze strony ojca', "Баба по батьку (ім'я)": 'Babcia ze strony ojca',
+        'Баба по батьку (дівоче)': 'Babcia ojczysta (panieńskie)', "Дід по матері (ім'я)": 'Dziadek ze strony matki',
+        "Баба по матері (ім'я)": 'Babcia ze strony matki', 'Баба по матері (дівоче)': 'Babcia macierzysta (panieńskie)',
+        'Прізвище нареченого': 'Nazwisko pana młodego', "Ім'я нареченого": 'Imię pana młodego', 'Село нареченого': 'Wieś pana młodego', 'Будинок нареченого': 'Dom pana młodego',
+        'Дівоче прізв. нареченої': 'Panieńskie panny młodej', "Ім'я нареченої": 'Imię panny młodej', 'Село нареченої': 'Wieś panny młodej', 'Будинок нареченої': 'Dom panny młodej',
+        'Свідки': 'Świadkowie', 'Вік (напр. 65)': 'Wiek (np. 65)', 'По батькові': 'Imię ojcowskie', 'Назва фотофайлу': 'Nazwa pliku',
+        'Рік / дата народження': 'Rok / data urodzenia', 'Рік / дата смерті': 'Rok / data zgonu',
+        'Вид діяльності / статус': 'Zawód / status',
+
+        // Table headers
+        'Напис': 'Inskrypcja', 'Цвинтар': 'Cmentarz', 'Дати': 'Daty', 'Файл': 'Plik',
+        "Зв'язок": 'Powiązanie', "Зв'язки": 'Powiązania', 'Дата': 'Data', 'Дата / рік': 'Data / rok',
+        'Дата смерті': 'Data zgonu', 'Особа': 'Osoba', 'Батьки': 'Rodzice', 'Батьки / родина': 'Rodzice / rodzina',
+        'Село': 'Wieś', 'Село / буд.': 'Wieś / dom', 'Село / будинок': 'Wieś / dom', 'Село / Книга': 'Wieś / księga',
+        'Наречений': 'Pan młody', 'Наречена': 'Panna młoda', 'Вік': 'Wiek', 'Примітка': 'Uwaga', 'Скан / джерело': 'Skan / źródło',
+        'Населений пункт': 'Miejscowość', 'Населені пункти': 'Miejscowości', 'Найпоширеніші прізвища': 'Najczęstsze nazwiska',
+
+        // Home, House, Villages, Surnames, Kumivstvo, Memories
+        "Історія родин Кам'янки Волоської та навколишніх сіл": 'Historia rodzin Kamionki Wołoskiej i okolicznych przysiółków',
         'Картка будинку / дворища': 'Karta domu / gospodarstwa',
+        'Імовірна спадковість адреси (~1850 р.)': 'Prawdopodobna ciągłość adresu (~1850 r.)',
+        'Родини, зафіксовані в цьому будинку': 'Rodziny odnotowane w tym domu',
+        'Повна хронологія будинку': 'Pełna chronologia domu',
         'Матриця збереженості та оцифрування метрик (1780–1939)': 'Matryca zachowania ksiąg metrykalnych (1780–1939)',
-        'Населені пункти': 'Miejscowości', 'Найпоширеніші прізвища': 'Najczęstsze nazwiska',
+        'Охоплення метрик по десятиліттях': 'Zakres ksiąg według dekad',
+        'Динаміка по десятиліттях': 'Dynamika według dekad',
+        'Основні села': 'Główne wsie', 'Повні профілі (4 із 4 джерел)': 'Pełne profile (4 z 4 źródeł)',
+        'Бібліотека та джерела Кам’янки Волоської': 'Biblioteka i źródła Kamionki Wołoskiej',
+        'Про проєкт kamiankavoloska.org': 'O projekcie kamiankavoloska.org',
+        'Подія: Народження': 'Akt: Urodzenie', 'Подія: Одруження (Шлюб)': 'Akt: Małżeństwo', 'Подія: Смерть': 'Akt: Zgon',
+        'Основні дані про народження': 'Podstawowe dane urodzenia', 'Батько та лінія батька': 'Ojciec i linia ojca',
+        'Мати та лінія матері': 'Matka i linia matki', 'Хрещені батьки': 'Rodzice chrzestni',
         'Згадується як хресний / свідок (кумівство)': 'Występuje jako chrzestny / świadek',
         'Пошук згадок у хресних батьках та свідках шлюбів...': 'Szukanie wzmianek jako chrzestny lub świadek...',
         'Згадок як хресного чи свідка не знайдено': 'Nie znaleziono wzmianek jako chrzestny lub świadek',
         'Хрещений батько': 'Ojciec chrzestny', 'Хрещена мати': 'Matka chrzestna', 'Свідок шлюбу': 'Świadek ślubu',
-        'Усі': 'Wszystkie', 'Хресні': 'Chrzestni', 'Свідки': 'Świadkowie',
-        'Той самий н.п.': 'Ta sama wieś', 'Батьки': 'Rodzice', 'Запис': 'Akt',
+        'Усі': 'Wszystkie', 'Хресні': 'Chrzestni', 'Той самий н.п.': 'Ta sama wieś', 'Запис': 'Akt',
         'Підібрано за іменем, прізвищем та віковим вікном': 'Dopasowano po imieniu, nazwisku i przedziale wieku',
         'У селах трапляються тезки — перевіряйте за номером будинку та родинним контекстом.': 'We wsiach występują imiennicy — weryfikuj po numerze domu i kontekście rodzinnym.',
         'Показано перші': 'Pokazano pierwsze', 'із': 'z',
@@ -9047,34 +9206,47 @@ ${_shareCtx.url}`;
         'Західна': 'Zachód', 'Східна': 'Wschód', 'Історичні': 'Dawne',
         'Умовна межа поділу парафій (~1850)': 'Umowna granica podziału parafii (~1850)',
         'записів у базі': 'akt w bazie', 'Шукати записи': 'Szukaj akt',
+        'Індекс родів парафії': 'Indeks nazwisk parafii', 'Усі прізвища': 'Wszystkie nazwiska',
+        'Присілки та номери будинків': 'Przysiółki i numery domów',
+        'Споріднені роди (за шлюбами)': 'Spokrewnione rody (przez małżeństwa)',
+        'Найдавніші зафіксовані записи': 'Najstarsze odnotowane akta',
         'Родинні фото та спогади нащадків': 'Zdjęcia i wspomnienia potomków',
         'Сімейні світлини, листи та усні історії, передані нащадками': 'Zdjęcia rodzinne, listy i wspomnienia przekazane przez potomków',
         'Додати сімейне фото або спогад': 'Dodaj zdjęcie lub wspomnienie',
-        'Завантаження спогадів...': 'Ładowanie wspomnień...',
-        'Збільшити': 'Powiększ', 'Надіслав(ла)': 'Przesłał(a)',
+        'Завантаження спогадів...': 'Ładowanie wspomnień...', 'Збільшити': 'Powiększ', 'Надіслав(ла)': 'Przesłał(a)',
         'Поки що немає схвалених спогадів. Якщо це ваша родина — поділіться старим фото або родинною історією (публікація після перевірки адміністратором).': 'Brak jeszcze zatwierdzonych wspomnień. Jeśli to Twoja rodzina, podziel się starym zdjęciem lub historią (publikacja po weryfikacji administratora).',
-        'Особа': 'Osoba', 'Рід / прізвище': 'Ród / nazwisko',
-        'Ваше ім’я або підпис': 'Twoje imię lub podpis',
+        'Рід / прізвище': 'Ród / nazwisko', 'Ваше ім’я або підпис': 'Twoje imię lub podpis',
         'Напр.: Олена Коваль (правнучка)': 'Np.: Olena Koval (prawnuczka)',
         'Контакт (e-mail / телефон, приватно)': 'Kontakt (e-mail / telefon, prywatnie)',
-        'Бачить лише адміністратор': 'Widoczne tylko dla administratora',
-        'Рік або період фото': 'Rok lub okres zdjęcia', 'Напр.: бл. 1932': 'Np.: ok. 1932',
-        'Присілок': 'Przysiółek', '№ будинку': 'Nr domu',
+        'Бачить лише адміністратор': 'Widoczne tylko dla administratora', 'Рік або період фото': 'Rok lub okres zdjęcia',
+        'Напр.: бл. 1932': 'Np.: ok. 1932', 'Присілок': 'Przysiółek', '№ будинку': 'Nr domu',
         'Родинний спогад або історія': 'Wspomnienie lub historia rodzinna',
         'Розкажіть про родину, долю предків, переїзд або людей на фото...': 'Opowiedz o rodzinie, losach przodków, emigracji lub osobach na zdjęciu...',
         'Старе фото (необов’язково, авто-стиснення)': 'Stare zdjęcie (opcjonalnie, auto-kompresja)',
         'Прибрати фото': 'Usuń zdjęcie', 'Публікується після перевірки адміністратором.': 'Publikowane po weryfikacji administratora.',
-        'Скасувати': 'Anuluj', 'Надіслати на модерацію': 'Wyślij do moderacji',
-        'Дякуємо за родинну пам’ять!': 'Dziękujemy za pamięć rodzinną!',
+        'Надіслати на модерацію': 'Wyślij do moderacji', 'Дякуємо за родинну пам’ять!': 'Dziękujemy za pamięć rodzinną!',
         'Ваш спогад надіслано на пре-модерацію. Після перевірки адміністратором він з’явиться на порталі.': 'Twoje wspomnienie zostało wysłane do moderacji. Pojawi się w portalu po akceptacji administratora.',
-        'Закрити': 'Zamknij', 'Сімейне фото': 'Zdjęcie rodzinne'
+        'Сімейне фото': 'Zdjęcie rodzinne'
       }
     };
+
+    function normI18nKey(s) {
+      return String(s || '').replace(/\s+/g, ' ').replace(/[’ʼ`]/g, "'").trim();
+    }
+
+    const I18N_NORM = { en: {}, pl: {} };
+    ['en', 'pl'].forEach(l => {
+      Object.entries(I18N[l]).forEach(([k, v]) => {
+        I18N_NORM[l][normI18nKey(k)] = v;
+        I18N_NORM[l][normI18nKey(k).toLowerCase()] = v;
+      });
+    });
 
     function tUi(ukText) {
       const lang = state.lang || 'ua';
       if (lang === 'ua') return ukText;
-      return I18N[lang]?.[ukText] || ukText;
+      const n = normI18nKey(ukText);
+      return I18N[lang]?.[ukText] || I18N_NORM[lang]?.[n] || I18N_NORM[lang]?.[n.toLowerCase()] || ukText;
     }
 
     function translitCyr(str, lang = (state.lang || 'ua')) {
@@ -9124,32 +9296,134 @@ ${_shareCtx.url}`;
       return `${esc(baseLat)}${fatherPart} <span class="text-muted font-normal text-[0.72em] block sm:inline">· ${esc(fullUa)}</span>`;
     }
 
-    function applyStaticI18n() {
-      const lang = state.lang || 'ua';
-      document.querySelectorAll('.lang-btn').forEach(b => {
-        const act = b.dataset.setLang === lang;
-        b.classList.toggle('bg-burgundy', act);
-        b.classList.toggle('text-white', act);
-        b.classList.toggle('text-muted', !act);
-      });
-      document.querySelectorAll('nav .nav-btn, #mobile-menu .nav-btn').forEach(btn => {
-        if (!btn.dataset.ukLabel) btn.dataset.ukLabel = btn.textContent.trim();
-        btn.textContent = tUi(btn.dataset.ukLabel);
-      });
-      const hsb = document.querySelector('#header-search-btn span');
-      if (hsb) {
-        if (!hsb.dataset.ukLabel) hsb.dataset.ukLabel = hsb.textContent.trim();
-        hsb.textContent = tUi(hsb.dataset.ukLabel);
+    function translateUiPhrase(raw, lang, allowTranslitData = false) {
+      if (!raw || lang === 'ua' || !/[А-Яа-яІіЇїЄєҐґ]/.test(raw)) return raw;
+      const lead = raw.match(/^\s*/)[0];
+      const trail = raw.match(/\s*$/)[0];
+      const core = raw.trim();
+      if (!core) return raw;
+
+      const norm = normI18nKey(core);
+      const direct = I18N_NORM[lang]?.[norm] || I18N_NORM[lang]?.[norm.toLowerCase()];
+      if (direct) return lead + direct + trail;
+
+      // Pattern-based UI replacements
+      const patterns = lang === 'pl' ? [
+        [/^Знайдено записів:/i, 'Znaleziono akt:'],
+        [/^Сторінка\s+(\d+)\s+з\s+(\d+)$/i, 'Strona $1 z $2'],
+        [/^Роки згадок у метриках:/i, 'Lata wzmianek w księgach:'],
+        [/^Усього записів:/i, 'Łącznie akt:'],
+        [/^Дітей у домі:/i, 'Dzieci w domu:'],
+        [/^Сусідні номери:/i, 'Sąsiednie numery:'],
+        [/^Код #/i, 'Kod #'],
+        [/^буд\.\s*№/i, 'dom nr '],
+        [/^Кн\.\s*/i, 'Ks. '],
+        [/,\s*стор\.\s*/i, ', str. '],
+        [/^Усі\s*\((\d+)\)$/i, 'Wszystkie ($1)'],
+        [/^Народження\s*\((\d+)\)$/i, 'Urodzenia ($1)'],
+        [/^Шлюби\s*\((\d+)\)$/i, 'Małżeństwa ($1)'],
+        [/^Смерті\s*\((\d+)\)$/i, 'Zgony ($1)'],
+        [/^Родини, зафіксовані в цьому будинку\s*\((\d+)\)$/i, 'Rodziny odnotowane w tym domu ($1)']
+      ] : [
+        [/^Знайдено записів:/i, 'Records found:'],
+        [/^Сторінка\s+(\d+)\s+з\s+(\d+)$/i, 'Page $1 of $2'],
+        [/^Роки згадок у метриках:/i, 'Years in metric books:'],
+        [/^Усього записів:/i, 'Total records:'],
+        [/^Дітей у домі:/i, 'Children in house:'],
+        [/^Сусідні номери:/i, 'Nearby houses:'],
+        [/^Код #/i, 'Code #'],
+        [/^буд\.\s*№/i, 'house #'],
+        [/^Кн\.\s*/i, 'Book '],
+        [/,\s*стор\.\s*/i, ', p. '],
+        [/^Усі\s*\((\d+)\)$/i, 'All ($1)'],
+        [/^Народження\s*\((\d+)\)$/i, 'Births ($1)'],
+        [/^Шлюби\s*\((\d+)\)$/i, 'Marriages ($1)'],
+        [/^Смерті\s*\((\d+)\)$/i, 'Deaths ($1)'],
+        [/^Родини, зафіксовані в цьому будинку\s*\((\d+)\)$/i, 'Families recorded in this house ($1)']
+      ];
+
+      let out = core;
+      let changed = false;
+      for (const [rx, rep] of patterns) {
+        if (rx.test(out)) {
+          out = out.replace(rx, rep);
+          changed = true;
+        }
       }
-      // Переклад явних заголовків та кнопок у поточному #app-root
-      if (lang !== 'ua') {
-        document.querySelectorAll('#app-root h1, #app-root h2, #app-root button, #app-root span, #app-root a').forEach(el => {
-          if (el.children.length === 0) {
-            const txt = el.textContent.trim();
-            if (I18N[lang][txt]) el.textContent = I18N[lang][txt];
-          }
+      if (changed) return lead + out + trail;
+
+      if (allowTranslitData) {
+        // Handle 3-word Cyrillic person name with patronymic (e.g. "Стасюк Михайло Іванович" -> "Stasiuk Mykhailo (father: Ivan)")
+        const m3 = core.match(/^([А-ЯІЇЄҐ][а-яіїєґ'’\-]+)\s+([А-ЯІЇЄҐ][а-яіїєґ'’\-]+)\s+([А-ЯІЇЄҐ][а-яіїєґ'’]+(?:ович|евич|йович|ївич|івна|ївна|овна|евна))$/);
+        if (m3) {
+          const father = fatherNameFromPatronymic(m3[3]);
+          const lbl = lang === 'pl' ? 'ojciec' : 'father';
+          return `${lead}${translitCyr(m3[1] + ' ' + m3[2], lang)} (${lbl}: ${translitCyr(father, lang)})${trail}`;
+        }
+        return lead + translitCyr(core, lang) + trail;
+      }
+      return raw;
+    }
+
+    let i18nApplying = false;
+    function applyStaticI18n(container) {
+      if (i18nApplying) return;
+      i18nApplying = true;
+      try {
+        const lang = state.lang || 'ua';
+        document.querySelectorAll('.lang-btn').forEach(b => {
+          const act = b.dataset.setLang === lang;
+          b.classList.toggle('bg-burgundy', act);
+          b.classList.toggle('text-white', act);
+          b.classList.toggle('text-muted', !act);
         });
+        document.querySelectorAll('nav .nav-btn, #mobile-menu .nav-btn').forEach(btn => {
+          if (!btn.dataset.ukLabel) btn.dataset.ukLabel = btn.textContent.trim();
+          btn.textContent = tUi(btn.dataset.ukLabel);
+        });
+        const hsb = document.querySelector('#header-search-btn span');
+        if (hsb) {
+          if (!hsb.dataset.ukLabel) hsb.dataset.ukLabel = hsb.textContent.trim();
+          hsb.textContent = tUi(hsb.dataset.ukLabel);
+        }
+        const roots = container ? [container] : [document.getElementById('app-root'), document.getElementById('detail-modal')].filter(Boolean);
+        for (const root of roots) {
+          root.querySelectorAll('input[placeholder], textarea[placeholder]').forEach(el => {
+            if (!el.dataset.ukPlaceholder) el.dataset.ukPlaceholder = el.placeholder;
+            el.placeholder = lang === 'ua' ? el.dataset.ukPlaceholder : translateUiPhrase(el.dataset.ukPlaceholder, lang, false);
+          });
+          if (lang === 'ua') continue;
+          const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
+          const nodes = [];
+          let n;
+          while ((n = walker.nextNode())) {
+            const p = n.parentElement;
+            if (!p || p.tagName === 'SCRIPT' || p.tagName === 'STYLE' || p.tagName === 'TEXTAREA' || p.tagName === 'INPUT') continue;
+            if (/[А-Яа-яІіЇїЄєҐґ]/.test(n.nodeValue || '')) nodes.push(n);
+          }
+          for (const tn of nodes) {
+            const p = tn.parentElement;
+            const inDataCell = !!(p && p.closest('td, .translit-data'));
+            const nextVal = translateUiPhrase(tn.nodeValue, lang, inDataCell);
+            if (nextVal !== tn.nodeValue) tn.nodeValue = nextVal;
+          }
+        }
+      } finally {
+        i18nApplying = false;
       }
+    }
+
+    let i18nObsTimer = null;
+    function initI18nObserver() {
+      const obs = new MutationObserver(() => {
+        if ((state.lang || 'ua') === 'ua' || i18nApplying) return;
+        clearTimeout(i18nObsTimer);
+        i18nObsTimer = setTimeout(() => applyStaticI18n(), 30);
+      });
+      const appRoot = document.getElementById('app-root');
+      const modalRoot = document.getElementById('detail-modal');
+      if (appRoot) obs.observe(appRoot, { childList: true, subtree: true });
+      if (modalRoot) obs.observe(modalRoot, { childList: true, subtree: true });
     }
 
     function houseHash(village, house) {
@@ -9776,6 +10050,7 @@ ${_shareCtx.url}`;
       applyStaticI18n();
       renderRouteShell();
     }));
+    initI18nObserver();
     initReportModalEvents();
     initShareModalEvents();
     parseHash();
