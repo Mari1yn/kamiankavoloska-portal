@@ -374,3 +374,14 @@ CREATE TABLE IF NOT EXISTS house_links (
 CREATE UNIQUE INDEX IF NOT EXISTS idx_house_links_pair ON house_links(old_village, old_house, new_village, new_house);
 CREATE INDEX IF NOT EXISTS idx_house_links_old ON house_links(old_village, old_house);
 CREATE INDEX IF NOT EXISTS idx_house_links_new ON house_links(new_village, new_house);
+
+-- 16. ПРИМІТКИ ПРО ЗБЕРЕЖЕНІСТЬ МЕТРИК (Село × Десятиліття × Тип)
+CREATE TABLE IF NOT EXISTS coverage_notes (
+  village TEXT NOT NULL,
+  decade INTEGER NOT NULL,
+  kind TEXT NOT NULL DEFAULT 'all',
+  status TEXT NOT NULL DEFAULT 'auto',
+  note TEXT NOT NULL DEFAULT '',
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (village, decade, kind)
+);

@@ -142,6 +142,139 @@ for (const grp of NAME_GROUPS) {
   }
 }
 
+// Архівні латинські, польські та англомовні форми галицьких імен -> українські канонічні
+const LATIN_NAME_MAP = {
+  joannes: 'іван', ioannes: 'іван', jan: 'іван', john: 'іван', ivan: 'іван', iwan: 'іван',
+  theodorus: 'федір', theodor: 'федір', teodor: 'федір', fedor: 'федір', fedir: 'федір', todor: 'федір',
+  basilius: 'василь', bazyli: 'василь', wasyl: 'василь', vasyl: 'василь', basil: 'василь',
+  gregorius: 'григорій', grzegorz: 'григорій', hryhorij: 'григорій', hryhorii: 'григорій', gregory: 'григорій',
+  stephanus: 'степан', szczepan: 'степан', stefan: 'степан', stepan: 'степан', stephen: 'степан',
+  nicolaus: 'микола', mikolaj: 'микола', mykola: 'микола', nicholas: 'микола', nikolai: 'микола',
+  michael: 'михайло', michal: 'михайло', mykhailo: 'михайло', mykhaylo: 'михайло', michail: 'михайло',
+  petrus: 'петро', piotr: 'петро', petro: 'петро', peter: 'петро',
+  demetrius: 'дмитро', dymitr: 'дмитро', dmytro: 'дмитро', dimitri: 'дмитро',
+  josephus: 'йосип', jozef: 'йосип', josyp: 'йосип', yosyp: 'йосип', joseph: 'йосип',
+  paulus: 'павло', pawel: 'павло', pavlo: 'павло', paul: 'павло',
+  andreas: 'андрій', andrzej: 'андрій', andrii: 'андрій', andrij: 'андрій', andrew: 'андрій',
+  jacob: 'яків', jacobus: 'яків', jakub: 'яків', yakiv: 'яків', jakow: 'яків',
+  georgius: 'юрій', jerzy: 'юрій', yurii: 'юрій', jurij: 'юрій', george: 'юрій',
+  matthaeus: 'матвій', mateusz: 'матвій', matvii: 'матвій', matthew: 'матвій',
+  simeon: 'семен', szymon: 'семен', semen: 'семен', simon: 'семен',
+  daniel: 'данило', daniil: 'данило', danylo: 'данило',
+  alexander: 'олександр', aleksander: 'олександр', oleksandr: 'олександр',
+  alexius: 'олексій', aleksy: 'олексій', oleksii: 'олексій', oleksa: 'олексій',
+  gabriel: 'гаврило', hawrylo: 'гаврило', havrylo: 'гаврило',
+  ignatius: 'ігнатій', ignacy: 'ігнатій', hnat: 'ігнатій',
+  constantinus: 'констянтин', konstanty: 'констянтин', kostyantyn: 'констянтин',
+  maximus: 'максим', maksymalian: 'максим', maksym: 'максим',
+  lucas: 'лука', lukasz: 'лука', luka: 'лука', lukian: 'лука',
+  thomas: 'хома', tomasz: 'хома', choma: 'хома', khoma: 'хома',
+  philippus: 'пилип', filip: 'пилип', pylyp: 'пилип',
+  zacharias: 'захарій', zachariasz: 'захарій', zakhar: 'захарій',
+  clementius: 'клим', klemens: 'клим', klym: 'клим',
+  laurentius: 'лаврентій', wawrzyniec: 'лаврентій', lavrin: 'лаврентій',
+  onuphrius: 'онуфрій', onufry: 'онуфрій', onufrii: 'онуфрій',
+  procopius: 'прокіп', prokop: 'прокіп', prokip: 'прокіп',
+  athanasius: 'атанасій', atanazy: 'атанасій', opanas: 'атанасій', panas: 'атанасій',
+  elias: 'ілля', eliasz: 'ілля', illia: 'ілля',
+  vladimirus: 'володимир', wlodzimierz: 'володимир', volodymyr: 'володимир',
+  romanus: 'роман', roman: 'роман',
+  anna: 'ганна', hanna: 'ганна', hania: 'ганна',
+  maria: 'марія', marya: 'марія', mariia: 'марія', mary: 'марія',
+  catharina: 'катерина', katarzyna: 'катерина', kateryna: 'катерина', katherine: 'катерина',
+  helena: 'олена', elena: 'олена', olena: 'олена', helen: 'олена',
+  parasceve: 'параскевія', paraskeva: 'параскевія', paraska: 'параскевія',
+  eudocia: 'євдокія', eudoxia: 'євдокія', jewdocha: 'євдокія', yevdokiia: 'євдокія', ewa: 'євдокія', eva: 'євдокія',
+  theodosia: 'феодосія', teodozja: 'феодосія', fiedosja: 'феодосія',
+  pelagia: 'пелагія', palahna: 'пелагія', pelahiia: 'пелагія',
+  xenia: 'оксана', ksenia: 'оксана', oksana: 'оксана',
+  tatiana: 'тетяна', tetiana: 'тетяна',
+  anastasia: 'анастасія', nastia: 'анастасія', anastasiia: 'анастасія',
+  sophia: 'софія', zofia: 'софія', sofiia: 'софія',
+  juliana: 'уляна', uliana: 'уляна',
+  rosalia: 'розалія', rozalia: 'розалія',
+  agatha: 'агафія', agafia: 'агафія', hafia: 'агафія',
+  christina: 'христина', krystyna: 'христина', khrystyna: 'христина',
+  barbara: 'варвара', varvara: 'варвара',
+  thecla: 'текля', tekla: 'текля',
+  martha: 'марта', marta: 'марта',
+  dominica: 'домна', domna: 'домна'
+};
+
+const LATIN_VILLAGE_MAP = {
+  'kamionka woloska': "кам'янка волоська",
+  'kamianka voloska': "кам'янка волоська",
+  'kamionka': "кам'янка волоська",
+  'lypnyk': 'липник', 'lipnik': 'липник',
+  'pomlyniv': 'помлинів', 'pomlyniw': 'помлинів', 'pomlynow': 'помлинів',
+  'stare selo': 'старе село', 'stare siolo': 'старе село',
+  'bobroidy': 'боброїди', 'bobrojdy': 'боброїди',
+  'byshkiv': 'бишків', 'byszkow': 'бишків', 'byshkiw': 'бишків',
+  'berezyna': 'березина', 'berezina': 'березина',
+  'krushyna': 'крушина', 'kruszyna': 'крушина',
+  'hole': 'голе', 'gole': 'голе',
+  'kryve': 'криве', 'krzywe': 'криве',
+  'myliava': 'милява', 'milawa': 'милява',
+  'budy': 'буди',
+  'piltse': 'пільце', 'pilce': 'пільце'
+};
+
+function hasLatinChars(s) {
+  return /[a-zA-ZąćęłńóśźżĄĆĘŁŃÓŚŹŻ]/.test(String(s || ''));
+}
+
+function stripPolishDiacritics(s) {
+  return String(s || '')
+    .replace(/ł/g, 'l').replace(/ą/g, 'on').replace(/ę/g, 'en')
+    .replace(/ć/g, 'c').replace(/ń/g, 'n').replace(/ó/g, 'u')
+    .replace(/ś/g, 's').replace(/ź/g, 'z').replace(/ż/g, 'zh');
+}
+
+function translitLatinToCyrVariants(raw) {
+  const s0 = String(raw || '').toLowerCase().trim()
+    .replace(/ł/g, 'л').replace(/ż/g, 'ж').replace(/ź/g, 'з')
+    .replace(/ś/g, 'с').replace(/ć/g, 'ц').replace(/ń/g, 'н')
+    .replace(/ó/g, 'у').replace(/ą/g, 'он').replace(/ę/g, 'ен');
+
+  const convert = (s, style) => {
+    let out = s
+      .replace(/shch/g, 'щ').replace(/szcz/g, 'щ')
+      .replace(/kh/g, 'х').replace(/ch/g, style === 'pl' ? 'х' : 'ч')
+      .replace(/zh/g, 'ж').replace(/sh/g, 'ш').replace(/sz/g, 'ш').replace(/cz/g, 'ч')
+      .replace(/rz/g, 'ж').replace(/dz/g, 'дз').replace(/ts/g, 'ц')
+      .replace(/ya/g, 'я').replace(/ja/g, 'я').replace(/yu/g, 'ю').replace(/ju/g, 'ю')
+      .replace(/ye/g, 'є').replace(/je/g, 'є').replace(/yi/g, 'ї').replace(/ji/g, 'ї')
+      .replace(/io/g, 'йо').replace(/yo/g, 'йо');
+    const map = {
+      a:'а', b:'б', c: style === 'pl' ? 'ц' : 'к', d:'д', e:'е', f:'ф',
+      g:'г', h:'г', i:'і', j:'й', k:'к', l:'л', m:'м', n:'н', o:'о', p:'п',
+      q:'к', r:'р', s:'с', t:'т', u:'у', v:'в', w:'в', x:'кс', y:'и', z:'з'
+    };
+    return out.replace(/[a-z]/g, ch => map[ch] || ch);
+  };
+
+  const out = new Set([convert(s0, 'en'), convert(s0, 'pl')]);
+  return Array.from(out).filter(Boolean);
+}
+
+function expandLatinInput(raw, kind) {
+  if (!hasLatinChars(raw)) return [raw];
+  const low = String(raw || '').toLowerCase().trim();
+  const plain = stripPolishDiacritics(low);
+  const res = new Set();
+  if (kind === 'name') {
+    const hit = LATIN_NAME_MAP[low] || LATIN_NAME_MAP[plain];
+    if (hit) res.add(hit);
+  } else if (kind === 'village') {
+    const vhit = LATIN_VILLAGE_MAP[low] || LATIN_VILLAGE_MAP[plain];
+    if (vhit) res.add(vhit);
+  }
+  for (const cyr of translitLatinToCyrVariants(raw)) {
+    res.add(cyr);
+  }
+  return Array.from(res);
+}
+
 function normPhonetic(str) {
   return String(str || '')
     .toLowerCase()
@@ -274,7 +407,16 @@ function expandTerms(inputs, kind, mode, vocab, maxTotal = 24) {
     }
   };
 
+  const expandedInputs = [];
   for (const raw of cleanInputs) {
+    expandedInputs.push(raw);
+    if (hasLatinChars(raw)) {
+      for (const cyr of expandLatinInput(raw, kind)) {
+        if (!expandedInputs.includes(cyr)) expandedInputs.push(cyr);
+      }
+    }
+  }
+  for (const raw of expandedInputs) {
     const low = raw.toLowerCase();
     const phon = normPhonetic(raw);
     const stem = kind === 'surname' ? surnameStem(raw) : low;
@@ -2252,6 +2394,18 @@ async function fetchRelativeCandidates(db, ctx) {
 // ТЕМИ РОДІВ У FACEBOOK-ГРУПІ (автоматичний показ у Картці особи, без Бібліотеки)
 // ============================================================================
 let _fbTopicsSchemaReady = false;
+async function ensureCoverageNotesTable(db) {
+  await db.prepare(`CREATE TABLE IF NOT EXISTS coverage_notes (
+    village TEXT NOT NULL,
+    decade INTEGER NOT NULL,
+    kind TEXT NOT NULL DEFAULT 'all',
+    status TEXT NOT NULL DEFAULT 'auto',
+    note TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+    PRIMARY KEY (village, decade, kind)
+  )`).run();
+}
+
 async function ensureHouseLinksTable(db) {
   await db.batch([
     db.prepare(`CREATE TABLE IF NOT EXISTS house_links (
@@ -2469,6 +2623,29 @@ async function computeHouseContinuity(db, village, house, births, marriages, dea
   });
 
   return list.slice(0, 12);
+}
+
+async function ensureMemoriesTable(db) {
+  await db.prepare(`
+    CREATE TABLE IF NOT EXISTS descendant_memories (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      target_type TEXT NOT NULL DEFAULT 'person',
+      target_id TEXT NOT NULL DEFAULT '',
+      person_name TEXT DEFAULT '',
+      surname TEXT DEFAULT '',
+      village TEXT DEFAULT '',
+      house TEXT DEFAULT '',
+      photo_year TEXT DEFAULT '',
+      story TEXT NOT NULL DEFAULT '',
+      photo_data TEXT DEFAULT '',
+      author_name TEXT NOT NULL DEFAULT '',
+      author_contact TEXT DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'pending',
+      admin_note TEXT DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      reviewed_at TEXT DEFAULT ''
+    )
+  `).run();
 }
 
 async function ensureFbTopicsTable(db) {
@@ -4068,6 +4245,92 @@ export async function onRequest(context) {
       return jsonNoCache({ ok: true, aiStats });
     }
 
+    // GET /api/coverage (матриця збереженості метрик по селах і десятиліттях)
+    if (path === 'coverage' && request.method === 'GET') {
+      await ensureCoverageNotesTable(db);
+      const [bRes, mRes, dRes, nRes] = await Promise.all([
+        db.prepare(`SELECT village, (year / 10) * 10 AS decade, COUNT(*) AS cnt FROM births WHERE village != '' AND year BETWEEN 1780 AND 1939 GROUP BY village, decade`).all(),
+        db.prepare(`SELECT groom_village AS village, (year / 10) * 10 AS decade, COUNT(*) AS cnt FROM marriages WHERE groom_village != '' AND year BETWEEN 1780 AND 1939 GROUP BY groom_village, decade`).all(),
+        db.prepare(`SELECT village, (year / 10) * 10 AS decade, COUNT(*) AS cnt FROM deaths WHERE village != '' AND year BETWEEN 1780 AND 1939 GROUP BY village, decade`).all(),
+        db.prepare(`SELECT village, decade, kind, status, note FROM coverage_notes`).all()
+      ]);
+
+      const villMap = new Map();
+      const ensureCell = (v, dec) => {
+        const vn = String(v || '').trim();
+        const d = Number(dec);
+        if (!vn || Number.isNaN(d) || d < 1780 || d > 1930) return null;
+        if (!villMap.has(vn)) villMap.set(vn, { village: vn, total: 0, cells: {} });
+        const entry = villMap.get(vn);
+        if (!entry.cells[d]) entry.cells[d] = { b: 0, m: 0, d: 0 };
+        return { entry, cell: entry.cells[d] };
+      };
+
+      for (const r of (bRes.results || [])) {
+        const x = ensureCell(r.village, r.decade);
+        if (x) { x.cell.b += Number(r.cnt || 0); x.entry.total += Number(r.cnt || 0); }
+      }
+      for (const r of (mRes.results || [])) {
+        const x = ensureCell(r.village, r.decade);
+        if (x) { x.cell.m += Number(r.cnt || 0); x.entry.total += Number(r.cnt || 0); }
+      }
+      for (const r of (dRes.results || [])) {
+        const x = ensureCell(r.village, r.decade);
+        if (x) { x.cell.d += Number(r.cnt || 0); x.entry.total += Number(r.cnt || 0); }
+      }
+
+      // Сортуємо: Кам'янка Волоська перша, далі за загальною кількістю записів (беремо села з >= 20 записами)
+      const villages = Array.from(villMap.values())
+        .filter(v => v.total >= 20)
+        .sort((a, b) => {
+          const aMain = isKamiankaMainVillage(a.village) ? 1 : 0;
+          const bMain = isKamiankaMainVillage(b.village) ? 1 : 0;
+          if (aMain !== bMain) return bMain - aMain;
+          return b.total - a.total;
+        })
+        .slice(0, 22);
+
+      const notes = {};
+      for (const n of (nRes.results || [])) {
+        notes[`${n.village}|${n.decade}|${n.kind}`] = { status: n.status, note: n.note || '' };
+      }
+
+      return jsonNoCache({
+        decades: [1780, 1790, 1800, 1810, 1820, 1830, 1840, 1850, 1860, 1870, 1880, 1890, 1900, 1910, 1920, 1930],
+        villages,
+        notes
+      });
+    }
+
+    // POST /api/admin/coverage/save (позначити статус книги / додати примітку для клітинки матриці)
+    if (path === 'admin/coverage/save' && request.method === 'POST') {
+      const adminKey = (env.ADMIN_KEY || 'kamianka2026').trim();
+      const reqKey = (request.headers.get('X-Admin-Key') || '').trim();
+      if (reqKey !== adminKey) return jsonNoCache({ error: 'Невірний код доступу адміністратора' }, 401);
+      await ensureCoverageNotesTable(db);
+      const body = await request.json().catch(() => null);
+      const village = String(body?.village || '').trim();
+      const decade = Number(body?.decade || 0);
+      const kind = ['all', 'birth', 'marriage', 'death'].includes(body?.kind) ? body.kind : 'all';
+      const status = ['auto', 'complete', 'partial', 'missing'].includes(body?.status) ? body.status : 'auto';
+      const note = String(body?.note || '').trim().slice(0, 300);
+      if (!village || decade < 1780 || decade > 1930) {
+        return jsonNoCache({ error: 'Некоректні параметри села або десятиліття' }, 400);
+      }
+      if (status === 'auto' && !note) {
+        await db.prepare('DELETE FROM coverage_notes WHERE village = ? AND decade = ? AND kind = ?')
+          .bind(village, decade, kind).run();
+      } else {
+        await db.prepare(
+          `INSERT INTO coverage_notes (village, decade, kind, status, note, updated_at)
+           VALUES (?, ?, ?, ?, ?, datetime('now'))
+           ON CONFLICT(village, decade, kind)
+           DO UPDATE SET status = excluded.status, note = excluded.note, updated_at = datetime('now')`
+        ).bind(village, decade, kind, status, note).run();
+      }
+      return jsonNoCache({ ok: true });
+    }
+
     if (path === 'stats') {
       const cacheKey = `${url.origin}/api/stats`;
       const hit = await edgeCacheGet(cacheKey);
@@ -4107,7 +4370,11 @@ export async function onRequest(context) {
       const q = (url.searchParams.get('q') || '').trim();
       const rawSurnames = splitCsv(url.searchParams.get('surnames'));
       const rawNames = splitCsv(url.searchParams.get('names'));
-      const rawVillages = splitCsv(url.searchParams.get('villages'));
+      const rawVillages = splitCsv(url.searchParams.get('villages')).map(v => {
+        if (!hasLatinChars(v)) return v;
+        const mapped = expandLatinInput(v, 'village')[0];
+        return mapped || v;
+      });
       const mode = ['exact', 'variants', 'fuzzy'].includes(url.searchParams.get('mode'))
         ? url.searchParams.get('mode') : 'variants';
       const scope = ['person', 'person_or_parents', 'fulltext'].includes(url.searchParams.get('scope'))
@@ -5272,6 +5539,405 @@ export async function onRequest(context) {
         descendants: cleanDesc,
         depthUp,
         depthDown
+      });
+    }
+
+    // 5. GET /api/memories & POST /api/memories/submit & /api/admin/memories*
+    if (path === 'memories' && request.method === 'GET') {
+      await ensureMemoriesTable(db);
+      const tType = (url.searchParams.get('targetType') || '').trim();
+      const tId = (url.searchParams.get('targetId') || '').trim();
+      const sur = (url.searchParams.get('surname') || '').trim();
+      let rows = [];
+      if (tType === 'person' && tId) {
+        const r = await db.prepare(`
+          SELECT id, target_type, target_id, person_name, surname, village, house, photo_year, story, photo_data, author_name, created_at
+          FROM descendant_memories
+          WHERE status = 'approved' AND ((target_type = 'person' AND target_id = ?) OR (target_type = 'surname' AND LOWER(surname) = LOWER(?)))
+          ORDER BY id DESC LIMIT 30
+        `).bind(tId, sur || '__none__').all();
+        rows = r.results || [];
+      } else if (sur) {
+        const r = await db.prepare(`
+          SELECT id, target_type, target_id, person_name, surname, village, house, photo_year, story, photo_data, author_name, created_at
+          FROM descendant_memories
+          WHERE status = 'approved' AND LOWER(surname) = LOWER(?)
+          ORDER BY id DESC LIMIT 40
+        `).bind(sur).all();
+        rows = r.results || [];
+      } else {
+        const r = await db.prepare(`
+          SELECT id, target_type, target_id, person_name, surname, village, house, photo_year, story, photo_data, author_name, created_at
+          FROM descendant_memories
+          WHERE status = 'approved'
+          ORDER BY id DESC LIMIT 30
+        `).all();
+        rows = r.results || [];
+      }
+      return jsonNoCache({ items: rows });
+    }
+
+    if (path === 'memories/submit' && request.method === 'POST') {
+      await ensureMemoriesTable(db);
+      const body = await request.json().catch(() => ({}));
+      const authorName = String(body.author_name || '').trim().slice(0, 120);
+      const authorContact = String(body.author_contact || '').trim().slice(0, 160);
+      const story = String(body.story || '').trim().slice(0, 2500);
+      const photoYear = String(body.photo_year || '').trim().slice(0, 60);
+      const photoData = String(body.photo_data || '').trim();
+      const targetType = ['person', 'surname', 'house', 'general'].includes(body.target_type) ? body.target_type : 'general';
+      const targetId = String(body.target_id || '').trim().slice(0, 120);
+      const personName = String(body.person_name || '').trim().slice(0, 160);
+      const surname = String(body.surname || '').trim().slice(0, 80);
+      const village = String(body.village || '').trim().slice(0, 80);
+      const house = String(body.house || '').trim().slice(0, 40);
+
+      if (!authorName) return jsonNoCache({ error: 'Вкажіть ваше ім’я' }, 400);
+      if (!story && !photoData) return jsonNoCache({ error: 'Додайте текст спогаду або фото' }, 400);
+      if (photoData && photoData.length > 480000) {
+        return jsonNoCache({ error: 'Фото занадто велике (макс. ~350 КБ після стиснення)' }, 400);
+      }
+      if (photoData && !photoData.startsWith('data:image/') && !photoData.startsWith('https://')) {
+        return jsonNoCache({ error: 'Непідтримуваний формат фото' }, 400);
+      }
+
+      const ins = await db.prepare(`
+        INSERT INTO descendant_memories (target_type, target_id, person_name, surname, village, house, photo_year, story, photo_data, author_name, author_contact, status)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')
+      `).bind(targetType, targetId, personName, surname, village, house, photoYear, story, photoData, authorName, authorContact).run();
+
+      return jsonNoCache({ ok: true, id: ins.meta?.last_row_id || null, status: 'pending' });
+    }
+
+    if (path === 'admin/memories' && request.method === 'GET') {
+      const admErr = requireAdmin(request, env);
+      if (admErr) return admErr;
+      await ensureMemoriesTable(db);
+      const r = await db.prepare(`
+        SELECT * FROM descendant_memories
+        ORDER BY CASE status WHEN 'pending' THEN 0 WHEN 'approved' THEN 1 ELSE 2 END, id DESC
+        LIMIT 150
+      `).all();
+      const items = r.results || [];
+      const counts = {
+        pending: items.filter(x => x.status === 'pending').length,
+        approved: items.filter(x => x.status === 'approved').length,
+        rejected: items.filter(x => x.status === 'rejected').length,
+        all: items.length
+      };
+      return jsonNoCache({ items, counts });
+    }
+
+    if (path === 'admin/memories/moderate' && request.method === 'POST') {
+      const admErr = requireAdmin(request, env);
+      if (admErr) return admErr;
+      await ensureMemoriesTable(db);
+      const body = await request.json().catch(() => ({}));
+      const id = parseInt(body.id || '0', 10);
+      const action = String(body.action || '').trim();
+      if (!id) return jsonNoCache({ error: 'Не вказано ID' }, 400);
+      if (action === 'delete') {
+        await db.prepare('DELETE FROM descendant_memories WHERE id = ?').bind(id).run();
+        return jsonNoCache({ ok: true, deleted: id });
+      }
+      const status = action === 'approve' ? 'approved' : (action === 'reject' ? 'rejected' : '');
+      if (!status) return jsonNoCache({ error: 'Невідома дія' }, 400);
+      if (typeof body.story === 'string' || typeof body.photo_year === 'string') {
+        await db.prepare(`
+          UPDATE descendant_memories
+          SET status = ?, story = COALESCE(?, story), photo_year = COALESCE(?, photo_year), admin_note = COALESCE(?, admin_note), reviewed_at = datetime('now')
+          WHERE id = ?
+        `).bind(status, body.story ?? null, body.photo_year ?? null, body.admin_note ?? null, id).run();
+      } else {
+        await db.prepare(`UPDATE descendant_memories SET status = ?, reviewed_at = datetime('now') WHERE id = ?`).bind(status, id).run();
+      }
+      return jsonNoCache({ ok: true, id, status });
+    }
+
+    // 5a. GET /api/surnames (каталог прізвищ) & GET /api/surname?q=... (публічна сторінка роду)
+    if (path === 'surnames' && request.method === 'GET') {
+      const q = (url.searchParams.get('q') || '').trim().toLowerCase();
+      const letter = (url.searchParams.get('letter') || '').trim().toUpperCase();
+      const res = await db.prepare(`
+        SELECT surname, COUNT(*) AS cnt, MIN(year) AS min_y, MAX(year) AS max_y
+        FROM births
+        WHERE surname IS NOT NULL AND TRIM(surname) != ''
+        GROUP BY surname
+        ORDER BY cnt DESC
+        LIMIT 400
+      `).all();
+      let items = (res.results || []).map(r => ({
+        surname: r.surname,
+        count: Number(r.cnt || 0),
+        minYear: Number(r.min_y || 0) || null,
+        maxYear: Number(r.max_y || 0) || null
+      }));
+      if (letter) items = items.filter(x => x.surname.toUpperCase().startsWith(letter));
+      if (q) items = items.filter(x => x.surname.toLowerCase().includes(q));
+      return jsonResp({ items: items.slice(0, 200), total: items.length });
+    }
+
+    if (path === 'surname' && request.method === 'GET') {
+      const rawQ = (url.searchParams.get('q') || '').trim();
+      if (!rawQ) return jsonResp({ error: 'Вкажіть прізвище' }, 400);
+      const vocab = await getVocab(db);
+      let variants = expandTerms([rawQ], 'surname', 'variants', vocab, 20);
+      if (!variants.length) variants = [rawQ];
+      const ph = variants.map(() => '?').join(',');
+
+      await ensureFbTopicsTable(db);
+      const [bRes, mRes, dRes, gRes, fbRes] = await Promise.all([
+        db.prepare(`SELECT id, name, surname, birth_date, year, village, house, father_name, mother_name, mother_maiden FROM births WHERE LOWER(surname) IN (${ph})`).bind(...variants.map(v => v.toLowerCase())).all(),
+        db.prepare(`SELECT id, marriage_date, year, groom_name, groom_surname, groom_village, bride_name, bride_surname, bride_village FROM marriages WHERE LOWER(groom_surname) IN (${ph}) OR LOWER(bride_surname) IN (${ph})`).bind(...variants.map(v => v.toLowerCase()), ...variants.map(v => v.toLowerCase())).all(),
+        db.prepare(`SELECT COUNT(*) AS cnt, MIN(year) AS min_y, MAX(year) AS max_y FROM deaths WHERE LOWER(surname) IN (${ph})`).bind(...variants.map(v => v.toLowerCase())).first(),
+        db.prepare(`SELECT COUNT(*) AS cnt FROM graves WHERE LOWER(surname) IN (${ph})`).bind(...variants.map(v => v.toLowerCase())).first(),
+        db.prepare(`SELECT id, title, description, url, surnames, village, created_at FROM fb_topics ORDER BY id DESC LIMIT 120`).all()
+      ]);
+
+      const births = bRes.results || [];
+      const marriages = mRes.results || [];
+      const deathsCount = Number(dRes?.cnt || 0);
+      const gravesCount = Number(gRes?.cnt || 0);
+
+      // Canonical surname (most frequent exact form in births)
+      const formCounts = new Map();
+      for (const b of births) {
+        if (b.surname) formCounts.set(b.surname, (formCounts.get(b.surname) || 0) + 1);
+      }
+      const sortedForms = [...formCounts.entries()].sort((a, b) => b[1] - a[1]);
+      const canonical = sortedForms[0]?.[0] || rawQ;
+      const seenVariants = sortedForms.map(([f, c]) => ({ form: f, count: c }));
+
+      // Villages + top houses
+      const villMap = new Map();
+      const decMap = new Map();
+      let minYear = 9999, maxYear = 0;
+
+      const trackYear = (y) => {
+        const yn = Number(y || 0);
+        if (yn >= 1750 && yn <= 1950) {
+          if (yn < minYear) minYear = yn;
+          if (yn > maxYear) maxYear = yn;
+          const dec = Math.floor(yn / 10) * 10;
+          decMap.set(dec, (decMap.get(dec) || 0) + 1);
+        }
+      };
+
+      for (const b of births) {
+        trackYear(b.year);
+        const v = (b.village || '').trim() || 'Не вказано';
+        if (!villMap.has(v)) villMap.set(v, { village: v, count: 0, houses: new Map() });
+        const vo = villMap.get(v);
+        vo.count++;
+        const h = (b.house || '').trim();
+        if (h) vo.houses.set(h, (vo.houses.get(h) || 0) + 1);
+      }
+
+      const varSet = new Set(variants.map(v => v.toLowerCase()));
+      const alliedMap = new Map();
+      for (const m of marriages) {
+        trackYear(m.year);
+        const gs = (m.groom_surname || '').trim();
+        const bs = (m.bride_surname || '').trim();
+        if (gs && !varSet.has(gs.toLowerCase())) alliedMap.set(gs, (alliedMap.get(gs) || 0) + 1);
+        if (bs && !varSet.has(bs.toLowerCase())) alliedMap.set(bs, (alliedMap.get(bs) || 0) + 1);
+      }
+      if (dRes?.min_y && Number(dRes.min_y) < minYear) minYear = Number(dRes.min_y);
+      if (dRes?.max_y && Number(dRes.max_y) > maxYear) maxYear = Number(dRes.max_y);
+
+      const villages = [...villMap.values()]
+        .sort((a, b) => b.count - a.count)
+        .slice(0, 12)
+        .map(v => ({
+          village: v.village,
+          count: v.count,
+          houses: [...v.houses.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([h, c]) => ({ house: h, count: c }))
+        }));
+
+      const decades = [];
+      for (let d = 1780; d <= 1930; d += 10) {
+        decades.push({ decade: d, count: decMap.get(d) || 0 });
+      }
+
+      const alliedSurnames = [...alliedMap.entries()]
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 16)
+        .map(([surname, count]) => ({ surname, count }));
+
+      const earliestBirths = [...births]
+        .filter(b => Number(b.year || 0) > 1700)
+        .sort((a, b) => Number(a.year) - Number(b.year))
+        .slice(0, 6);
+
+      const earliestMarriages = [...marriages]
+        .filter(m => Number(m.year || 0) > 1700)
+        .sort((a, b) => Number(a.year) - Number(b.year))
+        .slice(0, 6);
+
+      const fbTopics = (fbRes.results || []).filter(t => {
+        const s = String(t.surnames || '').toLowerCase();
+        return variants.some(v => s.includes(v.toLowerCase()));
+      }).slice(0, 6);
+
+      return jsonResp({
+        query: rawQ,
+        canonical,
+        counts: {
+          births: births.length,
+          marriages: marriages.length,
+          deaths: deathsCount,
+          graves: gravesCount,
+          total: births.length + marriages.length + deathsCount + gravesCount
+        },
+        minYear: minYear < 9999 ? minYear : null,
+        maxYear: maxYear > 0 ? maxYear : null,
+        variants: seenVariants,
+        villages,
+        decades,
+        alliedSurnames,
+        earliestBirths,
+        earliestMarriages,
+        fbTopics
+      });
+    }
+
+    // 5b. GET /api/person/kumivstvo?name=...&surname=...&altSurname=...&year=...&deathYear=...&village=...
+    if (path === 'person/kumivstvo') {
+      const pName = (url.searchParams.get('name') || '').trim();
+      const pSurname = (url.searchParams.get('surname') || '').trim();
+      const altSurname = (url.searchParams.get('altSurname') || '').trim();
+      const pVillage = (url.searchParams.get('village') || '').trim();
+      const birthYear = parseInt(url.searchParams.get('year') || '0', 10) || 0;
+      const deathYear = parseInt(url.searchParams.get('deathYear') || '0', 10) || 0;
+
+      if (!pName || !pSurname) {
+        return jsonNoCache({ items: [], counts: { godfather: 0, godmother: 0, witness: 0, total: 0 }, window: null });
+      }
+
+      const minYear = birthYear >= 1700 && birthYear <= 1945 ? birthYear + 14 : 1750;
+      const maxYear = birthYear >= 1700 && birthYear <= 1945
+        ? (deathYear > birthYear ? Math.min(1945, deathYear) : Math.min(1945, birthYear + 80))
+        : 1945;
+
+      const normTok = (s) => String(s || '').toLowerCase().replace(/[’'`"«»().,]/g, '').replace(/ґ/g, 'г').trim();
+      const surnameCandidates = [normTok(pSurname)];
+      if (altSurname && normTok(altSurname) && normTok(altSurname) !== normTok(pSurname)) {
+        surnameCandidates.push(normTok(altSurname));
+      }
+      const targetNameNorm = normTok(pName);
+
+      const matchesPerson = (rawStr) => {
+        if (!rawStr) return false;
+        const words = normTok(rawStr).split(/[\s,;/]+/).filter(Boolean);
+        if (words.length < 2) return false;
+        const hasName = words.includes(targetNameNorm);
+        const hasSur = surnameCandidates.some(sc => words.includes(sc));
+        return hasName && hasSur;
+      };
+
+      const vNorm = normTok(pVillage);
+      const isSameVillage = (v1, v2) => {
+        if (!vNorm) return false;
+        const a = normTok(v1), b = normTok(v2);
+        return (a && (a === vNorm || a.includes(vNorm) || vNorm.includes(a))) ||
+               (b && (b === vNorm || b.includes(vNorm) || vNorm.includes(b)));
+      };
+
+      const queries = surnameCandidates.map(sc => buildFtsQuery(`${targetNameNorm} ${sc}`)).filter(Boolean);
+      const birthRowsMap = new Map();
+      const marriageRowsMap = new Map();
+
+      if (queries.length) {
+        await Promise.all(queries.map(async (fts) => {
+          const [bRes, mRes] = await Promise.all([
+            db.prepare(`
+              SELECT b.id, b.name, b.surname, b.birth_date, b.year, b.village, b.house,
+                     b.father_name, b.mother_name, b.mother_maiden, b.book, b.page, b.scan_url, b.extra_json
+              FROM births_fts f
+              JOIN births b ON b.id = f.id
+              WHERE births_fts MATCH ? AND b.year BETWEEN ? AND ?
+              LIMIT 150
+            `).bind(fts, minYear, maxYear).all(),
+            db.prepare(`
+              SELECT m.id, m.marriage_date, m.year, m.groom_name, m.groom_surname, m.groom_village, m.groom_house,
+                     m.bride_name, m.bride_surname, m.bride_village, m.bride_house, m.witnesses, m.book, m.page, m.scan_url
+              FROM marriages_fts f
+              JOIN marriages m ON m.id = f.id
+              WHERE marriages_fts MATCH ? AND m.year BETWEEN ? AND ?
+              LIMIT 100
+            `).bind(fts, minYear, maxYear).all()
+          ]);
+          for (const r of (bRes.results || [])) birthRowsMap.set(r.id, r);
+          for (const r of (mRes.results || [])) marriageRowsMap.set(r.id, r);
+        }));
+      }
+
+      const items = [];
+      let gfCount = 0, gmCount = 0, witCount = 0;
+
+      for (const r of birthRowsMap.values()) {
+        let ex = {};
+        try { ex = JSON.parse(r.extra_json || '{}'); } catch {}
+        const gfMatch = matchesPerson(ex.godfather);
+        const gmMatch = matchesPerson(ex.godmother);
+        if (!gfMatch && !gmMatch) continue;
+        const role = gfMatch ? 'godfather' : 'godmother';
+        if (role === 'godfather') gfCount++;
+        else gmCount++;
+        const parents = [r.father_name, [r.mother_name, r.mother_maiden ? `(${r.mother_maiden})` : ''].filter(Boolean).join(' ')].filter(Boolean).join(' та ');
+        items.push({
+          kind: 'birth',
+          role,
+          id: r.id,
+          year: Number(r.year || 0) || null,
+          date: r.birth_date || (r.year ? String(r.year) : ''),
+          village: r.village || '',
+          house: r.house || '',
+          title: `${r.surname || ''} ${r.name || ''}`.trim(),
+          parents,
+          matchedText: gfMatch ? ex.godfather : ex.godmother,
+          sameVillage: isSameVillage(r.village, ''),
+          book: r.book || '',
+          page: r.page || '',
+          scan_url: r.scan_url || ''
+        });
+      }
+
+      for (const m of marriageRowsMap.values()) {
+        const witParts = String(m.witnesses || '').split(',').map(x => x.trim()).filter(Boolean);
+        const matchedW = witParts.find(w => matchesPerson(w));
+        if (!matchedW) continue;
+        witCount++;
+        const vills = [m.groom_village, m.bride_village].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(' / ');
+        items.push({
+          kind: 'marriage',
+          role: 'witness',
+          id: m.id,
+          year: Number(m.year || 0) || null,
+          date: m.marriage_date || (m.year ? String(m.year) : ''),
+          village: vills,
+          house: m.groom_house || m.bride_house || '',
+          title: `${m.groom_surname || ''} ${m.groom_name || ''} & ${m.bride_surname || ''} ${m.bride_name || ''}`.trim(),
+          parents: '',
+          matchedText: matchedW,
+          sameVillage: isSameVillage(m.groom_village, m.bride_village),
+          book: m.book || '',
+          page: m.page || '',
+          scan_url: m.scan_url || ''
+        });
+      }
+
+      items.sort((a, b) => {
+        if (a.sameVillage !== b.sameVillage) return a.sameVillage ? -1 : 1;
+        return (a.year || 9999) - (b.year || 9999);
+      });
+
+      const totalFound = items.length;
+      return jsonNoCache({
+        items: items.slice(0, 40),
+        totalFound,
+        counts: { godfather: gfCount, godmother: gmCount, witness: witCount, total: totalFound },
+        window: { minYear, maxYear }
       });
     }
 

@@ -10,6 +10,8 @@
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -141,6 +143,11 @@
       </nav>
 
       <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <div id="lang-switcher" class="inline-flex items-center rounded-xl border border-borderwarm bg-parchment/70 p-0.5 text-[11px] font-semibold shrink-0" title="Language / Język / Мова">
+          <button type="button" data-set-lang="ua" class="lang-btn px-1.5 py-1 rounded-lg transition-colors">UA</button>
+          <button type="button" data-set-lang="en" class="lang-btn px-1.5 py-1 rounded-lg transition-colors">EN</button>
+          <button type="button" data-set-lang="pl" class="lang-btn px-1.5 py-1 rounded-lg transition-colors">PL</button>
+        </div>
         <div id="auth-header-slot" class="flex items-center gap-1.5 shrink-0"></div>
         <button id="header-search-btn" type="button" class="lg:hidden inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-ivory text-ink border border-borderwarm">
           <i data-lucide="search" class="w-3.5 h-3.5 text-burgundy"></i>
@@ -469,12 +476,19 @@
       myUnreadReports: [],
       library: { items: [], counts: { all: 0 }, featured: [], loaded: false, cat: 'all', q: '', targetId: 0 },
       treeError: '',
-      admin: { key: sessionStorage.getItem('kv_admin_key') || '', tab: 'reports', libCat: 'all', libSort: 'newest', fbTopics: [], fbEditId: 0, fbImportWaiting: false, fbImportLoading: false, fbImportError: '', fbImportStats: null, fbImportPendingPosts: [], fbImportCandidates: [], fbShowManualPaste: false, status: 'all', items: [], counts: { all: 0, new: 0, in_progress: 0, fixed: 0, rejected: 0 }, msgStatus: 'all', messages: [], msgCounts: { all: 0, new: 0, replied: 0, archived: 0 }, analytics: { data: null, loading: false, error: '', days: 30, cfSaving: false, showCfSetup: false, showOnlineList: false }, loaded: false, error: '' },
+      admin: { key: sessionStorage.getItem('kv_admin_key') || '', tab: 'reports', libCat: 'all', libSort: 'newest', fbTopics: [], fbEditId: 0, fbImportWaiting: false, fbImportLoading: false, fbImportError: '', fbImportStats: null, fbImportPendingPosts: [], fbImportCandidates: [], fbShowManualPaste: false, status: 'all', items: [], counts: { all: 0, new: 0, in_progress: 0, fixed: 0, rejected: 0 }, msgStatus: 'all', messages: [], msgCounts: { all: 0, new: 0, replied: 0, archived: 0 }, memories: [], memCounts: { all: 0, pending: 0, approved: 0, rejected: 0 }, memStatus: 'all', analytics: { data: null, loading: false, error: '', days: 30, cfSaving: false, showCfSetup: false, showOnlineList: false }, loaded: false, error: '' },
       houseTarget: { village: '', house: '' },
       houseData: null,
       houseFilter: 'all',
+      lang: localStorage.getItem('kv_lang') || 'ua',
+      coverage: { data: null, loading: false, kind: 'all', selected: null },
       personTab: 'timeline',
       personFbTopics: { key: '', items: [] },
+      personKumivstvo: { key: '', loading: false, filter: 'all', items: [], totalFound: 0, counts: { godfather: 0, godmother: 0, witness: 0, total: 0 }, window: null },
+      personMemories: { key: '', loading: false, items: [] },
+      surnameMemories: { key: '', loading: false, items: [] },
+      villagesMap: { filter: 'all', baseLayer: 'sat', histLayer: 'wig1935', opacity: 0.85, showMarkers: true, selectedSlug: '' },
+      surnameTarget: '', surnameData: null, surnamesCatalog: null, surnameCatalogQ: '', surnameCatalogLetter: '',
       eventTab: 'details',
       ai: {
         status: null,
@@ -2362,7 +2376,7 @@
                 <div class="w-16 h-16 rounded-2xl bg-ivory border border-borderwarm flex items-center justify-center font-serif text-2xl font-bold text-burgundy shrink-0">${esc(initials)}</div>
                 <div>
                   <span class="px-2.5 py-0.5 rounded-full text-xs font-medium bg-sageLight text-sage">${sourceCount}/4 джерел</span>
-                  <h1 class="font-serif text-2xl sm:text-3xl font-bold text-ink mt-1">${esc(display.surname)} ${esc(display.name)} ${esc(display.patronymic || '')}</h1>
+                  <h1 class="font-serif text-2xl sm:text-3xl font-bold text-ink mt-1">${fmtPersonHeading(display, state.personData)}</h1>
                   <p class="text-sm text-muted">${renderHouseChip(display.village, display.house)} · ${esc(display.birthDate || '?')} — ${esc(display.deathDate || '?')}</p>
                 </div>
               </div>
@@ -2390,7 +2404,10 @@
             `).join('')}
           </nav>
           ${body}
+          ${state.personTab === 'timeline' ? renderPersonMissingCoverageHints() : ''}
+          ${state.personTab === 'timeline' ? renderPersonKumivstvoBlock() : ''}
           ${state.personTab === 'timeline' ? renderPersonFbTopicsBlock() : ''}
+          ${state.personTab === 'timeline' ? renderPersonMemoriesBlock() : ''}
         </div>
       `;
     }
@@ -2680,6 +2697,166 @@
       }));
     }
 
+    function parseYearNum(str) {
+      const m = String(str || '').match(/(17\d{2}|18\d{2}|19[0-4]\d)/);
+      return m ? parseInt(m[1], 10) : 0;
+    }
+
+    function lookupCoverageCell(village, decade, kind) {
+      const c = state.coverage?.data;
+      if (!c || !c.villages) return null;
+      const targetV = (decade < 1850) ? "Кам'янка Волоська" : String(village || '').trim();
+      const vNorm = targetV.toLowerCase().replace(/['’`ʼ]/g, "'");
+      const vObj = c.villages.find(x => x.village.toLowerCase().replace(/['’`ʼ]/g, "'") === vNorm)
+        || c.villages.find(x => x.village.toLowerCase().includes(vNorm) || vNorm.includes(x.village.toLowerCase()));
+      const cell = vObj?.cells?.[decade] || { b: 0, m: 0, d: 0 };
+      const notes = c.notes || {};
+      const vName = vObj ? vObj.village : targetV;
+      const nInfo = notes[`${vName}|${decade}|${kind}`] || notes[`${vName}|${decade}|all`] || { status: 'auto', note: '' };
+      const count = kind === 'birth' ? Number(cell.b || 0) : (kind === 'marriage' ? Number(cell.m || 0) : Number(cell.d || 0));
+      return { village: vName, decade, count, status: nInfo.status || 'auto', note: nInfo.note || '' };
+    }
+
+    function renderPersonMissingCoverageHints() {
+      const p = state.personData;
+      const cov = state.coverage?.data;
+      if (!p || !cov) return '';
+      const d = p.display || {};
+      const births = p.births || [];
+      const marriages = p.marriages || [];
+      const deaths = p.deaths || [];
+      const graves = p.graves || [];
+
+      const village = d.village || births[0]?.village || deaths[0]?.village || marriages[0]?.groom_village || '';
+      const birthY = Number(births[0]?.year || 0) || parseYearNum(d.birthDate);
+      const deathY = Number(deaths[0]?.year || 0) || parseYearNum(d.deathDate);
+      const hints = [];
+
+      // 1. Відсутній запис про народження
+      if (!births.length) {
+        let estBy = birthY;
+        if (!estBy && deaths[0]?.year && deaths[0]?.age) {
+          const ageNum = parseInt(String(deaths[0].age).replace(/[^\d]/g, ''), 10);
+          if (ageNum > 0 && ageNum < 115) estBy = Number(deaths[0].year) - ageNum;
+        }
+        if (!estBy && marriages[0]?.year) {
+          const m = marriages[0];
+          const ageStr = (p.role === 'bride' ? m.bride_age : m.groom_age) || '';
+          const ageNum = parseInt(String(ageStr).replace(/[^\d]/g, ''), 10);
+          estBy = Number(m.year) - (ageNum > 14 && ageNum < 90 ? ageNum : 23);
+        }
+        if (estBy > 1650 && estBy < 1784) {
+          hints.push({
+            title: 'Запис про народження може бути відсутнім у базі',
+            text: `Орієнтовний рік народження (~${estBy} р.) передує найдавнішим збереженим метрикам парафії (з 1784 р.).`
+          });
+        } else if (estBy >= 1784 && village) {
+          const dec = Math.floor(estBy / 10) * 10;
+          const info = lookupCoverageCell(village, dec, 'birth');
+          if (info && (info.status === 'missing' || info.status === 'partial' || info.count === 0)) {
+            hints.push({
+              title: 'Запис про народження може бути відсутнім через прогалину в метриках',
+              text: `Орієнтовний рік народження (~${estBy} р.) припадає на ${dec}–${dec + 9} рр., за які по с. ${info.village} ${info.status === 'missing' ? 'відсутні метричні книги народжень' : (info.count === 0 ? 'у базі наразі немає записів народжень' : 'метрики збережені лише частково')}${info.note ? ` (${info.note})` : ''}.`
+            });
+          }
+        }
+      }
+
+      // 2. Відсутній запис про шлюб
+      if (!marriages.length && birthY >= 1760) {
+        const diedYoung = deathY > 0 && (deathY - birthY) < 16;
+        if (!diedYoung) {
+          if (birthY + 18 > 1938) {
+            hints.push({
+              title: 'Запис про шлюб може бути поза межами архіву',
+              text: `Імовірний шлюбний вік припадає на період після 1938 року, а оцифровані метрики на порталі охоплюють 1784–1938 рр.`
+            });
+          } else if (village) {
+            const y1 = birthY + 18;
+            const y2 = Math.min(1938, birthY + 35);
+            const decs = [];
+            for (let dec = Math.floor(y1 / 10) * 10; dec <= Math.floor(y2 / 10) * 10; dec += 10) {
+              if (dec >= 1780 && dec <= 1930) decs.push(dec);
+            }
+            const gaps = decs.map(dec => lookupCoverageCell(village, dec, 'marriage'))
+              .filter(info => info && (info.status === 'missing' || info.status === 'partial' || info.count === 0));
+            if (gaps.length) {
+              const first = gaps[0];
+              const rangeTxt = gaps.map(g => `${g.decade}–${g.decade + 9}`).join(', ');
+              hints.push({
+                title: 'Запис про шлюб може бути відсутнім через прогалину в книгах',
+                text: `Імовірний період шлюбу (~${y1}–${y2} рр.) зачіпає роки (${rangeTxt} рр.), за які по с. ${first.village} відсутні або неповні шлюбні метрики${first.note ? ` (${first.note})` : ''}.`
+              });
+            }
+          }
+        }
+      }
+
+      // 3. Відсутній запис про смерть
+      if (!deaths.length && !graves.length && birthY >= 1760) {
+        if (birthY + 65 > 1938) {
+          hints.push({
+            title: 'Запис про смерть може бути відсутнім у метриках до 1938 р.',
+            text: `Особа могла померти після 1938 року (пізніші РАЦС-реєстри наразі не входять до бази; варто перевірити також розділ «Цвинтарі»).`
+          });
+        } else if (village) {
+          const y1 = birthY + 25;
+          const y2 = Math.min(1938, birthY + 80);
+          const decs = [];
+          for (let dec = Math.floor(y1 / 10) * 10; dec <= Math.floor(y2 / 10) * 10; dec += 10) {
+            if (dec >= 1780 && dec <= 1930) decs.push(dec);
+          }
+          const gaps = decs.map(dec => lookupCoverageCell(village, dec, 'death'))
+            .filter(info => info && (info.status === 'missing' || info.count === 0));
+          if (gaps.length) {
+            const first = gaps[0];
+            const rangeTxt = gaps.slice(0, 3).map(g => `${g.decade}–${g.decade + 9}`).join(', ');
+            hints.push({
+              title: 'Запис про смерть може бути відсутнім через втрачені метрики',
+              text: `Можливий період смерті припадає на роки, серед яких по с. ${first.village} відсутні метрики смертей за ${rangeTxt} рр.${first.note ? ` (${first.note})` : ''}.`
+            });
+          }
+        }
+      }
+
+      if (!hints.length) return '';
+      return `
+        <section class="rounded-2xl border border-ochre/35 bg-ochreLight/45 p-4 sm:p-5 space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="font-serif text-base font-bold text-ink flex items-center gap-2">
+              <i data-lucide="info" class="w-4 h-4 text-ochre shrink-0"></i>Чому деяких подій може не бути в картці
+            </h3>
+            <a href="#/villages" class="text-xs font-semibold text-burgundy hover:underline">Перевірити матрицю збереженості →</a>
+          </div>
+          <div class="space-y-2">
+            ${hints.map(h => `
+              <div class="rounded-xl bg-white/85 border border-borderwarm/80 px-3.5 py-2.5 text-xs">
+                <p class="font-semibold text-ink">${esc(h.title)}</p>
+                <p class="text-muted mt-0.5 leading-relaxed">${esc(h.text)}</p>
+              </div>
+            `).join('')}
+          </div>
+        </section>
+      `;
+    }
+
+    async function ensurePersonCoverage() {
+      if (state.coverage?.data || state.coverage?.loading) return;
+      state.coverage.loading = true;
+      try {
+        const res = await apiGet('coverage');
+        state.coverage.data = res;
+        if (state.route === 'person' && state.personTab === 'timeline') {
+          document.getElementById('app-root').innerHTML = renderPersonPage();
+          bindPersonEvents();
+          lucide.createIcons();
+        }
+      } catch (_) {}
+      finally {
+        state.coverage.loading = false;
+      }
+    }
+
     function renderPersonFbTopicsBlock() {
       const items = state.personFbTopics?.items || [];
       if (!items.length) return '';
@@ -2738,10 +2915,1161 @@
       } catch {}
     }
 
+    // ================= v17.8: РОДИННІ ФОТО ТА СПОГАДИ НАЩАДКІВ =================
+    function compressImageToDataUrl(file, maxDim = 1200, quality = 0.78) {
+      return new Promise((resolve, reject) => {
+        if (!file || !file.type.startsWith('image/')) {
+          return reject(new Error('Оберіть файл зображення (JPG, PNG, WebP)'));
+        }
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error('Не вдалося прочитати файл'));
+        reader.onload = () => {
+          const img = new Image();
+          img.onerror = () => reject(new Error('Пошкоджене або непідтримуване зображення'));
+          img.onload = () => {
+            let w = img.naturalWidth || img.width;
+            let h = img.naturalHeight || img.height;
+            if (w > maxDim || h > maxDim) {
+              if (w >= h) { h = Math.round(h * maxDim / w); w = maxDim; }
+              else { w = Math.round(w * maxDim / h); h = maxDim; }
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, w, h);
+            ctx.drawImage(img, 0, 0, w, h);
+            let q = quality;
+            let dataUrl = canvas.toDataURL('image/jpeg', q);
+            while (dataUrl.length > 440000 && q > 0.42) {
+              q -= 0.12;
+              dataUrl = canvas.toDataURL('image/jpeg', q);
+            }
+            if (dataUrl.length > 475000) {
+              return reject(new Error('Фото занадто велике навіть після стиснення. Оберіть менше зображення.'));
+            }
+            resolve(dataUrl);
+          };
+          img.src = reader.result;
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function openMemoryPhotoLightbox(item) {
+      if (!item || !item.photo_data) return;
+      const meta = [
+        item.photo_year ? `${item.photo_year}` : '',
+        item.village ? translitCyr(item.village, state.lang || 'ua') : '',
+        item.house ? `буд. №${item.house}` : ''
+      ].filter(Boolean).join(' · ');
+      openModal(
+        tUi('Родинні фото та спогади нащадків'),
+        item.person_name ? translitCyr(item.person_name, state.lang || 'ua') : (item.surname ? translitCyr(item.surname, state.lang || 'ua') : tUi('Сімейне фото')),
+        `
+          <div class="space-y-3">
+            <div class="bg-parchment/70 rounded-xl border border-borderwarm p-2 flex items-center justify-center max-h-[65vh] overflow-hidden">
+              <img src="${esc(item.photo_data)}" alt="${esc(item.person_name || item.surname || 'Фото')}" class="max-h-[62vh] w-auto rounded-lg object-contain">
+            </div>
+            ${meta ? `<p class="text-xs font-semibold text-sage">${esc(meta)}</p>` : ''}
+            ${item.story ? `<p class="text-sm text-ink whitespace-pre-line leading-relaxed">${esc(item.story)}</p>` : ''}
+            <p class="text-xs text-muted">${esc(tUi('Надіслав(ла)'))}: <strong class="text-ink">${esc(item.author_name || '')}</strong></p>
+          </div>
+        `,
+        { wide: true }
+      );
+    }
+
+    function openMemorySubmitModal(ctx = {}) {
+      const targetType = ctx.targetType || 'person';
+      const targetId = ctx.targetId || '';
+      const personName = ctx.personName || '';
+      const surname = ctx.surname || '';
+      const village = ctx.village || '';
+      const house = ctx.house || '';
+      let compressedPhoto = '';
+
+      openModal(
+        tUi('Родинні фото та спогади нащадків'),
+        tUi('Додати сімейне фото або спогад'),
+        `
+          <form id="mem-submit-form" class="space-y-3.5 text-sm">
+            ${personName || surname ? `
+              <div class="rounded-xl bg-parchment/70 border border-borderwarm px-3 py-2 text-xs text-muted">
+                ${personName ? `<span>${esc(tUi('Особа'))}: <strong class="text-ink">${esc(personName)}</strong></span>` : ''}
+                ${surname ? `<span class="${personName ? 'ml-3' : ''}">${esc(tUi('Рід / прізвище'))}: <strong class="text-ink">${esc(surname)}</strong></span>` : ''}
+              </div>
+            ` : ''}
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-semibold text-ink mb-1">${esc(tUi('Ваше ім’я або підпис'))} *</label>
+                <input id="mem-author-name" type="text" required maxlength="120" placeholder="${esc(tUi('Напр.: Олена Коваль (правнучка)'))}" class="w-full px-3 py-2 rounded-xl border border-borderwarm bg-white text-sm focus:outline-none focus:border-burgundy">
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-ink mb-1">${esc(tUi('Контакт (e-mail / телефон, приватно)'))}</label>
+                <input id="mem-author-contact" type="text" maxlength="160" placeholder="${esc(tUi('Бачить лише адміністратор'))}" class="w-full px-3 py-2 rounded-xl border border-borderwarm bg-white text-sm focus:outline-none focus:border-burgundy">
+              </div>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label class="block text-xs font-semibold text-ink mb-1">${esc(tUi('Рік або період фото'))}</label>
+                <input id="mem-photo-year" type="text" maxlength="40" placeholder="${esc(tUi('Напр.: бл. 1932'))}" class="w-full px-3 py-2 rounded-xl border border-borderwarm bg-white text-sm focus:outline-none focus:border-burgundy">
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-ink mb-1">${esc(tUi('Присілок'))}</label>
+                <input id="mem-village" type="text" maxlength="80" value="${esc(village)}" class="w-full px-3 py-2 rounded-xl border border-borderwarm bg-white text-sm focus:outline-none focus:border-burgundy">
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-ink mb-1">${esc(tUi('№ будинку'))}</label>
+                <input id="mem-house" type="text" maxlength="30" value="${esc(house)}" class="w-full px-3 py-2 rounded-xl border border-borderwarm bg-white text-sm focus:outline-none focus:border-burgundy">
+              </div>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-ink mb-1">${esc(tUi('Родинний спогад або історія'))}</label>
+              <textarea id="mem-story" rows="4" maxlength="2500" placeholder="${esc(tUi('Розкажіть про родину, долю предків, переїзд або людей на фото...'))}" class="w-full px-3 py-2 rounded-xl border border-borderwarm bg-white text-sm focus:outline-none focus:border-burgundy"></textarea>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-ink mb-1">${esc(tUi('Старе фото (необов’язково, авто-стиснення)'))}</label>
+              <input id="mem-photo-file" type="file" accept="image/*" class="block w-full text-xs text-muted file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border file:border-borderwarm file:text-xs file:font-semibold file:bg-parchment file:text-ink hover:file:border-burgundy">
+              <div id="mem-photo-preview-wrap" class="hidden mt-2 flex items-center gap-3 p-2 rounded-xl bg-parchment/60 border border-borderwarm">
+                <img id="mem-photo-preview" src="" alt="" class="w-16 h-16 rounded-lg object-cover border border-borderwarm">
+                <div class="text-xs text-muted">
+                  <p id="mem-photo-info" class="font-medium text-ink"></p>
+                  <button type="button" id="mem-photo-clear" class="text-burgundy underline mt-0.5">${esc(tUi('Прибрати фото'))}</button>
+                </div>
+              </div>
+            </div>
+            <p id="mem-submit-err" class="hidden text-xs text-burgundy font-medium"></p>
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-borderwarm">
+              <span class="text-[11px] text-muted">${esc(tUi('Публікується після перевірки адміністратором.'))}</span>
+              <div class="flex items-center gap-2">
+                <button type="button" id="mem-cancel-btn" class="px-3.5 py-2 rounded-xl border border-borderwarm text-xs font-semibold text-muted hover:text-ink">${esc(tUi('Скасувати'))}</button>
+                <button type="submit" id="mem-send-btn" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy/90">
+                  <i data-lucide="send" class="w-3.5 h-3.5"></i>${esc(tUi('Надіслати на модерацію'))}
+                </button>
+              </div>
+            </div>
+          </form>
+        `,
+        { wide: false }
+      );
+
+      const fileInp = document.getElementById('mem-photo-file');
+      const prevWrap = document.getElementById('mem-photo-preview-wrap');
+      const prevImg = document.getElementById('mem-photo-preview');
+      const prevInfo = document.getElementById('mem-photo-info');
+      const errEl = document.getElementById('mem-submit-err');
+
+      fileInp?.addEventListener('change', async (e) => {
+        const f = e.target.files?.[0];
+        errEl.classList.add('hidden');
+        if (!f) { compressedPhoto = ''; prevWrap.classList.add('hidden'); return; }
+        try {
+          compressedPhoto = await compressImageToDataUrl(f);
+          prevImg.src = compressedPhoto;
+          const kb = Math.round((compressedPhoto.length * 0.75) / 1024);
+          prevInfo.textContent = `JPEG · ~${kb} KB`;
+          prevWrap.classList.remove('hidden');
+        } catch (err) {
+          compressedPhoto = '';
+          prevWrap.classList.add('hidden');
+          errEl.textContent = err.message || 'Помилка обробки фото';
+          errEl.classList.remove('hidden');
+        }
+      });
+
+      document.getElementById('mem-photo-clear')?.addEventListener('click', () => {
+        compressedPhoto = '';
+        if (fileInp) fileInp.value = '';
+        prevWrap.classList.add('hidden');
+      });
+      document.getElementById('mem-cancel-btn')?.addEventListener('click', () => closeModal(true));
+
+      document.getElementById('mem-submit-form')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        errEl.classList.add('hidden');
+        const author_name = (document.getElementById('mem-author-name')?.value || '').trim();
+        const author_contact = (document.getElementById('mem-author-contact')?.value || '').trim();
+        const photo_year = (document.getElementById('mem-photo-year')?.value || '').trim();
+        const vil = (document.getElementById('mem-village')?.value || '').trim();
+        const hs = (document.getElementById('mem-house')?.value || '').trim();
+        const story = (document.getElementById('mem-story')?.value || '').trim();
+        if (!author_name) {
+          errEl.textContent = tUi('Вкажіть ваше ім’я або підпис');
+          errEl.classList.remove('hidden');
+          return;
+        }
+        if (!story && !compressedPhoto) {
+          errEl.textContent = tUi('Додайте текст спогаду або оберіть фото');
+          errEl.classList.remove('hidden');
+          return;
+        }
+        const btn = document.getElementById('mem-send-btn');
+        if (btn) { btn.disabled = true; btn.classList.add('opacity-60'); }
+        try {
+          await apiPost('memories/submit', {
+            target_type: targetType,
+            target_id: targetId,
+            person_name: personName,
+            surname,
+            village: vil,
+            house: hs,
+            photo_year,
+            story,
+            photo_data: compressedPhoto,
+            author_name,
+            author_contact
+          });
+          document.getElementById('modal-body').innerHTML = `
+            <div class="py-4 text-center space-y-3">
+              <div class="w-12 h-12 rounded-full bg-sageLight text-sage mx-auto flex items-center justify-center">
+                <i data-lucide="check-circle-2" class="w-6 h-6"></i>
+              </div>
+              <h3 class="font-serif text-lg font-bold text-ink">${esc(tUi('Дякуємо за родинну пам’ять!'))}</h3>
+              <p class="text-sm text-muted">${esc(tUi('Ваш спогад надіслано на пре-модерацію. Після перевірки адміністратором він з’явиться на порталі.'))}</p>
+              <button type="button" onclick="closeModal(true)" class="px-4 py-2 rounded-xl bg-burgundy text-white text-xs font-semibold">${esc(tUi('Закрити'))}</button>
+            </div>
+          `;
+          lucide.createIcons();
+        } catch (err) {
+          errEl.textContent = err.message || 'Помилка надсилання';
+          errEl.classList.remove('hidden');
+          if (btn) { btn.disabled = false; btn.classList.remove('opacity-60'); }
+        }
+      });
+    }
+
+    function renderMemoriesSection({ items, loading, ctxJsonAttr }) {
+      const lang = state.lang || 'ua';
+      return `
+        <section class="bg-white rounded-2xl border border-borderwarm p-5 sm:p-6 shadow-sm space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="font-serif text-xl font-bold text-ink flex items-center gap-2">
+                <i data-lucide="camera" class="w-4 h-4 text-ochre"></i>${esc(tUi('Родинні фото та спогади нащадків'))}${items.length ? ` <span class="text-sm font-normal text-muted">(${items.length})</span>` : ''}
+              </h2>
+              <p class="text-xs text-muted mt-0.5">${esc(tUi('Сімейні світлини, листи та усні історії, передані нащадками'))}</p>
+            </div>
+            <button type="button" data-mem-ctx='${esc(ctxJsonAttr)}' class="open-memory-submit-btn inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy/90 transition-colors">
+              <i data-lucide="plus" class="w-3.5 h-3.5"></i>${esc(tUi('Додати сімейне фото або спогад'))}
+            </button>
+          </div>
+          ${loading ? `
+            <div class="flex items-center gap-2 text-xs text-muted py-2">
+              <i data-lucide="loader-2" class="w-4 h-4 animate-spin text-ochre"></i>
+              <span>${esc(tUi('Завантаження спогадів...'))}</span>
+            </div>
+          ` : (items.length ? `
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              ${items.map((m, idx) => `
+                <article class="rounded-xl bg-parchment/55 border border-borderwarm p-3.5 flex flex-col justify-between gap-2.5">
+                  <div class="space-y-2">
+                    ${m.photo_data ? `
+                      <button type="button" data-mem-idx="${idx}" class="memory-photo-thumb group relative block w-full overflow-hidden rounded-lg border border-borderwarm bg-white">
+                        <img src="${esc(m.photo_data)}" alt="${esc(m.person_name || m.surname || 'Родинне фото')}" class="w-full h-44 object-cover group-hover:scale-[1.02] transition-transform duration-200">
+                        <span class="absolute bottom-2 right-2 px-2 py-0.5 rounded-md bg-black/60 text-white text-[10px] font-medium">${esc(tUi('Збільшити'))}</span>
+                      </button>
+                    ` : ''}
+                    <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
+                      ${m.photo_year ? `<span class="px-2 py-0.5 rounded-md bg-ochreLight text-ochre font-semibold">${esc(m.photo_year)}</span>` : ''}
+                      ${m.village ? `<span class="px-2 py-0.5 rounded-md bg-white border border-borderwarm text-ink">${esc(translitCyr(m.village, lang))}${m.house ? `, №${esc(m.house)}` : ''}</span>` : ''}
+                      ${m.person_name ? `<span class="px-2 py-0.5 rounded-md bg-sageLight text-sage font-medium">${esc(translitCyr(m.person_name, lang))}</span>` : ''}
+                    </div>
+                    ${m.story ? `<p class="text-sm text-ink whitespace-pre-line leading-relaxed">${esc(m.story)}</p>` : ''}
+                  </div>
+                  <div class="pt-2 border-t border-borderwarm/70 flex items-center justify-between text-[11px] text-muted">
+                    <span>${esc(tUi('Надіслав(ла)'))}: <strong class="text-ink">${esc(m.author_name || '')}</strong></span>
+                    <span>${esc(String(m.created_at || '').slice(0, 10))}</span>
+                  </div>
+                </article>
+              `).join('')}
+            </div>
+          ` : `
+            <div class="rounded-xl bg-parchment/50 border border-dashed border-borderwarm px-4 py-4 text-xs text-muted">
+              ${esc(tUi('Поки що немає схвалених спогадів. Якщо це ваша родина — поділіться старим фото або родинною історією (публікація після перевірки адміністратором).'))}
+            </div>
+          `)}
+        </section>
+      `;
+    }
+
+    function renderPersonMemoriesBlock() {
+      const p = state.personData;
+      if (!p || !p.display) return '';
+      const d = p.display;
+      const pt = state.profileTarget || {};
+      const m = state.personMemories || { items: [], loading: false };
+      const ctx = {
+        targetType: 'person',
+        targetId: String(pt.id || ''),
+        personName: [d.surname, d.name, d.patronymic].filter(Boolean).join(' '),
+        surname: String(d.surname || '').trim(),
+        village: String(p.birth?.village || d.village || '').trim(),
+        house: String(p.birth?.house || d.house || '').trim()
+      };
+      return renderMemoriesSection({ items: m.items || [], loading: !!m.loading, ctxJsonAttr: JSON.stringify(ctx) });
+    }
+
+    async function ensurePersonMemories() {
+      const p = state.personData;
+      if (!p || !p.display) return;
+      const d = p.display;
+      const pt = state.profileTarget || {};
+      const key = `${pt.type || 'birth'}:${pt.id || ''}:${pt.role || ''}`;
+      if (state.personMemories.key === key) return;
+      state.personMemories = { key, loading: true, items: [] };
+      try {
+        const res = await apiGet(`memories?targetType=person&targetId=${encodeURIComponent(String(pt.id || ''))}&surname=${encodeURIComponent(String(d.surname || '').trim())}`);
+        if (state.personMemories.key !== key) return;
+        state.personMemories = { key, loading: false, items: res.items || [] };
+      } catch {
+        if (state.personMemories.key !== key) return;
+        state.personMemories = { key, loading: false, items: [] };
+      }
+      if (state.route === 'person' && state.personTab === 'timeline') {
+        document.getElementById('app-root').innerHTML = renderPersonPage();
+        bindPersonEvents();
+        lucide.createIcons();
+      }
+    }
+
+    function renderSurnameMemoriesBlock() {
+      const d = state.surnameData;
+      if (!d || !d.canonical) return '';
+      const m = state.surnameMemories || { items: [], loading: false };
+      const ctx = {
+        targetType: 'surname',
+        targetId: d.canonical,
+        personName: '',
+        surname: d.canonical,
+        village: '',
+        house: ''
+      };
+      return renderMemoriesSection({ items: m.items || [], loading: !!m.loading, ctxJsonAttr: JSON.stringify(ctx) });
+    }
+
+    async function ensureSurnameMemories() {
+      const d = state.surnameData;
+      if (!d || !d.canonical) return;
+      const key = `surname:${d.canonical}`;
+      if (state.surnameMemories.key === key) return;
+      state.surnameMemories = { key, loading: true, items: [] };
+      try {
+        const res = await apiGet(`memories?targetType=surname&surname=${encodeURIComponent(d.canonical)}`);
+        if (state.surnameMemories.key !== key) return;
+        state.surnameMemories = { key, loading: false, items: res.items || [] };
+      } catch {
+        if (state.surnameMemories.key !== key) return;
+        state.surnameMemories = { key, loading: false, items: [] };
+      }
+      if (state.route === 'surname' && state.surnameTarget) {
+        document.getElementById('app-root').innerHTML = renderSurnamePage();
+        bindSurnameEvents();
+        lucide.createIcons();
+      }
+    }
+
+    function renderPersonKumivstvoBlock() {
+      const k = state.personKumivstvo || {};
+      if (k.loading) {
+        return `
+          <section class="bg-white rounded-2xl border border-borderwarm p-4 sm:p-5 shadow-sm flex items-center gap-2.5 text-xs text-muted">
+            <i data-lucide="loader-2" class="w-4 h-4 animate-spin text-sage shrink-0"></i>
+            <span>${esc(tUi('Пошук згадок у хресних батьках та свідках шлюбів...'))}</span>
+          </section>
+        `;
+      }
+      const items = k.items || [];
+      if (!k.key) return '';
+      const winText = k.window ? `${k.window.minYear}–${k.window.maxYear}` : '';
+      if (!items.length) {
+        return `
+          <section class="bg-parchment/60 rounded-2xl border border-borderwarm px-4 py-3 text-xs text-muted flex flex-wrap items-center justify-between gap-2">
+            <span class="flex items-center gap-2">
+              <i data-lucide="users" class="w-3.5 h-3.5 text-muted shrink-0"></i>
+              <span>${esc(tUi('Згадок як хресного чи свідка не знайдено'))}${winText ? ` (${esc(winText)})` : ''}</span>
+            </span>
+          </section>
+        `;
+      }
+
+      const counts = k.counts || { godfather: 0, godmother: 0, witness: 0, total: items.length };
+      const godpCount = (counts.godfather || 0) + (counts.godmother || 0);
+      const witCount = counts.witness || 0;
+      const filter = k.filter || 'all';
+      const filtered = items.filter(it => {
+        if (filter === 'godparent') return it.role === 'godfather' || it.role === 'godmother';
+        if (filter === 'witness') return it.role === 'witness';
+        return true;
+      });
+
+      const roleLabel = (role) => {
+        if (role === 'godfather') return tUi('Хрещений батько');
+        if (role === 'godmother') return tUi('Хрещена мати');
+        return tUi('Свідок шлюбу');
+      };
+      const roleClass = (role) => {
+        if (role === 'godfather') return 'bg-sage/10 text-sage border-sage/25';
+        if (role === 'godmother') return 'bg-ochre/15 text-ochre border-ochre/30';
+        return 'bg-burgundy/10 text-burgundy border-burgundy/25';
+      };
+
+      return `
+        <details open class="bg-white rounded-2xl border border-borderwarm p-5 sm:p-6 shadow-sm group">
+          <summary class="cursor-pointer list-none flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <i data-lucide="heart-handshake" class="w-4 h-4 text-sage shrink-0"></i>
+              <h2 class="font-serif text-lg font-bold text-ink">${esc(tUi('Згадується як хресний / свідок (кумівство)'))} (${fmtNum(k.totalFound || items.length)})</h2>
+            </div>
+            <div class="flex items-center gap-2 text-xs text-muted">
+              ${winText ? `<span class="px-2 py-0.5 rounded-full bg-parchment border border-borderwarm">${esc(winText)}</span>` : ''}
+              <i data-lucide="chevron-down" class="w-4 h-4 transition-transform group-open:rotate-180"></i>
+            </div>
+          </summary>
+
+          <div class="mt-4 space-y-3">
+            ${(godpCount > 0 && witCount > 0) ? `
+              <div class="flex flex-wrap gap-1.5">
+                <button type="button" data-kfilter="all" class="kumivstvo-filter-btn px-3 py-1 rounded-full text-xs font-semibold border transition-colors ${filter === 'all' ? 'bg-ink text-white border-ink' : 'bg-parchment text-muted border-borderwarm hover:text-ink'}">
+                  ${esc(tUi('Усі'))} (${fmtNum(items.length)})
+                </button>
+                <button type="button" data-kfilter="godparent" class="kumivstvo-filter-btn px-3 py-1 rounded-full text-xs font-semibold border transition-colors ${filter === 'godparent' ? 'bg-sage text-white border-sage' : 'bg-parchment text-muted border-borderwarm hover:text-ink'}">
+                  ${esc(tUi('Хресні'))} (${fmtNum(godpCount)})
+                </button>
+                <button type="button" data-kfilter="witness" class="kumivstvo-filter-btn px-3 py-1 rounded-full text-xs font-semibold border transition-colors ${filter === 'witness' ? 'bg-burgundy text-white border-burgundy' : 'bg-parchment text-muted border-borderwarm hover:text-ink'}">
+                  ${esc(tUi('Свідки'))} (${fmtNum(witCount)})
+                </button>
+              </div>
+            ` : ''}
+
+            <div class="space-y-2 max-h-96 overflow-y-auto pr-1">
+              ${filtered.map(it => {
+                const mainHref = it.kind === 'birth'
+                  ? `#/person/${encodeURIComponent(it.id)}`
+                  : `#/event/marriage/${encodeURIComponent(it.id)}`;
+                const eventHref = `#/event/${it.kind}/${encodeURIComponent(it.id)}`;
+                const dispTitle = typeof translitCyr === 'function' ? translitCyr(it.title, state.lang) : it.title;
+                const dispParents = it.parents && typeof translitCyr === 'function' ? translitCyr(it.parents, state.lang) : it.parents;
+                const dispVillage = it.village && typeof translitCyr === 'function' ? translitCyr(it.village, state.lang) : it.village;
+                const houseHtml = (it.village && it.house)
+                  ? `<a href="#/house/${encodeURIComponent(it.village)}/${encodeURIComponent(it.house)}" class="inline-flex items-center gap-0.5 text-burgundy hover:underline font-medium">буд. №${esc(it.house)}</a>`
+                  : (it.house ? `<span>буд. №${esc(it.house)}</span>` : '');
+                return `
+                  <div class="rounded-xl bg-parchment/55 border border-borderwarm p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                    <div class="space-y-1 min-w-0">
+                      <div class="flex flex-wrap items-center gap-1.5">
+                        <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold border ${roleClass(it.role)}">${esc(roleLabel(it.role))}</span>
+                        <span class="text-xs font-bold text-ink">${esc(it.date || (it.year ? String(it.year) : '—'))}</span>
+                        ${it.sameVillage ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-sage/10 text-sage border border-sage/20">${esc(tUi('Той самий н.п.'))}</span>` : ''}
+                      </div>
+                      <p class="text-sm font-semibold text-ink">
+                        <a href="${mainHref}" class="hover:text-burgundy hover:underline">${esc(dispTitle)}</a>
+                      </p>
+                      ${dispParents ? `<p class="text-xs text-muted">${esc(tUi('Батьки'))}: ${esc(dispParents)}</p>` : ''}
+                      <p class="text-[11px] text-muted flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                        ${dispVillage ? `<span>${esc(dispVillage)}</span>` : ''}
+                        ${houseHtml}
+                        ${it.book ? `<span>· ${esc(it.book)}${it.page ? `, с. ${esc(it.page)}` : ''}</span>` : ''}
+                      </p>
+                    </div>
+                    <div class="flex items-center gap-2 shrink-0">
+                      <a href="${eventHref}" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-borderwarm text-xs font-semibold text-ink hover:border-burgundy hover:text-burgundy transition-colors">
+                        ${esc(tUi('Запис'))} <i data-lucide="arrow-up-right" class="w-3.5 h-3.5"></i>
+                      </a>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+
+            <p class="text-[11px] text-muted leading-relaxed bg-ivory/60 border border-borderwarm rounded-xl px-3 py-2">
+              <i data-lucide="info" class="w-3.5 h-3.5 inline-block mr-1 -mt-0.5 text-ochre"></i>
+              ${esc(tUi('Підібрано за іменем, прізвищем та віковим вікном'))}${winText ? ` (${esc(winText)})` : ''}. ${esc(tUi('У селах трапляються тезки — перевіряйте за номером будинку та родинним контекстом.'))}
+              ${(k.totalFound > items.length) ? ` ${esc(tUi('Показано перші'))} ${fmtNum(items.length)} ${esc(tUi('із'))} ${fmtNum(k.totalFound)}.` : ''}
+            </p>
+          </div>
+        </details>
+      `;
+    }
+
+    async function ensurePersonKumivstvo() {
+      const p = state.personData;
+      if (!p || !p.display) return;
+      const d = p.display;
+      const pt = state.profileTarget || {};
+      const key = `${pt.type || 'birth'}:${pt.id || ''}:${pt.role || ''}`;
+      if (state.personKumivstvo.key === key) return;
+
+      const name = (d.name || '').trim();
+      const surname = (d.surname || '').trim();
+      if (!name || !surname) {
+        state.personKumivstvo = { key, loading: false, filter: 'all', items: [], totalFound: 0, counts: { godfather: 0, godmother: 0, witness: 0, total: 0 }, window: null };
+        return;
+      }
+
+      let altSurname = '';
+      if (p.marriages && p.marriages.length) {
+        for (const m of p.marriages) {
+          if (m.groom_surname && m.groom_surname.toLowerCase() !== surname.toLowerCase()) {
+            altSurname = m.groom_surname;
+            break;
+          }
+        }
+      }
+      const birthYear = Number(p.birth?.year || d.birthYear || 0) || 0;
+      const deathYear = Number((p.deaths && p.deaths[0]?.year) || d.deathYear || 0) || 0;
+
+      state.personKumivstvo = { key, loading: true, filter: 'all', items: [], totalFound: 0, counts: { godfather: 0, godmother: 0, witness: 0, total: 0 }, window: null };
+      if (state.route === 'person' && state.personTab === 'timeline') {
+        document.getElementById('app-root').innerHTML = renderPersonPage();
+        bindPersonEvents();
+        lucide.createIcons();
+      }
+
+      try {
+        const qs = new URLSearchParams({
+          name,
+          surname,
+          altSurname,
+          year: birthYear ? String(birthYear) : '',
+          deathYear: deathYear ? String(deathYear) : '',
+          village: d.village || ''
+        });
+        const res = await apiGet(`person/kumivstvo?${qs.toString()}`);
+        if (state.personKumivstvo.key !== key) return;
+        state.personKumivstvo = {
+          key,
+          loading: false,
+          filter: 'all',
+          items: res.items || [],
+          totalFound: res.totalFound || (res.items || []).length,
+          counts: res.counts || { godfather: 0, godmother: 0, witness: 0, total: 0 },
+          window: res.window || null
+        };
+      } catch {
+        if (state.personKumivstvo.key !== key) return;
+        state.personKumivstvo.loading = false;
+      }
+      if (state.route === 'person' && state.personTab === 'timeline') {
+        document.getElementById('app-root').innerHTML = renderPersonPage();
+        bindPersonEvents();
+        lucide.createIcons();
+      }
+    }
+
+    async function loadCoverageData() {
+      if (state.coverage.loading) return;
+      state.coverage.loading = true;
+      try {
+        const res = await apiGet('coverage');
+        state.coverage.data = res;
+      } catch (_) {
+        state.coverage.data = { decades: [], villages: [], notes: {} };
+      } finally {
+        state.coverage.loading = false;
+        if (state.route === 'villages') {
+          document.getElementById('app-root').innerHTML = renderVillagesPage();
+          bindVillagesEvents();
+          initDecadeChart('villages-decade-chart');
+          initVillagesMap();
+          lucide.createIcons();
+        }
+      }
+    }
+
+    function renderCoverageMatrixHtml() {
+      const c = state.coverage;
+      if (!c.data) {
+        return `
+          <div class="bg-white rounded-2xl border border-borderwarm p-5 sm:p-6 shadow-sm">
+            <h2 class="font-serif text-xl font-bold text-ink flex items-center gap-2"><i data-lucide="grid-3x3" class="w-5 h-5 text-sage"></i>Матриця збереженості та оцифрування метрик (1780–1939)</h2>
+            <p class="text-xs text-muted mt-2">Завантаження матриці по селах і десятиліттях...</p>
+          </div>
+        `;
+      }
+      const decades = c.data.decades || [];
+      const villages = c.data.villages || [];
+      const notes = c.data.notes || {};
+      const kind = c.kind || 'all';
+      const isAdmin = !!state.admin.key;
+
+      const getVal = (cell) => {
+        if (!cell) return 0;
+        if (kind === 'birth') return Number(cell.b || 0);
+        if (kind === 'marriage') return Number(cell.m || 0);
+        if (kind === 'death') return Number(cell.d || 0);
+        return Number(cell.b || 0) + Number(cell.m || 0) + Number(cell.d || 0);
+      };
+
+      const sel = c.selected;
+      let detailHtml = '';
+      if (sel) {
+        const vObj = villages.find(v => v.village === sel.village);
+        const cell = vObj?.cells?.[sel.decade] || { b: 0, m: 0, d: 0 };
+        const nInfo = notes[`${sel.village}|${sel.decade}|${kind}`] || notes[`${sel.village}|${sel.decade}|all`] || { status: 'auto', note: '' };
+        const isMain = /кам['’`]?янка/i.test(sel.village);
+        detailHtml = `
+          <div class="mt-4 p-4 rounded-xl bg-parchment/70 border border-borderwarm space-y-3">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h3 class="font-serif text-base font-bold text-ink">${esc(sel.village)} · ${sel.decade}–${sel.decade + 9} рр.</h3>
+                <p class="text-xs text-muted mt-0.5">
+                  Народжень: <strong>${fmtNum(cell.b || 0)}</strong> · Шлюбів: <strong>${fmtNum(cell.m || 0)}</strong> · Смертей: <strong>${fmtNum(cell.d || 0)}</strong>
+                </p>
+              </div>
+              <button type="button" id="cov-jump-search" data-cv="${esc(sel.village)}" data-cd="${sel.decade}" class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy/90 transition-colors shrink-0">
+                <i data-lucide="search" class="w-3.5 h-3.5"></i>Знайти записи за ці роки →
+              </button>
+            </div>
+            ${(!isMain && sel.decade < 1850 && (cell.b + cell.m + cell.d) === 0) ? `
+              <p class="text-xs text-ochre bg-ochreLight/60 border border-ochre/30 rounded-lg px-3 py-2">
+                До ~1850 року парафіяльні книги велися спільно без поділу на присілки — шукайте записи за ці роки у рядку <strong>«Кам'янка Волоська»</strong>.
+              </p>
+            ` : ''}
+            ${nInfo.note ? `<p class="text-xs text-ink bg-white border border-borderwarm rounded-lg px-3 py-2"><strong>Примітка архівіста:</strong> ${esc(nInfo.note)}</p>` : ''}
+            ${isAdmin ? `
+              <form id="cov-admin-form" class="pt-2 border-t border-borderwarm/70 flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                <select id="cov-adm-status" class="px-2.5 py-1.5 rounded-lg border border-borderwarm bg-white text-xs font-semibold text-ink">
+                  <option value="auto" ${nInfo.status === 'auto' ? 'selected' : ''}>Статус: Авто</option>
+                  <option value="complete" ${nInfo.status === 'complete' ? 'selected' : ''}>Проіндексовано повністю</option>
+                  <option value="partial" ${nInfo.status === 'partial' ? 'selected' : ''}>Частково / в роботі</option>
+                  <option value="missing" ${nInfo.status === 'missing' ? 'selected' : ''}>Книга втрачена / відсутня</option>
+                </select>
+                <input id="cov-adm-note" type="text" value="${esc(nInfo.note || '')}" placeholder="Примітка (напр.: метрика за 1865–1871 втрачена)" class="flex-1 px-2.5 py-1.5 rounded-lg border border-borderwarm bg-white text-xs text-ink" />
+                <button type="submit" class="px-3 py-1.5 rounded-lg bg-sage text-white text-xs font-semibold hover:bg-sage/90 shrink-0">Зберегти</button>
+              </form>
+            ` : ''}
+          </div>
+        `;
+      }
+
+      return `
+        <div class="bg-white rounded-2xl border border-borderwarm p-5 sm:p-6 shadow-sm space-y-4">
+          <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+            <div>
+              <h2 class="font-serif text-xl font-bold text-ink flex items-center gap-2">
+                <i data-lucide="grid-3x3" class="w-5 h-5 text-sage"></i>Матриця збереженості та оцифрування метрик (1780–1939)
+              </h2>
+              <p class="text-xs text-muted mt-0.5">Показує, за які роки й села в базі вже є проіндексовані записи. Натисніть на будь-яку клітинку, щоб побачити деталі або перейти до пошуку.</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+              ${[['all', 'Усі записи'], ['birth', 'Народження'], ['marriage', 'Шлюби'], ['death', 'Смерті']].map(([k, lab]) => `
+                <button type="button" data-cov-kind="${k}" class="cov-kind-btn px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors ${kind === k ? 'pill-active border-burgundy' : 'bg-white border-borderwarm text-muted hover:text-ink'}">${lab}</button>
+              `).join('')}
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] text-muted">
+            <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-[#2F5D50] inline-block"></span>Багато записів / повністю</span>
+            <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-[#DCECE6] border border-[#2F5D50]/30 inline-block"></span>Є записи</span>
+            <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-[#FBF3E2] border border-[#B07D2B]/40 inline-block"></span>Частково / мало записів</span>
+            <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-[#F0ECE3] border border-borderwarm inline-block"></span>Немає записів / втрачено</span>
+            <span class="text-muted/80">· Примітка: до ~1850 р. усі присілки записані під «Кам'янка Волоська».</span>
+          </div>
+
+          <div class="overflow-x-auto pb-1">
+            <table class="w-full border-collapse text-[11px]">
+              <thead>
+                <tr>
+                  <th class="text-left font-semibold text-muted py-1.5 pr-3 sticky left-0 bg-white z-10 min-w-[145px]">Населений пункт</th>
+                  ${decades.map(d => `<th class="font-mono font-semibold text-muted text-center px-1 py-1.5 min-w-[38px]">${d}</th>`).join('')}
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-borderwarm/50">
+                ${villages.map(v => `
+                  <tr>
+                    <td class="py-1.5 pr-3 font-semibold text-ink sticky left-0 bg-white z-10 whitespace-nowrap">${esc(v.village)}</td>
+                    ${decades.map(d => {
+                      const val = getVal(v.cells?.[d]);
+                      const nInfo = notes[`${v.village}|${d}|${kind}`] || notes[`${v.village}|${d}|all`];
+                      const st = nInfo?.status || 'auto';
+                      let cls = 'bg-[#F0ECE3] text-muted/60 border-borderwarm/60';
+                      if (st === 'missing') {
+                        cls = 'bg-[#EFE7E8] text-burgundy/70 border-burgundy/25 line-through';
+                      } else if (st === 'complete' || (st === 'auto' && val >= 40)) {
+                        cls = 'bg-[#2F5D50] text-white border-[#2F5D50]';
+                      } else if (st === 'auto' && val >= 10) {
+                        cls = 'bg-[#DCECE6] text-[#22473D] border-[#2F5D50]/30';
+                      } else if (st === 'partial' || (st === 'auto' && val > 0)) {
+                        cls = 'bg-[#FBF3E2] text-[#8A5D16] border-[#B07D2B]/40';
+                      }
+                      const isSel = sel && sel.village === v.village && sel.decade === d;
+                      return `
+                        <td class="p-0.5 text-center">
+                          <button type="button" data-cv="${esc(v.village)}" data-cd="${d}" title="${esc(v.village)} (${d}–${d + 9}): ${val} записів" class="cov-cell-btn w-full h-7 rounded-md border font-mono text-[10.5px] font-semibold transition-transform hover:scale-105 ${cls} ${isSel ? 'ring-2 ring-burgundy ring-offset-1' : ''}">
+                            ${val > 0 ? val : '·'}
+                          </button>
+                        </td>
+                      `;
+                    }).join('')}
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+          ${detailHtml}
+        </div>
+      `;
+    }
+
+    const KAMIANKA_MAP_VILLAGES = [
+      { slug: 'stare-selo', name: 'Старе Село', aliases: ['Старе Село', 'Кам’янка Старе Село', "Кам'янка Старе Село", 'Кам’янка Волоська'], lat: 50.1978, lng: 23.6625, group: 'west', note_ua: 'Історичний осередок західної парафії (Кам’янка Старе Село)', note_en: 'Historic center of the western parish (Kamianka Stare Selo)', note_pl: 'Historyczne centrum zachodniej parafii (Kamionka Stare Sioło)' },
+      { slug: 'lypnyk', name: 'Липник', aliases: ['Липник'], lat: 50.1997, lng: 23.7150, group: 'west', note_ua: 'Один із найбільших присілків західної частини парафії', note_en: 'Major hamlet of the western parish', note_pl: 'Jeden z głównych przysiółków zachodniej parafii' },
+      { slug: 'pomlyniv', name: 'Помлинів', aliases: ['Помлинів'], lat: 50.1858, lng: 23.7172, group: 'west', note_ua: 'Південний присілок біля Липника (західна парафія)', note_en: 'Southern hamlet near Lypnyk (western parish)', note_pl: 'Południowy przysiółek koło Łypnyka (parafia zachodnia)' },
+      { slug: 'berezyna', name: 'Березина', aliases: ['Березина'], lat: 50.1928, lng: 23.7708, group: 'west', note_ua: 'Присілок на межі західної та східної частин', note_en: 'Hamlet on the border of western and eastern parishes', note_pl: 'Przysiółek na granicy części zachodniej i wschodniej' },
+      { slug: 'piltse', name: 'Пільце', aliases: ['Пільце'], lat: 50.2067, lng: 23.7772, group: 'west', note_ua: 'Північний присілок західної частини парафії', note_en: 'Northern hamlet of the western parish', note_pl: 'Północny przysiółek parafii zachodniej' },
+      { slug: 'hole', name: 'Голе', aliases: ['Голе', 'Hołe'], lat: 50.2080, lng: 23.7250, group: 'historic', approx: true, note_ua: 'Історичний присілок між Помлиновим і Березиною (орієнтовно)', note_en: 'Historic hamlet between Pomlyniv & Berezyna (approx.)', note_pl: 'Historyczny przysiółek między Pomłynowem a Berezyną (orientacyjnie)' },
+      { slug: 'krushyna', name: 'Крушина', aliases: ['Крушина', 'Крушини'], lat: 50.2145, lng: 23.7600, group: 'historic', approx: true, note_ua: 'Історичний присілок західної частини (орієнтовно)', note_en: 'Historic hamlet of the western part (approx.)', note_pl: 'Historyczny przysiółek części zachodniej (orientacyjnie)' },
+      { slug: 'nova-kamianka', name: 'Кам’янка-Лісова', aliases: ['Кам’янка-Лісова', "Кам'янка-Лісова", 'Нова Кам’янка', "Нова Кам'янка", 'Кам’янка Лісова'], lat: 50.1944, lng: 23.7948, group: 'east', note_ua: 'Осередок східної парафії (сучасна Нова Кам’янка)', note_en: 'Center of the eastern parish (today Nova Kamianka)', note_pl: 'Centrum wschodniej parafii (obecnie Nowa Kamionka)' },
+      { slug: 'budy', name: 'Буди', aliases: ['Буди'], lat: 50.2069, lng: 23.7981, group: 'east', note_ua: 'Присілок східної частини (північніше Кам’янки-Лісової)', note_en: 'Hamlet of the eastern parish (north of Kamianka-Lisova)', note_pl: 'Przysiółek części wschodniej (na północ od Kamionki Leśnej)' },
+      { slug: 'kryve', name: 'Криве', aliases: ['Криве'], lat: 50.1911, lng: 23.8181, group: 'east', note_ua: 'Присілок східної частини парафії', note_en: 'Hamlet of the eastern parish', note_pl: 'Przysiółek wschodniej części parafii' },
+      { slug: 'myliava', name: 'Милява', aliases: ['Милява', 'Миляво'], lat: 50.2007, lng: 23.8442, group: 'east', note_ua: 'Східний присілок (також Миляво)', note_en: 'Eastern hamlet (also Myliavo)', note_pl: 'Wschodni przysiółek (także Myliawo)' },
+      { slug: 'byshkiv', name: 'Бишків', aliases: ['Бишків'], lat: 50.1785, lng: 23.8581, group: 'east', note_ua: 'Присілок східної частини парафії', note_en: 'Hamlet of the eastern parish', note_pl: 'Przysiółek wschodniej części parafii' },
+      { slug: 'bobroidy', name: 'Боброїди', aliases: ['Боброїди'], lat: 50.1619, lng: 23.8583, group: 'east', note_ua: 'Південно-східний присілок Кам’янки-Лісової', note_en: 'Southeastern hamlet of Kamianka-Lisova', note_pl: 'Południowo-wschodni przysiółek Kamionki Leśnej' }
+    ];
+
+    let _villagesMapInstance = null;
+    let _villagesMapMarkers = {};
+
+    function getVillageMapStats(vObj) {
+      const top = state.stats?.topVillages || [];
+      const cov = state.coverage?.data?.villages || [];
+      let total = 0;
+      const matchedNames = [];
+      for (const tv of top) {
+        if (vObj.aliases.some(a => a.toLowerCase() === String(tv.name || '').toLowerCase())) {
+          total += Number(tv.count || 0);
+          matchedNames.push(tv.name);
+        }
+      }
+      if (!total && cov.length) {
+        for (const cv of cov) {
+          if (vObj.aliases.some(a => a.toLowerCase() === String(cv.village || '').toLowerCase())) {
+            total += Number(cv.total || 0);
+            matchedNames.push(cv.village);
+          }
+        }
+      }
+      return { total, searchName: matchedNames[0] || vObj.name };
+    }
+
+    function renderVillagesMapHtml() {
+      const vm = state.villagesMap || { filter: 'all', baseLayer: 'sat', histLayer: 'wig1935', opacity: 0.85, showMarkers: true, selectedSlug: '' };
+      const lang = state.lang || 'ua';
+      const filteredList = KAMIANKA_MAP_VILLAGES.filter(v => vm.filter === 'all' || v.group === vm.filter);
+      const histLayers = [
+        ['mieg1780', 'Фон Міга (1779–1783)'],
+        ['cadastral1844', 'Кадастр Старого Села (1844, паї)'],
+        ['galicia1861', 'Австрійська (1861–1864)'],
+        ['wig1935', 'Польська WIG (1935)'],
+        ['none', 'Без накладання']
+      ];
+      return `
+        <section class="bg-white rounded-2xl border border-borderwarm p-5 sm:p-6 shadow-sm space-y-4">
+          <div class="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 class="font-serif text-xl font-bold text-ink flex items-center gap-2">
+                <i data-lucide="layers" class="w-5 h-5 text-burgundy shrink-0"></i>
+                ${esc(tUi('Історична мапа Кам’янки Волоської та присілків'))}
+              </h2>
+              <p class="text-xs text-muted mt-1">
+                ${esc(tUi('Накладайте карти 1779–1935 рр. та кадастрові паї поверх супутника з регулюванням прозорості.'))}
+              </p>
+            </div>
+            <div class="inline-flex rounded-xl border border-borderwarm bg-parchment p-0.5 text-xs font-semibold">
+              ${[['sat', 'Супутник'], ['osm', 'Карта'], ['topo', 'Рельєф']].map(([bid, blab]) => `
+                <button type="button" data-map-base="${bid}" class="vmap-base-btn px-2.5 py-1 rounded-lg transition-colors ${vm.baseLayer === bid ? 'bg-ink text-white' : 'text-muted hover:text-ink'}">${esc(tUi(blab))}</button>
+              `).join('')}
+            </div>
+          </div>
+
+          <!-- Historical Overlay Selector + Opacity Slider -->
+          <div class="rounded-xl bg-parchment/75 border border-borderwarm p-3 sm:p-3.5 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="text-xs font-bold uppercase tracking-wider text-sage">${esc(tUi('Історичний шар'))}</span>
+              <div class="flex items-center gap-3">
+                <label class="inline-flex items-center gap-1.5 text-xs font-medium text-ink cursor-pointer">
+                  <input type="checkbox" id="vmap-markers-toggle" ${vm.showMarkers !== false ? 'checked' : ''} class="rounded border-borderwarm text-burgundy focus:ring-burgundy" />
+                  <span>${esc(tUi('Показувати маркери присілків'))}</span>
+                </label>
+              </div>
+            </div>
+            <div class="flex flex-wrap gap-1.5">
+              ${histLayers.map(([hid, hlab]) => `
+                <button type="button" data-hist-layer="${hid}" class="vmap-hist-btn px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors ${vm.histLayer === hid ? 'bg-burgundy text-white border-burgundy shadow-sm' : 'bg-white text-ink border-borderwarm hover:border-burgundy'}">${esc(tUi(hlab))}</button>
+              `).join('')}
+            </div>
+            ${vm.histLayer !== 'none' ? `
+              <div class="flex flex-wrap items-center gap-3 pt-1">
+                <span class="text-xs font-semibold text-muted">${esc(tUi('Прозорість шару'))}:</span>
+                <input type="range" id="vmap-opacity-slider" min="0" max="100" value="${Math.round((vm.opacity ?? 0.85) * 100)}" class="w-40 sm:w-56 accent-burgundy cursor-pointer" />
+                <span id="vmap-opacity-val" class="text-xs font-mono font-bold text-ink">${Math.round((vm.opacity ?? 0.85) * 100)}%</span>
+                ${vm.histLayer === 'cadastral1844' ? `<button type="button" id="vmap-zoom-cadastral" class="ml-auto px-2.5 py-1 rounded-lg bg-sage/10 text-sage border border-sage/25 text-xs font-semibold hover:bg-sage hover:text-white transition-colors">${esc(tUi('Наблизити паї Старого Села'))} ⌖</button>` : ''}
+              </div>
+            ` : ''}
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap gap-1.5">
+              ${[
+                ['all', `${tUi('Усі присілки')} (13)`],
+                ['west', tUi('Західна (Старе Село)')],
+                ['east', tUi('Східна (Кам’янка-Лісова)')],
+                ['historic', tUi('Історичні урочища')]
+              ].map(([fid, flab]) => `
+                <button type="button" data-map-filter="${fid}" class="vmap-filter-btn px-3 py-1 rounded-full text-xs font-semibold border transition-colors ${vm.filter === fid ? 'bg-ink text-white border-ink' : 'bg-parchment text-muted border-borderwarm hover:text-ink'}">${esc(flab)}</button>
+              `).join('')}
+            </div>
+            <div class="flex flex-wrap items-center gap-3 text-[11px] text-muted">
+              <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-burgundy inline-block"></span>${esc(tUi('Західна'))}</span>
+              <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-sage inline-block"></span>${esc(tUi('Східна'))}</span>
+              <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-ochre inline-block"></span>${esc(tUi('Історичні'))}</span>
+            </div>
+          </div>
+
+          <div id="villages-leaflet-map" class="w-full h-[420px] sm:h-[520px] rounded-xl border border-borderwarm bg-parchment z-0"></div>
+
+          <div class="flex flex-wrap gap-1.5 pt-1">
+            ${filteredList.map(v => {
+              const st = getVillageMapStats(v);
+              const disp = typeof translitCyr === 'function' ? translitCyr(v.name, lang) : v.name;
+              const isSel = vm.selectedSlug === v.slug;
+              return `
+                <button type="button" data-map-jump="${v.slug}" class="vmap-jump-btn inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-medium transition-colors ${isSel ? 'bg-ink text-white border-ink' : 'bg-parchment/70 text-ink border-borderwarm hover:border-burgundy'}">
+                  <span>${esc(disp)}</span>
+                  ${st.total ? `<span class="text-[10px] opacity-75 font-mono">${fmtNum(st.total)}</span>` : ''}
+                </button>
+              `;
+            }).join('')}
+          </div>
+        </section>
+      `;
+    }
+
+    let _villagesHistOverlay = null;
+
+    function initVillagesMap() {
+      const container = document.getElementById('villages-leaflet-map');
+      if (!container || typeof L === 'undefined') return;
+      if (_villagesMapInstance) {
+        try { _villagesMapInstance.remove(); } catch {}
+        _villagesMapInstance = null;
+      }
+      _villagesMapMarkers = {};
+      _villagesHistOverlay = null;
+
+      const vm = state.villagesMap || { filter: 'all', baseLayer: 'sat', histLayer: 'wig1935', opacity: 0.85, showMarkers: true };
+      const lang = state.lang || 'ua';
+      const map = L.map(container, { scrollWheelZoom: false }).setView([50.195, 23.755], 12);
+      _villagesMapInstance = map;
+
+      const tileCfg = vm.baseLayer === 'sat'
+        ? { url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', attr: 'Tiles © Esri' }
+        : vm.baseLayer === 'topo'
+          ? { url: 'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', attr: '© OpenStreetMap, © OpenTopoMap' }
+          : { url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', attr: '© OpenStreetMap contributors' };
+      L.tileLayer(tileCfg.url, { maxZoom: 18, attribution: tileCfg.attr }).addTo(map);
+
+      const op = vm.opacity ?? 0.85;
+      if (vm.histLayer === 'mieg1780') {
+        _villagesHistOverlay = L.imageOverlay('/assets/maps/mieg_1780_kamianka.jpg', [[50.148746, 23.598633], [50.233152, 23.884277]], {
+          opacity: op, interactive: false, attribution: 'Карта фон Міга (1779–1783, First Military Survey)'
+        }).addTo(map);
+      } else if (vm.histLayer === 'galicia1861') {
+        _villagesHistOverlay = L.imageOverlay('/assets/maps/galicia_1861_kamianka.jpg', [[50.148746, 23.598633], [50.233152, 23.884277]], {
+          opacity: op, interactive: false, attribution: 'Друге військове знімання Галичини (1861–1864)'
+        }).addTo(map);
+      } else if (vm.histLayer === 'wig1935') {
+        _villagesHistOverlay = L.imageOverlay('/assets/maps/wig_1935_kamianka.jpg', [[50.1306, 23.5765], [50.2324, 23.8645]], {
+          opacity: op, interactive: false, attribution: 'WIG 1:100 000 P48 S37 Rawa Ruska (1935)'
+        }).addTo(map);
+      } else if (vm.histLayer === 'cadastral1844') {
+        _villagesHistOverlay = L.imageOverlay('/assets/maps/cadastral_stare_selo_1844.jpg', [[50.1895, 23.6455], [50.2065, 23.6805]], {
+          opacity: op, interactive: false, attribution: 'Archiwum Narodowe w Krakowie 29/280/0/26.1/3658 (1844–1853)'
+        }).addTo(map);
+        map.fitBounds([[50.1895, 23.6455], [50.2065, 23.6805]], { padding: [20, 20], maxZoom: 16 });
+      }
+
+      if (vm.showMarkers !== false) {
+        L.polyline([[50.214, 23.784], [50.180, 23.786]], {
+          color: '#8A2B36', weight: 1.5, dashArray: '5, 6', opacity: 0.55
+        }).addTo(map).bindTooltip(tUi('Умовна межа поділу парафій (~1850)'), { sticky: true });
+
+        const visible = KAMIANKA_MAP_VILLAGES.filter(v => vm.filter === 'all' || v.group === vm.filter);
+        const bounds = [];
+
+        for (const v of visible) {
+          const st = getVillageMapStats(v);
+          const color = v.group === 'west' ? '#8A2B36' : v.group === 'east' ? '#2F5D50' : '#B07D2B';
+          const radius = st.total > 5000 ? 10 : st.total > 1500 ? 8 : 6.5;
+          const marker = L.circleMarker([v.lat, v.lng], {
+            radius, color: '#FFFFFF', weight: 2, fillColor: color, fillOpacity: v.approx ? 0.72 : 0.92
+          }).addTo(map);
+
+          const dispName = typeof translitCyr === 'function' ? translitCyr(v.name, lang) : v.name;
+          const note = v[`note_${lang}`] || v.note_ua;
+          marker.bindTooltip(dispName, { permanent: true, direction: 'top', offset: [0, -8], className: 'kv-map-label' });
+          marker.bindPopup(`
+            <div style="min-width:190px;font-family:Inter,sans-serif">
+              <div style="font-family:'PT Serif',serif;font-weight:700;font-size:15px;color:#241D17">${esc(dispName)}</div>
+              <div style="font-size:11px;color:#6E6256;margin-top:3px;line-height:1.35">${esc(note)}</div>
+              ${st.total ? `<div style="font-size:12px;margin-top:6px;color:#241D17"><strong>${fmtNum(st.total)}</strong> ${esc(tUi('записів у базі'))}</div>` : ''}
+              <div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap">
+                <button type="button" onclick="jumpSearchFromMap('${esc(st.searchName)}')" style="background:#8A2B36;color:#fff;border:none;border-radius:8px;padding:4px 10px;font-size:11px;font-weight:600;cursor:pointer">${esc(tUi('Шукати записи'))} →</button>
+              </div>
+            </div>
+          `);
+          _villagesMapMarkers[v.slug] = marker;
+          bounds.push([v.lat, v.lng]);
+        }
+
+        if (vm.histLayer !== 'cadastral1844') {
+          if (bounds.length > 1) map.fitBounds(bounds, { padding: [28, 28], maxZoom: 13 });
+          else if (bounds.length === 1) map.setView(bounds[0], 13);
+        }
+        if (vm.selectedSlug && _villagesMapMarkers[vm.selectedSlug]) {
+          const m = _villagesMapMarkers[vm.selectedSlug];
+          map.setView(m.getLatLng(), 14, { animate: true });
+          m.openPopup();
+        }
+      }
+    }
+
+    window.jumpSearchFromMap = function(villageName) {
+      state.search = {
+        surnames: [], names: [], villages: villageName ? [villageName] : [], q: '',
+        birthYear: '', yearTol: '5', yearMode: 'event', mode: 'variants', scope: 'person'
+      };
+      navigate('search');
+    };
+
+    function renderSurnamePage() {
+      const target = (state.surnameTarget || '').trim();
+      const lang = state.lang || 'ua';
+
+      if (!target) {
+        const cat = state.surnamesCatalog;
+        if (!cat) {
+          return `<div class="max-w-5xl mx-auto bg-white rounded-2xl border border-borderwarm p-10 text-center text-sm text-muted">${esc(tUi('Завантаження каталогу прізвищ...'))}</div>`;
+        }
+        const q = (state.surnameCatalogQ || '').trim().toLowerCase();
+        const letF = (state.surnameCatalogLetter || '').trim().toUpperCase();
+        const letters = [...new Set((cat.items || []).map(x => x.surname.charAt(0).toUpperCase()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'uk'));
+        const list = (cat.items || []).filter(x => {
+          if (letF && x.surname.charAt(0).toUpperCase() !== letF) return false;
+          if (q && !x.surname.toLowerCase().includes(q)) return false;
+          return true;
+        });
+        return `
+          <div class="max-w-5xl mx-auto space-y-5">
+            <section class="bg-white rounded-2xl border border-borderwarm p-5 sm:p-6 shadow-sm space-y-4">
+              <div class="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <span class="text-[11px] font-bold uppercase tracking-wider text-sage">${esc(tUi('Індекс родів парафії'))}</span>
+                  <h1 class="font-serif text-2xl sm:text-3xl font-bold text-ink mt-0.5">${esc(tUi('Прізвища Кам’янки Волоської'))}</h1>
+                </div>
+                <input id="sur-cat-q" type="text" value="${esc(state.surnameCatalogQ || '')}" placeholder="${esc(tUi('Фільтр за прізвищем...'))}" class="px-3.5 py-2 rounded-xl border border-borderwarm text-sm w-full sm:w-64 focus:outline-none focus:border-burgundy" />
+              </div>
+              <div class="flex flex-wrap gap-1">
+                <button type="button" data-slet="" class="sur-let-btn px-2.5 py-1 rounded-lg text-xs font-semibold border ${!letF ? 'bg-ink text-white border-ink' : 'bg-parchment text-muted border-borderwarm hover:text-ink'}">${esc(tUi('Усі'))}</button>
+                ${letters.map(l => `<button type="button" data-slet="${esc(l)}" class="sur-let-btn px-2 py-1 rounded-lg text-xs font-semibold border ${letF === l ? 'bg-burgundy text-white border-burgundy' : 'bg-parchment text-muted border-borderwarm hover:text-ink'}">${esc(l)}</button>`).join('')}
+              </div>
+            </section>
+            <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              ${list.map(x => `
+                <a href="#/surname/${encodeURIComponent(x.surname)}" class="bg-white rounded-xl border border-borderwarm p-4 hover:border-burgundy transition-colors flex items-center justify-between gap-3 shadow-sm">
+                  <div>
+                    <p class="font-serif text-lg font-bold text-ink">${esc(translitCyr(x.surname, lang))}${lang !== 'ua' ? ` <span class="text-xs font-normal text-muted">· ${esc(x.surname)}</span>` : ''}</p>
+                    <p class="text-xs text-muted">${x.minYear && x.maxYear ? `${x.minYear}–${x.maxYear}` : '1784–1938'}</p>
+                  </div>
+                  <span class="px-2.5 py-1 rounded-lg bg-parchment border border-borderwarm text-xs font-mono font-semibold text-burgundy">${fmtNum(x.count)}</span>
+                </a>
+              `).join('')}
+            </section>
+          </div>
+        `;
+      }
+
+      const d = state.surnameData;
+      if (!d) {
+        return `<div class="max-w-5xl mx-auto bg-white rounded-2xl border border-borderwarm p-10 text-center text-sm text-muted">${esc(tUi('Завантаження сторінки роду...'))}</div>`;
+      }
+      const c = d.counts || {};
+      const canon = d.canonical || target;
+      const dispCanon = translitCyr(canon, lang);
+      const period = (d.minYear && d.maxYear) ? `${d.minYear}–${d.maxYear}` : '1784–1938';
+      const maxDec = Math.max(1, ...(d.decades || []).map(x => x.count));
+      const seoUrl = `https://kamiankavoloska.org/surname/${encodeURIComponent(canon)}`;
+
+      return `
+        <div class="max-w-5xl mx-auto space-y-5">
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <a href="#/surname" class="inline-flex items-center gap-1.5 text-muted hover:text-burgundy font-semibold">
+              <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i>${esc(tUi('Усі прізвища'))}
+            </a>
+            <button type="button" id="sur-copy-seo-btn" data-url="${esc(seoUrl)}" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-borderwarm text-ink font-semibold hover:border-burgundy">
+              <i data-lucide="share-2" class="w-3.5 h-3.5 text-burgundy"></i>${esc(tUi('Поділитися сторінкою роду'))}
+            </button>
+          </div>
+
+          <section class="bg-white rounded-2xl border border-borderwarm p-5 sm:p-7 shadow-sm space-y-4">
+            <div class="flex flex-wrap items-start justify-between gap-4">
+              <div>
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-sage/10 text-sage border border-sage/20">
+                  ${esc(tUi('Сторінка роду'))} · ${esc(period)}
+                </span>
+                <h1 class="font-serif text-3xl sm:text-4xl font-bold text-ink mt-1.5">
+                  ${esc(dispCanon)}${lang !== 'ua' ? ` <span class="text-xl font-normal text-muted">· ${esc(canon)}</span>` : ''}
+                </h1>
+                ${lang === 'ua' ? `<p class="text-xs text-muted mt-1">Латиницею: <strong>${esc(translitCyr(canon, 'en'))}</strong> (EN) · <strong>${esc(translitCyr(canon, 'pl'))}</strong> (PL)</p>` : ''}
+              </div>
+              <button type="button" id="sur-jump-search-btn" data-sur="${esc(canon)}" class="px-4 py-2.5 rounded-xl bg-burgundy text-white text-sm font-semibold hover:opacity-95 shadow-sm inline-flex items-center gap-2">
+                <i data-lucide="search" class="w-4 h-4"></i>${esc(tUi('Шукати всі записи роду'))}
+              </button>
+            </div>
+
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1">
+              ${[
+                ['Народження', c.births || 0, 'text-sage'],
+                ['Шлюби', c.marriages || 0, 'text-burgundy'],
+                ['Смерті', c.deaths || 0, 'text-ink'],
+                ['Цвинтарі', c.graves || 0, 'text-ochre']
+              ].map(([lab, val, cls]) => `
+                <div class="rounded-xl bg-parchment/70 border border-borderwarm p-3">
+                  <p class="text-[11px] font-semibold uppercase tracking-wide text-muted">${esc(tUi(lab))}</p>
+                  <p class="text-2xl font-serif font-bold ${cls} mt-0.5">${fmtNum(val)}</p>
+                </div>
+              `).join('')}
+            </div>
+
+            ${(d.variants && d.variants.length > 1) ? `
+              <div class="pt-1 flex flex-wrap items-center gap-1.5 text-xs">
+                <span class="text-muted font-semibold mr-1">${esc(tUi('Варіанти в метриках'))}:</span>
+                ${d.variants.map(v => `<span class="px-2.5 py-0.5 rounded-full bg-ivory border border-borderwarm font-medium text-ink">${esc(v.form)} <span class="text-muted">(${fmtNum(v.count)})</span></span>`).join('')}
+              </div>
+            ` : ''}
+          </section>
+
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            <!-- Villages & Houses -->
+            <section class="bg-white rounded-2xl border border-borderwarm p-5 sm:p-6 shadow-sm space-y-3">
+              <h2 class="font-serif text-xl font-bold text-ink flex items-center gap-2">
+                <i data-lucide="home" class="w-4 h-4 text-burgundy"></i>${esc(tUi('Присілки та номери будинків'))}
+              </h2>
+              ${(d.villages || []).length ? `
+                <div class="space-y-2.5">
+                  ${d.villages.map(v => `
+                    <div class="rounded-xl bg-parchment/60 border border-borderwarm p-3 space-y-1.5">
+                      <div class="flex items-center justify-between text-sm">
+                        <strong class="text-ink">${esc(translitCyr(v.village, lang))}</strong>
+                        <span class="font-mono text-xs text-muted">${fmtNum(v.count)}</span>
+                      </div>
+                      ${v.houses.length ? `
+                        <div class="flex flex-wrap gap-1.5">
+                          ${v.houses.map(h => `<a href="#/house/${encodeURIComponent(v.village)}/${encodeURIComponent(h.house)}" class="px-2 py-0.5 rounded-md bg-white border border-borderwarm text-[11px] font-medium text-burgundy hover:border-burgundy">№${esc(h.house)} <span class="text-muted">(${h.count})</span></a>`).join('')}
+                        </div>
+                      ` : ''}
+                    </div>
+                  `).join('')}
+                </div>
+              ` : `<p class="text-xs text-muted">${esc(tUi('Немає даних по присілках.'))}</p>`}
+            </section>
+
+            <!-- Decades + Allied Surnames -->
+            <div class="space-y-5">
+              <section class="bg-white rounded-2xl border border-borderwarm p-5 sm:p-6 shadow-sm space-y-3">
+                <h2 class="font-serif text-xl font-bold text-ink flex items-center gap-2">
+                  <i data-lucide="bar-chart-3" class="w-4 h-4 text-sage"></i>${esc(tUi('Динаміка по десятиліттях'))}
+                </h2>
+                <div class="grid grid-cols-8 gap-1.5 items-end h-28 pt-2">
+                  ${(d.decades || []).map(dc => {
+                    const pct = Math.max(4, Math.round((dc.count / maxDec) * 100));
+                    return `
+                      <div class="flex flex-col items-center justify-end h-full gap-1" title="${dc.decade}-ті: ${dc.count}">
+                        <span class="text-[9px] font-mono text-muted">${dc.count || ''}</span>
+                        <div class="w-full rounded-t bg-sage/80" style="height:${pct}%"></div>
+                        <span class="text-[9px] text-muted">${String(dc.decade).slice(2)}</span>
+                      </div>
+                    `;
+                  }).join('')}
+                </div>
+              </section>
+
+              <section class="bg-white rounded-2xl border border-borderwarm p-5 sm:p-6 shadow-sm space-y-3">
+                <h2 class="font-serif text-xl font-bold text-ink flex items-center gap-2">
+                  <i data-lucide="heart-handshake" class="w-4 h-4 text-ochre"></i>${esc(tUi('Споріднені роди (за шлюбами)'))}
+                </h2>
+                ${(d.alliedSurnames || []).length ? `
+                  <div class="flex flex-wrap gap-1.5">
+                    ${d.alliedSurnames.map(a => `<a href="#/surname/${encodeURIComponent(a.surname)}" class="px-2.5 py-1 rounded-lg bg-parchment border border-borderwarm text-xs font-semibold text-ink hover:border-burgundy hover:text-burgundy">${esc(translitCyr(a.surname, lang))} <span class="text-muted font-normal">(${a.count})</span></a>`).join('')}
+                  </div>
+                ` : `<p class="text-xs text-muted">${esc(tUi('Шлюбних зв’язків не знайдено.'))}</p>`}
+              </section>
+            </div>
+          </div>
+
+          ${(d.earliestBirths || []).length ? `
+            <section class="bg-white rounded-2xl border border-borderwarm p-5 sm:p-6 shadow-sm space-y-3">
+              <h2 class="font-serif text-xl font-bold text-ink">${esc(tUi('Найдавніші зафіксовані записи'))}</h2>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                ${d.earliestBirths.map(b => `
+                  <a href="#/person/${encodeURIComponent(b.id)}" class="rounded-xl bg-parchment/55 border border-borderwarm p-3 hover:border-burgundy transition-colors">
+                    <div class="flex items-center justify-between text-xs font-bold text-sage">
+                      <span>${esc(b.birth_date || b.year || '')}</span>
+                      <span>${esc(translitCyr(b.village || '', lang))}${b.house ? `, №${esc(b.house)}` : ''}</span>
+                    </div>
+                    <p class="text-sm font-semibold text-ink mt-0.5">${esc(translitCyr(`${b.surname} ${b.name}`, lang))}</p>
+                    ${(b.father_name || b.mother_name) ? `<p class="text-xs text-muted">${esc(translitCyr([b.father_name, b.mother_name].filter(Boolean).join(' та '), lang))}</p>` : ''}
+                  </a>
+                `).join('')}
+              </div>
+            </section>
+          ` : ''}
+          ${renderSurnameMemoriesBlock()}
+        </div>
+      `;
+    }
+
+    function bindSurnameEvents() {
+      document.getElementById('sur-cat-q')?.addEventListener('input', (e) => {
+        state.surnameCatalogQ = e.target.value;
+        document.getElementById('app-root').innerHTML = renderSurnamePage();
+        bindSurnameEvents();
+        const inp = document.getElementById('sur-cat-q');
+        if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
+      });
+      document.querySelectorAll('.sur-let-btn').forEach(b => b.addEventListener('click', () => {
+        state.surnameCatalogLetter = b.dataset.slet || '';
+        document.getElementById('app-root').innerHTML = renderSurnamePage();
+        bindSurnameEvents();
+      }));
+      document.getElementById('sur-jump-search-btn')?.addEventListener('click', (e) => {
+        const s = e.currentTarget.dataset.sur || '';
+        state.search = { surnames: s ? [s] : [], names: [], villages: [], q: '', birthYear: '', yearTol: '5', yearMode: 'event', mode: 'variants', scope: 'person' };
+        navigate('search');
+      });
+      document.querySelectorAll('.open-memory-submit-btn').forEach(btn => btn.addEventListener('click', () => {
+        try { openMemorySubmitModal(JSON.parse(btn.dataset.memCtx || '{}')); } catch {}
+      }));
+      document.querySelectorAll('.memory-photo-thumb').forEach(btn => btn.addEventListener('click', () => {
+        const it = (state.surnameMemories?.items || [])[Number(btn.dataset.memIdx)];
+        if (it) openMemoryPhotoLightbox(it);
+      }));
+      document.getElementById('sur-copy-seo-btn')?.addEventListener('click', async (e) => {
+        const url = e.currentTarget.dataset.url || window.location.href;
+        try { await navigator.clipboard.writeText(url); } catch {}
+        e.currentTarget.innerHTML = `<i data-lucide="check" class="w-3.5 h-3.5 text-sage"></i>${esc(tUi('Посилання скопійовано'))}`;
+        lucide.createIcons();
+      });
+    }
+
     function renderVillagesPage() {
       const s = state.stats;
       return `
         <div class="space-y-6">
+          ${renderVillagesMapHtml()}
+          ${renderCoverageMatrixHtml()}
           <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
             <div class="bg-white rounded-2xl border border-borderwarm p-5 sm:p-6 shadow-sm">
               <h2 class="font-serif text-xl font-bold mb-4">Населені пункти</h2>
@@ -2764,8 +4092,6 @@
         </div>
       `;
     }
-
-
 
     // ==================== КАРТКА ПОДІЇ (НАРОДЖЕННЯ / ШЛЮБ / СМЕРТЬ) ====================
     function renderEventField(label, val, opts = {}) {
@@ -2803,7 +4129,7 @@
           badgeCls: 'bg-burgundyLight text-burgundy',
           title: `${r.groom_name || ''} ${r.groom_surname || ''} + ${r.bride_name || ''} ${r.bride_surname || ''}`.trim(),
           date: r.marriage_date || (r.year ? `${r.year} р.` : 'Дата не вказана'),
-          place: [r.groom_village || r.bride_village].filter(Boolean).join(', ')
+          place: esc([r.groom_village || r.bride_village].filter(Boolean).join(', '))
         },
         death: {
           badge: 'Подія: Смерть',
@@ -3080,7 +4406,7 @@
                 <h1 class="font-serif text-2xl sm:text-3xl font-bold text-ink leading-tight">${esc(meta.title)}</h1>
                 <div class="flex flex-wrap items-center gap-3 text-sm text-muted">
                   <span class="inline-flex items-center gap-1.5 font-semibold text-burgundy"><i data-lucide="calendar" class="w-4 h-4"></i>${esc(meta.date)}</span>
-                  ${meta.place ? `<span class="inline-flex items-center gap-1.5"><i data-lucide="map-pin" class="w-4 h-4 text-ochre"></i>${esc(meta.place)}</span>` : ''}
+                  ${meta.place ? `<span class="inline-flex items-center gap-1.5"><i data-lucide="map-pin" class="w-4 h-4 text-ochre"></i><span>${meta.place}</span></span>` : ''}
                 </div>
               </div>
               <div class="flex flex-wrap gap-2 shrink-0">
@@ -4358,6 +5684,7 @@ ${_shareCtx.url}`;
         document.getElementById('lib-modal-share-btn')?.addEventListener('click', () => {
           openShareModal(buildLibraryShareCtx(it));
         });
+        applyStaticI18n();
         lucide.createIcons();
       } catch (err) {
         bodyEl.innerHTML = `<p class="text-sm text-burgundy">Помилка завантаження: ${esc(err.message)}</p>`;
@@ -4993,6 +6320,7 @@ ${_shareCtx.url}`;
                 <button type="button" data-atab="messages" class="admin-main-tab px-3 py-1.5 rounded-xl text-xs font-semibold border border-borderwarm ${a.tab === 'messages' ? 'pill-active' : 'bg-parchment text-ink hover:border-burgundy'}">Звернення з «Про проєкт» (${a.msgCounts.new} нових / ${a.msgCounts.all})</button>
                 <button type="button" data-atab="library" class="admin-main-tab px-3 py-1.5 rounded-xl text-xs font-semibold border border-borderwarm ${a.tab === 'library' ? 'pill-active' : 'bg-parchment text-ink hover:border-burgundy'}">Бібліотека та новини (${state.library.counts.all || 0})</button>
                 <button type="button" data-atab="fbtopics" class="admin-main-tab inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border border-borderwarm transition-colors ${a.tab === 'fbtopics' ? 'pill-active' : 'bg-white text-ink hover:border-burgundy'}"><i data-lucide="messages-square" class="w-3.5 h-3.5"></i>Теми Facebook (${(a.fbTopics || []).length})</button>
+                <button type="button" data-atab="memories" class="admin-main-tab inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border border-borderwarm ${a.tab === 'memories' ? 'pill-active' : 'bg-parchment text-ink hover:border-burgundy'}"><i data-lucide="camera" class="w-3.5 h-3.5"></i>Спогади та фото (${a.memCounts?.pending || 0} очікують / ${a.memCounts?.all || 0})</button>
                 <button type="button" data-atab="analytics" class="admin-main-tab inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border border-borderwarm ${a.tab === 'analytics' ? 'pill-active' : 'bg-parchment text-ink hover:border-burgundy'}"><span class="w-2 h-2 rounded-full ${a.analytics?.data?.onlineNow ? 'bg-sage animate-pulse' : 'bg-muted/40'}"></span>Аналітика${a.analytics?.data ? ` (${a.analytics.data.onlineNow} онлайн)` : ''}</button>
               </div>
             </div>
@@ -5004,7 +6332,7 @@ ${_shareCtx.url}`;
             </div>
           </div>
 
-          ${a.tab === 'fbtopics' ? renderAdminFbTopicsHtml() : (a.tab === 'analytics' ? renderAdminAnalyticsHtml() : (a.tab === 'library' ? (() => {
+          ${a.tab === 'memories' ? renderAdminMemoriesHtml() : (a.tab === 'fbtopics' ? renderAdminFbTopicsHtml() : (a.tab === 'analytics' ? renderAdminAnalyticsHtml() : (a.tab === 'library' ? (() => {
             const allLib = state.library.items || [];
             const catCur = a.libCat || 'all';
             const sortCur = a.libSort || 'newest';
@@ -5207,7 +6535,7 @@ ${_shareCtx.url}`;
               `;
             }).join('') : '<div class="bg-white rounded-2xl border border-borderwarm p-8 text-center text-sm text-muted">Повідомлень у цій категорії поки немає.</div>'}
           </div>
-          `)))}
+          `))))}
         </div>
       `;
     }
@@ -5370,6 +6698,80 @@ ${_shareCtx.url}`;
         a.fbImportProgress = '';
         rerender();
       }
+    }
+
+    function renderAdminMemoriesHtml() {
+      const a = state.admin;
+      const c = a.memCounts || { all: 0, pending: 0, approved: 0, rejected: 0 };
+      const st = a.memStatus || 'all';
+      const list = (a.memories || []).filter(m => st === 'all' ? true : m.status === st);
+      const stBadge = {
+        pending: 'bg-ochreLight text-ochre',
+        approved: 'bg-sageLight text-sage',
+        rejected: 'bg-ivory text-muted'
+      };
+      const stLabel = { pending: 'Очікує модерації', approved: 'Схвалено', rejected: 'Відхилено' };
+      return `
+        <div class="space-y-4">
+          <div class="flex flex-wrap items-center gap-2">
+            ${[['all', `Усі (${c.all})`], ['pending', `Очікують (${c.pending})`], ['approved', `Схвалені (${c.approved})`], ['rejected', `Відхилені (${c.rejected})`]].map(([k, lab]) => `
+              <button type="button" data-mem-st="${k}" class="admin-mem-st-btn px-3 py-1.5 rounded-xl text-xs font-semibold border border-borderwarm ${st === k ? 'pill-active' : 'bg-white text-ink hover:border-burgundy'}">${lab}</button>
+            `).join('')}
+          </div>
+          ${list.length ? `
+            <div class="space-y-3">
+              ${list.map(m => `
+                <article class="bg-white rounded-2xl border border-borderwarm p-4 sm:p-5 shadow-sm space-y-3">
+                  <div class="flex flex-wrap items-start justify-between gap-2">
+                    <div class="flex flex-wrap items-center gap-2 text-xs">
+                      <span class="px-2.5 py-0.5 rounded-full font-semibold ${stBadge[m.status] || 'bg-ivory text-muted'}">${stLabel[m.status] || esc(m.status)}</span>
+                      <span class="px-2.5 py-0.5 rounded-full bg-parchment border border-borderwarm font-medium text-ink">${m.target_type === 'surname' ? `Рід: ${esc(m.surname)}` : `Особа: ${esc(m.person_name || m.surname || m.target_id)}`}</span>
+                      ${m.village ? `<span class="text-muted">${esc(m.village)}${m.house ? `, буд. №${esc(m.house)}` : ''}</span>` : ''}
+                    </div>
+                    <span class="text-[11px] font-mono text-muted">#${m.id} · ${esc(String(m.created_at || '').slice(0, 16))}</span>
+                  </div>
+                  <div class="grid grid-cols-1 md:grid-cols-12 gap-4">
+                    ${m.photo_data ? `
+                      <div class="md:col-span-3">
+                        <button type="button" data-admin-mem-id="${m.id}" class="admin-mem-photo-thumb block w-full rounded-xl overflow-hidden border border-borderwarm bg-parchment">
+                          <img src="${esc(m.photo_data)}" alt="" class="w-full h-36 object-cover">
+                        </button>
+                      </div>
+                    ` : ''}
+                    <div class="${m.photo_data ? 'md:col-span-9' : 'md:col-span-12'} space-y-2.5">
+                      <div class="flex flex-wrap items-center gap-3 text-xs text-muted">
+                        <span>Автор: <strong class="text-ink">${esc(m.author_name || '')}</strong></span>
+                        ${m.author_contact ? `<span>Контакт: <strong class="text-burgundy">${esc(m.author_contact)}</strong></span>` : ''}
+                      </div>
+                      <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        <div>
+                          <label class="block text-[11px] font-semibold text-muted mb-0.5">Рік / період</label>
+                          <input type="text" data-mem-year="${m.id}" value="${esc(m.photo_year || '')}" class="w-full px-2.5 py-1.5 rounded-lg border border-borderwarm text-xs bg-parchment/40">
+                        </div>
+                        <div class="sm:col-span-2">
+                          <label class="block text-[11px] font-semibold text-muted mb-0.5">Примітка адміна (внутрішня)</label>
+                          <input type="text" data-mem-note="${m.id}" value="${esc(m.admin_note || '')}" placeholder="Причина відхилення або нотатка" class="w-full px-2.5 py-1.5 rounded-lg border border-borderwarm text-xs bg-parchment/40">
+                        </div>
+                      </div>
+                      <div>
+                        <label class="block text-[11px] font-semibold text-muted mb-0.5">Текст спогаду (можна підредагувати перед схваленням)</label>
+                        <textarea data-mem-story="${m.id}" rows="3" class="w-full px-2.5 py-1.5 rounded-lg border border-borderwarm text-xs bg-parchment/40">${esc(m.story || '')}</textarea>
+                      </div>
+                      <div class="flex flex-wrap items-center gap-2 pt-1">
+                        <button type="button" data-mem-act="approve" data-mem-id="${m.id}" class="admin-mem-mod-btn inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-sage text-white text-xs font-semibold hover:bg-sage/90"><i data-lucide="check" class="w-3.5 h-3.5"></i>Схвалити</button>
+                        <button type="button" data-mem-act="reject" data-mem-id="${m.id}" class="admin-mem-mod-btn inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-ochreLight text-ochre text-xs font-semibold hover:bg-ochre hover:text-white transition-colors"><i data-lucide="x" class="w-3.5 h-3.5"></i>Відхилити</button>
+                        <button type="button" data-mem-act="delete" data-mem-id="${m.id}" class="admin-mem-mod-btn inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-borderwarm text-muted text-xs font-semibold hover:text-burgundy hover:border-burgundy ml-auto"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i>Видалити</button>
+                      </div>
+                    </div>
+                  </div>
+                </article>
+              `).join('')}
+            </div>
+          ` : `
+            <div class="bg-white rounded-2xl border border-borderwarm p-8 text-center text-sm text-muted">Спогадів у цій категорії немає.</div>
+          `}
+        </div>
+      `;
     }
 
     function renderAdminFbTopicsHtml() {
@@ -5545,13 +6947,16 @@ ${_shareCtx.url}`;
       if (!a.key) return;
       a.error = '';
       try {
-        const [res, mRes, fbRes] = await Promise.all([
+        const [res, mRes, fbRes, memRes] = await Promise.all([
           apiGetAdmin(`reports?status=${encodeURIComponent(a.status || 'all')}`, a.key),
           apiGetAdmin(`messages?status=${encodeURIComponent(a.msgStatus || 'all')}`, a.key),
-          apiGetAdmin('admin/fb-topics', a.key).catch(() => ({ items: [] }))
+          apiGetAdmin('admin/fb-topics', a.key).catch(() => ({ items: [] })),
+          apiGetAdmin('admin/memories', a.key).catch(() => ({ items: [], counts: { all: 0, pending: 0, approved: 0, rejected: 0 } }))
         ]);
         a.items = res.items || [];
         a.fbTopics = fbRes?.items || [];
+        a.memories = memRes?.items || [];
+        a.memCounts = memRes?.counts || { all: 0, pending: 0, approved: 0, rejected: 0 };
         a.counts = res.counts || { all: 0, new: 0, in_progress: 0, fixed: 0, rejected: 0 };
         a.messages = mRes.items || [];
         a.msgCounts = mRes.counts || { all: 0, new: 0, replied: 0, archived: 0 };
@@ -5589,6 +6994,31 @@ ${_shareCtx.url}`;
         bindAdminEvents(); lucide.createIcons();
       });
       document.getElementById('admin-refresh')?.addEventListener('click', () => loadAdminReports());
+      document.querySelectorAll('.admin-mem-st-btn').forEach(btn => btn.addEventListener('click', () => {
+        state.admin.memStatus = btn.dataset.memSt || 'all';
+        document.getElementById('app-root').innerHTML = renderAdminPage();
+        bindAdminEvents();
+        lucide.createIcons();
+      }));
+      document.querySelectorAll('.admin-mem-photo-thumb').forEach(btn => btn.addEventListener('click', () => {
+        const it = (state.admin.memories || []).find(x => Number(x.id) === Number(btn.dataset.adminMemId));
+        if (it) openMemoryPhotoLightbox(it);
+      }));
+      document.querySelectorAll('.admin-mem-mod-btn').forEach(btn => btn.addEventListener('click', async () => {
+        const id = Number(btn.dataset.memId);
+        const action = btn.dataset.memAct;
+        if (action === 'delete' && !confirm('Видалити цей спогад назавжди?')) return;
+        const story = document.querySelector(`[data-mem-story="${id}"]`)?.value;
+        const photo_year = document.querySelector(`[data-mem-year="${id}"]`)?.value;
+        const admin_note = document.querySelector(`[data-mem-note="${id}"]`)?.value;
+        try {
+          await apiPost('admin/memories/moderate', { id, action, story, photo_year, admin_note }, { 'X-Admin-Key': state.admin.key });
+          showToast(action === 'approve' ? 'Спогад схвалено і опубліковано' : (action === 'reject' ? 'Спогад відхилено' : 'Спогад видалено'));
+          await loadAdminReports();
+        } catch (err) {
+          showToast('Помилка: ' + err.message);
+        }
+      }));
       document.getElementById('admin-lib-add-btn')?.addEventListener('click', () => openLibraryEditorModal(null));
       document.querySelectorAll('.admin-lib-cat-btn').forEach(btn => btn.addEventListener('click', () => {
         state.admin.libCat = btn.dataset.alibCat || 'all';
@@ -7529,6 +8959,199 @@ ${_shareCtx.url}`;
     }
 
     // ==================== НАВІГАЦІЯ ТА РЕНДЕР ОБОЛОНКИ ====================
+    const I18N = {
+      ua: {},
+      en: {
+        'Головна': 'Home', 'Пошук': 'Search', 'Пошук особи': 'Person Search',
+        "Пошук сім'ї": 'Family Search', 'Народження': 'Births', 'Шлюби': 'Marriages',
+        'Смерті': 'Deaths', 'Цвинтарі': 'Cemeteries', 'Села': 'Villages',
+        'Бібліотека': 'Library', 'Про проєкт': 'About',
+        'Увійти': 'Sign in', 'Назад': 'Back', 'Поділитися': 'Share',
+        'Знайшли помилку?': 'Report error', 'В обране': 'Save', 'В обраному': 'Saved',
+        'Хронологія та повні документи': 'Timeline & Records', 'Родина і дерево': 'Family & Tree',
+        'Документи та ID': 'Documents & IDs', 'ШІ-помічник': 'AI Assistant',
+        'Шукати': 'Search', 'Скинути': 'Reset',
+        'Розумний пошук по архіву': 'Smart Archive Search',
+        'ШІ-пошук людською мовою': 'AI Natural-Language Search',
+        'Картка будинку / дворища': 'House / Homestead Card',
+        'Матриця збереженості та оцифрування метрик (1780–1939)': 'Parish Register Coverage Matrix (1780–1939)',
+        'Населені пункти': 'Villages & Hamlets', 'Найпоширеніші прізвища': 'Most Common Surnames',
+        'Згадується як хресний / свідок (кумівство)': 'Mentioned as Godparent / Witness',
+        'Пошук згадок у хресних батьках та свідках шлюбів...': 'Searching godparent and marriage witness records...',
+        'Згадок як хресного чи свідка не знайдено': 'No godparent or witness mentions found',
+        'Хрещений батько': 'Godfather', 'Хрещена мати': 'Godmother', 'Свідок шлюбу': 'Marriage Witness',
+        'Усі': 'All', 'Хресні': 'Godparents', 'Свідки': 'Witnesses',
+        'Той самий н.п.': 'Same village', 'Батьки': 'Parents', 'Запис': 'Record',
+        'Підібрано за іменем, прізвищем та віковим вікном': 'Matched by name, surname, and age window',
+        'У селах трапляються тезки — перевіряйте за номером будинку та родинним контекстом.': 'Namesakes are common in villages — verify by house number and family context.',
+        'Показано перші': 'Showing first', 'із': 'of',
+        'Історична мапа Кам’янки Волоської та присілків': 'Historic Map of Kamianka Voloska & Hamlets',
+        'Клікніть по присілку на мапі, щоб побачити кількість архівних записів і перейти до пошуку.': 'Click any hamlet on the map to see record counts and jump to search.',
+        'Карта': 'Map', 'Супутник': 'Satellite', 'Рельєф': 'Terrain',
+        'Усі присілки': 'All hamlets', 'Західна (Старе Село)': 'West (Stare Selo)',
+        'Східна (Кам’янка-Лісова)': 'East (Kamianka-Lisova)', 'Історичні урочища': 'Historic sites',
+        'Західна': 'West', 'Східна': 'East', 'Історичні': 'Historic',
+        'Умовна межа поділу парафій (~1850)': 'Approx. parish split line (~1850)',
+        'записів у базі': 'records in archive', 'Шукати записи': 'Search records',
+        'Родинні фото та спогади нащадків': 'Descendant Photos & Family Memories',
+        'Сімейні світлини, листи та усні історії, передані нащадками': 'Family photos, letters, and oral histories shared by descendants',
+        'Додати сімейне фото або спогад': 'Add family photo or memory',
+        'Завантаження спогадів...': 'Loading memories...',
+        'Збільшити': 'Enlarge', 'Надіслав(ла)': 'Submitted by',
+        'Поки що немає схвалених спогадів. Якщо це ваша родина — поділіться старим фото або родинною історією (публікація після перевірки адміністратором).': 'No approved memories yet. If this is your family, share an old photo or family story (published after admin review).',
+        'Особа': 'Person', 'Рід / прізвище': 'Family / surname',
+        'Ваше ім’я або підпис': 'Your name or signature',
+        'Напр.: Олена Коваль (правнучка)': 'E.g., Olena Koval (great-granddaughter)',
+        'Контакт (e-mail / телефон, приватно)': 'Contact (email / phone, private)',
+        'Бачить лише адміністратор': 'Visible to admin only',
+        'Рік або період фото': 'Photo year or period', 'Напр.: бл. 1932': 'E.g., ca. 1932',
+        'Присілок': 'Hamlet', '№ будинку': 'House #',
+        'Родинний спогад або історія': 'Family memory or story',
+        'Розкажіть про родину, долю предків, переїзд або людей на фото...': 'Share details about the family, ancestors, migration, or people in the photo...',
+        'Старе фото (необов’язково, авто-стиснення)': 'Old photo (optional, auto-compressed)',
+        'Прибрати фото': 'Remove photo', 'Публікується після перевірки адміністратором.': 'Published after admin review.',
+        'Скасувати': 'Cancel', 'Надіслати на модерацію': 'Submit for review',
+        'Дякуємо за родинну пам’ять!': 'Thank you for sharing!',
+        'Ваш спогад надіслано на пре-модерацію. Після перевірки адміністратором він з’явиться на порталі.': 'Your memory has been submitted for pre-moderation. It will appear on the portal after admin approval.',
+        'Закрити': 'Close', 'Сімейне фото': 'Family photo'
+      },
+      pl: {
+        'Головна': 'Start', 'Пошук': 'Szukaj', 'Пошук особи': 'Szukaj osoby',
+        "Пошук сім'ї": 'Szukaj rodziny', 'Народження': 'Urodzenia', 'Шлюби': 'Małżeństwa',
+        'Смерті': 'Zgony', 'Цвинтарі': 'Cmentarze', 'Села': 'Wsie',
+        'Бібліотека': 'Biblioteka', 'Про проєкт': 'O projekcie',
+        'Увійти': 'Zaloguj', 'Назад': 'Wstecz', 'Поділитися': 'Udostępnij',
+        'Знайшли помилку?': 'Zgłoś błąd', 'В обране': 'Zapisz', 'В обраному': 'Zapisano',
+        'Хронологія та повні документи': 'Kalendarium i akta', 'Родина і дерево': 'Rodzina i drzewo',
+        'Документи та ID': 'Dokumenty i ID', 'ШІ-помічник': 'Asystent AI',
+        'Шукати': 'Szukaj', 'Скинути': 'Wyczyść',
+        'Розумний пошук по архіву': 'Inteligentna wyszukiwarka',
+        'ШІ-пошук людською мовою': 'Wyszukiwanie AI',
+        'Картка будинку / дворища': 'Karta domu / gospodarstwa',
+        'Матриця збереженості та оцифрування метрик (1780–1939)': 'Matryca zachowania ksiąg metrykalnych (1780–1939)',
+        'Населені пункти': 'Miejscowości', 'Найпоширеніші прізвища': 'Najczęstsze nazwiska',
+        'Згадується як хресний / свідок (кумівство)': 'Występuje jako chrzestny / świadek',
+        'Пошук згадок у хресних батьках та свідках шлюбів...': 'Szukanie wzmianek jako chrzestny lub świadek...',
+        'Згадок як хресного чи свідка не знайдено': 'Nie znaleziono wzmianek jako chrzestny lub świadek',
+        'Хрещений батько': 'Ojciec chrzestny', 'Хрещена мати': 'Matka chrzestna', 'Свідок шлюбу': 'Świadek ślubu',
+        'Усі': 'Wszystkie', 'Хресні': 'Chrzestni', 'Свідки': 'Świadkowie',
+        'Той самий н.п.': 'Ta sama wieś', 'Батьки': 'Rodzice', 'Запис': 'Akt',
+        'Підібрано за іменем, прізвищем та віковим вікном': 'Dopasowano po imieniu, nazwisku i przedziale wieku',
+        'У селах трапляються тезки — перевіряйте за номером будинку та родинним контекстом.': 'We wsiach występują imiennicy — weryfikuj po numerze domu i kontekście rodzinnym.',
+        'Показано перші': 'Pokazano pierwsze', 'із': 'z',
+        'Історична мапа Кам’янки Волоської та присілків': 'Mapa historyczna Kamionki Wołoskiej i przysiółków',
+        'Клікніть по присілку на мапі, щоб побачити кількість архівних записів і перейти до пошуку.': 'Kliknij przysiółek na mapie, aby zobaczyć liczbę akt i przejść do wyszukiwarki.',
+        'Карта': 'Mapa', 'Супутник': 'Satelita', 'Рельєф': 'Teren',
+        'Усі присілки': 'Wszystkie przysiółki', 'Західна (Старе Село)': 'Zachód (Stare Sioło)',
+        'Східна (Кам’янка-Лісова)': 'Wschód (Kamionka Leśna)', 'Історичні урочища': 'Dawne przysiółki',
+        'Західна': 'Zachód', 'Східна': 'Wschód', 'Історичні': 'Dawne',
+        'Умовна межа поділу парафій (~1850)': 'Umowna granica podziału parafii (~1850)',
+        'записів у базі': 'akt w bazie', 'Шукати записи': 'Szukaj akt',
+        'Родинні фото та спогади нащадків': 'Zdjęcia i wspomnienia potomków',
+        'Сімейні світлини, листи та усні історії, передані нащадками': 'Zdjęcia rodzinne, listy i wspomnienia przekazane przez potomków',
+        'Додати сімейне фото або спогад': 'Dodaj zdjęcie lub wspomnienie',
+        'Завантаження спогадів...': 'Ładowanie wspomnień...',
+        'Збільшити': 'Powiększ', 'Надіслав(ла)': 'Przesłał(a)',
+        'Поки що немає схвалених спогадів. Якщо це ваша родина — поділіться старим фото або родинною історією (публікація після перевірки адміністратором).': 'Brak jeszcze zatwierdzonych wspomnień. Jeśli to Twoja rodzina, podziel się starym zdjęciem lub historią (publikacja po weryfikacji administratora).',
+        'Особа': 'Osoba', 'Рід / прізвище': 'Ród / nazwisko',
+        'Ваше ім’я або підпис': 'Twoje imię lub podpis',
+        'Напр.: Олена Коваль (правнучка)': 'Np.: Olena Koval (prawnuczka)',
+        'Контакт (e-mail / телефон, приватно)': 'Kontakt (e-mail / telefon, prywatnie)',
+        'Бачить лише адміністратор': 'Widoczne tylko dla administratora',
+        'Рік або період фото': 'Rok lub okres zdjęcia', 'Напр.: бл. 1932': 'Np.: ok. 1932',
+        'Присілок': 'Przysiółek', '№ будинку': 'Nr domu',
+        'Родинний спогад або історія': 'Wspomnienie lub historia rodzinna',
+        'Розкажіть про родину, долю предків, переїзд або людей на фото...': 'Opowiedz o rodzinie, losach przodków, emigracji lub osobach na zdjęciu...',
+        'Старе фото (необов’язково, авто-стиснення)': 'Stare zdjęcie (opcjonalnie, auto-kompresja)',
+        'Прибрати фото': 'Usuń zdjęcie', 'Публікується після перевірки адміністратором.': 'Publikowane po weryfikacji administratora.',
+        'Скасувати': 'Anuluj', 'Надіслати на модерацію': 'Wyślij do moderacji',
+        'Дякуємо за родинну пам’ять!': 'Dziękujemy za pamięć rodzinną!',
+        'Ваш спогад надіслано на пре-модерацію. Після перевірки адміністратором він з’явиться на порталі.': 'Twoje wspomnienie zostało wysłane do moderacji. Pojawi się w portalu po akceptacji administratora.',
+        'Закрити': 'Zamknij', 'Сімейне фото': 'Zdjęcie rodzinne'
+      }
+    };
+
+    function tUi(ukText) {
+      const lang = state.lang || 'ua';
+      if (lang === 'ua') return ukText;
+      return I18N[lang]?.[ukText] || ukText;
+    }
+
+    function translitCyr(str, lang = (state.lang || 'ua')) {
+      const s = String(str || '');
+      if (!s || lang === 'ua') return s;
+      const isPl = lang === 'pl';
+      const map = isPl ? {
+        'А':'A','Б':'B','В':'W','Г':'H','Ґ':'G','Д':'D','Е':'E','Є':'Je','Ж':'Ż','З':'Z','И':'Y','І':'I','Ї':'Ji','Й':'J',
+        'К':'K','Л':'Ł','М':'M','Н':'N','О':'O','П':'P','Р':'R','С':'S','Т':'T','У':'U','Ф':'F','Х':'Ch','Ц':'C','Ч':'Cz','Ш':'Sz','Щ':'Szcz',
+        'Ю':'Ju','Я':'Ja','Ь':'','’':'',"'":'',
+        'а':'a','б':'b','в':'w','г':'h','ґ':'g','д':'d','е':'e','є':'je','ж':'ż','з':'z','и':'y','і':'i','ї':'ji','й':'j',
+        'к':'k','л':'ł','м':'m','н':'n','о':'o','п':'p','р':'r','с':'s','т':'t','у':'u','ф':'f','х':'ch','ц':'c','ч':'cz','ш':'sz','щ':'szcz',
+        'ю':'ju','я':'ja','ь':''
+      } : {
+        'А':'A','Б':'B','В':'V','Г':'H','Ґ':'G','Д':'D','Е':'E','Є':'Ye','Ж':'Zh','З':'Z','И':'Y','І':'I','Ї':'Yi','Й':'Y',
+        'К':'K','Л':'L','М':'M','Н':'N','О':'O','П':'P','Р':'R','С':'S','Т':'T','У':'U','Ф':'F','Х':'Kh','Ц':'Ts','Ч':'Ch','Ш':'Sh','Щ':'Shch',
+        'Ю':'Yu','Я':'Ya','Ь':'','’':'',"'":'',
+        'а':'a','б':'b','в':'v','г':'h','ґ':'g','д':'d','е':'e','є':'ye','ж':'zh','з':'z','и':'y','і':'i','ї':'yi','й':'y',
+        'к':'k','л':'l','м':'m','н':'n','о':'o','п':'p','р':'r','с':'s','т':'t','у':'u','ф':'f','х':'kh','ц':'ts','ч':'ch','ш':'sh','щ':'shch',
+        'ю':'yu','я':'ya','ь':''
+      };
+      return s.replace(/[А-Яа-яІіЇїЄєҐґЬь’']/g, ch => map[ch] !== undefined ? map[ch] : ch);
+    }
+
+    function fatherNameFromPatronymic(pat) {
+      const p = String(pat || '').trim();
+      if (!p) return '';
+      return p
+        .replace(/(йович|ївич|йовна|ївна)$/iu, 'й')
+        .replace(/(ович|евич|івна|ївна)$/iu, '')
+        .replace(/Лук['’`ʼ]?ян$/iu, 'Лук’ян');
+    }
+
+    function fmtPersonHeading(display, p) {
+      const sur = String(display?.surname || '').trim();
+      const nam = String(display?.name || '').trim();
+      const pat = String(display?.patronymic || '').trim();
+      const fullUa = [sur, nam, pat].filter(Boolean).join(' ');
+      const lang = state.lang || 'ua';
+      if (lang === 'ua') return esc(fullUa);
+
+      const rawFather = String(p?.births?.[0]?.father_name || p?.marriages?.[0]?.groom_father_name || '').trim()
+        || fatherNameFromPatronymic(pat);
+      const baseLat = translitCyr([sur, nam].filter(Boolean).join(' '), lang);
+      const fatherLbl = lang === 'pl' ? 'ojciec' : 'father';
+      const fatherPart = rawFather ? ` <span class="text-muted font-normal text-[0.75em]">(${fatherLbl}: ${esc(translitCyr(rawFather, lang))})</span>` : '';
+      return `${esc(baseLat)}${fatherPart} <span class="text-muted font-normal text-[0.72em] block sm:inline">· ${esc(fullUa)}</span>`;
+    }
+
+    function applyStaticI18n() {
+      const lang = state.lang || 'ua';
+      document.querySelectorAll('.lang-btn').forEach(b => {
+        const act = b.dataset.setLang === lang;
+        b.classList.toggle('bg-burgundy', act);
+        b.classList.toggle('text-white', act);
+        b.classList.toggle('text-muted', !act);
+      });
+      document.querySelectorAll('nav .nav-btn, #mobile-menu .nav-btn').forEach(btn => {
+        if (!btn.dataset.ukLabel) btn.dataset.ukLabel = btn.textContent.trim();
+        btn.textContent = tUi(btn.dataset.ukLabel);
+      });
+      const hsb = document.querySelector('#header-search-btn span');
+      if (hsb) {
+        if (!hsb.dataset.ukLabel) hsb.dataset.ukLabel = hsb.textContent.trim();
+        hsb.textContent = tUi(hsb.dataset.ukLabel);
+      }
+      // Переклад явних заголовків та кнопок у поточному #app-root
+      if (lang !== 'ua') {
+        document.querySelectorAll('#app-root h1, #app-root h2, #app-root button, #app-root span, #app-root a').forEach(el => {
+          if (el.children.length === 0) {
+            const txt = el.textContent.trim();
+            if (I18N[lang][txt]) el.textContent = I18N[lang][txt];
+          }
+        });
+      }
+    }
+
     function houseHash(village, house) {
       return `house/${encodeURIComponent(String(village || '').trim())}/${encodeURIComponent(String(house || '').trim())}`;
     }
@@ -7650,10 +9273,30 @@ ${_shareCtx.url}`;
         } else if (state.route === 'person') {
           root.innerHTML = renderPersonPage();
           bindPersonEvents();
+        } else if (state.route === 'surname') {
+          if (!state.surnameTarget) {
+            root.innerHTML = renderSurnamePage();
+            if (!state.surnamesCatalog) {
+              state.surnamesCatalog = await apiGet('surnames');
+              root.innerHTML = renderSurnamePage();
+            }
+            bindSurnameEvents();
+          } else {
+            state.surnameData = null;
+            root.innerHTML = renderSurnamePage();
+            const res = await apiGet(`surname?q=${encodeURIComponent(state.surnameTarget)}`);
+            state.surnameData = res;
+            if (res?.canonical) document.title = `Рід ${res.canonical} — Кам’янка Волоська | kamiankavoloska.org`;
+            root.innerHTML = renderSurnamePage();
+            bindSurnameEvents();
+            ensureSurnameMemories();
+          }
         } else if (state.route === 'villages') {
           root.innerHTML = renderVillagesPage();
           bindVillagesEvents();
           initDecadeChart('villages-decade-chart');
+          initVillagesMap();
+          if (!state.coverage.data && !state.coverage.loading) loadCoverageData();
         } else if (state.route === 'library') {
           root.innerHTML = renderLibraryPage();
           bindLibraryEvents();
@@ -7811,6 +9454,22 @@ ${_shareCtx.url}`;
       document.getElementById('open-myheritage-btn')?.addEventListener('click', openMyHeritageModal);
       if (state.personTab === 'ai') bindPersonAiEvents();
       ensurePersonFbTopics();
+      ensurePersonCoverage();
+      ensurePersonKumivstvo();
+      ensurePersonMemories();
+      document.querySelectorAll('.open-memory-submit-btn').forEach(btn => btn.addEventListener('click', () => {
+        try { openMemorySubmitModal(JSON.parse(btn.dataset.memCtx || '{}')); } catch {}
+      }));
+      document.querySelectorAll('.memory-photo-thumb').forEach(btn => btn.addEventListener('click', () => {
+        const it = (state.personMemories?.items || [])[Number(btn.dataset.memIdx)];
+        if (it) openMemoryPhotoLightbox(it);
+      }));
+      document.querySelectorAll('.kumivstvo-filter-btn').forEach(btn => btn.addEventListener('click', () => {
+        state.personKumivstvo.filter = btn.dataset.kfilter || 'all';
+        document.getElementById('app-root').innerHTML = renderPersonPage();
+        bindPersonEvents();
+        lucide.createIcons();
+      }));
       document.querySelectorAll('.person-tree-status-btn').forEach(btn => btn.addEventListener('click', () => {
         setCurrentPersonTreeStatus(btn.dataset.treeSt || '');
       }));
@@ -7917,6 +9576,106 @@ ${_shareCtx.url}`;
     }
 
     function bindVillagesEvents() {
+      document.querySelectorAll('.vmap-filter-btn').forEach(btn => btn.addEventListener('click', () => {
+        state.villagesMap.filter = btn.dataset.mapFilter || 'all';
+        state.villagesMap.selectedSlug = '';
+        document.getElementById('app-root').innerHTML = renderVillagesPage();
+        bindVillagesEvents();
+        initDecadeChart('villages-decade-chart');
+        initVillagesMap();
+        lucide.createIcons();
+      }));
+      document.querySelectorAll('.vmap-base-btn').forEach(btn => btn.addEventListener('click', () => {
+        state.villagesMap.baseLayer = btn.dataset.mapBase || 'osm';
+        document.getElementById('app-root').innerHTML = renderVillagesPage();
+        bindVillagesEvents();
+        initDecadeChart('villages-decade-chart');
+        initVillagesMap();
+        lucide.createIcons();
+      }));
+      document.querySelectorAll('.vmap-hist-btn').forEach(btn => btn.addEventListener('click', () => {
+        state.villagesMap.histLayer = btn.dataset.histLayer || 'wig1935';
+        state.villagesMap.selectedSlug = '';
+        document.getElementById('app-root').innerHTML = renderVillagesPage();
+        bindVillagesEvents();
+        initDecadeChart('villages-decade-chart');
+        initVillagesMap();
+        lucide.createIcons();
+      }));
+      document.getElementById('vmap-opacity-slider')?.addEventListener('input', (e) => {
+        const val = Number(e.target.value || 85) / 100;
+        state.villagesMap.opacity = val;
+        const lbl = document.getElementById('vmap-opacity-val');
+        if (lbl) lbl.textContent = `${Math.round(val * 100)}%`;
+        if (_villagesHistOverlay && typeof _villagesHistOverlay.setOpacity === 'function') {
+          _villagesHistOverlay.setOpacity(val);
+        }
+      });
+      document.getElementById('vmap-markers-toggle')?.addEventListener('change', (e) => {
+        state.villagesMap.showMarkers = !!e.target.checked;
+        initVillagesMap();
+      });
+      document.getElementById('vmap-zoom-cadastral')?.addEventListener('click', () => {
+        if (_villagesMapInstance) _villagesMapInstance.fitBounds([[50.1895, 23.6455], [50.2065, 23.6805]], { padding: [20, 20], maxZoom: 16 });
+      });
+      document.querySelectorAll('.vmap-jump-btn').forEach(btn => btn.addEventListener('click', () => {
+        const slug = btn.dataset.mapJump || '';
+        state.villagesMap.selectedSlug = slug;
+        const m = _villagesMapMarkers[slug];
+        if (_villagesMapInstance && m) {
+          _villagesMapInstance.setView(m.getLatLng(), 13, { animate: true });
+          m.openPopup();
+        }
+        document.querySelectorAll('.vmap-jump-btn').forEach(x => {
+          const on = x.dataset.mapJump === slug;
+          x.className = `vmap-jump-btn inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-medium transition-colors ${on ? 'bg-ink text-white border-ink' : 'bg-parchment/70 text-ink border-borderwarm hover:border-burgundy'}`;
+        });
+      }));
+      document.querySelectorAll('.cov-kind-btn').forEach(btn => btn.addEventListener('click', () => {
+        state.coverage.kind = btn.dataset.covKind || 'all';
+        document.getElementById('app-root').innerHTML = renderVillagesPage();
+        bindVillagesEvents();
+        initDecadeChart('villages-decade-chart');
+          initVillagesMap();
+        lucide.createIcons();
+      }));
+      document.querySelectorAll('.cov-cell-btn').forEach(btn => btn.addEventListener('click', () => {
+        const v = btn.dataset.cv || '';
+        const d = Number(btn.dataset.cd || 0);
+        const cur = state.coverage.selected;
+        state.coverage.selected = (cur && cur.village === v && cur.decade === d) ? null : { village: v, decade: d };
+        document.getElementById('app-root').innerHTML = renderVillagesPage();
+        bindVillagesEvents();
+        initDecadeChart('villages-decade-chart');
+          initVillagesMap();
+        lucide.createIcons();
+      }));
+      document.getElementById('cov-jump-search')?.addEventListener('click', e => {
+        const b = e.currentTarget;
+        const v = b.dataset.cv || '';
+        const d = Number(b.dataset.cd || 1850);
+        state.search = {
+          surnames: [], names: [], villages: v ? [v] : [], q: '',
+          birthYear: String(d + 5), yearTol: '5', yearMode: 'event', mode: 'variants', scope: 'person'
+        };
+        navigate('search');
+      });
+      document.getElementById('cov-admin-form')?.addEventListener('submit', async e => {
+        e.preventDefault();
+        const sel = state.coverage.selected;
+        if (!sel) return;
+        const status = document.getElementById('cov-adm-status')?.value || 'auto';
+        const note = document.getElementById('cov-adm-note')?.value.trim() || '';
+        try {
+          await apiPost('admin/coverage/save', {
+            village: sel.village, decade: sel.decade, kind: state.coverage.kind || 'all', status, note
+          }, { 'X-Admin-Key': state.admin.key });
+          showToast('Статус збереженості оновлено');
+          state.coverage.data = null;
+          await loadCoverageData();
+        } catch (err) { showToast(err.message || 'Помилка збереження'); }
+      });
+
       document.querySelectorAll('.vill-jump-btn').forEach(b => b.addEventListener('click', () => navigate('births', { village: b.dataset.vill })));
       document.querySelectorAll('.cem-jump-btn').forEach(b => b.addEventListener('click', () => navigate('graves', { village: b.dataset.cem })));
       document.querySelectorAll('.quick-chip').forEach(b => b.addEventListener('click', () => {
@@ -8001,6 +9760,8 @@ ${_shareCtx.url}`;
           state.admin.fbShowManualPaste = true;
         }
       }
+      else if (h === 'surname' || h === 'surnames') { state.route = 'surname'; state.surnameTarget = ''; }
+      else if (h.startsWith('surname/')) { state.route = 'surname'; state.surnameTarget = decodeURIComponent(h.slice('surname/'.length) || ''); }
       else if (['home', 'search', 'family', 'births', 'marriages', 'deaths', 'graves', 'villages', 'library', 'about', 'admin', 'cabinet'].includes(h)) {
         state.route = h;
         if (h === 'library') state.library.targetId = 0;
