@@ -1739,7 +1739,7 @@ async function ensureAiTables(db) {
 
 function getAiConfig(env) {
   const apiKey = String((env && env.GEMINI_API_KEY) || '').trim();
-  const model = String((env && env.GEMINI_MODEL) || 'gemini-2.5-flash').trim() || 'gemini-2.5-flash';
+  const model = String((env && env.GEMINI_MODEL) || 'gemini-3.5-flash-lite').trim() || 'gemini-3.5-flash-lite';
   const userDailyLimit = Math.max(1, parseInt((env && env.AI_USER_DAILY_LIMIT) || '15', 10) || 15);
   const globalDailyLimit = Math.max(10, parseInt((env && env.AI_GLOBAL_DAILY_LIMIT) || '200', 10) || 200);
   return { apiKey, model, userDailyLimit, globalDailyLimit };
@@ -1906,9 +1906,11 @@ async function callGeminiApi(env, opts) {
       resp = await runAttempt(activeModel, false);
     }
   }
-  // Якщо обрана модель 404 — пробуємо запасну gemini-2.5-flash-lite
-  if (resp.status === 404 && activeModel !== 'gemini-2.5-flash-lite') {
-    activeModel = 'gemini-2.5-flash-lite';
+  // Якщо обрана модель 404 — пробуємо актуальні запасні моделі
+  const fallbacks = ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-flash-latest'].filter(m => m !== activeModel);
+  for (const fb of fallbacks) {
+    if (resp.status !== 404) break;
+    activeModel = fb;
     resp = await runAttempt(activeModel, false);
   }
 
