@@ -353,6 +353,31 @@
     </div>
   </div>
 
+  <!-- Модальне вікно «Перенести в MyHeritage / GEDCOM» -->
+  <div id="myheritage-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-ink/45 backdrop-blur-xs p-4">
+    <div class="bg-white rounded-2xl border border-borderwarm shadow-xl w-full max-w-2xl max-h-[92vh] flex flex-col overflow-hidden">
+      <div class="h-1.5 bg-gradient-to-r from-sage via-ochre to-burgundy shrink-0"></div>
+      <div class="px-5 py-4 border-b border-borderwarm bg-parchment/70 flex items-center justify-between gap-3 shrink-0">
+        <div>
+          <h3 class="font-serif text-xl font-bold text-ink flex items-center gap-2"><i data-lucide="git-branch" class="w-4 h-4 text-sage"></i>Перенести в MyHeritage / GEDCOM</h3>
+          <p id="mh-person-subtitle" class="text-xs text-muted mt-0.5 truncate max-w-md"></p>
+        </div>
+        <button id="mh-close-btn" type="button" class="p-1.5 rounded-lg text-muted hover:text-ink hover:bg-ivory"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <div id="mh-tabs-bar" class="px-5 pt-3 border-b border-borderwarm bg-white flex gap-1.5 shrink-0">
+        <button type="button" data-mhtab="copy" class="mh-tab-btn px-3.5 py-2 text-xs font-semibold border-b-2 border-burgundy text-burgundy">Швидке перенесення у веб-MyHeritage</button>
+        <button type="button" data-mhtab="gedcom" class="mh-tab-btn px-3.5 py-2 text-xs font-semibold border-b-2 border-transparent text-muted hover:text-ink">Експорт GEDCOM 5.5.1 (.ged)</button>
+      </div>
+      <div id="mh-body" class="p-5 space-y-4 overflow-y-auto flex-1"></div>
+      <div class="px-5 py-3.5 border-t border-borderwarm bg-parchment/50 flex flex-wrap items-center justify-between gap-2 shrink-0">
+        <button type="button" id="mh-mark-intree-btn" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sage text-white text-xs font-semibold hover:bg-sage/90 transition-colors">
+          <i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i>Позначити як «Додано в дерево»
+        </button>
+        <button type="button" id="mh-done-btn" class="px-3.5 py-2 rounded-xl border border-borderwarm bg-white text-xs font-semibold text-muted hover:text-ink">Закрити</button>
+      </div>
+    </div>
+  </div>
+
   <script>
     const state = {
       route: 'home',
@@ -371,11 +396,11 @@
       treeFullscreen: false,
       auth: { user: null, googleClientId: '', checked: false },
       cardCabinet: { key: '', bookmark: null, notes: [], editingNoteId: null },
-      cabinet: { tab: 'bookmarks', tagFilter: 'all', noteQuery: '', bookmarks: [], notes: [], reports: [], loaded: false },
+      cabinet: { tab: 'bookmarks', tagFilter: 'all', treeFilter: 'all', noteQuery: '', bookmarks: [], notes: [], reports: [], loaded: false },
       myUnreadReports: [],
       library: { items: [], counts: { all: 0 }, featured: [], loaded: false, cat: 'all', q: '', targetId: 0 },
       treeError: '',
-      admin: { key: sessionStorage.getItem('kv_admin_key') || '', tab: 'reports', status: 'all', items: [], counts: { all: 0, new: 0, in_progress: 0, fixed: 0, rejected: 0 }, msgStatus: 'all', messages: [], msgCounts: { all: 0, new: 0, replied: 0, archived: 0 }, analytics: { data: null, loading: false, error: '', days: 30, cfSaving: false, showCfSetup: false }, loaded: false, error: '' },
+      admin: { key: sessionStorage.getItem('kv_admin_key') || '', tab: 'reports', status: 'all', items: [], counts: { all: 0, new: 0, in_progress: 0, fixed: 0, rejected: 0 }, msgStatus: 'all', messages: [], msgCounts: { all: 0, new: 0, replied: 0, archived: 0 }, analytics: { data: null, loading: false, error: '', days: 30, cfSaving: false, showCfSetup: false, showOnlineList: false }, loaded: false, error: '' },
       personTab: 'timeline',
 
       // Стан глобального пошуку особи
@@ -2100,9 +2125,18 @@
               </div>
               <div class="self-start flex flex-wrap items-center gap-2">
                 <button id="toggle-bookmark-btn" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-semibold transition-colors ${state.cardCabinet.bookmark ? 'bg-ochreLight border-ochre/50 text-ochre' : 'bg-parchment border-borderwarm text-ink hover:border-ochre hover:text-ochre'}"><i data-lucide="star" class="w-3.5 h-3.5 ${state.cardCabinet.bookmark ? 'fill-current' : ''}"></i>${state.cardCabinet.bookmark ? 'В обраному' : 'В обране'}</button>
+                <button id="open-myheritage-btn" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-parchment border border-borderwarm text-ink text-xs font-semibold hover:border-sage hover:text-sage transition-colors"><i data-lucide="git-branch" class="w-3.5 h-3.5 text-sage"></i>В MyHeritage / GEDCOM</button>
                 <button id="open-report-error-btn" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-parchment border border-borderwarm text-ink text-xs font-semibold hover:border-burgundy hover:text-burgundy transition-colors"><i data-lucide="flag" class="w-3.5 h-3.5 text-burgundy"></i>Знайшли помилку?</button>
                 <button id="copy-person-cite" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy/90 transition-colors"><i data-lucide="share-2" class="w-3.5 h-3.5"></i>Поділитися</button>
               </div>
+            </div>
+            <div class="px-5 sm:px-7 py-2.5 border-t border-borderwarm/70 bg-parchment/45 flex flex-wrap items-center gap-2">
+              <span class="text-[11px] font-semibold uppercase tracking-wide text-muted mr-1">Моє дерево:</span>
+              ${TREE_STATUSES.map(ts => {
+                const isAct = (state.cardCabinet.bookmark?.tree_status || '') === ts.key;
+                return `<button type="button" data-tree-st="${ts.key}" class="person-tree-status-btn inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11.5px] font-semibold transition-colors ${isAct ? ts.active : 'bg-white border-borderwarm text-ink hover:border-burgundy'}">${esc(ts.label)}</button>`;
+              }).join('')}
+              ${!state.auth.user ? '<span class="text-[11px] text-muted ml-auto">Увійдіть через Google, щоб зберігати статус</span>' : ''}
             </div>
           </section>
           <nav class="bg-white rounded-xl border border-borderwarm px-2 flex overflow-x-auto">
@@ -2375,6 +2409,9 @@
               <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i>Назад
             </button>
             <div class="flex flex-wrap items-center gap-2">
+              <button type="button" id="ev-myheritage-btn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-parchment border border-borderwarm text-xs font-semibold text-ink hover:border-sage hover:text-sage transition-colors">
+                <i data-lucide="git-branch" class="w-3.5 h-3.5 text-sage"></i>В MyHeritage
+              </button>
               <button type="button" id="ev-copy-link-btn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy/90 transition-colors">
                 <i data-lucide="share-2" class="w-3.5 h-3.5"></i>Поділитися
               </button>
@@ -2461,6 +2498,7 @@
         if (window.history.length > 1) window.history.back();
         else navigate(state.prevRoute || 'home');
       });
+      document.getElementById('ev-myheritage-btn')?.addEventListener('click', openEventMyHeritageModal);
       document.getElementById('ev-copy-link-btn')?.addEventListener('click', () => {
         const ctx = buildEventShareCtx();
         if (ctx) openShareModal(ctx);
@@ -2615,6 +2653,601 @@
         filename: `kamianka_library_${it.id}`
       };
     }
+
+
+    // ==================== ПЕРЕНЕСЕННЯ В MYHERITAGE ТА ЕКСПОРТ GEDCOM 5.5.1 ====================
+    const GEDCOM_MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+
+    function toGedcomDate(raw) {
+      const s = String(raw || '').trim();
+      if (!s) return '';
+      let m = s.match(/^(\d{1,2})[.\/-](\d{1,2})[.\/-](\d{4})/);
+      if (m) {
+        const d = parseInt(m[1], 10);
+        const mo = parseInt(m[2], 10);
+        const y = m[3];
+        if (mo >= 1 && mo <= 12) return `${d} ${GEDCOM_MONTHS[mo - 1]} ${y}`;
+      }
+      m = s.match(/^(\d{4})[.\/-](\d{1,2})[.\/-](\d{1,2})/);
+      if (m) {
+        const y = m[1];
+        const mo = parseInt(m[2], 10);
+        const d = parseInt(m[3], 10);
+        if (mo >= 1 && mo <= 12) return `${d} ${GEDCOM_MONTHS[mo - 1]} ${y}`;
+      }
+      m = s.match(/(\d{4})/);
+      return m ? m[1] : s;
+    }
+
+    function formatPlaceForMyHeritage(village) {
+      const v = String(village || '').trim();
+      if (!v) return "Кам'янка Волоська, Жовківський повіт, Галичина, Україна";
+      if (v.toLowerCase().includes("кам'янка") || v.toLowerCase().includes("кам’янка")) {
+        return `${v}, Жовківський повіт, Галичина, Україна`;
+      }
+      return `${v}, Кам'янка Волоська, Жовківський повіт, Галичина, Україна`;
+    }
+
+    function gedLine(level, tag, val) {
+      const text = String(val == null ? '' : val).replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+      if (!text) return `${level} ${tag}`;
+      const lines = text.split('\n');
+      const out = [];
+      lines.forEach((ln, idx) => {
+        const chunks = [];
+        let rem = ln;
+        while (rem.length > 200) {
+          chunks.push(rem.slice(0, 200));
+          rem = rem.slice(200);
+        }
+        chunks.push(rem);
+        chunks.forEach((ch, cIdx) => {
+          if (idx === 0 && cIdx === 0) out.push(`${level} ${tag} ${ch}`);
+          else if (cIdx === 0) out.push(`${level + 1} CONT ${ch}`);
+          else out.push(`${level + 1} CONC ${ch}`);
+        });
+      });
+      return out.join('\n');
+    }
+
+    function buildPersonSourceNote(pd) {
+      const { display = {}, birth: b, marriages = [], deaths = [], graves = [], children = [] } = pd || {};
+      const lines = [];
+      const fullName = [display.name, display.surname, display.patronymic].filter(Boolean).join(' ');
+      lines.push(`Джерело: Генеалогічний портал Кам'янка Волоська (kamiankavoloska.org)`);
+      if (fullName) lines.push(`Особа: ${fullName}`);
+      if (display.village) lines.push(`Населений пункт: ${display.village}${display.house ? `, буд. №${display.house}` : ''}`);
+      if (b) {
+        lines.push(`Народження: ${b.birth_date || b.year || '—'} (Кн. ${b.book || '—'}${b.page ? `, стор. ${b.page}` : ''}, Код #${b.id})`);
+        const father = [b.father_name, toMaleSurname(b.surname || '')].filter(Boolean).join(' ');
+        const mother = [b.mother_name, b.mother_maiden ? `(з дому ${b.mother_maiden})` : ''].filter(Boolean).join(' ');
+        if (father || mother) lines.push(`Батьки: ${father || '—'} та ${mother || '—'}`);
+        const gpPat = [b.ff_name, b.fm_name, b.fm_maiden ? `(${b.fm_maiden})` : ''].filter(Boolean).join(' ');
+        const gpMat = [b.mf_name, b.mm_name, b.mm_maiden ? `(${b.mm_maiden})` : ''].filter(Boolean).join(' ');
+        if (gpPat) lines.push(`Дід і баба по батькові: ${gpPat}`);
+        if (gpMat) lines.push(`Дід і баба по матері: ${gpMat}`);
+        if (b.scan_url) lines.push(`Скан народження: ${b.scan_url}`);
+      }
+      marriages.forEach((m, idx) => {
+        lines.push(`Шлюб${marriages.length > 1 ? ` #${idx + 1}` : ''}: ${m.marriage_date || m.year || '—'} — ${m.groom_name || ''} ${m.groom_surname || ''} + ${m.bride_name || ''} ${m.bride_surname || ''} (Кн. ${m.book || '—'}${m.page ? `, стор. ${m.page}` : ''}, ID #${m.id})`);
+        if (m.witnesses) lines.push(`Свідки шлюбу: ${m.witnesses}`);
+        if (m.scan_url) lines.push(`Скан шлюбу: ${m.scan_url}`);
+      });
+      if (children.length) {
+        lines.push(`Діти (${children.length}): ${children.map(c => `${c.name || ''} ${c.surname || ''} (${c.year || '?'})`).join('; ')}`);
+      }
+      deaths.forEach(d => {
+        lines.push(`Смерть: ${d.death_date || d.year || '—'}${d.age ? `, вік: ${d.age}` : ''} (Кн. ${d.book || '—'}${d.page ? `, стор. ${d.page}` : ''}, ID #${d.id})`);
+        if (d.scan_url) lines.push(`Скан смерті: ${d.scan_url}`);
+      });
+      graves.forEach(g => {
+        lines.push(`Пам'ятник (${g.cemetery || 'цвинтар'}): ${g.birth_date || '?'} — ${g.death_date || '?'}${g.photo_url ? ` (${g.photo_url})` : ''}`);
+      });
+      const cardId = b ? b.id : (pd.entryId || '');
+      const cardUrl = b ? `https://kamiankavoloska.org/s/person/${encodeURIComponent(b.id)}` : window.location.href;
+      if (cardId) lines.push(`Посилання на картку: ${cardUrl}`);
+      return lines.join('\n');
+    }
+
+    function buildGedcom551(pd, includeFamily = true) {
+      const { display = {}, birth: b, marriages = [], deaths = [], graves = [], children = [] } = pd || {};
+      const lines = [
+        '0 HEAD',
+        '1 SOUR KAMIANKAVOLOSKA',
+        '2 NAME Портал Кам\'янка Волоська',
+        '2 VERS 1.0',
+        '2 CORP kamiankavoloska.org',
+        '1 GEDC',
+        '2 VERS 5.5.1',
+        '2 FORM LINEAGE-LINKED',
+        '1 CHAR UTF-8',
+        `1 DATE ${toGedcomDate(new Date().toISOString().slice(0, 10))}`
+      ];
+
+      let nextIndi = 1;
+      let nextFam = 1;
+      const newIndiId = () => `@I${nextIndi++}@`;
+      const newFamId = () => `@F${nextFam++}@`;
+
+      const mainId = newIndiId();
+      const famcIds = [];
+      const famsIds = [];
+      const extraIndis = [];
+      const fams = [];
+
+      // Батьки (якщо є запис про народження)
+      if (includeFamily && b && (b.father_name || b.mother_name || b.mother_maiden)) {
+        const fId = newFamId();
+        famcIds.push(fId);
+        let husbId = '', wifeId = '';
+        if (b.father_name) {
+          husbId = newIndiId();
+          const fSur = toMaleSurname(b.surname || '');
+          extraIndis.push([
+            `0 ${husbId} INDI`,
+            `1 NAME ${b.father_name} /${fSur}/`,
+            `2 GIVN ${b.father_name}`,
+            fSur ? `2 SURN ${fSur}` : '',
+            '1 SEX M',
+            `1 FAMS ${fId}`
+          ].filter(Boolean).join('\n'));
+        }
+        if (b.mother_name || b.mother_maiden) {
+          wifeId = newIndiId();
+          const mNam = b.mother_name || '?';
+          const mSur = b.mother_maiden || '';
+          extraIndis.push([
+            `0 ${wifeId} INDI`,
+            `1 NAME ${mNam} /${mSur}/`,
+            `2 GIVN ${mNam}`,
+            mSur ? `2 SURN ${mSur}` : '',
+            '1 SEX F',
+            `1 FAMS ${fId}`
+          ].filter(Boolean).join('\n'));
+        }
+        fams.push([
+          `0 ${fId} FAM`,
+          husbId ? `1 HUSB ${husbId}` : '',
+          wifeId ? `1 WIFE ${wifeId}` : '',
+          `1 CHIL ${mainId}`
+        ].filter(Boolean).join('\n'));
+      }
+
+      // Шлюби та діти
+      const isMainBride = (pd.role === 'bride') || (marriages[0] && b && String(marriages[0].bride_birth_id) === String(b.id));
+      const mainSex = isMainBride ? 'F' : ((pd.role === 'groom' || (marriages[0] && b && String(marriages[0].groom_birth_id) === String(b.id))) ? 'M' : '');
+
+      if (includeFamily && (marriages.length || children.length)) {
+        const mList = marriages.length ? marriages : [null];
+        mList.forEach((m, idx) => {
+          const fId = newFamId();
+          famsIds.push(fId);
+          let spouseId = '';
+          let mainIsWife = isMainBride;
+          if (m) {
+            const byIdWife = b && String(m.bride_birth_id) === String(b.id);
+            const byIdHusb = b && String(m.groom_birth_id) === String(b.id);
+            if (byIdWife) mainIsWife = true;
+            else if (byIdHusb) mainIsWife = false;
+            const spName = mainIsWife ? (m.groom_name || '?') : (m.bride_name || '?');
+            const spSur = mainIsWife ? (m.groom_surname || '') : (m.bride_surname || '');
+            const spSex = mainIsWife ? 'M' : 'F';
+            spouseId = newIndiId();
+            extraIndis.push([
+              `0 ${spouseId} INDI`,
+              `1 NAME ${spName} /${spSur}/`,
+              `2 GIVN ${spName}`,
+              spSur ? `2 SURN ${spSur}` : '',
+              `1 SEX ${spSex}`,
+              `1 FAMS ${fId}`
+            ].filter(Boolean).join('\n'));
+          }
+          const famLines = [
+            `0 ${fId} FAM`,
+            mainIsWife ? (spouseId ? `1 HUSB ${spouseId}` : '') : `1 HUSB ${mainId}`,
+            mainIsWife ? `1 WIFE ${mainId}` : (spouseId ? `1 WIFE ${spouseId}` : '')
+          ].filter(Boolean);
+          if (m) {
+            famLines.push('1 MARR');
+            const md = toGedcomDate(m.marriage_date || m.year);
+            if (md) famLines.push(`2 DATE ${md}`);
+            famLines.push(`2 PLAC ${formatPlaceForMyHeritage(m.groom_village || m.bride_village || display.village)}`);
+            if (m.witnesses) famLines.push(gedLine(2, 'NOTE', `Свідки: ${m.witnesses}`));
+          }
+          if (idx === 0 && children.length) {
+            children.forEach(ch => {
+              const chId = newIndiId();
+              const chB = toGedcomDate(ch.birth_date || ch.year);
+              extraIndis.push([
+                `0 ${chId} INDI`,
+                `1 NAME ${ch.name || '?'} /${ch.surname || ''}/`,
+                ch.name ? `2 GIVN ${ch.name}` : '',
+                ch.surname ? `2 SURN ${ch.surname}` : '',
+                chB ? `1 BIRT\n2 DATE ${chB}\n2 PLAC ${formatPlaceForMyHeritage(ch.village || display.village)}` : '',
+                `1 FAMC ${fId}`
+              ].filter(Boolean).join('\n'));
+              famLines.push(`1 CHIL ${chId}`);
+            });
+          }
+          fams.push(famLines.join('\n'));
+        });
+      }
+
+      // Головна особа
+      const mainLines = [
+        `0 ${mainId} INDI`,
+        `1 NAME ${display.name || '?'} /${display.surname || ''}/`,
+        display.name ? `2 GIVN ${display.name}` : '',
+        display.surname ? `2 SURN ${display.surname}` : '',
+        mainSex ? `1 SEX ${mainSex}` : ''
+      ].filter(Boolean);
+
+      if (b || display.birthDate) {
+        const bd = toGedcomDate(b?.birth_date || b?.year || display.birthDate);
+        mainLines.push('1 BIRT');
+        if (bd) mainLines.push(`2 DATE ${bd}`);
+        mainLines.push(`2 PLAC ${formatPlaceForMyHeritage(b?.village || display.village)}`);
+      }
+      if (deaths.length || display.deathDate) {
+        const d0 = deaths[0];
+        const dd = toGedcomDate(d0?.death_date || d0?.year || display.deathDate);
+        mainLines.push('1 DEAT');
+        if (dd) mainLines.push(`2 DATE ${dd}`);
+        mainLines.push(`2 PLAC ${formatPlaceForMyHeritage(d0?.village || display.village)}`);
+      }
+      if (graves.length) {
+        const g0 = graves[0];
+        mainLines.push('1 BURI');
+        mainLines.push(`2 PLAC ${formatPlaceForMyHeritage(g0.cemetery || display.village)}`);
+      }
+      famcIds.forEach(fid => mainLines.push(`1 FAMC ${fid}`));
+      famsIds.forEach(fid => mainLines.push(`1 FAMS ${fid}`));
+      mainLines.push(gedLine(1, 'NOTE', buildPersonSourceNote(pd)));
+      mainLines.push('1 SOUR @S1@');
+
+      lines.push(mainLines.join('\n'));
+      extraIndis.forEach(x => lines.push(x));
+      fams.forEach(x => lines.push(x));
+      lines.push([
+        '0 @S1@ SOUR',
+        "1 TITL Генеалогічний портал Кам'янка Волоська (kamiankavoloska.org)",
+        '1 AUTH kamiankavoloska.org',
+        `1 NOTE ${b ? `https://kamiankavoloska.org/s/person/${encodeURIComponent(b.id)}` : 'https://kamiankavoloska.org'}`
+      ].join('\n'));
+      lines.push('0 TRLR');
+      return lines.join('\n') + '\n';
+    }
+
+    let activeMhTab = 'copy';
+    let activeMhMode = 'person';
+
+    function buildEventMyHeritagePayload(evData) {
+      const type = evData.type;
+      const r = evData.record || {};
+      const ex = evData.extra || {};
+      const getEx = (...keys) => {
+        for (const k of keys) {
+          for (const [ek, ev] of Object.entries(ex)) {
+            if (ek.toLowerCase().includes(k.toLowerCase()) && String(ev || '').trim()) return String(ev).trim();
+          }
+        }
+        return '';
+      };
+      const evUrl = `https://kamiankavoloska.org/s/event/${encodeURIComponent(type)}/${encodeURIComponent(r.id)}`;
+      const rows = [];
+      const noteLines = ["Джерело: Генеалогічний портал Кам'янка Волоська (kamiankavoloska.org)"];
+
+      if (type === 'birth') {
+        const fullName = `${r.name || ''} ${r.surname || ''}`.trim();
+        const bGed = toGedcomDate(r.birth_date || r.year);
+        const bapRaw = getEx('хрещ', 'bapt');
+        const bapGed = bapRaw ? toGedcomDate(bapRaw) : '';
+        const place = formatPlaceForMyHeritage(r.village);
+        const godparents = getEx('хресн', 'кум');
+        rows.push({ label: 'Тип події в MyHeritage', val: 'Народження (Birth)' });
+        if (bGed) rows.push({ label: 'Дата народження (формат MyHeritage)', val: bGed, hint: r.birth_date && r.birth_date !== bGed ? `Оригінал: ${r.birth_date}` : '' });
+        if (bapGed) rows.push({ label: 'Дата хрещення', val: bapGed, hint: bapRaw !== bapGed ? `Оригінал: ${bapRaw}` : '' });
+        rows.push({ label: 'Місце народження', val: place, hint: r.house ? `Будинок №${r.house}` : '' });
+        if (fullName) rows.push({ label: "Ім'я та прізвище дитини", val: fullName });
+
+        noteLines.push(`Подія: Народження — ${fullName || '#' + r.id}`);
+        if (r.birth_date || r.year) noteLines.push(`Дата народження: ${r.birth_date || r.year}`);
+        if (bapRaw) noteLines.push(`Дата хрещення: ${bapRaw}`);
+        if (r.village) noteLines.push(`Місце: ${r.village}${r.house ? `, буд. №${r.house}` : ''}`);
+        const father = [r.father_name, toMaleSurname(r.surname || '')].filter(Boolean).join(' ');
+        const mother = [r.mother_name, r.mother_maiden ? `(з дому ${r.mother_maiden})` : ''].filter(Boolean).join(' ');
+        if (father || mother) noteLines.push(`Батьки: ${father || '—'} та ${mother || '—'}`);
+        if (godparents) noteLines.push(`Хресні батьки: ${godparents}`);
+        if (r.note) noteLines.push(`Примітка: ${r.note}`);
+      } else if (type === 'marriage') {
+        const groom = `${r.groom_name || ''} ${r.groom_surname || ''}`.trim();
+        const bride = `${r.bride_name || ''} ${r.bride_surname || ''}`.trim();
+        const mGed = toGedcomDate(r.marriage_date || r.year);
+        const place = formatPlaceForMyHeritage(r.groom_village || r.bride_village);
+        rows.push({ label: 'Тип події в MyHeritage', val: 'Шлюб (Marriage)' });
+        if (mGed) rows.push({ label: 'Дата шлюбу (формат MyHeritage)', val: mGed, hint: r.marriage_date && r.marriage_date !== mGed ? `Оригінал: ${r.marriage_date}` : '' });
+        rows.push({ label: 'Місце шлюбу', val: place });
+        if (groom) rows.push({ label: 'Наречений', val: groom, hint: [r.groom_age ? `вік ${r.groom_age}` : '', r.groom_village || ''].filter(Boolean).join(' · ') });
+        if (bride) rows.push({ label: 'Наречена', val: bride, hint: [r.bride_age ? `вік ${r.bride_age}` : '', r.bride_village || ''].filter(Boolean).join(' · ') });
+        if (r.witnesses) rows.push({ label: 'Свідки', val: r.witnesses });
+
+        noteLines.push(`Подія: Шлюб — ${groom} + ${bride}`);
+        if (r.marriage_date || r.year) noteLines.push(`Дата шлюбу: ${r.marriage_date || r.year}`);
+        if (groom) noteLines.push(`Наречений: ${groom}${r.groom_age ? `, вік: ${r.groom_age}` : ''}${r.groom_village ? `, ${r.groom_village}` : ''}${r.groom_house ? `, буд. №${r.groom_house}` : ''}`);
+        if (r.groom_father_name || r.groom_mother_name) noteLines.push(`Батьки нареченого: ${r.groom_father_name || '—'} та ${r.groom_mother_name || '—'}${r.groom_mother_maiden ? ` (з дому ${r.groom_mother_maiden})` : ''}`);
+        if (bride) noteLines.push(`Наречена: ${bride}${r.bride_age ? `, вік: ${r.bride_age}` : ''}${r.bride_village ? `, ${r.bride_village}` : ''}${r.bride_house ? `, буд. №${r.bride_house}` : ''}`);
+        if (r.bride_father_name || r.bride_mother_name) noteLines.push(`Батьки нареченої: ${r.bride_father_name || '—'} та ${r.bride_mother_name || '—'}${r.bride_mother_maiden ? ` (з дому ${r.bride_mother_maiden})` : ''}`);
+        if (r.witnesses) noteLines.push(`Свідки: ${r.witnesses}`);
+        if (r.note) noteLines.push(`Примітка: ${r.note}`);
+      } else {
+        const fullName = `${r.name || ''} ${r.surname || ''}`.trim();
+        const dGed = toGedcomDate(r.death_date || r.year);
+        const place = formatPlaceForMyHeritage(r.village);
+        rows.push({ label: 'Тип події в MyHeritage', val: 'Смерть (Death)' });
+        if (dGed) rows.push({ label: 'Дата смерті (формат MyHeritage)', val: dGed, hint: r.death_date && r.death_date !== dGed ? `Оригінал: ${r.death_date}` : '' });
+        rows.push({ label: 'Місце смерті', val: place, hint: r.house ? `Будинок №${r.house}` : '' });
+        if (r.age) rows.push({ label: 'Вік на момент смерті', val: r.age });
+        if (fullName) rows.push({ label: 'Особа', val: fullName });
+
+        noteLines.push(`Подія: Смерть — ${fullName || '#' + r.id}`);
+        if (r.death_date || r.year) noteLines.push(`Дата смерті: ${r.death_date || r.year}`);
+        if (r.age) noteLines.push(`Вік: ${r.age}`);
+        if (r.village) noteLines.push(`Місце: ${r.village}${r.house ? `, буд. №${r.house}` : ''}`);
+        if (r.note) noteLines.push(`Примітка: ${r.note}`);
+      }
+
+      if (r.book || r.page || r.id) noteLines.push(`Архівний запис: Кн. ${r.book || '—'}${r.page ? `, стор. ${r.page}` : ''} · Код #${r.id}`);
+      if (r.scan_url) noteLines.push(`Скан метрики: ${r.scan_url}`);
+      noteLines.push(`Картка події: ${evUrl}`);
+      return { rows, note: noteLines.join('\n') };
+    }
+
+    function renderEventMyHeritageBody() {
+      const body = document.getElementById('mh-body');
+      const d = state.eventData;
+      if (!body || !d || !d.record) return;
+      const { rows, note } = buildEventMyHeritagePayload(d);
+      body.innerHTML = `
+        <p class="text-xs text-muted leading-relaxed">Якщо особа вже є у вашому дереві на <strong>MyHeritage</strong>, відкрийте її картку → <em>Додати факт / подію</em> і скопіюйте поля нижче по одному кліку. Дати вже у форматі MyHeritage (<code class="font-mono text-[11px]">DD MMM YYYY</code>).</p>
+        <div class="space-y-2">
+          ${rows.map((r, i) => `
+            <div class="flex items-center justify-between gap-2 rounded-xl border border-borderwarm bg-parchment/50 px-3.5 py-2.5">
+              <div class="min-w-0">
+                <p class="text-[10.5px] font-semibold uppercase tracking-wide text-muted">${esc(r.label)}</p>
+                <p class="text-sm font-semibold text-ink break-words">${esc(r.val)}</p>
+                ${r.hint ? `<p class="text-[11px] text-muted">${esc(r.hint)}</p>` : ''}
+              </div>
+              <button type="button" data-mh-copy="${i}" class="mh-copy-field-btn shrink-0 px-3 py-1.5 rounded-lg bg-white border border-borderwarm text-xs font-semibold text-ink hover:border-burgundy hover:text-burgundy transition-colors">Копіювати</button>
+            </div>
+          `).join('')}
+        </div>
+        <div class="space-y-1.5 pt-1">
+          <div class="flex items-center justify-between gap-2">
+            <label class="text-[11px] font-semibold uppercase tracking-wide text-muted">Готова нотатка / Джерело для події в MyHeritage</label>
+            <button type="button" id="mh-copy-note-btn" class="px-3 py-1 rounded-lg bg-burgundy text-white text-xs font-semibold hover:bg-burgundy/90">Копіювати нотатку</button>
+          </div>
+          <textarea id="mh-note-preview" readonly rows="6" class="w-full px-3 py-2 rounded-xl border border-borderwarm bg-ivory/60 text-xs font-mono text-ink leading-relaxed focus:outline-none">${esc(note)}</textarea>
+        </div>
+      `;
+      body.querySelectorAll('.mh-copy-field-btn').forEach(btn => btn.addEventListener('click', async () => {
+        const item = rows[Number(btn.dataset.mhCopy)];
+        if (!item) return;
+        await navigator.clipboard.writeText(item.val).catch(() => {});
+        btn.textContent = '✓ Скопійовано';
+        btn.classList.add('border-sage', 'text-sage');
+        setTimeout(() => { btn.textContent = 'Копіювати'; btn.classList.remove('border-sage', 'text-sage'); }, 1500);
+      }));
+      document.getElementById('mh-copy-note-btn')?.addEventListener('click', async () => {
+        await navigator.clipboard.writeText(note).catch(() => {});
+        showToast('Нотатку події з джерелом та сканом скопійовано!');
+      });
+      lucide.createIcons();
+    }
+
+    function openEventMyHeritageModal() {
+      const d = state.eventData;
+      if (!d || !d.record) return;
+      activeMhMode = 'event';
+      const r = d.record;
+      const typeNames = { birth: 'Народження', marriage: 'Шлюб', death: 'Смерть' };
+      const title = d.type === 'marriage'
+        ? `${r.groom_name || ''} ${r.groom_surname || ''} + ${r.bride_name || ''} ${r.bride_surname || ''}`.trim()
+        : `${r.name || ''} ${r.surname || ''}`.trim();
+      const sub = document.getElementById('mh-person-subtitle');
+      if (sub) sub.textContent = `${typeNames[d.type] || 'Подія'} #${r.id} · ${title}`;
+      document.getElementById('mh-tabs-bar')?.classList.add('hidden');
+      const modal = document.getElementById('myheritage-modal');
+      if (!modal) return;
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      renderEventMyHeritageBody();
+    }
+
+    function renderMyHeritageModalBody() {
+      const body = document.getElementById('mh-body');
+      const pd = state.personData;
+      if (!body || !pd || !pd.display) return;
+      const { display, birth: b, marriages = [], deaths = [], children = [] } = pd;
+
+      document.querySelectorAll('.mh-tab-btn').forEach(btn => {
+        const on = btn.dataset.mhtab === activeMhTab;
+        btn.classList.toggle('border-burgundy', on);
+        btn.classList.toggle('text-burgundy', on);
+        btn.classList.toggle('border-transparent', !on);
+        btn.classList.toggle('text-muted', !on);
+      });
+
+      if (activeMhTab === 'copy') {
+        const bGed = toGedcomDate(b?.birth_date || b?.year || display.birthDate);
+        const dGed = toGedcomDate(deaths[0]?.death_date || deaths[0]?.year || display.deathDate);
+        const m0 = marriages[0];
+        const mGed = m0 ? toGedcomDate(m0.marriage_date || m0.year) : '';
+        const placeStr = formatPlaceForMyHeritage(b?.village || display.village);
+        const rows = [
+          { label: "Ім'я", val: display.name || '' },
+          { label: 'Прізвище', val: display.surname || '' },
+          { label: 'Дата народження (формат MyHeritage)', val: bGed, hint: b?.birth_date && b.birth_date !== bGed ? `Оригінал: ${b.birth_date}` : '' },
+          { label: 'Місце народження', val: placeStr },
+          m0 ? { label: 'Дата шлюбу', val: mGed, hint: `${m0.groom_name || ''} ${m0.groom_surname || ''} + ${m0.bride_name || ''} ${m0.bride_surname || ''}` } : null,
+          dGed ? { label: 'Дата смерті', val: dGed, hint: deaths[0]?.age ? `Вік: ${deaths[0].age}` : '' } : null
+        ].filter(r => r && r.val);
+
+        const sourceNote = buildPersonSourceNote(pd);
+        body.innerHTML = `
+          <p class="text-xs text-muted leading-relaxed">Відкрийте своє дерево в <strong>MyHeritage</strong> у сусідній вкладці та натисніть «Додати особу». Копіюйте поля нижче по одному кліку — дати вже у форматі MyHeritage (<code class="font-mono text-[11px]">DD MMM YYYY</code>).</p>
+          <div class="space-y-2">
+            ${rows.map((r, i) => `
+              <div class="flex items-center justify-between gap-2 rounded-xl border border-borderwarm bg-parchment/50 px-3.5 py-2.5">
+                <div class="min-w-0">
+                  <p class="text-[10.5px] font-semibold uppercase tracking-wide text-muted">${esc(r.label)}</p>
+                  <p class="text-sm font-semibold text-ink break-words">${esc(r.val)}</p>
+                  ${r.hint ? `<p class="text-[11px] text-muted">${esc(r.hint)}</p>` : ''}
+                </div>
+                <button type="button" data-mh-copy="${i}" class="mh-copy-field-btn shrink-0 px-3 py-1.5 rounded-lg bg-white border border-borderwarm text-xs font-semibold text-ink hover:border-burgundy hover:text-burgundy transition-colors">Копіювати</button>
+              </div>
+            `).join('')}
+          </div>
+          <div class="space-y-1.5 pt-1">
+            <div class="flex items-center justify-between gap-2">
+              <label class="text-[11px] font-semibold uppercase tracking-wide text-muted">Готова нотатка / Джерело (для розділу «Біографія» або «Джерела»)</label>
+              <button type="button" id="mh-copy-note-btn" class="px-3 py-1 rounded-lg bg-burgundy text-white text-xs font-semibold hover:bg-burgundy/90">Копіювати нотатку</button>
+            </div>
+            <textarea id="mh-note-preview" readonly rows="6" class="w-full px-3 py-2 rounded-xl border border-borderwarm bg-ivory/60 text-xs font-mono text-ink leading-relaxed focus:outline-none">${esc(sourceNote)}</textarea>
+          </div>
+        `;
+        body.querySelectorAll('.mh-copy-field-btn').forEach(btn => btn.addEventListener('click', async () => {
+          const item = rows[Number(btn.dataset.mhCopy)];
+          if (!item) return;
+          await navigator.clipboard.writeText(item.val).catch(() => {});
+          btn.textContent = '✓ Скопійовано';
+          btn.classList.add('border-sage', 'text-sage');
+          setTimeout(() => { btn.textContent = 'Копіювати'; btn.classList.remove('border-sage', 'text-sage'); }, 1500);
+        }));
+        document.getElementById('mh-copy-note-btn')?.addEventListener('click', async () => {
+          await navigator.clipboard.writeText(sourceNote).catch(() => {});
+          showToast('Нотатку з джерелами та сканами скопійовано!');
+        });
+      } else {
+        const relCount = (b && (b.father_name || b.mother_name) ? 1 : 0) + marriages.length + children.length;
+        body.innerHTML = `
+          <div class="rounded-xl border border-borderwarm bg-parchment/55 p-4 space-y-2">
+            <p class="text-sm font-semibold text-ink">Стандартний файл GEDCOM 5.5.1 (UTF-8)</p>
+            <p class="text-xs text-muted leading-relaxed">Підходить для імпорту в <strong>MyHeritage Family Tree Builder</strong> (меню <em>Файл → Імпортувати GEDCOM</em>), <strong>Gramps</strong>, <strong>Family Tree Maker</strong>, <strong>RootsMagic</strong> та <strong>Ahnenblatt</strong>. Містить дати, місця, родинні зв’язки та повні посилання на архівні скани.</p>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <button type="button" id="mh-dl-ged-single" class="text-left p-4 rounded-2xl border border-borderwarm bg-white hover:border-burgundy transition-colors space-y-1.5">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-sm font-bold text-ink">Лише ця особа</span>
+                <span class="px-2 py-0.5 rounded-full bg-ivory text-[10.5px] font-mono font-semibold text-muted">.ged</span>
+              </div>
+              <p class="text-xs text-muted">1 запис INDI з датами народження, смерті, поховання та повною нотаткою джерел.</p>
+            </button>
+            <button type="button" id="mh-dl-ged-family" class="text-left p-4 rounded-2xl border border-sage/50 bg-sageLight/25 hover:border-sage transition-colors space-y-1.5">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-sm font-bold text-ink">Особа + найближча родина</span>
+                <span class="px-2 py-0.5 rounded-full bg-sageLight text-[10.5px] font-mono font-semibold text-sage">.ged</span>
+              </div>
+              <p class="text-xs text-muted">Включає батьків, подружжя (${marriages.length}) та дітей (${children.length}) зі сформованими сім’ями FAM.${relCount ? '' : ' (Додаткових родичів у картці не знайдено.)'}</p>
+            </button>
+          </div>
+          <p class="text-[11.5px] text-muted">Порада для веб-версії MyHeritage: якщо ви хочете додати 1 особу в уже існуюче дерево онлайн (а не створювати нове дерево з GEDCOM), скористайтесь першою вкладкою <strong>«Швидке перенесення у веб-MyHeritage»</strong>.</p>
+        `;
+        const dlGed = (withFam) => {
+          const content = buildGedcom551(pd, withFam);
+          const slug = `${display.surname || 'person'}_${display.name || ''}`.replace(/[^a-zA-Zа-яА-ЯіІїЇєЄґҐ0-9]+/g, '_').replace(/^_|_$/g, '');
+          const blob = new Blob([content], { type: 'text/plain;charset=utf-8;' });
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(blob);
+          a.download = `kamiankavoloska_${slug || 'record'}${withFam ? '_family' : ''}.ged`;
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+          showToast('Файл GEDCOM (.ged) завантажено!');
+        };
+        document.getElementById('mh-dl-ged-single')?.addEventListener('click', () => dlGed(false));
+        document.getElementById('mh-dl-ged-family')?.addEventListener('click', () => dlGed(true));
+      }
+      lucide.createIcons();
+    }
+
+    function openMyHeritageModal() {
+      const pd = state.personData;
+      if (!pd || !pd.display) return;
+      activeMhMode = 'person';
+      activeMhTab = 'copy';
+      document.getElementById('mh-tabs-bar')?.classList.remove('hidden');
+      const sub = document.getElementById('mh-person-subtitle');
+      if (sub) sub.textContent = `${pd.display.name || ''} ${pd.display.surname || ''} (${pd.display.birthDate || '?'} — ${pd.display.deathDate || '?'})`.trim();
+      const modal = document.getElementById('myheritage-modal');
+      if (!modal) return;
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      renderMyHeritageModalBody();
+    }
+
+    function closeMyHeritageModal() {
+      const modal = document.getElementById('myheritage-modal');
+      if (!modal) return;
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    async function setCurrentPersonTreeStatus(statusKey) {
+      if (!state.auth.user) return openAuthModal();
+      const idn = getCurrentCardIdentity();
+      if (!idn) return;
+      const cur = state.cardCabinet.bookmark?.tree_status || '';
+      const nextStatus = cur === statusKey ? '' : statusKey;
+      try {
+        const res = await apiPost('cabinet/bookmark', { ...idn, treeStatus: nextStatus });
+        state.cardCabinet.bookmark = res.bookmark || null;
+        state.cabinet.loaded = false;
+        showToast(nextStatus ? `Статус збережено: ${TREE_STATUS_MAP[nextStatus]?.label || nextStatus}` : 'Статус для дерева знято');
+        if (state.route === 'person') {
+          document.getElementById('app-root').innerHTML = renderPersonPage();
+          bindPersonEvents();
+          lucide.createIcons();
+        }
+      } catch (err) { showToast('Помилка: ' + err.message); }
+    }
+
+    document.getElementById('mh-close-btn')?.addEventListener('click', closeMyHeritageModal);
+    document.getElementById('mh-done-btn')?.addEventListener('click', closeMyHeritageModal);
+    document.getElementById('myheritage-modal')?.addEventListener('click', e => {
+      if (e.target.id === 'myheritage-modal') closeMyHeritageModal();
+    });
+    document.querySelectorAll('.mh-tab-btn').forEach(btn => btn.addEventListener('click', () => {
+      activeMhTab = btn.dataset.mhtab || 'copy';
+      renderMyHeritageModalBody();
+    }));
+    document.getElementById('mh-mark-intree-btn')?.addEventListener('click', async () => {
+      if (!state.auth.user) { closeMyHeritageModal(); return openAuthModal(); }
+      let payload = null;
+      if (activeMhMode === 'event' && state.eventData?.record) {
+        const d = state.eventData;
+        const r = d.record;
+        const label = d.type === 'marriage'
+          ? `${r.groom_name || ''} ${r.groom_surname || ''} + ${r.bride_name || ''} ${r.bride_surname || ''}`.trim()
+          : `${r.name || ''} ${r.surname || ''}`.trim();
+        const meta = [r.birth_date || r.marriage_date || r.death_date || r.year || '', r.village || r.groom_village || ''].filter(Boolean).join(' · ');
+        payload = { entryType: d.type, entryId: String(r.id), personLabel: label || `#${r.id}`, metaText: meta, treeStatus: 'in_tree' };
+      } else {
+        const idn = getCurrentCardIdentity();
+        if (idn) payload = { ...idn, treeStatus: 'in_tree' };
+      }
+      if (!payload) return;
+      try {
+        const res = await apiPost('cabinet/bookmark', payload);
+        if (activeMhMode === 'person') state.cardCabinet.bookmark = res.bookmark || null;
+        state.cabinet.loaded = false;
+        closeMyHeritageModal();
+        showToast('Позначено як «✓ Додано в дерево»!');
+        if (state.route === 'person') {
+          document.getElementById('app-root').innerHTML = renderPersonPage();
+          bindPersonEvents();
+          lucide.createIcons();
+        }
+      } catch (err) { showToast('Помилка: ' + err.message); }
+    });
 
     function openShareModal(ctx) {
       _shareCtx = ctx;
@@ -3291,7 +3924,7 @@ ${_shareCtx.url}`;
 
       const PAGE_LABELS = {
         home: 'Головна', search: 'Розумний пошук', family: 'Пошук сім’ї', person: 'Картка особи',
-        library: 'Бібліотека', births: 'Реєстр народжень', marriages: 'Реєстр шлюбів',
+        event: 'Картка події', library: 'Бібліотека', births: 'Реєстр народжень', marriages: 'Реєстр шлюбів',
         deaths: 'Реєстр смертей', graves: 'Цвинтарі', villages: 'Села та статистика',
         cabinet: 'Кабінет дослідника', about: 'Про проєкт'
       };
@@ -3299,17 +3932,26 @@ ${_shareCtx.url}`;
       const cf = d.cloudflare || {};
       const showSetup = an.showCfSetup || !cf.configured;
       const totalDev = (d.devices || []).reduce((acc, x) => acc + (x.sessions || 0), 0) || 1;
+      const onlineList = d.onlineList || [];
+      const relTime = (ts) => {
+        if (!ts) return 'щойно';
+        const diffSec = Math.max(0, Math.floor((Date.now() - Date.parse(ts.replace(' ', 'T') + 'Z')) / 1000));
+        if (isNaN(diffSec) || diffSec < 45) return 'щойно';
+        const mins = Math.floor(diffSec / 60);
+        return mins <= 1 ? '1 хв тому' : `${mins} хв тому`;
+      };
 
       return `
         <div class="space-y-5">
           <div class="grid grid-cols-2 lg:grid-cols-5 gap-3">
-            <div class="bg-white rounded-2xl border border-sage/40 p-4 shadow-sm">
-              <div class="flex items-center gap-2 text-xs font-semibold text-sage">
-                <span class="w-2.5 h-2.5 rounded-full bg-sage animate-pulse"></span>Зараз на сайті
+            <button type="button" id="toggle-online-list-btn" class="text-left bg-white rounded-2xl border p-4 shadow-sm transition-colors ${an.showOnlineList ? 'border-sage ring-2 ring-sage/20 bg-sageLight/25' : 'border-sage/40 hover:border-sage'}">
+              <div class="flex items-center justify-between gap-2 text-xs font-semibold text-sage">
+                <span class="inline-flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full bg-sage animate-pulse"></span>Зараз на сайті</span>
+                <span class="text-[10.5px] font-medium">${an.showOnlineList ? 'Сховати ▲' : 'Хто тут? ▼'}</span>
               </div>
               <p class="font-serif text-3xl font-bold text-ink mt-1.5">${fmtNum(d.onlineNow || 0)}</p>
-              <p class="text-[11px] text-muted mt-0.5">активні за останні 5 хв</p>
-            </div>
+              <p class="text-[11px] text-muted mt-0.5">активні за 5 хв · натисніть</p>
+            </button>
             <div class="bg-white rounded-2xl border border-borderwarm p-4 shadow-sm">
               <p class="text-xs font-semibold text-muted">Сьогодні</p>
               <p class="font-serif text-3xl font-bold text-burgundy mt-1.5">${fmtNum(sum.today?.views || 0)}</p>
@@ -3331,6 +3973,57 @@ ${_shareCtx.url}`;
               <p class="text-[11px] text-muted mt-0.5">користувачів · ${fmtNum(d.cabinet?.bookmarks || 0)} обраних · ${fmtNum(d.cabinet?.notes || 0)} нотаток</p>
             </div>
           </div>
+
+          ${an.showOnlineList ? `
+            <div class="bg-white rounded-2xl border border-sage/45 p-5 shadow-sm space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 class="font-serif text-lg font-bold text-ink flex items-center gap-2">
+                    <span class="w-2.5 h-2.5 rounded-full bg-sage animate-pulse"></span>
+                    Хто зараз на сайті (${fmtNum(onlineList.length)})
+                  </h2>
+                  <p class="text-xs text-muted">Авторизовані через Google відображаються з іменем та поштою, інші — як гостьові сесії.</p>
+                </div>
+                <button type="button" id="refresh-online-list-btn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-borderwarm bg-parchment/70 text-xs font-semibold text-ink hover:border-sage hover:text-sage">
+                  <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>Оновити список
+                </button>
+              </div>
+              ${onlineList.length ? `
+                <div class="divide-y divide-borderwarm/60">
+                  ${onlineList.map(u => `
+                    <div class="py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                      <div class="flex items-center gap-3 min-w-0">
+                        ${u.isAuth && u.userPicture
+                          ? `<img src="${esc(u.userPicture)}" alt="" class="w-9 h-9 rounded-full object-cover border border-borderwarm shrink-0" referrerpolicy="no-referrer" />`
+                          : `<div class="w-9 h-9 rounded-full ${u.isAuth ? 'bg-sageLight text-sage' : 'bg-ivory text-muted'} border border-borderwarm flex items-center justify-center text-xs font-bold shrink-0">${u.isAuth ? esc((u.userName || 'К')[0].toUpperCase()) : 'Г'}</div>`
+                        }
+                        <div class="min-w-0">
+                          <div class="flex flex-wrap items-center gap-1.5">
+                            <span class="text-sm font-semibold text-ink truncate">${u.isAuth ? esc(u.userName || 'Користувач Google') : `Гість #${esc(u.shortId || '—')}`}</span>
+                            ${u.isAuth
+                              ? `<span class="px-1.5 py-0.5 rounded-md bg-sageLight text-sage text-[10px] font-semibold">Google</span>`
+                              : `<span class="px-1.5 py-0.5 rounded-md bg-ivory text-muted text-[10px] font-semibold">Гість</span>`
+                            }
+                            ${u.isAuth && u.userEmail ? `<span class="text-xs text-muted truncate">${esc(u.userEmail)}</span>` : ''}
+                          </div>
+                          <p class="text-xs text-muted mt-0.5 truncate">
+                            Зараз дивиться: <strong class="text-ink">${esc(PAGE_LABELS[u.page] || u.page || 'Головна')}</strong>${u.label ? ` · <span class="text-burgundy">${esc(u.label)}</span>` : ''}
+                          </p>
+                        </div>
+                      </div>
+                      <div class="flex flex-wrap items-center gap-1.5 text-[11px] text-muted shrink-0">
+                        ${u.country ? `<span class="px-2 py-0.5 rounded-lg bg-parchment border border-borderwarm/70 font-mono font-semibold text-ink">${esc(u.country)}</span>` : ''}
+                        <span class="px-2 py-0.5 rounded-lg bg-parchment border border-borderwarm/70">${u.device === 'mobile' ? '📱 Смартфон' : '💻 Комп’ютер'}</span>
+                        <span class="px-2 py-0.5 rounded-lg bg-parchment border border-borderwarm/70">${esc(u.referrer || 'Прямі переходи')}</span>
+                        <span class="px-2 py-0.5 rounded-lg bg-ivory text-ink font-medium">${fmtNum(u.views || 1)} перегл.</span>
+                        <span class="text-sage font-semibold ml-1">${relTime(u.lastSeen)}</span>
+                      </div>
+                    </div>
+                  `).join('')}
+                </div>
+              ` : '<p class="text-xs text-muted py-3">Зараз активних відвідувачів за останні 5 хвилин немає.</p>'}
+            </div>
+          ` : ''}
 
           <div class="bg-white rounded-2xl border border-borderwarm p-5 shadow-sm space-y-3">
             <div class="flex flex-wrap items-center justify-between gap-2">
@@ -3807,6 +4500,16 @@ ${_shareCtx.url}`;
           else loadAdminAnalytics();
         }
       }));
+      document.getElementById('toggle-online-list-btn')?.addEventListener('click', () => {
+        state.admin.analytics.showOnlineList = !state.admin.analytics.showOnlineList;
+        document.getElementById('app-root').innerHTML = renderAdminPage();
+        bindAdminEvents();
+        lucide.createIcons();
+        initAdminAnalyticsChart();
+      });
+      document.getElementById('refresh-online-list-btn')?.addEventListener('click', () => {
+        loadAdminAnalytics();
+      });
       document.querySelectorAll('.an-days-btn').forEach(btn => btn.addEventListener('click', () => {
         state.admin.analytics.days = Number(btn.dataset.anDays) || 30;
         loadAdminAnalytics();
@@ -3928,6 +4631,13 @@ ${_shareCtx.url}`;
 
     // ==================== АВТОРИЗАЦІЯ (GOOGLE) ТА КАБІНЕТ ДОСЛІДНИКА ====================
     const CABINET_TAGS = ['Лінія батька', 'Лінія матері', 'Рідня / свідки', 'Перевірити', 'Інше'];
+    const TREE_STATUSES = [
+      { key: 'to_add', label: 'Додати в дерево', badge: 'bg-ochreLight text-ochre border-ochre/45', active: 'bg-ochre text-white border-ochre' },
+      { key: 'in_tree', label: '✓ Додано в дерево', badge: 'bg-sageLight text-sage border-sage/45', active: 'bg-sage text-white border-sage' },
+      { key: 'verify', label: 'Потребує перевірки', badge: 'bg-burgundyLight text-burgundy border-burgundy/40', active: 'bg-burgundy text-white border-burgundy' },
+      { key: 'not_mine', label: 'Не моя лінія', badge: 'bg-ivory text-muted border-borderwarm', active: 'bg-ink text-white border-ink' }
+    ];
+    const TREE_STATUS_MAP = Object.fromEntries(TREE_STATUSES.map(x => [x.key, x]));
     const NOTE_FIELDS = [
       ['general', 'Загальна нотатка'],
       ['birth', 'Народження'],
@@ -4338,7 +5048,13 @@ ${_shareCtx.url}`;
       const c = state.cabinet;
       const notesCountByCard = {};
       c.notes.forEach(n => { const k = `${n.entry_type}:${n.entry_id}`; notesCountByCard[k] = (notesCountByCard[k] || 0) + 1; });
-      const filteredBm = c.tagFilter === 'all' ? c.bookmarks : c.bookmarks.filter(b => (b.tag || 'Без мітки') === c.tagFilter);
+      const filteredBm = c.bookmarks.filter(b => {
+        const tagOk = c.tagFilter === 'all' || (b.tag || 'Без мітки') === c.tagFilter;
+        const treeOk = (c.treeFilter || 'all') === 'all' || (c.treeFilter === 'none' ? !b.tree_status : b.tree_status === c.treeFilter);
+        return tagOk && treeOk;
+      });
+      const treeCounts = { to_add: 0, in_tree: 0, verify: 0, not_mine: 0 };
+      c.bookmarks.forEach(b => { if (b.tree_status && treeCounts[b.tree_status] !== undefined) treeCounts[b.tree_status]++; });
       const q = (c.noteQuery || '').toLowerCase().trim();
       const filteredNotes = q ? c.notes.filter(n => (n.note_text || '').toLowerCase().includes(q) || (n.person_label || '').toLowerCase().includes(q)) : c.notes;
       const typeLab = { birth: 'Народження', marriage: 'Шлюб', death: 'Смерть', grave: "Пам'ятник" };
@@ -4367,32 +5083,55 @@ ${_shareCtx.url}`;
 
           ${c.tab === 'bookmarks' ? `
             <div class="space-y-4">
-              <div class="flex flex-wrap gap-1.5">
-                ${['all', ...CABINET_TAGS, 'Без мітки'].map(t => `
-                  <button type="button" data-ctag="${esc(t)}" class="cab-tag-btn px-3 py-1.5 rounded-xl text-xs font-semibold border border-borderwarm ${c.tagFilter === t ? 'pill-active' : 'bg-white text-ink hover:border-burgundy'}">${t === 'all' ? 'Усі мітки' : esc(t)}</button>
-                `).join('')}
+              <div class="bg-white rounded-2xl border border-borderwarm p-3.5 space-y-2.5">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span class="text-[11px] font-semibold uppercase tracking-wide text-muted mr-1">Статус для дерева:</span>
+                  <button type="button" data-ctree="all" class="cab-tree-btn px-2.5 py-1 rounded-xl text-xs font-semibold border border-borderwarm ${(c.treeFilter || 'all') === 'all' ? 'pill-active' : 'bg-parchment/60 text-ink hover:border-burgundy'}">Усі (${c.bookmarks.length})</button>
+                  ${TREE_STATUSES.map(ts => `
+                    <button type="button" data-ctree="${ts.key}" class="cab-tree-btn px-2.5 py-1 rounded-xl text-xs font-semibold border ${(c.treeFilter || 'all') === ts.key ? ts.active : 'bg-white border-borderwarm text-ink hover:border-burgundy'}">${esc(ts.label)} (${treeCounts[ts.key] || 0})</button>
+                  `).join('')}
+                </div>
+                <div class="flex flex-wrap items-center gap-1.5 pt-2 border-t border-borderwarm/60">
+                  <span class="text-[11px] font-semibold uppercase tracking-wide text-muted mr-1">Мітка лінії:</span>
+                  ${['all', ...CABINET_TAGS, 'Без мітки'].map(t => `
+                    <button type="button" data-ctag="${esc(t)}" class="cab-tag-btn px-2.5 py-1 rounded-xl text-xs font-semibold border border-borderwarm ${c.tagFilter === t ? 'pill-active' : 'bg-white text-ink hover:border-burgundy'}">${t === 'all' ? 'Усі мітки' : esc(t)}</button>
+                  `).join('')}
+                </div>
               </div>
               <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                 ${filteredBm.length ? filteredBm.map(b => {
                   const nCnt = notesCountByCard[`${b.entry_type}:${b.entry_id}`] || 0;
+                  const tsInfo = b.tree_status ? TREE_STATUS_MAP[b.tree_status] : null;
                   return `
                     <div class="bg-white rounded-2xl border border-borderwarm p-4 shadow-sm flex flex-col justify-between gap-3 card-hover">
                       <div>
-                        <div class="flex items-center justify-between gap-2">
+                        <div class="flex flex-wrap items-center justify-between gap-1.5">
                           <span class="px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-ivory text-muted">${typeLab[b.entry_type] || b.entry_type} #${esc(b.entry_id)}</span>
-                          ${b.tag ? `<span class="px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-burgundyLight text-burgundy">${esc(b.tag)}</span>` : ''}
+                          <div class="flex flex-wrap items-center gap-1">
+                            ${tsInfo ? `<span class="px-2 py-0.5 rounded-full text-[10.5px] font-semibold border ${tsInfo.badge}">${esc(tsInfo.label)}</span>` : ''}
+                            ${b.tag ? `<span class="px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-burgundyLight text-burgundy">${esc(b.tag)}</span>` : ''}
+                          </div>
                         </div>
                         <p class="font-serif text-lg font-bold text-ink mt-1.5">${esc(b.person_label || '—')}</p>
                         ${b.meta_text ? `<p class="text-xs text-muted mt-0.5">${esc(b.meta_text)}</p>` : ''}
                         ${nCnt ? `<p class="text-[11px] text-sage font-semibold mt-1.5">📝 Нотаток: ${nCnt}</p>` : ''}
                       </div>
-                      <div class="flex items-center justify-between gap-2 pt-2 border-t border-borderwarm/60">
-                        <button type="button" data-open-cab-type="${esc(b.entry_type)}" data-open-cab-id="${esc(b.entry_id)}" class="open-cab-card-btn px-3 py-1.5 rounded-lg bg-parchment border border-borderwarm text-xs font-semibold text-burgundy hover:border-burgundy">Відкрити картку →</button>
-                        <button type="button" data-rm-bm-type="${esc(b.entry_type)}" data-rm-bm-id="${esc(b.entry_id)}" class="cab-rm-bm-btn text-xs text-muted hover:text-burgundy">Прибрати</button>
+                      <div class="space-y-2 pt-2 border-t border-borderwarm/60">
+                        <div class="flex items-center gap-1.5">
+                          <label class="text-[10.5px] font-semibold text-muted shrink-0">Дерево:</label>
+                          <select data-bm-type="${esc(b.entry_type)}" data-bm-id="${esc(b.entry_id)}" class="cab-tree-status-select flex-1 px-2 py-1 rounded-lg border border-borderwarm bg-parchment/50 text-[11.5px] font-medium text-ink focus:outline-none focus:border-burgundy">
+                            <option value="" ${!b.tree_status ? 'selected' : ''}>Без статусу</option>
+                            ${TREE_STATUSES.map(ts => `<option value="${ts.key}" ${b.tree_status === ts.key ? 'selected' : ''}>${esc(ts.label)}</option>`).join('')}
+                          </select>
+                        </div>
+                        <div class="flex items-center justify-between gap-2">
+                          <button type="button" data-open-cab-type="${esc(b.entry_type)}" data-open-cab-id="${esc(b.entry_id)}" class="open-cab-card-btn px-3 py-1.5 rounded-lg bg-parchment border border-borderwarm text-xs font-semibold text-burgundy hover:border-burgundy">Відкрити картку →</button>
+                          <button type="button" data-rm-bm-type="${esc(b.entry_type)}" data-rm-bm-id="${esc(b.entry_id)}" class="cab-rm-bm-btn text-xs text-muted hover:text-burgundy">Прибрати</button>
+                        </div>
                       </div>
                     </div>
                   `;
-                }).join('') : '<div class="sm:col-span-2 lg:col-span-3 bg-white rounded-2xl border border-borderwarm p-8 text-center text-sm text-muted">Обраних карток у цій категорії ще немає. Відкрийте будь-яку особу та натисніть «★ В обране».</div>'}
+                }).join('') : '<div class="sm:col-span-2 lg:col-span-3 bg-white rounded-2xl border border-borderwarm p-8 text-center text-sm text-muted">Обраних карток у цій категорії ще немає. Відкрийте будь-яку особу та оберіть статус для дерева або натисніть «★ В обране».</div>'}
               </div>
             </div>
           ` : (c.tab === 'reports' ? `
@@ -4481,6 +5220,27 @@ ${_shareCtx.url}`;
         document.getElementById('app-root').innerHTML = renderCabinetPage();
         bindCabinetEvents();
         lucide.createIcons();
+      }));
+      document.querySelectorAll('.cab-tree-btn').forEach(b => b.addEventListener('click', () => {
+        state.cabinet.treeFilter = b.dataset.ctree;
+        document.getElementById('app-root').innerHTML = renderCabinetPage();
+        bindCabinetEvents();
+        lucide.createIcons();
+      }));
+      document.querySelectorAll('.cab-tree-status-select').forEach(sel => sel.addEventListener('change', async () => {
+        try {
+          await apiPost('cabinet/bookmark', {
+            entryType: sel.dataset.bmType,
+            entryId: sel.dataset.bmId,
+            treeStatus: sel.value
+          });
+          const item = state.cabinet.bookmarks.find(x => x.entry_type === sel.dataset.bmType && String(x.entry_id) === String(sel.dataset.bmId));
+          if (item) item.tree_status = sel.value;
+          showToast(sel.value ? `Статус оновлено: ${TREE_STATUS_MAP[sel.value]?.label || sel.value}` : 'Статус для дерева знято');
+          document.getElementById('app-root').innerHTML = renderCabinetPage();
+          bindCabinetEvents();
+          lucide.createIcons();
+        } catch (err) { showToast('Помилка: ' + err.message); }
       }));
       document.querySelectorAll('.cab-tag-btn').forEach(b => b.addEventListener('click', () => {
         state.cabinet.tagFilter = b.dataset.ctag;
@@ -4756,7 +5516,19 @@ ${_shareCtx.url}`;
           const qs = new URLSearchParams({ type: et.type || 'birth', id: et.id });
           state.eventData = await apiGet(`event?${qs.toString()}`);
         }
-        if (state.route !== 'admin') trackEvent('pageview', { page: state.route });
+        if (state.route !== 'admin') {
+          let pvLabel = '';
+          if (state.route === 'person' && state.personData?.display) {
+            pvLabel = `${state.personData.display.name || ''} ${state.personData.display.surname || ''}`.trim();
+          } else if (state.route === 'event' && state.eventData?.record) {
+            const er = state.eventData.record;
+            const et = state.eventData.type;
+            pvLabel = et === 'marriage'
+              ? `Шлюб: ${er.groom_surname || ''} + ${er.bride_surname || ''}`.trim()
+              : `${er.name || ''} ${er.surname || ''}`.trim();
+          }
+          trackEvent('pageview', { page: state.route, targetLabel: pvLabel });
+        }
 
         if (state.route === 'home') {
           root.innerHTML = renderHome();
@@ -4913,6 +5685,10 @@ ${_shareCtx.url}`;
         const ctx = buildPersonShareCtx();
         if (ctx) openShareModal(ctx);
       });
+      document.getElementById('open-myheritage-btn')?.addEventListener('click', openMyHeritageModal);
+      document.querySelectorAll('.person-tree-status-btn').forEach(btn => btn.addEventListener('click', () => {
+        setCurrentPersonTreeStatus(btn.dataset.treeSt || '');
+      }));
       document.getElementById('open-report-error-btn')?.addEventListener('click', () => {
         const p = state.personData;
         if (!p) return;

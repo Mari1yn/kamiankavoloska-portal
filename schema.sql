@@ -252,6 +252,7 @@ CREATE TABLE IF NOT EXISTS user_bookmarks (
   person_label TEXT NOT NULL DEFAULT '',
   meta_text TEXT NOT NULL DEFAULT '',
   tag TEXT NOT NULL DEFAULT '',
+  tree_status TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   UNIQUE(user_id, entry_type, entry_id)
 );
@@ -301,7 +302,14 @@ CREATE TABLE IF NOT EXISTS analytics_sessions (
   last_seen TEXT NOT NULL DEFAULT (datetime('now')),
   device TEXT NOT NULL DEFAULT 'desktop',
   referrer TEXT NOT NULL DEFAULT 'Прямі переходи',
-  views INTEGER NOT NULL DEFAULT 1
+  views INTEGER NOT NULL DEFAULT 1,
+  user_id INTEGER NOT NULL DEFAULT 0,
+  user_name TEXT NOT NULL DEFAULT '',
+  user_email TEXT NOT NULL DEFAULT '',
+  user_picture TEXT NOT NULL DEFAULT '',
+  last_page TEXT NOT NULL DEFAULT '',
+  last_label TEXT NOT NULL DEFAULT '',
+  country TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS idx_asess_last ON analytics_sessions(last_seen);
 

@@ -833,7 +833,9 @@ async function ensureContactMessagesTable(db) {
 
 
 // ==================== КАБІНЕТ ДОСЛІДНИКА (GOOGLE OAUTH + HMAC СЕСІЇ + D1) ====================
+let _cabinetSchemaReady = false;
 async function ensureCabinetTables(db) {
+  if (_cabinetSchemaReady) return;
   await db.batch([
     db.prepare(`CREATE TABLE IF NOT EXISTS users (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -852,6 +854,7 @@ async function ensureCabinetTables(db) {
       person_label TEXT NOT NULL DEFAULT '',
       meta_text TEXT NOT NULL DEFAULT '',
       tag TEXT NOT NULL DEFAULT '',
+      tree_status TEXT NOT NULL DEFAULT '',
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       UNIQUE(user_id, entry_type, entry_id)
     )`),
@@ -866,11 +869,17 @@ async function ensureCabinetTables(db) {
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     )`)
   ]);
+  try {
+    await db.prepare(`ALTER TABLE user_bookmarks ADD COLUMN tree_status TEXT NOT NULL DEFAULT ''`).run();
+  } catch (_) {}
+  _cabinetSchemaReady = true;
 }
 
 
 // ==================== АНАЛІТИКА ВІДВІДУВАНЬ ТА CLOUDFLARE WEB ANALYTICS ====================
+let _analyticsSchemaReady = false;
 async function ensureAnalyticsTables(db) {
+  if (_analyticsSchemaReady) return;
   await db.batch([
     db.prepare(`CREATE TABLE IF NOT EXISTS portal_settings (
       key TEXT PRIMARY KEY,
@@ -883,7 +892,14 @@ async function ensureAnalyticsTables(db) {
       last_seen TEXT NOT NULL DEFAULT (datetime('now')),
       device TEXT NOT NULL DEFAULT 'desktop',
       referrer TEXT NOT NULL DEFAULT 'Прямі переходи',
-      views INTEGER NOT NULL DEFAULT 1
+      views INTEGER NOT NULL DEFAULT 1,
+      user_id INTEGER NOT NULL DEFAULT 0,
+      user_name TEXT NOT NULL DEFAULT '',
+      user_email TEXT NOT NULL DEFAULT '',
+      user_picture TEXT NOT NULL DEFAULT '',
+      last_page TEXT NOT NULL DEFAULT '',
+      last_label TEXT NOT NULL DEFAULT '',
+      country TEXT NOT NULL DEFAULT ''
     )`),
     db.prepare(`CREATE TABLE IF NOT EXISTS analytics_events (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -901,6 +917,19 @@ async function ensureAnalyticsTables(db) {
     db.prepare(`CREATE INDEX IF NOT EXISTS idx_asess_last ON analytics_sessions(last_seen)`),
     db.prepare(`CREATE INDEX IF NOT EXISTS idx_aev_day_type ON analytics_events(day, event_type)`)
   ]);
+  const alterCols = [
+    "user_id INTEGER NOT NULL DEFAULT 0",
+    "user_name TEXT NOT NULL DEFAULT ''",
+    "user_email TEXT NOT NULL DEFAULT ''",
+    "user_picture TEXT NOT NULL DEFAULT ''",
+    "last_page TEXT NOT NULL DEFAULT ''",
+    "last_label TEXT NOT NULL DEFAULT ''",
+    "country TEXT NOT NULL DEFAULT ''"
+  ];
+  for (const colDef of alterCols) {
+    try { await db.prepare(`ALTER TABLE analytics_sessions ADD COLUMN ${colDef}`).run(); } catch (_) {}
+  }
+  _analyticsSchemaReady = true;
 }
 
 function normalizeReferrerSource(rawRef) {
@@ -1808,15 +1837,21 @@ export async function onRequest(context) {
       }
       const personLabel = String(body?.personLabel || '').trim().slice(0, 200);
       const metaText = String(body?.metaText || '').trim().slice(0, 240);
-      const tag = String(body?.tag || '').trim().slice(0, 60);
+      const hasTag = body?.tag !== undefined;
+      const tag = hasTag ? String(body.tag || '').trim().slice(0, 60) : '';
+      const validTreeStatuses = new Set(['', 'to_add', 'in_tree', 'verify', 'not_mine']);
+      const hasTreeStatus = body?.treeStatus !== undefined;
+      const rawTreeStatus = hasTreeStatus ? String(body.treeStatus || '').trim() : '';
+      const treeStatus = validTreeStatuses.has(rawTreeStatus) ? rawTreeStatus : '';
       await db.prepare(`
-        INSERT INTO user_bookmarks (user_id, entry_type, entry_id, person_label, meta_text, tag)
-        VALUES (?, ?, ?, ?, ?, ?)
+        INSERT INTO user_bookmarks (user_id, entry_type, entry_id, person_label, meta_text, tag, tree_status)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(user_id, entry_type, entry_id) DO UPDATE SET
-          person_label = excluded.person_label,
-          meta_text = excluded.meta_text,
-          tag = excluded.tag
-      `).bind(user.id, entryType, entryId, personLabel, metaText, tag).run();
+          person_label = CASE WHEN excluded.person_label != '' THEN excluded.person_label ELSE user_bookmarks.person_label END,
+          meta_text = CASE WHEN excluded.meta_text != '' THEN excluded.meta_text ELSE user_bookmarks.meta_text END,
+          tag = CASE WHEN ? = 1 THEN excluded.tag ELSE user_bookmarks.tag END,
+          tree_status = CASE WHEN ? = 1 THEN excluded.tree_status ELSE user_bookmarks.tree_status END
+      `).bind(user.id, entryType, entryId, personLabel, metaText, tag, treeStatus, hasTag ? 1 : 0, hasTreeStatus ? 1 : 0).run();
       const bm = await db.prepare('SELECT * FROM user_bookmarks WHERE user_id = ? AND entry_type = ? AND entry_id = ?').bind(user.id, entryType, entryId).first();
       return jsonNoCache({ ok: true, bookmark: bm });
     }
@@ -2183,15 +2218,33 @@ export async function onRequest(context) {
       const refSource = normalizeReferrerSource(body?.referrer || '');
 
       await ensureAnalyticsTables(db);
+      let authUser = null;
+      try { authUser = await getAuthUser(request, env, db); } catch (_) {}
+      const uId = Number(authUser?.id || 0);
+      const uName = String(authUser?.name || '').trim().slice(0, 120);
+      const uEmail = String(authUser?.email || '').trim().slice(0, 160);
+      const uPic = String(authUser?.picture || '').trim().slice(0, 300);
+      const country = String(request.cf?.country || '').trim().slice(0, 8);
       const stmts = [
         db.prepare(`
-          INSERT INTO analytics_sessions (session_id, first_seen, last_seen, device, referrer, views)
-          VALUES (?, datetime('now'), datetime('now'), ?, ?, ?)
+          INSERT INTO analytics_sessions (session_id, first_seen, last_seen, device, referrer, views, user_id, user_name, user_email, user_picture, last_page, last_label, country)
+          VALUES (?, datetime('now'), datetime('now'), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
           ON CONFLICT(session_id) DO UPDATE SET
             last_seen = datetime('now'),
             device = excluded.device,
-            views = analytics_sessions.views + (CASE WHEN ? = 'pageview' THEN 1 ELSE 0 END)
-        `).bind(sessionId, device, refSource, eventType === 'pageview' ? 1 : 0, eventType)
+            views = analytics_sessions.views + (CASE WHEN ? = 'pageview' THEN 1 ELSE 0 END),
+            user_id = CASE WHEN excluded.user_id > 0 THEN excluded.user_id ELSE analytics_sessions.user_id END,
+            user_name = CASE WHEN excluded.user_id > 0 THEN excluded.user_name ELSE analytics_sessions.user_name END,
+            user_email = CASE WHEN excluded.user_id > 0 THEN excluded.user_email ELSE analytics_sessions.user_email END,
+            user_picture = CASE WHEN excluded.user_id > 0 THEN excluded.user_picture ELSE analytics_sessions.user_picture END,
+            last_page = CASE WHEN excluded.last_page != '' THEN excluded.last_page ELSE analytics_sessions.last_page END,
+            last_label = CASE
+              WHEN excluded.last_label != '' THEN excluded.last_label
+              WHEN excluded.last_page != '' AND excluded.last_page != analytics_sessions.last_page THEN ''
+              ELSE analytics_sessions.last_label
+            END,
+            country = CASE WHEN excluded.country != '' THEN excluded.country ELSE analytics_sessions.country END
+        `).bind(sessionId, device, refSource, eventType === 'pageview' ? 1 : 0, uId, uName, uEmail, uPic, page, targetLabel, country, eventType)
       ];
       if (eventType !== 'ping') {
         stmts.push(
@@ -2217,6 +2270,7 @@ export async function onRequest(context) {
 
       const [
         onlineRow,
+        onlineListRes,
         todayRow,
         d7Row,
         d30Row,
@@ -2233,6 +2287,14 @@ export async function onRequest(context) {
         cfCfg
       ] = await Promise.all([
         db.prepare("SELECT COUNT(*) AS cnt FROM analytics_sessions WHERE last_seen >= datetime('now', '-5 minutes')").first(),
+        db.prepare(`
+          SELECT session_id, first_seen, last_seen, device, referrer, views,
+                 user_id, user_name, user_email, user_picture, last_page, last_label, country
+          FROM analytics_sessions
+          WHERE last_seen >= datetime('now', '-5 minutes')
+          ORDER BY last_seen DESC
+          LIMIT 50
+        `).all(),
         db.prepare("SELECT COUNT(*) AS views, COUNT(DISTINCT session_id) AS sessions FROM analytics_events WHERE event_type = 'pageview' AND day = date('now')").first(),
         db.prepare("SELECT COUNT(*) AS views, COUNT(DISTINCT session_id) AS sessions FROM analytics_events WHERE event_type = 'pageview' AND day >= date('now', '-6 days')").first(),
         db.prepare("SELECT COUNT(*) AS views, COUNT(DISTINCT session_id) AS sessions FROM analytics_events WHERE event_type = 'pageview' AND day >= date('now', '-29 days')").first(),
@@ -2251,8 +2313,26 @@ export async function onRequest(context) {
 
       const cloudflare = await fetchCloudflareWebAnalytics(cfCfg, days);
 
+      const onlineList = (onlineListRes.results || []).map(r => ({
+        sessionId: r.session_id,
+        shortId: String(r.session_id || '').slice(-4).toUpperCase(),
+        isAuth: Number(r.user_id || 0) > 0,
+        userName: r.user_name || '',
+        userEmail: r.user_email || '',
+        userPicture: r.user_picture || '',
+        page: r.last_page || 'home',
+        label: r.last_label || '',
+        device: r.device || 'desktop',
+        country: r.country || '',
+        referrer: r.referrer || 'Прямі переходи',
+        views: Number(r.views || 0),
+        firstSeen: r.first_seen || '',
+        lastSeen: r.last_seen || ''
+      }));
+
       return jsonNoCache({
         onlineNow: Number(onlineRow?.cnt || 0),
+        onlineList,
         summary: {
           today: { views: Number(todayRow?.views || 0), sessions: Number(todayRow?.sessions || 0) },
           d7: { views: Number(d7Row?.views || 0), sessions: Number(d7Row?.sessions || 0) },

@@ -80,7 +80,7 @@ export async function onRequest(context) {
     if (kind === 'person' && segs[1]) {
       const id = segs[1];
       targetHash = `#/person/${encodeURIComponent(id)}`;
-      ogImg = `${origin}/og/person.png`;
+      ogImg = `${origin}/og-card/person/${encodeURIComponent(id)}.png?v=15`;
       const b = await db.prepare('SELECT id, name, surname, birth_date, year, village, house, father_name, mother_name, mother_maiden, book, page FROM births WHERE id = ?').bind(id).first();
       if (b) {
         const fullName = `${b.name || ''} ${b.surname || ''}`.trim() || `Особа #${id}`;
@@ -99,7 +99,7 @@ export async function onRequest(context) {
       const id = segs[2];
       const role = segs[3] || '';
       targetHash = `#/profile/${encodeURIComponent(pType)}/${encodeURIComponent(id)}${role ? '/' + encodeURIComponent(role) : ''}`;
-      ogImg = `${origin}/og/person.png`;
+      ogImg = `${origin}/og-card/profile/${encodeURIComponent(pType)}/${encodeURIComponent(id)}${role ? '/' + encodeURIComponent(role) : ''}.png?v=15`;
       if (pType === 'marriage') {
         const m = await db.prepare('SELECT id, marriage_date, year, groom_name, groom_surname, bride_name, bride_surname, groom_village, bride_village FROM marriages WHERE id = ?').bind(id).first();
         if (m) {
@@ -125,7 +125,7 @@ export async function onRequest(context) {
       const id = segs[2];
       targetHash = `#/event/${encodeURIComponent(evType)}/${encodeURIComponent(id)}`;
       if (evType === 'birth') {
-        ogImg = `${origin}/og/birth.png`;
+        ogImg = `${origin}/og-card/event/birth/${encodeURIComponent(id)}.png?v=15`;
         const b = await db.prepare('SELECT id, name, surname, birth_date, year, village, house, father_name, mother_name, mother_maiden, book, page FROM births WHERE id = ?').bind(id).first();
         if (b) {
           title = `Народження: ${b.name} ${b.surname} (${b.birth_date || b.year || '?'}) — Кам'янка Волоська`;
@@ -136,7 +136,7 @@ export async function onRequest(context) {
           description = parts.join(' · ');
         }
       } else if (evType === 'marriage') {
-        ogImg = `${origin}/og/marriage.png`;
+        ogImg = `${origin}/og-card/event/marriage/${encodeURIComponent(id)}.png?v=15`;
         const m = await db.prepare('SELECT id, marriage_date, year, groom_name, groom_surname, groom_age, groom_village, bride_name, bride_surname, bride_age, bride_village, witnesses, book, page FROM marriages WHERE id = ?').bind(id).first();
         if (m) {
           title = `Шлюб: ${m.groom_name} ${m.groom_surname} + ${m.bride_name} ${m.bride_surname} (${m.marriage_date || m.year || '?'})`;
@@ -148,7 +148,7 @@ export async function onRequest(context) {
           description = parts.join(' · ');
         }
       } else if (evType === 'death') {
-        ogImg = `${origin}/og/death.png`;
+        ogImg = `${origin}/og-card/event/death/${encodeURIComponent(id)}.png?v=15`;
         const d = await db.prepare('SELECT id, name, surname, death_date, year, age, village, house, book, page, note FROM deaths WHERE id = ?').bind(id).first();
         if (d) {
           title = `Смерть: ${d.name} ${d.surname} (${d.death_date || d.year || '?'}) — Кам'янка Волоська`;
@@ -163,7 +163,7 @@ export async function onRequest(context) {
     } else if (kind === 'library' && segs[1]) {
       const id = parseInt(segs[1], 10);
       targetHash = `#/library/${id}`;
-      ogImg = `${origin}/og/library.png`;
+      ogImg = `${origin}/og-card/library/${id}.png?v=15`;
       if (id > 0) {
         const it = await db.prepare('SELECT id, title, subtitle, years, description FROM library_items WHERE id = ?').bind(id).first();
         if (it) {
