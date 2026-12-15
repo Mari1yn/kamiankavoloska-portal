@@ -393,6 +393,26 @@
         <button id="ai-ocr-close-btn" type="button" class="p-1.5 rounded-lg text-muted hover:text-ink hover:bg-ivory"><i data-lucide="x" class="w-4 h-4"></i></button>
       </div>
       <div id="ai-ocr-body" class="p-5 space-y-4 overflow-y-auto flex-1">
+        <div id="ai-ocr-auto-wrap" class="hidden rounded-2xl border border-sage/35 bg-sageLight/45 p-4 space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p class="text-sm font-bold text-ink flex items-center gap-1.5">
+                <i data-lucide="wand-2" class="w-4 h-4 text-sage"></i>Автоматичний пошук і вирізка запису зі скану метрики
+              </p>
+              <p id="ai-ocr-auto-sub" class="text-xs text-muted mt-0.5">ШІ сам завантажить скан із Google Диску, знайде потрібний рядок, виріже його та розшифрує.</p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button id="ai-ocr-auto-run-btn" type="button" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sage text-white text-xs font-semibold hover:bg-sage/90 transition-colors disabled:opacity-50">
+                <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>Знайти й розшифрувати зі скану
+              </button>
+              <button id="ai-ocr-auto-regen-btn" type="button" class="hidden inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-white border border-borderwarm text-xs font-semibold text-muted hover:text-burgundy">
+                <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>Повторити
+              </button>
+            </div>
+          </div>
+          <div id="ai-ocr-crop-box" class="hidden space-y-2 pt-1"></div>
+        </div>
+        <div id="ai-ocr-manual-divider" class="hidden text-center text-[11px] text-muted uppercase tracking-wider">— або завантажте власний фрагмент вручну —</div>
         <div id="ai-ocr-dropzone" class="rounded-2xl border-2 border-dashed border-borderwarm bg-parchment/40 p-5 text-center hover:border-burgundy transition-colors cursor-pointer">
           <input id="ai-ocr-file" type="file" accept="image/jpeg,image/png,image/webp" class="hidden" />
           <div id="ai-ocr-empty" class="space-y-1.5">
@@ -2679,7 +2699,8 @@
         const r = d?.record || {};
         const typeUk = d?.type === 'marriage' ? 'Шлюб' : (d?.type === 'death' ? 'Смерть' : 'Народження');
         const hint = `${typeUk}, ${r.birth_date || r.marriage_date || r.death_date || r.year || ''}, ${r.village || r.groom_village || ''}, кн. ${r.book || '—'}, стор. ${r.page || '—'}`.replace(/\s+/g, ' ').trim();
-        openAiOcrModal(hint);
+        const hasDriveScan = /drive\.google\.com/i.test(String(r.scan_url || ''));
+        openAiOcrModal(hint, hasDriveScan ? { type: d.type, id: String(r.id), scanUrl: r.scan_url } : null);
       });
       root.querySelectorAll('.ai-open-login-btn').forEach(b => b.addEventListener('click', openAuthModal));
       document.getElementById('ev-myheritage-btn')?.addEventListener('click', openEventMyHeritageModal);
@@ -5781,7 +5802,107 @@ ${_shareCtx.url}`;
       if (m) { m.classList.add('hidden'); m.classList.remove('flex'); }
     }
 
-    function openAiOcrModal(prefillHint = '') {
+    function renderAiOcrCropCanvas(fileId, box2d, showFullPage = false) {
+      const boxEl = document.getElementById('ai-ocr-crop-box');
+      if (!boxEl || !fileId) return;
+      boxEl.classList.remove('hidden');
+      boxEl.innerHTML = '<p class="text-xs text-muted">Завантажую та вирізаю знайдений фрагмент скану...</p>';
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => {
+        const iw = img.naturalWidth, ih = img.naturalHeight;
+        const canvas = document.createElement('canvas');
+        const ctx = canvas.getContext('2d');
+        let label = '';
+        if (box2d && box2d.length === 4 && !showFullPage) {
+          const [ymin, xmin, ymax, xmax] = box2d;
+          const padY = Math.round(ih * 0.025);
+          const padX = Math.round(iw * 0.02);
+          const sy = Math.max(0, Math.round((ymin / 1000) * ih) - padY);
+          const sx = Math.max(0, Math.round((xmin / 1000) * iw) - padX);
+          const ey = Math.min(ih, Math.round((ymax / 1000) * ih) + padY);
+          const ex = Math.min(iw, Math.round((xmax / 1000) * iw) + padX);
+          const cw = Math.max(40, ex - sx);
+          const ch = Math.max(30, ey - sy);
+          canvas.width = cw; canvas.height = ch;
+          ctx.drawImage(img, sx, sy, cw, ch, 0, 0, cw, ch);
+          label = 'Автоматично вирізаний рядок запису зі скану';
+        } else {
+          const maxW = 1200;
+          const scale = iw > maxW ? (maxW / iw) : 1;
+          canvas.width = Math.round(iw * scale);
+          canvas.height = Math.round(ih * scale);
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          if (box2d && box2d.length === 4) {
+            const [ymin, xmin, ymax, xmax] = box2d;
+            ctx.strokeStyle = '#8A2B36';
+            ctx.lineWidth = Math.max(3, Math.round(canvas.width / 260));
+            ctx.strokeRect(
+              (xmin / 1000) * canvas.width,
+              (ymin / 1000) * canvas.height,
+              ((xmax - xmin) / 1000) * canvas.width,
+              ((ymax - ymin) / 1000) * canvas.height
+            );
+          }
+          label = box2d ? 'Повна сторінка скану (знайдений запис обведено рамкою)' : 'Повна сторінка скану';
+        }
+        const dataUrl = canvas.toDataURL('image/png');
+        boxEl.innerHTML = `
+          <div class="rounded-xl bg-white border border-borderwarm p-2.5 space-y-2">
+            <div class="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+              <span class="font-semibold text-sage">${esc(label)}</span>
+              <div class="flex flex-wrap items-center gap-2">
+                ${box2d ? `<button type="button" id="ai-ocr-toggle-full" class="underline text-burgundy font-semibold">${showFullPage ? 'Показати вирізку' : 'Показати всю сторінку'}</button>` : ''}
+                <a href="${dataUrl}" download="kamianka_scan_crop.png" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-parchment border border-borderwarm text-ink font-semibold hover:border-burgundy"><i data-lucide="download" class="w-3 h-3"></i>Зберегти PNG</a>
+              </div>
+            </div>
+            <img src="${dataUrl}" alt="${esc(label)}" class="w-full max-h-80 object-contain rounded-lg border border-borderwarm/70 bg-parchment/30" />
+          </div>
+        `;
+        document.getElementById('ai-ocr-toggle-full')?.addEventListener('click', () => renderAiOcrCropCanvas(fileId, box2d, !showFullPage));
+        lucide.createIcons();
+      };
+      img.onerror = () => {
+        boxEl.innerHTML = '<p class="text-xs text-muted">Розшифровку виконано, але попередній перегляд вирізки не завантажився. Відкрийте оригінал скану за посиланням у картці.</p>';
+      };
+      img.src = `/api/ai/scan-image?id=${encodeURIComponent(fileId)}`;
+    }
+
+    async function runAutoEventScanOcr(force = false) {
+      const o = state.ai.ocr;
+      const evCtx = o.eventCtx;
+      if (!evCtx) return;
+      if (!state.auth.user) {
+        o.error = 'Увійдіть через Google, щоб автоматично розшифрувати скан.';
+        renderAiOcrStatusAndResult();
+        return;
+      }
+      o.loading = true; o.error = ''; o.result = null;
+      const autoBtn = document.getElementById('ai-ocr-auto-run-btn');
+      const regenBtn = document.getElementById('ai-ocr-auto-regen-btn');
+      if (autoBtn) autoBtn.disabled = true;
+      renderAiOcrStatusAndResult();
+      const stEl = document.getElementById('ai-ocr-status');
+      if (stEl) stEl.innerHTML = '<div class="text-xs text-ochre bg-ochreLight/60 border border-ochre/30 rounded-xl px-3.5 py-2.5">Завантажую скан із Google Диску, шукаю потрібний запис на сторінці та розшифровую... Зазвичай це займає 5–10 секунд.</div>';
+      try {
+        const res = await apiPost('ai/ocr-event', { type: evCtx.type, id: evCtx.id, force });
+        o.result = res.data || null;
+        if (res.quota) state.ai.status = res.quota;
+        if (regenBtn) regenBtn.classList.remove('hidden');
+        if (res.fileId && res.data) {
+          renderAiOcrCropCanvas(res.fileId, res.data.box_2d || null, false);
+        }
+        if (res.cached) showToast('Завантажено з кешу бази (0 запитів витрачено)');
+      } catch (err) {
+        o.error = err.message || 'Не вдалося автоматично розшифрувати скан.';
+      } finally {
+        o.loading = false;
+        if (autoBtn) autoBtn.disabled = false;
+        renderAiOcrStatusAndResult();
+      }
+    }
+
+    function openAiOcrModal(prefillHint = '', eventCtx = null) {
       const m = document.getElementById('ai-ocr-modal');
       if (!m) return;
       if (!_aiOcrBound) {
@@ -5835,6 +5956,31 @@ ${_shareCtx.url}`;
             renderAiOcrStatusAndResult();
           }
         });
+      }
+      state.ai.ocr.eventCtx = eventCtx || null;
+      state.ai.ocr.error = '';
+      state.ai.ocr.result = null;
+      const autoWrap = document.getElementById('ai-ocr-auto-wrap');
+      const manDiv = document.getElementById('ai-ocr-manual-divider');
+      const cropBox = document.getElementById('ai-ocr-crop-box');
+      const regenBtn = document.getElementById('ai-ocr-auto-regen-btn');
+      if (cropBox) { cropBox.innerHTML = ''; cropBox.classList.add('hidden'); }
+      if (regenBtn) regenBtn.classList.add('hidden');
+      if (eventCtx) {
+        autoWrap?.classList.remove('hidden');
+        manDiv?.classList.remove('hidden');
+      } else {
+        autoWrap?.classList.add('hidden');
+        manDiv?.classList.add('hidden');
+      }
+      const autoBtn = document.getElementById('ai-ocr-auto-run-btn');
+      if (autoBtn && !autoBtn.dataset.bound) {
+        autoBtn.dataset.bound = '1';
+        autoBtn.addEventListener('click', () => runAutoEventScanOcr(false));
+      }
+      if (regenBtn && !regenBtn.dataset.bound) {
+        regenBtn.dataset.bound = '1';
+        regenBtn.addEventListener('click', () => runAutoEventScanOcr(true));
       }
       const hintInp = document.getElementById('ai-ocr-hint');
       if (hintInp && prefillHint) hintInp.value = prefillHint;

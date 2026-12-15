@@ -1945,6 +1945,50 @@ async function callGeminiApi(env, opts) {
   return { text, model: activeModel };
 }
 
+function extractDriveFileId(url) {
+  const s = String(url || '').trim();
+  if (!s) return '';
+  let m = s.match(/\/file\/d\/([A-Za-z0-9_-]{15,60})/);
+  if (m) return m[1];
+  m = s.match(/[?&]id=([A-Za-z0-9_-]{15,60})/);
+  if (m) return m[1];
+  return '';
+}
+
+function arrayBufferToBase64(buf) {
+  const bytes = new Uint8Array(buf);
+  let binary = '';
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+  }
+  return btoa(binary);
+}
+
+async function fetchDriveScanImage(fileId, width = 2000) {
+  if (!/^[A-Za-z0-9_-]{15,60}$/.test(fileId)) {
+    throw new Error('Некоректний ідентифікатор файлу Google Диску');
+  }
+  const urls = [
+    `https://lh3.googleusercontent.com/d/${fileId}=w${width}`,
+    `https://drive.google.com/thumbnail?id=${fileId}&sz=w${width}`
+  ];
+  for (const u of urls) {
+    const r = await fetch(u, {
+      redirect: 'follow',
+      headers: { 'User-Agent': 'Mozilla/5.0 (compatible; KamiankaPortal/1.0)' }
+    });
+    const ct = (r.headers.get('content-type') || '').toLowerCase();
+    if (r.ok && ct.startsWith('image/')) {
+      const buf = await r.arrayBuffer();
+      if (buf.byteLength > 1000 && buf.byteLength <= 8_000_000) {
+        return { buf, mimeType: ct.split(';')[0] || 'image/jpeg' };
+      }
+    }
+  }
+  throw new Error('Не вдалося завантажити скан із Google Диску (можливо, файл закритий або має формат PDF). Ви можете вставити скріншот вручну через Ctrl+V.');
+}
+
 function safeParseExtraJson(str) {
   if (!str) return {};
   try {
@@ -2610,6 +2654,138 @@ export async function onRequest(context) {
         return jsonNoCache({ ok: true, data: resultData, model: res.model, quota: newQuota });
       } catch (e) {
         return jsonNoCache({ error: e.message || 'Помилка розшифровки зображення' }, e.status || 500);
+      }
+    }
+
+
+    // GET /api/ai/scan-image?id=<DRIVE_FILE_ID> — безпечний проксі скану з Google Диску для вирізки на canvas без CORS
+    if (path === 'ai/scan-image' && request.method === 'GET') {
+      const fileId = String(url.searchParams.get('id') || '').trim();
+      if (!/^[A-Za-z0-9_-]{15,60}$/.test(fileId)) {
+        return jsonNoCache({ error: 'Некоректний ID файлу' }, 400);
+      }
+      try {
+        const img = await fetchDriveScanImage(fileId, 2000);
+        return new Response(img.buf, {
+          status: 200,
+          headers: {
+            'Content-Type': img.mimeType,
+            'Cache-Control': 'public, max-age=86400',
+            'Access-Control-Allow-Origin': '*'
+          }
+        });
+      } catch (e) {
+        return jsonNoCache({ error: e.message || 'Не вдалося завантажити скан' }, 422);
+      }
+    }
+
+    // POST /api/ai/ocr-event — Автоматично завантажує скан події з Google Диску, знаходить запис, повертає координати вирізки box_2d і розшифровку (з кешем D1!)
+    if (path === 'ai/ocr-event' && request.method === 'POST') {
+      const user = await getAuthUser(request, env, db);
+      if (!user) return jsonNoCache({ error: 'Увійдіть через Google, щоб автоматично розшифрувати скан.' }, 401);
+      const body = await request.json().catch(() => null);
+      const type = String(body?.type || '').trim();
+      const id = String(body?.id || '').trim();
+      const force = !!body?.force;
+      if (!['birth', 'marriage', 'death'].includes(type) || !id) {
+        return jsonNoCache({ error: 'Некоректний тип або ID події' }, 400);
+      }
+
+      const tbl = type === 'birth' ? 'births' : (type === 'marriage' ? 'marriages' : 'deaths');
+      const row = await db.prepare(`SELECT * FROM ${tbl} WHERE id = ?`).bind(id).first();
+      if (!row) return jsonNoCache({ error: 'Запис події не знайдено.' }, 404);
+      const fileId = extractDriveFileId(row.scan_url);
+      if (!fileId) {
+        return jsonNoCache({ error: 'Для цієї події немає прямого скану на Google Диску. Завантажте фрагмент або вставте скріншот через Ctrl+V.' }, 422);
+      }
+
+      await ensureAiTables(db);
+      const cacheKey = `ocr_ev:v1:${type}:${id}`;
+      if (!force) {
+        const cached = await db.prepare('SELECT content, model, created_at FROM ai_cache WHERE cache_key = ?').bind(cacheKey).first();
+        if (cached && cached.content) {
+          const quota = await getAiQuotaStatus(db, env, user);
+          try {
+            return jsonNoCache({ ok: true, data: JSON.parse(cached.content), fileId, cached: true, model: cached.model, createdAt: cached.created_at, quota });
+          } catch {}
+        }
+      }
+
+      const quota = await getAiQuotaStatus(db, env, user);
+      if (!quota.configured) return jsonNoCache({ error: 'ШІ-помічник ще не активовано (не задано GEMINI_API_KEY у Cloudflare Pages).' }, 503);
+      if (quota.remaining <= 0) return jsonNoCache({ error: `Денний ліміт ШІ-запитів вичерпано (${quota.userUsed}/${quota.limit}).` }, 429);
+
+      let img;
+      try {
+        img = await fetchDriveScanImage(fileId, 2000);
+      } catch (e) {
+        return jsonNoCache({ error: e.message }, 422);
+      }
+      const imageBase64 = arrayBufferToBase64(img.buf);
+
+      const typeUk = type === 'marriage' ? 'Шлюб' : (type === 'death' ? 'Смерть' : 'Народження');
+      const targetDesc = type === 'marriage'
+        ? `Подія: ${typeUk}. Дата: ${row.marriage_date || row.year || '?'}. Наречений: ${row.groom_name} ${row.groom_surname} (${row.groom_village || ''}, буд. ${row.groom_house || ''}). Наречена: ${row.bride_name} ${row.bride_surname} (${row.bride_village || ''}, буд. ${row.bride_house || ''}). Книга: ${row.book || ''}, стор. ${row.page || ''}.`
+        : (type === 'death'
+          ? `Подія: ${typeUk}. Дата: ${row.death_date || row.year || '?'}. Особа: ${row.name} ${row.surname}. Село: ${row.village || ''}, буд. ${row.house || ''}, вік: ${row.age || ''}. Книга: ${row.book || ''}, стор. ${row.page || ''}.`
+          : `Подія: ${typeUk}. Дата: ${row.birth_date || row.year || '?'}. Дитина: ${row.name} ${row.surname}. Село: ${row.village || ''}, буд. ${row.house || ''}. Батьки: ${row.father_name || ''} та ${row.mother_name || ''} (${row.mother_maiden || ''}). Книга: ${row.book || ''}, стор. ${row.page || ''}.`);
+
+      const systemPrompt = `Ти — досвідчений палеограф-архівіст по галицьких метричних книгах (XVIII–XX ст., латина, польська, стара українська).
+На зображенні — повна сторінка (або розворот) метричної книги.
+Твоє завдання:
+1. ЗНАЙТИ на цій сторінці конкретний запис, описаний у запиті (орієнтуйся на дату, номер будинку, ім'я/прізвище, імена батьків).
+2. Визначити точні координати прямокутника цього запису (увесь горизонтальний рядок запису через усі колонки таблиці) у форматі box_2d: [ymin, xmin, ymax, xmax] у шкалі від 0 до 1000 (цілі числа). Якщо запис не знайдено на цій сторінці — постав found: false і box_2d: null.
+3. Зробити дослівну розшифровку оригіналу знайденого запису та точний переклад українською. НЕ вигадуй слів, яких не видно на скані! Нерозбірливі слова позначай [?].
+
+Поверни ТІЛЬКИ валідний JSON:
+{
+  "found": true або false,
+  "box_2d": [ymin, xmin, ymax, xmax] або null,
+  "language": "мова оригіналу",
+  "transcription": "дослівна розшифровка знайденого запису мовою оригіналу",
+  "translation": "точний переклад українською",
+  "extracted_fields": [{ "label": "Поле", "value": "Значення" }],
+  "uncertain_words": ["сумнівні слова"],
+  "notes": "короткі палеографічні зауваження або пояснення, де саме на сторінці розташований запис"
+}`;
+
+      try {
+        const res = await callGeminiApi(env, {
+          systemPrompt,
+          userPrompt: `Знайди на цьому скані та розшифруй наступний запис:\n${targetDesc}`,
+          imageBase64,
+          mimeType: img.mimeType,
+          jsonMode: true,
+          maxTokens: 2400,
+          temperature: 0.15
+        });
+        const parsed = parseAiJson(res.text);
+        let box = null;
+        if (Array.isArray(parsed.box_2d) && parsed.box_2d.length === 4) {
+          const nums = parsed.box_2d.map(n => Math.max(0, Math.min(1000, Math.round(Number(n) || 0))));
+          if (nums[2] > nums[0] + 5 && nums[3] > nums[1] + 5) box = nums;
+        }
+        const resultData = {
+          found: parsed.found !== false,
+          box_2d: box,
+          language: String(parsed.language || 'Не визначено').slice(0, 80),
+          transcription: String(parsed.transcription || '').slice(0, 4000),
+          translation: String(parsed.translation || '').slice(0, 4000),
+          extracted_fields: (Array.isArray(parsed.extracted_fields) ? parsed.extracted_fields : []).slice(0, 15).map(f => ({
+            label: String(f.label || '').slice(0, 80),
+            value: String(f.value || '').slice(0, 300)
+          })).filter(f => f.label && f.value),
+          uncertain_words: (Array.isArray(parsed.uncertain_words) ? parsed.uncertain_words : []).map(w => String(w || '').trim()).filter(Boolean).slice(0, 15),
+          notes: String(parsed.notes || '').slice(0, 800)
+        };
+        await db.prepare(`INSERT INTO ai_cache (cache_key, kind, content, model, created_at) VALUES (?, 'ocr_scan', ?, ?, datetime('now'))
+          ON CONFLICT(cache_key) DO UPDATE SET content = excluded.content, model = excluded.model, created_at = datetime('now')`)
+          .bind(cacheKey, JSON.stringify(resultData), res.model).run();
+        await consumeAiQuota(db, user, 'ocr_scan');
+        const newQuota = await getAiQuotaStatus(db, env, user);
+        return jsonNoCache({ ok: true, data: resultData, fileId, cached: false, model: res.model, quota: newQuota });
+      } catch (e) {
+        return jsonNoCache({ error: e.message || 'Помилка автоматичної розшифровки скану' }, e.status || 422);
       }
     }
 
