@@ -469,6 +469,7 @@
       treeError: '',
       admin: { key: sessionStorage.getItem('kv_admin_key') || '', tab: 'reports', libCat: 'all', libSort: 'newest', status: 'all', items: [], counts: { all: 0, new: 0, in_progress: 0, fixed: 0, rejected: 0 }, msgStatus: 'all', messages: [], msgCounts: { all: 0, new: 0, replied: 0, archived: 0 }, analytics: { data: null, loading: false, error: '', days: 30, cfSaving: false, showCfSetup: false, showOnlineList: false }, loaded: false, error: '' },
       personTab: 'timeline',
+      eventTab: 'details',
       ai: {
         status: null,
         searchQuery: '',
@@ -480,6 +481,7 @@
         relatives: null, relCached: false, relLoading: false, relError: '',
         eventKey: '',
         eventExplain: null, eventCached: false, eventLoading: false, eventError: '',
+        eventOcr: null, eventOcrFileId: '', eventOcrCached: false, eventOcrLoading: false, eventOcrError: '',
         ocr: { dataUrl: '', base64: '', mimeType: 'image/jpeg', hint: '', loading: false, error: '', result: null }
       },
 
@@ -2279,16 +2281,42 @@
       } else if (state.personTab === 'ai') {
         body = renderPersonAiTab();
       } else {
+        const docCards = [
+          {
+            lab: 'Народження',
+            info: b ? `Код ${b.id} · Кн. ${b.book || '—'}, стор. ${b.page || '—'}` : 'Не прив\'язано',
+            scanUrl: b?.scan_url || '',
+            evBtns: b ? `<button type="button" data-ev-type="birth" data-ev-id="${esc(b.id)}" class="open-event-btn inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-borderwarm text-xs font-semibold text-sage hover:border-sage transition-colors"><i data-lucide="file-text" class="w-3.5 h-3.5"></i>Картка події →</button>` : ''
+          },
+          {
+            lab: 'Шлюб',
+            info: marriages.length ? marriages.map(m => `Код ${m.id} (${m.marriage_date || m.year}, Кн. ${m.book || '—'})`).join('; ') : 'Не прив\'язано',
+            scanUrl: marriages[0]?.scan_url || '',
+            evBtns: marriages.map(m => `<button type="button" data-ev-type="marriage" data-ev-id="${esc(m.id)}" class="open-event-btn inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-borderwarm text-xs font-semibold text-burgundy hover:border-burgundy transition-colors"><i data-lucide="file-text" class="w-3.5 h-3.5"></i>Картка шлюбу #${esc(m.id)} →</button>`).join('')
+          },
+          {
+            lab: 'Смерть',
+            info: deaths.length ? deaths.map(d => `ID ${d.id} (${d.death_date || d.year}, Кн. ${d.book || '—'})`).join('; ') : 'Не прив\'язано',
+            scanUrl: deaths[0]?.scan_url || '',
+            evBtns: deaths.map(d => `<button type="button" data-ev-type="death" data-ev-id="${esc(d.id)}" class="open-event-btn inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-borderwarm text-xs font-semibold text-ink hover:border-burgundy hover:text-burgundy transition-colors"><i data-lucide="file-text" class="w-3.5 h-3.5"></i>Картка смерті #${esc(d.id)} →</button>`).join('')
+          },
+          {
+            lab: 'Пам\'ятник',
+            info: graves.length ? graves.map(g => `№ ${g.id || g.row_id} (${g.cemetery || '—'}, ${g.photo_file || '—'})`).join('; ') : 'Не прив\'язано',
+            scanUrl: graves[0]?.photo_url || '',
+            evBtns: graves.map(g => `<button type="button" data-open-grave="${esc(g.row_id)}" class="open-grave-btn inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-borderwarm text-xs font-semibold text-ochre hover:border-ochre transition-colors"><i data-lucide="camera" class="w-3.5 h-3.5"></i>Картка пам\'ятника →</button>`).join('')
+          }
+        ];
         body = `<div class="bg-white rounded-2xl border border-borderwarm p-5 sm:p-6 shadow-sm grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-          ${[
-            ['Народження', b ? `Код ${b.id} · Кн. ${b.book || '—'}, стор. ${b.page || '—'}` : 'Не прив\'язано', b?.scan_url],
-            ['Шлюб', marriages.length ? marriages.map(m => `Код ${m.id} (${m.marriage_date || m.year}, Кн. ${m.book || '—'})`).join('; ') : 'Не прив\'язано', marriages[0]?.scan_url],
-            ['Смерть', deaths.length ? deaths.map(d => `ID ${d.id} (${d.death_date || d.year}, Кн. ${d.book || '—'})`).join('; ') : 'Не прив\'язано', deaths[0]?.scan_url],
-            ['Пам\'ятник', graves.length ? graves.map(g => `№ ${g.id || g.row_id} (${g.cemetery || '—'}, ${g.photo_file || '—'})`).join('; ') : 'Не прив\'язано', graves[0]?.photo_url]
-          ].map(([lab, info, u]) => `
-            <div class="p-4 rounded-xl border border-borderwarm bg-parchment/50 flex flex-col justify-between gap-2">
-              <div><p class="text-xs text-muted font-semibold">${lab}</p><p class="text-sm font-mono font-bold text-ink mt-0.5">${esc(info)}</p></div>
-              ${u ? `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer" class="text-xs font-semibold text-burgundy hover:underline inline-flex items-center gap-1"><i data-lucide="external-link" class="w-3.5 h-3.5"></i>Відкрити скан / фото</a>` : ''}
+          ${docCards.map(dc => `
+            <div class="p-4 rounded-xl border border-borderwarm bg-parchment/50 flex flex-col justify-between gap-3">
+              <div><p class="text-xs text-muted font-semibold">${dc.lab}</p><p class="text-sm font-mono font-bold text-ink mt-0.5">${esc(dc.info)}</p></div>
+              ${(dc.evBtns || dc.scanUrl) ? `
+                <div class="flex flex-wrap items-center gap-2 pt-1">
+                  ${dc.evBtns}
+                  ${dc.scanUrl ? `<a href="${esc(dc.scanUrl)}" target="_blank" rel="noopener noreferrer" class="text-xs font-semibold text-burgundy hover:underline inline-flex items-center gap-1 ml-auto"><i data-lucide="external-link" class="w-3.5 h-3.5"></i>Скан / фото</a>` : ''}
+                </div>
+              ` : ''}
             </div>`).join('')}
         </div>`;
       }
@@ -2304,7 +2332,7 @@
                 <div class="w-16 h-16 rounded-2xl bg-ivory border border-borderwarm flex items-center justify-center font-serif text-2xl font-bold text-burgundy shrink-0">${esc(initials)}</div>
                 <div>
                   <span class="px-2.5 py-0.5 rounded-full text-xs font-medium bg-sageLight text-sage">${sourceCount}/4 джерел</span>
-                  <h1 class="font-serif text-2xl sm:text-3xl font-bold text-ink mt-1">${esc(display.name)} ${esc(display.surname)} ${esc(display.patronymic || '')}</h1>
+                  <h1 class="font-serif text-2xl sm:text-3xl font-bold text-ink mt-1">${esc(display.surname)} ${esc(display.name)} ${esc(display.patronymic || '')}</h1>
                   <p class="text-sm text-muted">${esc(display.village || '—')}${display.house ? `, буд. №${esc(display.house)}` : ''} · ${esc(display.birthDate || '?')} — ${esc(display.deathDate || '?')}</p>
                 </div>
               </div>
@@ -2587,57 +2615,15 @@
         (links.graves || []).forEach(g => linkedChips.push(`<button type="button" data-open-grave="${esc(g.row_id)}" class="open-grave-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-ochreLight text-ochre text-xs font-semibold hover:bg-ochre hover:text-white transition-colors"><i data-lucide="camera" class="w-3.5 h-3.5"></i>Пам'ятник (${esc(g.cemetery || 'цвинтар')}) →</button>`));
       }
 
-      return `
-        <div class="max-w-5xl mx-auto space-y-5">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <button type="button" id="ev-back-btn" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-white border border-borderwarm text-xs font-semibold text-ink hover:border-burgundy">
-              <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i>Назад
-            </button>
-            <div class="flex flex-wrap items-center gap-2">
-              <button type="button" id="ev-ai-explain-btn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-parchment border border-borderwarm text-xs font-semibold text-ink hover:border-ochre hover:text-ochre transition-colors">
-                <i data-lucide="sparkles" class="w-3.5 h-3.5 text-ochre"></i>Пояснити терміни (ШІ)
-              </button>
-              <button type="button" id="ev-ai-ocr-btn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-parchment border border-borderwarm text-xs font-semibold text-ink hover:border-burgundy hover:text-burgundy transition-colors">
-                <i data-lucide="scan-text" class="w-3.5 h-3.5 text-burgundy"></i>Розшифрувати скан (ШІ)
-              </button>
-              <button type="button" id="ev-myheritage-btn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-parchment border border-borderwarm text-xs font-semibold text-ink hover:border-sage hover:text-sage transition-colors">
-                <i data-lucide="git-branch" class="w-3.5 h-3.5 text-sage"></i>В MyHeritage
-              </button>
-              <button type="button" id="ev-copy-link-btn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy/90 transition-colors">
-                <i data-lucide="share-2" class="w-3.5 h-3.5"></i>Поділитися
-              </button>
-              <button type="button" id="ev-report-btn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-borderwarm text-xs font-semibold text-burgundy hover:bg-burgundyLight/50">
-                <i data-lucide="flag" class="w-3.5 h-3.5"></i>Знайшли помилку?
-              </button>
-            </div>
-          </div>
+      const evKey = `${type}:${r.id}`;
+      if (state.ai.eventKey !== evKey) {
+        state.ai.eventKey = evKey;
+        state.eventTab = 'details';
+        state.ai.eventExplain = null; state.ai.eventCached = false; state.ai.eventLoading = false; state.ai.eventError = '';
+        state.ai.eventOcr = null; state.ai.eventOcrFileId = ''; state.ai.eventOcrCached = false; state.ai.eventOcrLoading = false; state.ai.eventOcrError = '';
+      }
 
-          <!-- Шапка картки події -->
-          <section class="bg-white rounded-2xl border border-borderwarm shadow-sm overflow-hidden">
-            <div class="h-1.5 bg-gradient-to-r ${meta.ribbon}"></div>
-            <div class="p-5 sm:p-7 flex flex-col md:flex-row md:items-start justify-between gap-4">
-              <div class="space-y-2">
-                <div class="flex flex-wrap items-center gap-2">
-                  <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold ${meta.badgeCls}">
-                    <i data-lucide="${meta.icon}" class="w-3.5 h-3.5"></i>${meta.badge}
-                  </span>
-                  <span class="px-2.5 py-1 rounded-full text-xs font-mono font-semibold bg-ivory text-muted">Код #${esc(r.id)}</span>
-                  ${r.book ? `<span class="text-xs text-muted">Кн. ${esc(r.book)}${r.page ? `, стор. ${esc(r.page)}` : ''}</span>` : ''}
-                </div>
-                <h1 class="font-serif text-2xl sm:text-3xl font-bold text-ink leading-tight">${esc(meta.title)}</h1>
-                <div class="flex flex-wrap items-center gap-3 text-sm text-muted">
-                  <span class="inline-flex items-center gap-1.5 font-semibold text-burgundy"><i data-lucide="calendar" class="w-4 h-4"></i>${esc(meta.date)}</span>
-                  ${meta.place ? `<span class="inline-flex items-center gap-1.5"><i data-lucide="map-pin" class="w-4 h-4 text-ochre"></i>${esc(meta.place)}</span>` : ''}
-                </div>
-              </div>
-              <div class="flex flex-wrap gap-2 shrink-0">
-                ${r.scan_url ? `<a href="${esc(r.scan_url)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy/90 shadow-xs"><i data-lucide="external-link" class="w-4 h-4"></i>Відкрити скан метрики</a>` : ''}
-              </div>
-            </div>
-          </section>
-
-          ${renderEventAiSection()}
-
+      const evDetailsBody = `
           ${sectionsHtml}
 
           <!-- Архівне джерело та примітки -->
@@ -2680,6 +2666,61 @@
               </div>
             </section>
           ` : ''}
+      `;
+
+      return `
+        <div class="max-w-5xl mx-auto space-y-5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <button type="button" id="ev-back-btn" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-white border border-borderwarm text-xs font-semibold text-ink hover:border-burgundy">
+              <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i>Назад
+            </button>
+            <div class="flex flex-wrap items-center gap-2">
+              <button type="button" id="ev-myheritage-btn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-parchment border border-borderwarm text-xs font-semibold text-ink hover:border-sage hover:text-sage transition-colors">
+                <i data-lucide="git-branch" class="w-3.5 h-3.5 text-sage"></i>В MyHeritage
+              </button>
+              <button type="button" id="ev-copy-link-btn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy/90 transition-colors">
+                <i data-lucide="share-2" class="w-3.5 h-3.5"></i>Поділитися
+              </button>
+              <button type="button" id="ev-report-btn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-borderwarm text-xs font-semibold text-burgundy hover:bg-burgundyLight/50">
+                <i data-lucide="flag" class="w-3.5 h-3.5"></i>Знайшли помилку?
+              </button>
+            </div>
+          </div>
+
+          <!-- Шапка картки події -->
+          <section class="bg-white rounded-2xl border border-borderwarm shadow-sm overflow-hidden">
+            <div class="h-1.5 bg-gradient-to-r ${meta.ribbon}"></div>
+            <div class="p-5 sm:p-7 flex flex-col md:flex-row md:items-start justify-between gap-4">
+              <div class="space-y-2">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold ${meta.badgeCls}">
+                    <i data-lucide="${meta.icon}" class="w-3.5 h-3.5"></i>${meta.badge}
+                  </span>
+                  <span class="px-2.5 py-1 rounded-full text-xs font-mono font-semibold bg-ivory text-muted">Код #${esc(r.id)}</span>
+                  ${r.book ? `<span class="text-xs text-muted">Кн. ${esc(r.book)}${r.page ? `, стор. ${esc(r.page)}` : ''}</span>` : ''}
+                </div>
+                <h1 class="font-serif text-2xl sm:text-3xl font-bold text-ink leading-tight">${esc(meta.title)}</h1>
+                <div class="flex flex-wrap items-center gap-3 text-sm text-muted">
+                  <span class="inline-flex items-center gap-1.5 font-semibold text-burgundy"><i data-lucide="calendar" class="w-4 h-4"></i>${esc(meta.date)}</span>
+                  ${meta.place ? `<span class="inline-flex items-center gap-1.5"><i data-lucide="map-pin" class="w-4 h-4 text-ochre"></i>${esc(meta.place)}</span>` : ''}
+                </div>
+              </div>
+              <div class="flex flex-wrap gap-2 shrink-0">
+                ${r.scan_url ? `<a href="${esc(r.scan_url)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy/90 shadow-xs"><i data-lucide="external-link" class="w-4 h-4"></i>Відкрити скан метрики</a>` : ''}
+              </div>
+            </div>
+          </section>
+
+          <nav class="bg-white rounded-xl border border-borderwarm px-2 flex overflow-x-auto">
+            ${[
+              ['details', 'Запис і джерела'],
+              ['ai', '<i data-lucide="sparkles" class="w-3.5 h-3.5 inline-block mr-1.5 -mt-0.5 opacity-80"></i>ШІ-помічник']
+            ].map(([tid, lab]) => `
+              <button type="button" data-evtab="${tid}" class="evtab-btn px-4 py-3 text-sm font-semibold whitespace-nowrap ${state.eventTab === tid ? 'tab-active' : 'text-muted hover:text-ink'}">${lab}</button>
+            `).join('')}
+          </nav>
+
+          ${state.eventTab === 'ai' ? renderEventAiTab() : evDetailsBody}
         </div>
       `;
     }
@@ -2691,18 +2732,13 @@
         if (window.history.length > 1) window.history.back();
         else navigate(state.prevRoute || 'home');
       });
-      document.getElementById('ev-ai-explain-btn')?.addEventListener('click', () => runEventAiExplain(false));
-      document.getElementById('ev-ai-explain-refresh')?.addEventListener('click', () => runEventAiExplain(true));
-      document.getElementById('ev-ai-copy-prompt')?.addEventListener('click', () => copyText(buildEventExternalPrompt(), 'Промпт для вашого ШІ скопійовано'));
-      document.getElementById('ev-ai-ocr-btn')?.addEventListener('click', () => {
-        const d = state.eventData;
-        const r = d?.record || {};
-        const typeUk = d?.type === 'marriage' ? 'Шлюб' : (d?.type === 'death' ? 'Смерть' : 'Народження');
-        const hint = `${typeUk}, ${r.birth_date || r.marriage_date || r.death_date || r.year || ''}, ${r.village || r.groom_village || ''}, кн. ${r.book || '—'}, стор. ${r.page || '—'}`.replace(/\s+/g, ' ').trim();
-        const hasDriveScan = /drive\.google\.com/i.test(String(r.scan_url || ''));
-        openAiOcrModal(hint, hasDriveScan ? { type: d.type, id: String(r.id), scanUrl: r.scan_url } : null);
-      });
-      root.querySelectorAll('.ai-open-login-btn').forEach(b => b.addEventListener('click', openAuthModal));
+      document.querySelectorAll('.evtab-btn').forEach(b => b.addEventListener('click', () => {
+        state.eventTab = b.dataset.evtab || 'details';
+        document.getElementById('app-root').innerHTML = renderEventPage();
+        bindEventPageEvents();
+        lucide.createIcons();
+      }));
+      if (state.eventTab === 'ai') bindEventAiTabEvents();
       document.getElementById('ev-myheritage-btn')?.addEventListener('click', openEventMyHeritageModal);
       document.getElementById('ev-copy-link-btn')?.addEventListener('click', () => {
         const ctx = buildEventShareCtx();
@@ -2918,7 +2954,7 @@
     function buildPersonSourceNote(pd) {
       const { display = {}, birth: b, marriages = [], deaths = [], graves = [], children = [] } = pd || {};
       const lines = [];
-      const fullName = [display.name, display.surname, display.patronymic].filter(Boolean).join(' ');
+      const fullName = [display.surname, display.name, display.patronymic].filter(Boolean).join(' ');
       lines.push(`Джерело: Генеалогічний портал Кам'янка Волоська (kamiankavoloska.org)`);
       if (fullName) lines.push(`Особа: ${fullName}`);
       if (display.village) lines.push(`Населений пункт: ${display.village}${display.house ? `, буд. №${display.house}` : ''}`);
@@ -5612,52 +5648,235 @@ ${_shareCtx.url}`;
       document.querySelectorAll('.ai-open-login-btn').forEach(b => b.addEventListener('click', openAuthModal));
     }
 
-    function renderEventAiSection() {
+    function renderEventAiTab() {
       const d = state.eventData;
       if (!d || !d.record) return '';
-      const key = `${d.type}:${d.record.id}`;
-      if (state.ai.eventKey !== key) {
-        state.ai.eventKey = key;
-        state.ai.eventExplain = null; state.ai.eventCached = false; state.ai.eventLoading = false; state.ai.eventError = '';
-      }
-      if (!state.ai.eventLoading && !state.ai.eventError && !state.ai.eventExplain) return '';
-      const ex = state.ai.eventExplain;
+      const r = d.record;
+      const ai = state.ai;
+      const st = ai.status;
+      const isAuth = !!state.auth.user;
+      const scanUrl = String(r.scan_url || '').trim();
+      const isDrive = /drive\.google\.com/i.test(scanUrl);
+      const isFS = /familysearch\.org/i.test(scanUrl);
+      const typeUk = d.type === 'marriage' ? 'Шлюб' : (d.type === 'death' ? 'Смерть' : 'Народження');
+      const autoHint = `${typeUk}, ${r.birth_date || r.marriage_date || r.death_date || r.year || ''}, ${r.village || r.groom_village || ''}, кн. ${r.book || '—'}, стор. ${r.page || '—'}`.replace(/\s+/g, ' ').trim();
+
+      const quotaBadge = st && st.authenticated
+        ? `<span class="px-2.5 py-1 rounded-full bg-ivory border border-borderwarm text-[11px] font-semibold text-ink">Сьогодні залишилось: <strong class="text-burgundy">${st.remaining}/${st.limit}</strong> запитів</span>`
+        : (!isAuth ? `<button type="button" class="ai-open-login-btn inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-burgundyLight text-burgundy text-xs font-semibold hover:bg-burgundy hover:text-white transition-colors">Увійти через Google для ШІ</button>` : '');
+
+      const ex = ai.eventExplain;
+      const ocr = ai.eventOcr;
+
       return `
-        <section class="bg-white rounded-2xl border border-ochre/40 p-5 sm:p-6 shadow-sm space-y-3">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <h2 class="font-serif text-xl font-bold text-ink flex items-center gap-2">
-              <i data-lucide="sparkles" class="w-4 h-4 text-ochre"></i>ШІ-пояснення архівних термінів
-            </h2>
-            <div class="flex flex-wrap items-center gap-2">
-              <button type="button" id="ev-ai-copy-prompt" class="inline-flex items-center gap-1 px-3 py-1 rounded-xl bg-parchment border border-borderwarm text-xs font-semibold text-ink hover:border-burgundy">
-                <i data-lucide="copy" class="w-3.5 h-3.5"></i>Промпт для свого ШІ
-              </button>
-              ${ex ? `<button type="button" id="ev-ai-explain-refresh" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border border-borderwarm text-xs font-semibold text-muted hover:text-burgundy"><i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>Оновити</button>` : ''}
+        <div class="space-y-5">
+          <!-- Шапка вкладки (ідентична до Картки особи) -->
+          <div class="bg-white rounded-2xl border border-borderwarm p-4 sm:p-5 shadow-sm flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="font-serif text-xl font-bold text-ink flex items-center gap-2">
+                <i data-lucide="sparkles" class="w-4 h-4 text-ochre"></i>ШІ-помічник події
+              </h2>
+              <p class="text-xs text-muted mt-0.5">Розшифровка скану метрики та пояснення латинських і польських термінів. Готові відповіді кешуються — повторний перегляд не витрачає ліміт.</p>
             </div>
+            <div class="flex items-center gap-2">${quotaBadge}</div>
           </div>
-          ${state.ai.eventLoading ? '<p class="text-sm text-muted">Аналізую латинські, польські та архівні терміни запису...</p>' : ''}
-          ${state.ai.eventError ? `<div class="text-xs text-burgundy bg-burgundyLight/60 border border-burgundy/20 rounded-xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2"><span>${esc(state.ai.eventError)}</span>${!state.auth.user ? '<button type="button" class="ai-open-login-btn underline font-semibold">Увійти через Google</button>' : ''}</div>` : ''}
-          ${ex ? `
-            <div class="space-y-3">
-              ${ex.summary ? `<p class="text-sm text-ink leading-relaxed bg-parchment/60 border border-borderwarm rounded-xl p-3.5">${esc(ex.summary)}</p>` : ''}
-              ${(ex.terms || []).length ? `
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  ${ex.terms.map(t => `
-                    <div class="rounded-xl border border-borderwarm bg-white p-3 space-y-1">
-                      <p class="text-xs font-bold text-burgundy">${esc(t.original)}</p>
-                      <p class="text-xs font-semibold text-ink">${esc(t.meaning)}</p>
-                      ${t.context ? `<p class="text-[11px] text-muted">${esc(t.context)}</p>` : ''}
-                    </div>
-                  `).join('')}
-                </div>
-              ` : ''}
-              ${ex.historical_note ? `<p class="text-xs text-muted"><strong class="text-ink">Історичний контекст:</strong> ${esc(ex.historical_note)}</p>` : ''}
-              ${ex.research_tip ? `<p class="text-xs text-sage bg-sageLight/60 border border-sage/20 rounded-xl px-3.5 py-2"><strong>Порада досліднику:</strong> ${esc(ex.research_tip)}</p>` : ''}
-              ${state.ai.eventCached ? '<p class="text-[11px] text-muted">Завантажено з кешу бази (0 запитів витрачено)</p>' : ''}
+
+          <!-- 1. Розшифровка скану метрики -->
+          <section class="bg-white rounded-2xl border border-borderwarm p-5 sm:p-6 shadow-sm space-y-3.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 class="font-serif text-lg font-bold text-ink flex items-center gap-2">
+                  <i data-lucide="scan-text" class="w-4 h-4 text-sage"></i>Розшифровка скану метрики
+                </h3>
+                <p class="text-xs text-muted">${isDrive ? 'Скан доступний на Google Диску — ШІ сам знайде потрібний рядок, виріже його та перекладе українською.' : 'Розшифровка рукописного рядка метрики (латина, польська, стара українська) із перекладом.'}</p>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                ${isDrive ? `
+                  ${ocr ? `<button type="button" id="ev-inline-ocr-regen" ${ai.eventOcrLoading ? 'disabled' : ''} class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-borderwarm text-xs font-semibold text-muted hover:text-burgundy disabled:opacity-50"><i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>Повторити</button>` : ''}
+                  <button type="button" id="ev-inline-ocr-run" ${ai.eventOcrLoading ? 'disabled' : ''} class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sage text-white text-xs font-semibold hover:bg-sage/90 transition-colors disabled:opacity-50">
+                    <i data-lucide="wand-2" class="w-3.5 h-3.5"></i>${ai.eventOcrLoading ? 'Шукаю та читаю скан...' : 'Знайти й розшифрувати зі скану'}
+                  </button>
+                ` : `
+                  <button type="button" id="ev-open-manual-ocr" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy/90 transition-colors">
+                    <i data-lucide="scan-text" class="w-3.5 h-3.5"></i>Вставити фрагмент скану (Ctrl+V)
+                  </button>
+                `}
+              </div>
             </div>
-          ` : ''}
-        </section>
+
+            ${isFS ? `
+              <div class="rounded-xl border border-ochre/35 bg-ochreLight/45 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div class="space-y-1">
+                  <p class="text-xs font-bold text-ink flex items-center gap-1.5">
+                    <i data-lucide="info" class="w-4 h-4 text-ochre shrink-0"></i>Скан цієї події зберігається на FamilySearch
+                  </p>
+                  <p class="text-xs text-muted leading-relaxed">
+                    FamilySearch вимагає входу у ваш акаунт, тому ШІ не може відкрити сторінку автоматично. Відкрийте скан поруч, скопіюйте потрібний рядок (<kbd class="px-1.5 py-0.5 rounded bg-white border border-borderwarm font-mono text-[10px]">Win+Shift+S</kbd>) і натисніть кнопку вище, щоб вставити його через <kbd class="px-1.5 py-0.5 rounded bg-white border border-borderwarm font-mono text-[10px]">Ctrl+V</kbd>.
+                  </p>
+                </div>
+                <a href="${esc(scanUrl)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-ochre/50 text-xs font-semibold text-burgundy hover:bg-burgundy hover:text-white transition-colors shrink-0">
+                  Відкрити на FamilySearch <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
+                </a>
+              </div>
+            ` : (!isDrive && scanUrl ? `
+              <div class="rounded-xl border border-borderwarm bg-parchment/50 p-3.5 flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+                <span>Відкрийте скан, зробіть скріншот рядка та вставте його в інструмент розшифровки через Ctrl+V.</span>
+                <a href="${esc(scanUrl)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 text-burgundy font-semibold hover:underline">Відкрити скан <i data-lucide="external-link" class="w-3.5 h-3.5"></i></a>
+              </div>
+            ` : '')}
+
+            ${ai.eventOcrLoading ? '<div class="text-xs text-ochre bg-ochreLight/60 border border-ochre/30 rounded-xl px-3.5 py-2.5">Завантажую скан із Google Диску, знаходжу потрібний рядок та розшифровую... Зазвичай це займає 5–10 секунд.</div>' : ''}
+            ${ai.eventOcrError ? `<div class="text-xs text-burgundy bg-burgundyLight/60 border border-burgundy/20 rounded-xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2"><span>${esc(ai.eventOcrError)}</span>${!isAuth ? '<button type="button" class="ai-open-login-btn underline font-semibold">Увійти через Google</button>' : ''}</div>` : ''}
+
+            <div id="ev-inline-crop-box" class="hidden space-y-2"></div>
+
+            ${ocr ? `
+              <div class="rounded-2xl border border-borderwarm bg-parchment/50 p-4 space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <span class="px-2.5 py-0.5 rounded-full bg-ivory border border-borderwarm text-xs font-semibold text-burgundy">Мова: ${esc(ocr.language || '—')}</span>
+                  <button type="button" id="ev-inline-ocr-copy" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-white border border-borderwarm text-xs font-semibold text-ink hover:border-sage hover:text-sage"><i data-lucide="copy" class="w-3.5 h-3.5"></i>Скопіювати результат</button>
+                </div>
+                ${ocr.transcription ? `<div><p class="text-[11px] font-bold uppercase tracking-wide text-muted mb-1">Розшифровка оригіналу</p><div class="rounded-xl bg-white border border-borderwarm p-3 text-xs font-mono text-ink whitespace-pre-wrap leading-relaxed">${esc(ocr.transcription)}</div></div>` : ''}
+                ${ocr.translation ? `<div><p class="text-[11px] font-bold uppercase tracking-wide text-muted mb-1">Переклад українською</p><div class="rounded-xl bg-white border border-borderwarm p-3 text-sm text-ink whitespace-pre-wrap leading-relaxed">${esc(ocr.translation)}</div></div>` : ''}
+                ${(ocr.extracted_fields || []).length ? `
+                  <div>
+                    <p class="text-[11px] font-bold uppercase tracking-wide text-muted mb-1.5">Виділені дані</p>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      ${ocr.extracted_fields.map(f => `<div class="rounded-lg bg-white border border-borderwarm px-3 py-1.5 text-xs"><span class="text-muted">${esc(f.label)}:</span> <strong class="text-ink">${esc(f.value)}</strong></div>`).join('')}
+                    </div>
+                  </div>
+                ` : ''}
+                ${(ocr.uncertain_words || []).length ? `<p class="text-xs text-ochre"><strong>Потребує перевірки оком:</strong> ${esc(ocr.uncertain_words.join(', '))}</p>` : ''}
+                ${ocr.notes ? `<p class="text-xs text-muted">${esc(ocr.notes)}</p>` : ''}
+                ${ai.eventOcrCached ? '<p class="text-[11px] text-muted">Завантажено з кешу бази (0 запитів витрачено)</p>' : ''}
+              </div>
+            ` : (isDrive ? `<p class="text-xs text-muted">Потрібно розшифрувати інший фрагмент? <button type="button" id="ev-open-manual-ocr" class="underline text-burgundy font-semibold">Завантажити або вставити скріншот вручну (Ctrl+V)</button></p>` : `<p class="text-xs text-muted">Підказка події підставиться автоматично: <em>${esc(autoHint)}</em></p>`)}
+          </section>
+
+          <!-- 2. Пояснення архівних термінів -->
+          <section class="bg-white rounded-2xl border border-borderwarm p-5 sm:p-6 shadow-sm space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 class="font-serif text-lg font-bold text-ink flex items-center gap-2">
+                  <i data-lucide="book-open-text" class="w-4 h-4 text-burgundy"></i>Пояснення архівних термінів
+                </h3>
+                <p class="text-xs text-muted">Простими словами пояснює латинські й польські скорочення, соціальні стани, причини смерті та примітки цього запису.</p>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                ${ex ? `<button type="button" id="ev-ai-explain-refresh" ${ai.eventLoading ? 'disabled' : ''} class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-borderwarm text-xs font-semibold text-muted hover:text-burgundy disabled:opacity-50"><i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>Оновити</button>` : ''}
+                <button type="button" id="ev-ai-explain-btn" ${ai.eventLoading ? 'disabled' : ''} class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy/90 transition-colors disabled:opacity-50">
+                  <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>${ai.eventLoading ? 'Аналізую...' : (ex ? 'Перечитати з кешу' : 'Пояснити терміни')}
+                </button>
+              </div>
+            </div>
+            ${ai.eventError ? `<div class="text-xs text-burgundy bg-burgundyLight/60 border border-burgundy/20 rounded-xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2"><span>${esc(ai.eventError)}</span>${!isAuth ? '<button type="button" class="ai-open-login-btn underline font-semibold">Увійти через Google</button>' : ''}</div>` : ''}
+            ${ex ? `
+              <div class="space-y-3">
+                ${ex.summary ? `<p class="text-sm text-ink leading-relaxed bg-parchment/60 border border-borderwarm rounded-xl p-3.5">${esc(ex.summary)}</p>` : ''}
+                ${(ex.terms || []).length ? `
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    ${ex.terms.map(t => `
+                      <div class="rounded-xl border border-borderwarm bg-white p-3 space-y-1">
+                        <p class="text-xs font-bold text-burgundy">${esc(t.original)}</p>
+                        <p class="text-xs font-semibold text-ink">${esc(t.meaning)}</p>
+                        ${t.context ? `<p class="text-[11px] text-muted">${esc(t.context)}</p>` : ''}
+                      </div>
+                    `).join('')}
+                  </div>
+                ` : ''}
+                ${ex.historical_note ? `<p class="text-xs text-muted"><strong class="text-ink">Історичний контекст:</strong> ${esc(ex.historical_note)}</p>` : ''}
+                ${ex.research_tip ? `<p class="text-xs text-sage bg-sageLight/60 border border-sage/20 rounded-xl px-3.5 py-2"><strong>Порада досліднику:</strong> ${esc(ex.research_tip)}</p>` : ''}
+                ${ai.eventCached ? '<p class="text-[11px] text-muted">Завантажено з кешу бази (0 запитів витрачено)</p>' : ''}
+              </div>
+            ` : '<p class="text-xs text-muted italic">Натисніть «Пояснити терміни», щоб отримати зрозумілий розбір усіх архівних позначок цієї події.</p>'}
+          </section>
+
+          <!-- 3. Запитати у свого ШІ (без лімітів) — ідентичний до Картки особи -->
+          <section class="bg-parchment/70 rounded-2xl border border-borderwarm p-5 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div class="space-y-1">
+              <h3 class="font-serif text-lg font-bold text-ink flex items-center gap-2">
+                <i data-lucide="clipboard-copy" class="w-4 h-4 text-ochre"></i>Запитати у свого ШІ (без лімітів)
+              </h3>
+              <p class="text-xs text-muted">Копіює всі колонки цієї події, примітки та посилання на скан у готовий промпт — вставте у свій Gemini, ChatGPT або Claude. Працює навіть без входу через Google.</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 shrink-0">
+              <button type="button" id="ev-ai-copy-prompt" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-borderwarm text-xs font-semibold text-ink hover:border-burgundy hover:text-burgundy transition-colors">
+                <i data-lucide="copy" class="w-3.5 h-3.5"></i>Скопіювати промпт
+              </button>
+              <a href="https://gemini.google.com/" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-ivory border border-borderwarm text-xs font-semibold text-burgundy hover:bg-burgundyLight transition-colors">
+                Відкрити Gemini <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
+              </a>
+            </div>
+          </section>
+        </div>
       `;
+    }
+
+    async function runInlineEventAutoOcr(force = false) {
+      const d = state.eventData;
+      if (!d || !d.record) return;
+      if (!state.auth.user) {
+        state.ai.eventOcrError = 'Увійдіть через Google, щоб автоматично розшифрувати скан.';
+        document.getElementById('app-root').innerHTML = renderEventPage(); bindEventPageEvents(); lucide.createIcons();
+        return;
+      }
+      state.ai.eventOcrLoading = true; state.ai.eventOcrError = '';
+      document.getElementById('app-root').innerHTML = renderEventPage(); bindEventPageEvents(); lucide.createIcons();
+      try {
+        const res = await apiPost('ai/ocr-event', { type: d.type, id: String(d.record.id), force });
+        state.ai.eventOcr = res.data || null;
+        state.ai.eventOcrFileId = res.fileId || '';
+        state.ai.eventOcrCached = !!res.cached;
+        if (res.quota) state.ai.status = res.quota;
+      } catch (err) {
+        state.ai.eventOcrError = err.message || 'Не вдалося автоматично розшифрувати скан.';
+      } finally {
+        state.ai.eventOcrLoading = false;
+        document.getElementById('app-root').innerHTML = renderEventPage(); bindEventPageEvents(); lucide.createIcons();
+      }
+    }
+
+    function bindEventAiTabEvents() {
+      if (!state.ai.status) {
+        refreshAiStatus().then(() => {
+          if (state.route === 'event' && state.eventTab === 'ai') {
+            document.getElementById('app-root').innerHTML = renderEventPage();
+            bindEventPageEvents();
+            lucide.createIcons();
+          }
+        });
+      }
+      document.getElementById('ev-ai-explain-btn')?.addEventListener('click', () => runEventAiExplain(false));
+      document.getElementById('ev-ai-explain-refresh')?.addEventListener('click', () => runEventAiExplain(true));
+      document.getElementById('ev-inline-ocr-run')?.addEventListener('click', () => runInlineEventAutoOcr(false));
+      document.getElementById('ev-inline-ocr-regen')?.addEventListener('click', () => runInlineEventAutoOcr(true));
+      document.getElementById('ev-ai-copy-prompt')?.addEventListener('click', () => copyText(buildEventExternalPrompt(), 'Промпт для Gemini / ChatGPT скопійовано'));
+      document.getElementById('ev-open-manual-ocr')?.addEventListener('click', () => {
+        const d = state.eventData;
+        const r = d?.record || {};
+        const typeUk = d?.type === 'marriage' ? 'Шлюб' : (d?.type === 'death' ? 'Смерть' : 'Народження');
+        const hint = `${typeUk}, ${r.birth_date || r.marriage_date || r.death_date || r.year || ''}, ${r.village || r.groom_village || ''}, кн. ${r.book || '—'}, стор. ${r.page || '—'}`.replace(/\s+/g, ' ').trim();
+        openAiOcrModal(hint, null);
+      });
+      document.getElementById('ev-inline-ocr-copy')?.addEventListener('click', () => {
+        const r = state.ai.eventOcr;
+        if (!r) return;
+        const txt = [
+          `Мова оригіналу: ${r.language || '—'}`,
+          `\nРозшифровка оригіналу:\n${r.transcription || '—'}`,
+          `\nПереклад українською:\n${r.translation || '—'}`,
+          (r.extracted_fields || []).length ? `\nКлючові поля:\n${r.extracted_fields.map(f => `- ${f.label}: ${f.value}`).join('\n')}` : '',
+          (r.uncertain_words || []).length ? `\nСумнівні слова: ${r.uncertain_words.join(', ')}` : '',
+          r.notes ? `\nПримітки: ${r.notes}` : ''
+        ].filter(Boolean).join('\n');
+        copyText(txt, 'Розшифровку скопійовано');
+      });
+      document.querySelectorAll('.ai-open-login-btn').forEach(b => b.addEventListener('click', openAuthModal));
+
+      // Якщо вже є результат авто-OCR з fileId — малюємо вирізку прямо у вкладці
+      if (state.ai.eventOcr && state.ai.eventOcrFileId) {
+        renderAiOcrCropCanvas(state.ai.eventOcrFileId, state.ai.eventOcr.box_2d || null, false, 'ev-inline-crop-box');
+      }
     }
 
     async function runEventAiExplain(force = false) {
@@ -5802,8 +6021,8 @@ ${_shareCtx.url}`;
       if (m) { m.classList.add('hidden'); m.classList.remove('flex'); }
     }
 
-    function renderAiOcrCropCanvas(fileId, box2d, showFullPage = false) {
-      const boxEl = document.getElementById('ai-ocr-crop-box');
+    function renderAiOcrCropCanvas(fileId, box2d, showFullPage = false, targetElId = 'ai-ocr-crop-box') {
+      const boxEl = document.getElementById(targetElId);
       if (!boxEl || !fileId) return;
       boxEl.classList.remove('hidden');
       boxEl.innerHTML = '<p class="text-xs text-muted">Завантажую та вирізаю знайдений фрагмент скану...</p>';
@@ -5859,7 +6078,7 @@ ${_shareCtx.url}`;
             <img src="${dataUrl}" alt="${esc(label)}" class="w-full max-h-80 object-contain rounded-lg border border-borderwarm/70 bg-parchment/30" />
           </div>
         `;
-        document.getElementById('ai-ocr-toggle-full')?.addEventListener('click', () => renderAiOcrCropCanvas(fileId, box2d, !showFullPage));
+        boxEl.querySelector('#ai-ocr-toggle-full')?.addEventListener('click', () => renderAiOcrCropCanvas(fileId, box2d, !showFullPage, targetElId));
         lucide.createIcons();
       };
       img.onerror = () => {
