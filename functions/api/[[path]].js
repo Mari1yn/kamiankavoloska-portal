@@ -1856,25 +1856,45 @@ async function callGeminiApi(env, opts) {
   if (opts.imageBase64 && opts.mimeType) {
     userParts.push({ inlineData: { mimeType: opts.mimeType, data: opts.imageBase64 } });
   }
+  const genCfg = {
+    temperature: opts.temperature !== undefined ? opts.temperature : 0.25,
+    maxOutputTokens: opts.maxTokens || 2400
+  };
+  if (opts.jsonMode) {
+    genCfg.responseMimeType = 'application/json';
+  }
+  // Для gemini-2.5-flash вимикаємо thinkingBudget, щоб відповідь займала 1.5-3 сек і не впиралась у таймаут Cloudflare (502) та MAX_TOKENS
+  if (/2\.5-flash/i.test(cfg.model) && !opts.enableThinking) {
+    genCfg.thinkingConfig = { thinkingBudget: 0 };
+  }
   const payload = {
     contents: [{ role: 'user', parts: userParts }],
-    generationConfig: {
-      temperature: opts.temperature !== undefined ? opts.temperature : 0.25,
-      maxOutputTokens: opts.maxTokens || 2048
-    }
+    generationConfig: genCfg
   };
   if (opts.systemPrompt) {
     payload.systemInstruction = { parts: [{ text: String(opts.systemPrompt) }] };
   }
-  if (opts.jsonMode) {
-    payload.generationConfig.responseMimeType = 'application/json';
-  }
 
-  const resp = await fetch(endpoint, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload)
-  });
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 24000);
+  let resp;
+  try {
+    resp = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      signal: ctrl.signal
+    });
+  } catch (fetchErr) {
+    clearTimeout(timer);
+    const e = new Error(fetchErr?.name === 'AbortError'
+      ? 'Google Gemini API відповідав занадто довго (>24 сек). Спробуйте натиснути ще раз.'
+      : `Помилка з’єднання з Gemini API: ${fetchErr?.message || fetchErr}`);
+    e.status = 504;
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
 
   if (!resp.ok) {
     const errText = await resp.text().catch(() => '');
@@ -2030,7 +2050,7 @@ async function fetchRelativeCandidates(db, ctx) {
   const seen = new Set();
   const pushCand = (c) => {
     const k = `${c.type}:${c.id}`;
-    if (seen.has(k) || candidates.length >= 25) return;
+    if (seen.has(k) || candidates.length >= 18) return;
     seen.add(k);
     candidates.push(c);
   };
@@ -2095,13 +2115,19 @@ async function fetchRelativeCandidates(db, ctx) {
 
   // 3. Те саме прізвище та село в межах ±30 років (шлюби, народження, смерті)
   if (p.surname) {
-    const [mSame, bSame, dSame] = await Promise.all([
+    const [mSameG, mSameB, bSame, dSame] = await Promise.all([
       db.prepare(`
         SELECT id, marriage_date, year, groom_name, groom_surname, groom_village, groom_house, bride_name, bride_surname, bride_village, groom_father_name, bride_father_name
         FROM marriages
-        WHERE (groom_surname = ? COLLATE NOCASE OR bride_surname = ? COLLATE NOCASE) AND year BETWEEN ? AND ?
-        ORDER BY year ASC LIMIT 8
-      `).bind(p.surname, p.surname, yFrom, yTo).all(),
+        WHERE groom_surname = ? COLLATE NOCASE AND year BETWEEN ? AND ?
+        ORDER BY year ASC LIMIT 5
+      `).bind(p.surname, yFrom, yTo).all(),
+      db.prepare(`
+        SELECT id, marriage_date, year, groom_name, groom_surname, groom_village, groom_house, bride_name, bride_surname, bride_village, groom_father_name, bride_father_name
+        FROM marriages
+        WHERE bride_surname = ? COLLATE NOCASE AND year BETWEEN ? AND ?
+        ORDER BY year ASC LIMIT 5
+      `).bind(p.surname, yFrom, yTo).all(),
       db.prepare(`
         SELECT id, name, surname, birth_date, year, village, house, father_name, mother_name, mother_maiden
         FROM births
@@ -2116,7 +2142,7 @@ async function fetchRelativeCandidates(db, ctx) {
       `).bind(p.surname, p.village || '', p.village || '', yFrom, yTo).all()
     ]);
 
-    for (const m of (mSame.results || [])) {
+    for (const m of [...(mSameG.results || []), ...(mSameB.results || [])]) {
       if (excludeMarriage.has(String(m.id))) continue;
       pushCand({
         type: 'marriage', id: String(m.id),
@@ -2382,7 +2408,7 @@ export async function onRequest(context) {
           systemPrompt,
           userPrompt: JSON.stringify(userPayload),
           jsonMode: true,
-          maxTokens: 1600,
+          maxTokens: 2400,
           temperature: 0.2
         });
         const parsed = parseAiJson(res.text);
@@ -2475,7 +2501,7 @@ export async function onRequest(context) {
           systemPrompt,
           userPrompt: `Тип події: ${type}\nОсновні поля:\n${JSON.stringify(cleanRow, null, 2)}\nДодаткові колонки з метрики:\n${JSON.stringify(extra, null, 2)}`,
           jsonMode: true,
-          maxTokens: 1500,
+          maxTokens: 2200,
           temperature: 0.2
         });
         const parsed = parseAiJson(res.text);
