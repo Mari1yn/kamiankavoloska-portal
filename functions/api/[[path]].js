@@ -1865,7 +1865,7 @@ async function callGeminiApi(env, opts) {
     if (opts.jsonMode) {
       genCfg.responseMimeType = 'application/json';
     }
-    if (useThinkingZero && /(2\.5|3\.5)-flash/i.test(modelName) && !opts.enableThinking) {
+    if (useThinkingZero && /2\.5-flash/i.test(modelName) && !opts.enableThinking) {
       genCfg.thinkingConfig = { thinkingBudget: 0 };
     }
     const payload = {
