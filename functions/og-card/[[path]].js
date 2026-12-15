@@ -66,11 +66,11 @@ function buildCardHtml({ themeKey, badge, headlineLine1, headlineLine2, detailLi
           </div>
 
           <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;max-width:1040px;">
-            <div style="display:flex;font-family:'Playfair Display',serif;font-size:${titleSize}px;font-weight:700;color:#2A241E;line-height:1.18;text-align:center;">
+            <div style="display:flex;font-family:'PT Serif',serif;font-size:${titleSize}px;font-weight:700;color:#2A241E;line-height:1.18;text-align:center;">
               ${escHtml(headlineLine1)}
             </div>
             ${headlineLine2 ? `
-              <div style="display:flex;font-family:'Playfair Display',serif;font-size:${titleSize}px;font-weight:700;color:${t.accent};line-height:1.18;margin-top:4px;text-align:center;">
+              <div style="display:flex;font-family:'PT Serif',serif;font-size:${titleSize}px;font-weight:700;color:${t.accent};line-height:1.18;margin-top:4px;text-align:center;">
                 ${escHtml(headlineLine2)}
               </div>
             ` : ''}
@@ -227,8 +227,8 @@ export async function onRequest(context) {
     const serifChars = `${headlineLine1} ${headlineLine2}`;
     const sansChars = `ГЕНЕАЛОГІЧНИЙ ПОРТАЛ · КАМ'ЯНКА ВОЛОСЬКА · 1784–1938 ${badge} ${detailLine1} ${detailLine2} kamiankavoloska.org 71 860+ архівних записів Вільний доступ`;
 
-    const [playfairBold, interRegular, interBold] = await Promise.all([
-      fetchGoogleFontTtf('Playfair Display', 700, serifChars),
+    const [ptSerifBold, interRegular, interBold] = await Promise.all([
+      fetchGoogleFontTtf('PT Serif', 700, serifChars),
       fetchGoogleFontTtf('Inter', 400, sansChars),
       fetchGoogleFontTtf('Inter', 700, sansChars)
     ]);
@@ -237,7 +237,7 @@ export async function onRequest(context) {
       width: 1200,
       height: 630,
       fonts: [
-        { name: 'Playfair Display', data: playfairBold, weight: 700, style: 'normal' },
+        { name: 'PT Serif', data: ptSerifBold, weight: 700, style: 'normal' },
         { name: 'Inter', data: interRegular, weight: 400, style: 'normal' },
         { name: 'Inter', data: interBold, weight: 600, style: 'normal' },
         { name: 'Inter', data: interBold, weight: 700, style: 'normal' }
