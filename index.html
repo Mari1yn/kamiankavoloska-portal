@@ -742,9 +742,17 @@
       const inp = document.getElementById(`${containerId}-inp`);
       const ac = document.getElementById(`${containerId}-ac`);
 
+      const tagKind = key.includes('sur') ? 'surname' : (key.includes('nam') ? 'name' : (key.includes('vil') ? 'village' : ''));
+      const dispTag = (raw) => {
+        const l = state.lang || 'ua';
+        if (!raw || l === 'ua' || typeof translitCyr !== 'function') return raw;
+        return translitCyr(raw, l, tagKind);
+      };
+      const foldNorm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ł/g, 'l');
+
       function renderChips() {
         chipsEl.innerHTML = tags.map((t, i) => `
-          <span class="tag-chip">${esc(t)}<button type="button" data-rm="${i}" aria-label="Видалити">×</button></span>
+          <span class="tag-chip">${esc(dispTag(t))}<button type="button" data-rm="${i}" aria-label="${state.lang === 'pl' ? 'Usuń' : (state.lang === 'en' ? 'Remove' : 'Видалити')}">×</button></span>
         `).join('');
         chipsEl.querySelectorAll('button[data-rm]').forEach(btn => {
           btn.addEventListener('click', e => {
@@ -775,6 +783,7 @@
 
       function updateAc() {
         const q = inp.value.trim().toLowerCase();
+        const qFold = foldNorm(q);
         const opts = optionsGetter() || [];
         if (!opts.length) { ac.classList.add('hidden'); return; }
         let matched;
@@ -787,8 +796,9 @@
             const label = Array.isArray(item) ? item[0] : item;
             const low = label.toLowerCase();
             if (tags.some(t => t.toLowerCase() === low)) continue;
-            if (low.startsWith(q)) starts.push(item);
-            else if (low.includes(q)) contains.push(item);
+            const dispLow = foldNorm(dispTag(label));
+            if (low.startsWith(q) || dispLow.startsWith(qFold)) starts.push(item);
+            else if (low.includes(q) || dispLow.includes(qFold)) contains.push(item);
             if (starts.length >= 12) break;
           }
           matched = [...starts, ...contains].slice(0, 12);
@@ -797,7 +807,7 @@
         ac.innerHTML = matched.map(item => {
           const label = Array.isArray(item) ? item[0] : item;
           const cnt = Array.isArray(item) ? item[1] : null;
-          return `<button type="button" class="ac-item" data-pick="${esc(label)}"><span>${esc(label)}</span>${cnt ? `<span class="text-[11px] font-mono text-muted">${fmtNum(cnt)}</span>` : ''}</button>`;
+          return `<button type="button" class="ac-item" data-pick="${esc(label)}"><span>${esc(dispTag(label))}</span>${cnt ? `<span class="text-[11px] font-mono text-muted">${fmtNum(cnt)}</span>` : ''}</button>`;
         }).join('');
         ac.classList.remove('hidden');
         ac.querySelectorAll('.ac-item').forEach(btn => {
@@ -9628,6 +9638,11 @@ ${_shareCtx.url}`;
         "З пам'ятника": "From gravestone",
         "Дані з пам'ятника": "From gravestone",
         "Дані зі шлюбу": "From marriage record",
+        "смерть": "death",
+        "народження": "birth",
+        "шлюб": "marriage",
+        "пам'ятник": "gravestone",
+        "Запис про народження цієї особи ще не прив'язано, а в шлюбах та на пам'ятнику даних про батьків не знайдено. Нижче показано знайдених подружжя та дітей.": "No birth record is linked for this person yet, and no parent details were found in marriage or gravestone records. Found spouses and children are shown below.",
         "Дякуємо! Ваше повідомлення збережено для адміністратора.": "Thank you! Your message has been sent to the administrator.",
         "Статус спадковості будинку оновлено": "House continuity status updated",
         "Статус збереженості оновлено": "Survival status updated",
@@ -10203,6 +10218,11 @@ ${_shareCtx.url}`;
         "З пам'ятника": "Z nagrobka",
         "Дані з пам'ятника": "Z nagrobka",
         "Дані зі шлюбу": "Z aktu ślubu",
+        "смерть": "zgon",
+        "народження": "urodzenie",
+        "шлюб": "ślub",
+        "пам'ятник": "nagrobek",
+        "Запис про народження цієї особи ще не прив'язано, а в шлюбах та на пам'ятнику даних про батьків не знайдено. Нижче показано знайдених подружжя та дітей.": "Akt urodzenia tej osoby nie został jeszcze powiązany, a w aktach ślubu i na nagrobku nie znaleziono danych o rodzicach. Poniżej pokazano znalezionych małżonków i dzieci.",
         "Дякуємо! Ваше повідомлення збережено для адміністратора.": "Dziękujemy! Twoja wiadomość została wysłana do administratora.",
         "Статус спадковості будинку оновлено": "Zaktualizowano status ciągłości domu",
         "Статус збереженості оновлено": "Zaktualizowano status zachowania ksiąg",
