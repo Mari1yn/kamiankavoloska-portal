@@ -1,4 +1,4 @@
-import { BASE_URL, escHtml, translitUkToEn, translitUkToPl } from './_seo.js';
+import { BASE_URL, escHtml, translitUkToEn, translitUkToPl, villageSlugForLang } from './_seo.js';
 
 function urlEntry(loc, alternates, changefreq, priority, lastmod) {
   const altLines = alternates
@@ -42,7 +42,34 @@ export async function onRequestGet({ env }) {
     entries.push(urlEntry(alts.pl, alts, 'weekly', '0.85', lm));
   }
 
-  // 3. Top 500 parish surnames (trilingual)
+  // 3. Parish villages & hamlets (trilingual)
+  let villageRows = [];
+  try {
+    const res = await db.prepare(`
+      SELECT village, COUNT(*) AS cnt
+      FROM births
+      WHERE village IS NOT NULL AND TRIM(village) != ''
+      GROUP BY village
+      HAVING cnt >= 5
+      ORDER BY cnt DESC
+      LIMIT 120
+    `).all();
+    villageRows = res.results || [];
+  } catch (_) {}
+
+  for (const r of villageRows) {
+    const cyr = r.village;
+    const alts = {
+      uk: `${BASE_URL}/village/${encodeURIComponent(cyr)}`,
+      en: `${BASE_URL}/en/village/${encodeURIComponent(villageSlugForLang(cyr, 'en'))}`,
+      pl: `${BASE_URL}/pl/village/${encodeURIComponent(villageSlugForLang(cyr, 'pl'))}`
+    };
+    entries.push(urlEntry(alts.uk, alts, 'monthly', '0.8'));
+    entries.push(urlEntry(alts.en, alts, 'monthly', '0.8'));
+    entries.push(urlEntry(alts.pl, alts, 'monthly', '0.8'));
+  }
+
+  // 4. Top 500 parish surnames (trilingual)
   let surnameRows = [];
   try {
     const res = await db.prepare(`

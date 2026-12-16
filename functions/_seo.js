@@ -109,9 +109,14 @@ function renderPageShell({ lang, title, desc, canonical, alternates, jsonLd, kic
   <meta property="og:title" content="${escHtml(title)}" />
   <meta property="og:description" content="${escHtml(desc)}" />
   <meta property="og:url" content="${escHtml(canonical)}" />
-  <meta name="twitter:card" content="summary" />
+  <meta property="og:image" content="${BASE_URL}/og/library.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:locale" content="${htmlLang === 'en' ? 'en_US' : (htmlLang === 'pl' ? 'pl_PL' : 'uk_UA')}" />
+  <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="${escHtml(title)}" />
   <meta name="twitter:description" content="${escHtml(desc)}" />
+  <meta name="twitter:image" content="${BASE_URL}/og/library.png" />
   <script type="application/ld+json">${JSON.stringify(jsonLd)}</script>
   <style>
     :root { --bg:#FAF8F4; --card:#FFFFFF; --ink:#1E242B; --muted:#6B655D; --burgundy:#7C2D2D; --border:#E7DFD3; --sage:#355E4B; }
@@ -405,6 +410,226 @@ export async function handleSurnameSeoRequest({ params, env }, lang) {
     kicker,
     heading,
     metaLine: `${period} · ${enSlug} / ${plSlug} / ${cyrSurname}`,
+    bodyHtml,
+    ctaUrl: spaUrl,
+    ctaLabel,
+    secondaryUrl: '',
+    secondaryLabel: '',
+    homeUrl,
+    homeLabel: siteName
+  });
+
+  return new Response(html, {
+    headers: {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Cache-Control': 'public, max-age=1800'
+    }
+  });
+}
+
+
+// =========================================================================
+// Trilingual Village / Hamlet SEO Page (/village/[slug], /en/village/[slug], /pl/village/[slug])
+// =========================================================================
+export function villageSlugForLang(cyrVillage, lang) {
+  if (!cyrVillage) return '';
+  if (lang === 'uk' || lang === 'ua') return cyrVillage;
+  const loc = localizeVillage(cyrVillage, lang);
+  return loc || (lang === 'pl' ? translitUkToPl(cyrVillage) : translitUkToEn(cyrVillage));
+}
+
+async function resolveVillageFromSlug(db, rawSlug) {
+  const decoded = decodeURIComponent(String(rawSlug || '')).trim().replace(/-/g, ' ');
+  if (!decoded) return '';
+  const hasCyr = /[А-Яа-яІіЇїЄєҐґ]/.test(decoded);
+
+  // Check VILLAGES_DICT first (handles exact Cyrillic, EN, PL, or folded Latin)
+  if (hasCyr && VILLAGES_DICT[decoded]) return decoded;
+  const foldedTarget = foldLatin(decoded);
+  if (foldedTarget) {
+    for (const [cyr, pair] of Object.entries(VILLAGES_DICT)) {
+      if (foldLatin(cyr) === foldedTarget || foldLatin(pair[0]) === foldedTarget || foldLatin(pair[1]) === foldedTarget) {
+        return cyr;
+      }
+      if (foldLatin(translitUkToEn(cyr)) === foldedTarget || foldLatin(translitUkToPl(cyr)) === foldedTarget) {
+        return cyr;
+      }
+    }
+  }
+
+  // Fallback: query distinct villages from D1
+  try {
+    const res = await db.prepare(`
+      SELECT village, COUNT(*) AS c FROM births
+      WHERE village IS NOT NULL AND TRIM(village) != ''
+      GROUP BY village ORDER BY c DESC LIMIT 300
+    `).all();
+    const rows = res.results || [];
+    if (hasCyr) {
+      const low = decoded.toLowerCase();
+      const exact = rows.find(r => String(r.village).toLowerCase() === low);
+      if (exact) return exact.village;
+    } else if (foldedTarget) {
+      for (const r of rows) {
+        const v = String(r.village || '');
+        if (foldLatin(translitUkToEn(v)) === foldedTarget || foldLatin(translitUkToPl(v)) === foldedTarget) {
+          return v;
+        }
+      }
+    }
+  } catch (_) {}
+
+  return hasCyr ? decoded : '';
+}
+
+export async function handleVillageSeoRequest({ params, env }, lang) {
+  const db = env.DB;
+  const rawSlug = params?.slug || '';
+  const cyrVillage = await resolveVillageFromSlug(db, rawSlug);
+  const spaLang = lang === 'en' ? 'en' : (lang === 'pl' ? 'pl' : 'ua');
+
+  if (!cyrVillage) {
+    return new Response('Village not found', { status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+  }
+
+  let bCnt = 0, mCnt = 0, dCnt = 0, gCnt = 0, hCnt = 0, minY = null, maxY = null;
+  let topSurnames = [];
+  try {
+    const [bRes, mRes, dRes, gRes, hRes, sRes] = await Promise.all([
+      db.prepare('SELECT COUNT(*) AS c, MIN(year) AS miny, MAX(year) AS maxy FROM births WHERE village = ?').bind(cyrVillage).first(),
+      db.prepare('SELECT COUNT(*) AS c FROM marriages WHERE groom_village = ? OR bride_village = ?').bind(cyrVillage, cyrVillage).first(),
+      db.prepare('SELECT COUNT(*) AS c FROM deaths WHERE village = ?').bind(cyrVillage).first(),
+      db.prepare('SELECT COUNT(*) AS c FROM graves WHERE cemetery = ?').bind(cyrVillage).first(),
+      db.prepare("SELECT COUNT(DISTINCT house) AS c FROM births WHERE village = ? AND house IS NOT NULL AND TRIM(house) != ''").bind(cyrVillage).first(),
+      db.prepare("SELECT surname, COUNT(*) AS c FROM births WHERE village = ? AND surname IS NOT NULL AND TRIM(surname) != '' GROUP BY surname ORDER BY c DESC LIMIT 25").bind(cyrVillage).all()
+    ]);
+    bCnt = Number(bRes?.c || 0);
+    mCnt = Number(mRes?.c || 0);
+    dCnt = Number(dRes?.c || 0);
+    gCnt = Number(gRes?.c || 0);
+    hCnt = Number(hRes?.c || 0);
+    minY = bRes?.miny || null;
+    maxY = bRes?.maxy || null;
+    topSurnames = (sRes?.results || []).map(r => ({ surname: r.surname, count: Number(r.c || 0) }));
+  } catch (_) {}
+
+  const total = bCnt + mCnt + dCnt + gCnt;
+  const period = (minY && maxY) ? `${minY}–${maxY}` : '1784–1938';
+  const dispVillage = localizeVillage(cyrVillage, lang);
+  const enSlug = villageSlugForLang(cyrVillage, 'en');
+  const plSlug = villageSlugForLang(cyrVillage, 'pl');
+
+  const alternates = {
+    uk: `${BASE_URL}/village/${encodeURIComponent(cyrVillage)}`,
+    en: `${BASE_URL}/en/village/${encodeURIComponent(enSlug)}`,
+    pl: `${BASE_URL}/pl/village/${encodeURIComponent(plSlug)}`
+  };
+  const canonical = alternates[lang] || alternates.uk;
+  const spaUrl = `${BASE_URL}/?lang=${spaLang}#/search?village=${encodeURIComponent(cyrVillage)}`;
+  const homeUrl = `${BASE_URL}/?lang=${spaLang}`;
+
+  const siteName = lang === 'en'
+    ? 'Kamianka Voloska — Genealogy Portal'
+    : (lang === 'pl' ? 'Kamionka Wołoska — Portal Genealogiczny' : 'Кам’янка Волоська — Генеалогічний портал');
+
+  const surnameLinksHtml = topSurnames.length
+    ? topSurnames.map(s => {
+        const sUrl = lang === 'en'
+          ? `${BASE_URL}/en/surname/${encodeURIComponent(translitUkToEn(s.surname))}`
+          : (lang === 'pl'
+              ? `${BASE_URL}/pl/surname/${encodeURIComponent(translitUkToPl(s.surname))}`
+              : `${BASE_URL}/surname/${encodeURIComponent(s.surname)}`);
+        const sLabel = localizeSurname(s.surname, lang);
+        return `<a href="${escHtml(sUrl)}" style="display:inline-block;margin:3px 6px 3px 0;padding:3px 9px;border-radius:8px;border:1px solid var(--border);background:#FAF8F4;color:var(--ink);text-decoration:none;font-size:13px;">${escHtml(sLabel)} <span style="color:var(--muted);">(${s.count})</span></a>`;
+      }).join('')
+    : '';
+
+  let title, desc, kicker, heading, bodyHtml, ctaLabel;
+  if (lang === 'en') {
+    title = `${dispVillage} (${cyrVillage}) — Parish Metric Records (${period}) | kamiankavoloska.org`;
+    desc = `Genealogy and archival metric books of ${dispVillage} (${cyrVillage}), Kamianka Voloska parish, Galicia: ${total} records (${bCnt} births, ${mCnt} marriages, ${dCnt} deaths${gCnt ? ', ' + gCnt + ' graves' : ''}) across ${hCnt} numbered houses (${period}).`;
+    kicker = 'Parish Village & Hamlet Archive · Galicia (1784–1938)';
+    heading = `${dispVillage} (${cyrVillage})`;
+    bodyHtml = `
+      <p>${escHtml(desc)}</p>
+      <div class="stats-grid">
+        <div class="stat-box"><div class="stat-val">${total}</div><div class="stat-lbl">Total records</div></div>
+        <div class="stat-box"><div class="stat-val">${bCnt}</div><div class="stat-lbl">Births</div></div>
+        <div class="stat-box"><div class="stat-val">${mCnt}</div><div class="stat-lbl">Marriages</div></div>
+        <div class="stat-box"><div class="stat-val">${dCnt}</div><div class="stat-lbl">Deaths</div></div>
+      </div>
+      ${surnameLinksHtml ? `<p><strong>Most frequent surnames in ${escHtml(dispVillage)}:</strong></p><div style="margin:8px 0 16px;">${surnameLinksHtml}</div>` : ''}
+      <p>Search residents by house number, browse digitized Greek-Catholic and Roman-Catholic metric book scans, and explore family trees in the interactive portal.</p>`;
+    ctaLabel = `Search ${dispVillage} Records →`;
+  } else if (lang === 'pl') {
+    title = `${dispVillage} (${cyrVillage}) — Księgi metrykalne (${period}) | kamiankavoloska.org`;
+    desc = `Genealogia i archiwalne księgi metrykalne miejscowości ${dispVillage} (${cyrVillage}), parafia Kamionka Wołoska (Galicja): ${total} wpisów (${bCnt} urodzeń, ${mCnt} ślubów, ${dCnt} zgonów${gCnt ? ', ' + gCnt + ' nagrobków' : ''}) z ${hCnt} numerów domów (${period}).`;
+    kicker = 'Archiwum wsi / przysiółka · Parafia Kamionka Wołoska (1784–1938)';
+    heading = `${dispVillage} (${cyrVillage})`;
+    bodyHtml = `
+      <p>${escHtml(desc)}</p>
+      <div class="stats-grid">
+        <div class="stat-box"><div class="stat-val">${total}</div><div class="stat-lbl">Łącznie wpisów</div></div>
+        <div class="stat-box"><div class="stat-val">${bCnt}</div><div class="stat-lbl">Urodzenia</div></div>
+        <div class="stat-box"><div class="stat-val">${mCnt}</div><div class="stat-lbl">Śluby</div></div>
+        <div class="stat-box"><div class="stat-val">${dCnt}</div><div class="stat-lbl">Zgony</div></div>
+      </div>
+      ${surnameLinksHtml ? `<p><strong>Najczęstsze nazwiska w miejscowości ${escHtml(dispVillage)}:</strong></p><div style="margin:8px 0 16px;">${surnameLinksHtml}</div>` : ''}
+      <p>Przeglądaj mieszkańców według numerów domów, skany ksiąg metrykalnych i drzewa genealogiczne w interaktywnym portalu.</p>`;
+    ctaLabel = `Szukaj wpisów z ${dispVillage} →`;
+  } else {
+    title = `${cyrVillage} — Метричні книги та генеалогія (${period}) | kamiankavoloska.org`;
+    desc = `Архівні метричні книги та генеалогія села/присілка ${cyrVillage} (парафія Кам’янка Волоська, Галичина): ${total} записів (${bCnt} народжень, ${mCnt} шлюбів, ${dCnt} смертей${gCnt ? ', ' + gCnt + ' поховань' : ''}) у ${hCnt} будинках за ${period} рр.`;
+    kicker = 'Архів села / присілка · Парафія Кам’янка Волоська (1784–1938)';
+    heading = cyrVillage;
+    bodyHtml = `
+      <p>${escHtml(desc)}</p>
+      <div class="stats-grid">
+        <div class="stat-box"><div class="stat-val">${total}</div><div class="stat-lbl">Усього записів</div></div>
+        <div class="stat-box"><div class="stat-val">${bCnt}</div><div class="stat-lbl">Народження</div></div>
+        <div class="stat-box"><div class="stat-val">${mCnt}</div><div class="stat-lbl">Шлюби</div></div>
+        <div class="stat-box"><div class="stat-val">${dCnt}</div><div class="stat-lbl">Смерті</div></div>
+      </div>
+      ${surnameLinksHtml ? `<p><strong>Найпоширеніші прізвища у ${escHtml(cyrVillage)}:</strong></p><div style="margin:8px 0 16px;">${surnameLinksHtml}</div>` : ''}
+      <p>Переглядайте мешканців за номерами будинків, оцифровані скани греко-католицьких і римо-католицьких метрик та родинні дерева в інтерактивному порталі.</p>`;
+    ctaLabel = `Шукати записи по ${cyrVillage} →`;
+  }
+
+  const jsonLd = {
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'CollectionPage',
+        name: title,
+        description: desc,
+        inLanguage: lang === 'en' ? 'en' : (lang === 'pl' ? 'pl' : 'uk'),
+        url: canonical,
+        about: {
+          '@type': 'Place',
+          name: dispVillage,
+          alternateName: [cyrVillage, enSlug, plSlug]
+        }
+      },
+      {
+        '@type': 'BreadcrumbList',
+        itemListElement: [
+          { '@type': 'ListItem', position: 1, name: siteName, item: homeUrl },
+          { '@type': 'ListItem', position: 2, name: dispVillage, item: canonical }
+        ]
+      }
+    ]
+  };
+
+  const html = renderPageShell({
+    lang,
+    title,
+    desc,
+    canonical,
+    alternates,
+    jsonLd,
+    kicker,
+    heading,
+    metaLine: `${period} · ${enSlug} / ${plSlug} / ${cyrVillage}`,
     bodyHtml,
     ctaUrl: spaUrl,
     ctaLabel,
