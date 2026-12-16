@@ -7135,7 +7135,7 @@ ${_shareCtx.url}`;
                       ${hasPendingNotify ? `<span class="px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-ochreLight text-ochre">⏳ Очікує показу користувачу</span>` : ''}
                     </div>
                   </div>
-                  <textarea id="rep-note-${it.id}" data-rep-id="${it.id}" rows="2" placeholder="Опишіть, що виправлено або чому зміни не внесено — користувач побачить цей текст при наступному візиті..." class="rep-note-input w-full px-3 py-2 rounded-xl border border-borderwarm bg-parchment/30 text-xs sm:text-sm focus:outline-none focus:border-burgundy focus:bg-white">${esc(it.admin_note || '')}</textarea>
+                  <textarea id="rep-note-${it.id}" data-rep-id="${it.id}" rows="5" placeholder="Опишіть, що виправлено або чому зміни не внесено — користувач побачить цей текст при наступному візиті..." class="rep-note-input w-full min-h-[120px] resize-y px-3 py-2 rounded-xl border border-borderwarm bg-parchment/30 text-xs sm:text-sm focus:outline-none focus:border-burgundy focus:bg-white">${esc(it.admin_note || '')}</textarea>
                   <div class="flex flex-wrap items-center justify-between gap-2">
                     <div class="flex flex-wrap gap-1">
                       <button type="button" data-rep-id="${it.id}" data-tpl="Виправлено в базі даних. Дякуємо за уважність і допомогу!" data-tpl-st="fixed" class="rep-tpl-btn px-2 py-1 rounded-lg bg-sageLight/70 text-sage text-[11px] font-semibold hover:bg-sage hover:text-white transition-colors">✓ Виправлено</button>
