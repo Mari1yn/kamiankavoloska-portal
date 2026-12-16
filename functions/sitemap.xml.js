@@ -1,7 +1,48 @@
+import { BASE_URL, escHtml, translitUkToEn, translitUkToPl } from './_seo.js';
+
+function urlEntry(loc, alternates, changefreq, priority, lastmod) {
+  const altLines = alternates
+    ? [
+        `    <xhtml:link rel="alternate" hreflang="uk" href="${escHtml(alternates.uk)}" />`,
+        `    <xhtml:link rel="alternate" hreflang="en" href="${escHtml(alternates.en)}" />`,
+        `    <xhtml:link rel="alternate" hreflang="pl" href="${escHtml(alternates.pl)}" />`,
+        `    <xhtml:link rel="alternate" hreflang="x-default" href="${escHtml(alternates.uk)}" />`
+      ].join('\n')
+    : '';
+  const lm = lastmod ? `\n    <lastmod>${escHtml(String(lastmod).slice(0, 10))}</lastmod>` : '';
+  return `  <url>\n    <loc>${escHtml(loc)}</loc>${lm}${altLines ? '\n' + altLines : ''}\n    <changefreq>${changefreq}</changefreq>\n    <priority>${priority}</priority>\n  </url>`;
+}
+
 export async function onRequestGet({ env }) {
   const db = env.DB;
-  const base = 'https://kamiankavoloska.org';
-  const staticPaths = ['', '/#/villages', '/#/library', '/#/about', '/#/surname'];
+  const entries = [];
+
+  // 1. Main entrypoints (UA, EN, PL)
+  const homeAlts = { uk: `${BASE_URL}/`, en: `${BASE_URL}/?lang=en`, pl: `${BASE_URL}/?lang=pl` };
+  entries.push(urlEntry(homeAlts.uk, homeAlts, 'daily', '1.0'));
+  entries.push(urlEntry(homeAlts.en, homeAlts, 'daily', '0.9'));
+  entries.push(urlEntry(homeAlts.pl, homeAlts, 'daily', '0.9'));
+
+  // 2. All Library articles & resources (trilingual)
+  let libRows = [];
+  try {
+    const res = await db.prepare('SELECT id, updated_at, created_at FROM library_items ORDER BY is_pinned DESC, id DESC LIMIT 500').all();
+    libRows = res.results || [];
+  } catch (_) {}
+
+  for (const r of libRows) {
+    const alts = {
+      uk: `${BASE_URL}/library/${r.id}`,
+      en: `${BASE_URL}/en/library/${r.id}`,
+      pl: `${BASE_URL}/pl/library/${r.id}`
+    };
+    const lm = r.updated_at || r.created_at || '';
+    entries.push(urlEntry(alts.uk, alts, 'weekly', '0.85', lm));
+    entries.push(urlEntry(alts.en, alts, 'weekly', '0.85', lm));
+    entries.push(urlEntry(alts.pl, alts, 'weekly', '0.85', lm));
+  }
+
+  // 3. Top 500 parish surnames (trilingual)
   let surnameRows = [];
   try {
     const res = await db.prepare(`
@@ -10,17 +51,24 @@ export async function onRequestGet({ env }) {
       WHERE surname IS NOT NULL AND TRIM(surname) != ''
       GROUP BY surname
       ORDER BY cnt DESC
-      LIMIT 300
+      LIMIT 500
     `).all();
     surnameRows = res.results || [];
-  } catch {}
+  } catch (_) {}
 
-  const urls = [
-    ...staticPaths.map(p => `<url><loc>${base}${p}</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>`),
-    ...surnameRows.map(r => `<url><loc>${base}/surname/${encodeURIComponent(r.surname)}</loc><changefreq>monthly</changefreq><priority>0.7</priority></url>`)
-  ];
+  for (const r of surnameRows) {
+    const cyr = r.surname;
+    const alts = {
+      uk: `${BASE_URL}/surname/${encodeURIComponent(cyr)}`,
+      en: `${BASE_URL}/en/surname/${encodeURIComponent(translitUkToEn(cyr))}`,
+      pl: `${BASE_URL}/pl/surname/${encodeURIComponent(translitUkToPl(cyr))}`
+    };
+    entries.push(urlEntry(alts.uk, alts, 'monthly', '0.7'));
+    entries.push(urlEntry(alts.en, alts, 'monthly', '0.7'));
+    entries.push(urlEntry(alts.pl, alts, 'monthly', '0.7'));
+  }
 
-  const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join('\n')}\n</urlset>`;
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n${entries.join('\n')}\n</urlset>`;
   return new Response(xml, {
     headers: {
       'Content-Type': 'application/xml; charset=utf-8',

@@ -1820,6 +1820,7 @@ const LIBRARY_SEED = [
   }
 ];
 
+let _libSchemaMigrated = false;
 async function ensureLibraryTable(db) {
   await db.prepare(`CREATE TABLE IF NOT EXISTS library_items (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -1829,6 +1830,14 @@ async function ensureLibraryTable(db) {
     years TEXT NOT NULL DEFAULT '',
     description TEXT NOT NULL DEFAULT '',
     content TEXT NOT NULL DEFAULT '',
+    title_en TEXT NOT NULL DEFAULT '',
+    subtitle_en TEXT NOT NULL DEFAULT '',
+    description_en TEXT NOT NULL DEFAULT '',
+    content_en TEXT NOT NULL DEFAULT '',
+    title_pl TEXT NOT NULL DEFAULT '',
+    subtitle_pl TEXT NOT NULL DEFAULT '',
+    description_pl TEXT NOT NULL DEFAULT '',
+    content_pl TEXT NOT NULL DEFAULT '',
     url TEXT NOT NULL DEFAULT '',
     source_type TEXT NOT NULL DEFAULT 'drive',
     is_featured INTEGER NOT NULL DEFAULT 1,
@@ -1836,6 +1845,15 @@ async function ensureLibraryTable(db) {
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
     updated_at TEXT NOT NULL DEFAULT (datetime('now'))
   )`).run();
+  if (!_libSchemaMigrated) {
+    const trCols = ['title_en', 'subtitle_en', 'description_en', 'content_en', 'title_pl', 'subtitle_pl', 'description_pl', 'content_pl'];
+    for (const col of trCols) {
+      try {
+        await db.prepare(`ALTER TABLE library_items ADD COLUMN ${col} TEXT NOT NULL DEFAULT ''`).run();
+      } catch (_) {}
+    }
+    _libSchemaMigrated = true;
+  }
   await db.prepare(`CREATE INDEX IF NOT EXISTS idx_lib_cat ON library_items(category, is_pinned DESC, created_at DESC)`).run();
   await db.prepare(`CREATE INDEX IF NOT EXISTS idx_lib_feat ON library_items(is_featured, created_at DESC)`).run();
 
@@ -1855,6 +1873,82 @@ async function ensureLibraryTable(db) {
 // ============================================================================
 // ШІ-ПОМІЧНИК (Google Gemini API Free Tier + D1 кеш + денні ліміти)
 // ============================================================================
+const LIB_TR_LANG_NAMES = {
+  en: 'English',
+  pl: 'Polish',
+  de: 'German',
+  fr: 'French',
+  es: 'Spanish',
+  it: 'Italian',
+  cs: 'Czech',
+  sk: 'Slovak',
+  pt: 'Portuguese',
+  nl: 'Dutch',
+  ro: 'Romanian',
+  hu: 'Hungarian',
+  sv: 'Swedish',
+  da: 'Danish',
+  no: 'Norwegian',
+  fi: 'Finnish',
+  lt: 'Lithuanian',
+  lv: 'Latvian',
+  et: 'Estonian',
+  bg: 'Bulgarian',
+  hr: 'Croatian',
+  sr: 'Serbian',
+  el: 'Greek',
+  tr: 'Turkish',
+  he: 'Hebrew',
+  ar: 'Arabic',
+  ja: 'Japanese',
+  ko: 'Korean',
+  zh: 'Chinese (Simplified)',
+  uk: 'Ukrainian',
+  ua: 'Ukrainian'
+};
+
+function resolveLibraryTargetLang(rawLang, rawLangName) {
+  const code = String(rawLang || '').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 16);
+  if (!code) return null;
+  const known = LIB_TR_LANG_NAMES[code];
+  const custom = String(rawLangName || '').trim().replace(/[^\p{L}\p{N}\s()\-]/gu, '').slice(0, 48);
+  const name = known || custom || code;
+  return { code, name };
+}
+
+async function translateLibraryFields(env, fields, targetLangName) {
+  const titleIn = String(fields.title || '').trim();
+  const subtitleIn = String(fields.subtitle || '').trim();
+  const descIn = String(fields.description || '').trim();
+  const contentIn = String(fields.content || '').trim().slice(0, 14000);
+  if (!titleIn && !descIn && !contentIn) {
+    return { title: '', subtitle: '', description: '', content: '', model: '' };
+  }
+  const systemPrompt = `You are a professional translator for a Ukrainian historical genealogy portal (Kamianka Voloska parish, Galicia, 1784-1938). Translate the provided JSON fields faithfully into natural ${targetLangName}. Preserve dates, archive codes (e.g. ЦДІАЛ ф. 201 / CDIAUL f. 201), proper names, and paragraph breaks (\\n\\n). Leave empty input fields as empty strings. Return ONLY valid JSON with keys: title, subtitle, description, content.`;
+  const userPrompt = JSON.stringify({
+    title: titleIn,
+    subtitle: subtitleIn,
+    description: descIn,
+    content: contentIn
+  });
+  const res = await callGeminiApi(env, { systemPrompt, userPrompt, jsonMode: true, maxTokens: 4096, temperature: 0.15 });
+  if (!res || !res.text) throw new Error('AI translation unavailable');
+  const cleanJson = String(res.text || '').replace(/^\s*```(?:json)?\s*/i, '').replace(/\s*```\s*$/, '').trim();
+  let parsed;
+  try {
+    parsed = JSON.parse(cleanJson);
+  } catch (_) {
+    throw new Error('AI returned invalid JSON');
+  }
+  return {
+    title: titleIn ? String(parsed.title || titleIn).trim().slice(0, 350) : '',
+    subtitle: subtitleIn ? String(parsed.subtitle || subtitleIn).trim().slice(0, 350) : '',
+    description: descIn ? String(parsed.description || descIn).trim().slice(0, 2000) : '',
+    content: contentIn ? String(parsed.content || contentIn).trim().slice(0, 50000) : '',
+    model: res.model || 'gemini-2.5-flash'
+  };
+}
+
 let _aiSchemaReady = false;
 async function ensureAiTables(db) {
   if (_aiSchemaReady) return;
@@ -2784,44 +2878,67 @@ export async function onRequest(context) {
       await ensureLibraryTable(db);
       const body = await request.json().catch(() => ({}));
       const idNum = parseInt(body.id, 10);
-      const lang = body.lang === 'pl' ? 'pl' : (body.lang === 'en' ? 'en' : '');
-      if (!idNum || !lang) return jsonNoCache({ error: 'Invalid id or lang' }, 400);
-      const cacheKey = `lib_tr:${idNum}:${lang}`;
-      const cached = await db.prepare('SELECT content, model, created_at FROM ai_cache WHERE cache_key = ?').bind(cacheKey).first();
-      if (cached && cached.content) {
-        try {
-          return jsonNoCache({ ok: true, cached: true, translated: JSON.parse(cached.content) });
-        } catch (_) {}
-      }
-      const item = await db.prepare('SELECT id, title, subtitle, description, content FROM library_items WHERE id = ?').bind(idNum).first();
+      const force = !!body.force;
+      const target = resolveLibraryTargetLang(body.lang, body.langName);
+      if (!idNum || !target) return jsonNoCache({ error: 'Invalid id or lang' }, 400);
+      const lang = target.code;
+
+      const item = await db.prepare('SELECT * FROM library_items WHERE id = ?').bind(idNum).first();
       if (!item) return jsonNoCache({ error: 'Item not found' }, 404);
-      const targetLangName = lang === 'pl' ? 'Polish' : 'English';
-      const systemPrompt = `You are a professional translator for a Ukrainian historical genealogy portal (Kamianka Voloska parish, Galicia, 1784-1938). Translate the provided JSON fields faithfully into natural ${targetLangName}. Preserve dates, archive codes (e.g. ЦДІАЛ ф. 201 / CDIAUL f. 201), and formatting. Return ONLY valid JSON with keys: title, subtitle, description, content.`;
-      const userPrompt = JSON.stringify({
-        title: item.title || '',
-        subtitle: item.subtitle || '',
-        description: item.description || '',
-        content: String(item.content || '').slice(0, 12000)
-      });
-      const res = await callGeminiApi(env, { systemPrompt, userPrompt, jsonMode: true, maxTokens: 4096, temperature: 0.15 });
-      if (!res || !res.text) return jsonNoCache({ error: 'AI translation unavailable' }, 502);
-      let parsed;
-      try {
-        const cleanJson = String(res.text || '').replace(/^\s*```(?:json)?\s*/i, '').replace(/\s*```\s*$/, '').trim();
-        parsed = JSON.parse(cleanJson);
-      } catch (_) {
-        return jsonNoCache({ error: 'AI returned invalid JSON' }, 502);
+
+      if (!force && (lang === 'en' || lang === 'pl')) {
+        const t = String(item[`title_${lang}`] || '').trim();
+        const c = String(item[`content_${lang}`] || '').trim();
+        const hasNative = !!t && (!String(item.content || '').trim() || !!c);
+        if (hasNative) {
+          return jsonNoCache({
+            ok: true,
+            cached: true,
+            source: 'native',
+            lang,
+            langName: target.name,
+            translated: {
+              title: t,
+              subtitle: String(item[`subtitle_${lang}`] || ''),
+              description: String(item[`description_${lang}`] || ''),
+              content: c
+            }
+          });
+        }
       }
-      const payload = {
-        title: String(parsed.title || item.title || ''),
-        subtitle: String(parsed.subtitle || item.subtitle || ''),
-        description: String(parsed.description || item.description || ''),
-        content: String(parsed.content || item.content || '')
-      };
-      await db.prepare(`INSERT INTO ai_cache (cache_key, kind, content, model, created_at) VALUES (?, 'lib_tr', ?, ?, datetime('now'))
-        ON CONFLICT(cache_key) DO UPDATE SET content = excluded.content, model = excluded.model, created_at = excluded.created_at`)
-        .bind(cacheKey, JSON.stringify(payload), res.model || 'gemini-2.5-flash').run();
-      return jsonNoCache({ ok: true, cached: false, translated: payload });
+
+      const cacheKey = `lib_tr:${idNum}:${lang}`;
+      if (!force) {
+        const cached = await db.prepare('SELECT content, model, created_at FROM ai_cache WHERE cache_key = ?').bind(cacheKey).first();
+        if (cached && cached.content) {
+          try {
+            return jsonNoCache({ ok: true, cached: true, source: 'cache', lang, langName: target.name, translated: JSON.parse(cached.content) });
+          } catch (_) {}
+        }
+      }
+
+      try {
+        const tr = await translateLibraryFields(env, item, target.name);
+        const payload = {
+          title: tr.title || item.title || '',
+          subtitle: tr.subtitle || '',
+          description: tr.description || '',
+          content: tr.content || ''
+        };
+        await db.prepare(`INSERT INTO ai_cache (cache_key, kind, content, model, created_at) VALUES (?, 'lib_tr', ?, ?, datetime('now'))
+          ON CONFLICT(cache_key) DO UPDATE SET content = excluded.content, model = excluded.model, created_at = excluded.created_at`)
+          .bind(cacheKey, JSON.stringify(payload), tr.model || 'gemini-2.5-flash').run();
+
+        if (lang === 'en' || lang === 'pl') {
+          await db.prepare(`UPDATE library_items
+            SET title_${lang} = ?, subtitle_${lang} = ?, description_${lang} = ?, content_${lang} = ?
+            WHERE id = ?`)
+            .bind(payload.title, payload.subtitle, payload.description, payload.content, idNum).run();
+        }
+        return jsonNoCache({ ok: true, cached: false, source: 'ai', lang, langName: target.name, translated: payload });
+      } catch (e) {
+        return jsonNoCache({ error: e?.message || 'AI translation unavailable' }, 502);
+      }
     }
 
     if (path === 'ai/bio' && request.method === 'POST') {
@@ -4015,7 +4132,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
 
     // 1. GET /api/stats
     
-    // ==================== БІБЛІОТЕКА ДЖЕРЕЛ, СТАТЕЙ ТА НОВИН (v8) ====================
+    // ==================== БІБЛІОТЕКА ДЖЕРЕЛ, СТАТЕЙ ТА НОВИН (v18 тримовна) ====================
     if (path === 'library' && request.method === 'GET') {
       await ensureLibraryTable(db);
       const cat = (url.searchParams.get('category') || '').trim();
@@ -4026,6 +4143,10 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       const allRes = await db.prepare(
         `SELECT id, category, title, subtitle, years, description,
                 CASE WHEN length(content) > 0 THEN 1 ELSE 0 END AS has_content,
+                title_en, subtitle_en, description_en,
+                CASE WHEN length(content_en) > 0 THEN 1 ELSE 0 END AS has_content_en,
+                title_pl, subtitle_pl, description_pl,
+                CASE WHEN length(content_pl) > 0 THEN 1 ELSE 0 END AS has_content_pl,
                 url, source_type, is_featured, is_pinned, created_at, updated_at
          FROM library_items
          ORDER BY is_pinned DESC, id DESC`
@@ -4050,10 +4171,24 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         } catch (_) {}
       }
       const enriched = allItems.map(it => {
+        const hasEn = !!(it.title_en && String(it.title_en).trim());
+        const hasPl = !!(it.title_pl && String(it.title_pl).trim());
+        const base = { ...it, has_en: hasEn, has_pl: hasPl };
+        if (!reqLang) return base;
+        const nativeTitle = String(it[`title_${reqLang}`] || '').trim();
+        if (nativeTitle) {
+          return {
+            ...base,
+            has_tr: true,
+            tr_title: nativeTitle,
+            tr_subtitle: String(it[`subtitle_${reqLang}`] || ''),
+            tr_description: String(it[`description_${reqLang}`] || '')
+          };
+        }
         const tr = trMap[Number(it.id)];
-        if (!tr) return it;
+        if (!tr) return base;
         return {
-          ...it,
+          ...base,
           has_tr: true,
           tr_title: tr.title || '',
           tr_subtitle: tr.subtitle || '',
@@ -4068,7 +4203,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         if (cat && cat !== 'all') filtered = filtered.filter(it => it.category === cat);
         if (q) {
           filtered = filtered.filter(it =>
-            `${it.title} ${it.subtitle} ${it.years} ${it.description} ${it.tr_title || ''} ${it.tr_subtitle || ''} ${it.tr_description || ''}`.toLowerCase().includes(q)
+            `${it.title} ${it.subtitle} ${it.years} ${it.description} ${it.title_en || ''} ${it.title_pl || ''} ${it.tr_title || ''} ${it.tr_subtitle || ''} ${it.tr_description || ''}`.toLowerCase().includes(q)
           );
         }
       }
@@ -4084,13 +4219,115 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       const reqLang = url.searchParams.get('lang') === 'pl' ? 'pl' : (url.searchParams.get('lang') === 'en' ? 'en' : '');
       let cached_translation = null;
       if (reqLang) {
-        try {
-          await ensureAiTables(db);
-          const trRow = await db.prepare('SELECT content FROM ai_cache WHERE cache_key = ?').bind(`lib_tr:${idNum}:${reqLang}`).first();
-          if (trRow && trRow.content) cached_translation = JSON.parse(trRow.content);
-        } catch (_) {}
+        const nativeTitle = String(item[`title_${reqLang}`] || '').trim();
+        if (nativeTitle) {
+          cached_translation = {
+            title: nativeTitle,
+            subtitle: String(item[`subtitle_${reqLang}`] || ''),
+            description: String(item[`description_${reqLang}`] || ''),
+            content: String(item[`content_${reqLang}`] || '')
+          };
+        } else {
+          try {
+            await ensureAiTables(db);
+            const trRow = await db.prepare('SELECT content FROM ai_cache WHERE cache_key = ?').bind(`lib_tr:${idNum}:${reqLang}`).first();
+            if (trRow && trRow.content) cached_translation = JSON.parse(trRow.content);
+          } catch (_) {}
+        }
       }
       return jsonNoCache({ item, cached_translation });
+    }
+
+    if (path === 'library/translate-draft' && request.method === 'POST') {
+      const adminKey = (env.ADMIN_KEY || 'kamianka2026').trim();
+      const reqKey = (request.headers.get('X-Admin-Key') || '').trim();
+      if (reqKey !== adminKey) return jsonNoCache({ error: 'Невірний код доступу адміністратора' }, 401);
+      const body = await request.json().catch(() => null);
+      if (!body || !String(body.title || '').trim()) return jsonNoCache({ error: 'Спочатку заповніть українську назву матеріалу' }, 400);
+      const fields = {
+        title: String(body.title || '').trim(),
+        subtitle: String(body.subtitle || '').trim(),
+        description: String(body.description || '').trim(),
+        content: String(body.content || '').trim()
+      };
+      const reqLangs = Array.isArray(body.langs) && body.langs.length ? body.langs : ['en', 'pl'];
+      const wantEn = reqLangs.includes('en');
+      const wantPl = reqLangs.includes('pl');
+      const [enRes, plRes] = await Promise.allSettled([
+        wantEn ? translateLibraryFields(env, fields, 'English') : Promise.resolve(null),
+        wantPl ? translateLibraryFields(env, fields, 'Polish') : Promise.resolve(null)
+      ]);
+      const out = { ok: true, en: null, pl: null, errors: [] };
+      if (wantEn) {
+        if (enRes.status === 'fulfilled' && enRes.value) out.en = enRes.value;
+        else out.errors.push('EN: ' + (enRes.reason?.message || 'error'));
+      }
+      if (wantPl) {
+        if (plRes.status === 'fulfilled' && plRes.value) out.pl = plRes.value;
+        else out.errors.push('PL: ' + (plRes.reason?.message || 'error'));
+      }
+      if (!out.en && !out.pl) return jsonNoCache({ error: out.errors.join('; ') || 'Не вдалося перекласти через ШІ' }, 502);
+      return jsonNoCache(out);
+    }
+
+    if (path === 'library/translate-missing' && request.method === 'POST') {
+      const adminKey = (env.ADMIN_KEY || 'kamianka2026').trim();
+      const reqKey = (request.headers.get('X-Admin-Key') || '').trim();
+      if (reqKey !== adminKey) return jsonNoCache({ error: 'Невірний код доступу адміністратора' }, 401);
+      await ensureLibraryTable(db);
+      const body = await request.json().catch(() => ({}));
+      const batchSize = Math.min(3, Math.max(1, parseInt(body?.batchSize || '2', 10) || 2));
+      const missingRes = await db.prepare(`
+        SELECT * FROM library_items
+        WHERE TRIM(COALESCE(title_en, '')) = ''
+           OR TRIM(COALESCE(title_pl, '')) = ''
+           OR (LENGTH(TRIM(COALESCE(content, ''))) > 0 AND (TRIM(COALESCE(content_en, '')) = '' OR TRIM(COALESCE(content_pl, '')) = ''))
+        ORDER BY is_pinned DESC, id DESC
+      `).all();
+      const allMissing = missingRes.results || [];
+      const slice = allMissing.slice(0, batchSize);
+      const translated = [];
+      const errors = [];
+
+      for (const item of slice) {
+        const needEn = !String(item.title_en || '').trim() || (String(item.content || '').trim() && !String(item.content_en || '').trim());
+        const needPl = !String(item.title_pl || '').trim() || (String(item.content || '').trim() && !String(item.content_pl || '').trim());
+        const [enRes, plRes] = await Promise.allSettled([
+          needEn ? translateLibraryFields(env, item, 'English') : Promise.resolve(null),
+          needPl ? translateLibraryFields(env, item, 'Polish') : Promise.resolve(null)
+        ]);
+        const newEn = (enRes.status === 'fulfilled' && enRes.value) ? enRes.value : null;
+        const newPl = (plRes.status === 'fulfilled' && plRes.value) ? plRes.value : null;
+        if (needEn && !newEn) errors.push(`#${item.id} EN: ${enRes.reason?.message || 'err'}`);
+        if (needPl && !newPl) errors.push(`#${item.id} PL: ${plRes.reason?.message || 'err'}`);
+        if (newEn || newPl) {
+          await db.prepare(`UPDATE library_items
+            SET title_en = ?, subtitle_en = ?, description_en = ?, content_en = ?,
+                title_pl = ?, subtitle_pl = ?, description_pl = ?, content_pl = ?,
+                updated_at = datetime('now')
+            WHERE id = ?`).bind(
+              newEn ? newEn.title : (item.title_en || ''),
+              newEn ? newEn.subtitle : (item.subtitle_en || ''),
+              newEn ? newEn.description : (item.description_en || ''),
+              newEn ? newEn.content : (item.content_en || ''),
+              newPl ? newPl.title : (item.title_pl || ''),
+              newPl ? newPl.subtitle : (item.subtitle_pl || ''),
+              newPl ? newPl.description : (item.description_pl || ''),
+              newPl ? newPl.content : (item.content_pl || ''),
+              item.id
+            ).run();
+          translated.push({ id: item.id, title: item.title, en: !!newEn || !needEn, pl: !!newPl || !needPl });
+        }
+      }
+      await edgeCachePurgePrefix(url.origin, ['/api/library', '/api/library?limit=200']);
+      return jsonNoCache({
+        ok: true,
+        translated,
+        translatedCount: translated.length,
+        remaining: Math.max(0, allMissing.length - slice.length),
+        totalMissingBefore: allMissing.length,
+        errors
+      });
     }
 
     if (path === 'library' && request.method === 'POST') {
@@ -4107,16 +4344,60 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       const years = String(body.years || '').trim().slice(0, 80);
       const description = String(body.description || '').trim().slice(0, 1500);
       const content = String(body.content || '').trim().slice(0, 50000);
+      let title_en = String(body.title_en || '').trim().slice(0, 350);
+      let subtitle_en = String(body.subtitle_en || '').trim().slice(0, 350);
+      let description_en = String(body.description_en || '').trim().slice(0, 2000);
+      let content_en = String(body.content_en || '').trim().slice(0, 50000);
+      let title_pl = String(body.title_pl || '').trim().slice(0, 350);
+      let subtitle_pl = String(body.subtitle_pl || '').trim().slice(0, 350);
+      let description_pl = String(body.description_pl || '').trim().slice(0, 2000);
+      let content_pl = String(body.content_pl || '').trim().slice(0, 50000);
       const urlVal = String(body.url || '').trim().slice(0, 1000);
       const sourceType = String(body.source_type || (content && !urlVal ? 'article' : 'drive')).trim().slice(0, 30);
       const isFeatured = body.is_featured ? 1 : 0;
       const isPinned = body.is_pinned ? 1 : 0;
 
+      const trStatus = { en: !!title_en, pl: !!title_pl, errors: [] };
+      if (body.auto_translate) {
+        const needEn = !title_en;
+        const needPl = !title_pl;
+        if (needEn || needPl) {
+          const baseFields = { title, subtitle, description, content };
+          const [enRes, plRes] = await Promise.allSettled([
+            needEn ? translateLibraryFields(env, baseFields, 'English') : Promise.resolve(null),
+            needPl ? translateLibraryFields(env, baseFields, 'Polish') : Promise.resolve(null)
+          ]);
+          if (needEn) {
+            if (enRes.status === 'fulfilled' && enRes.value) {
+              title_en = enRes.value.title; subtitle_en = enRes.value.subtitle;
+              description_en = enRes.value.description; content_en = enRes.value.content;
+              trStatus.en = true;
+            } else trStatus.errors.push('EN: ' + (enRes.reason?.message || 'err'));
+          }
+          if (needPl) {
+            if (plRes.status === 'fulfilled' && plRes.value) {
+              title_pl = plRes.value.title; subtitle_pl = plRes.value.subtitle;
+              description_pl = plRes.value.description; content_pl = plRes.value.content;
+              trStatus.pl = true;
+            } else trStatus.errors.push('PL: ' + (plRes.reason?.message || 'err'));
+          }
+        }
+      }
+
       const ins = await db.prepare(`INSERT INTO library_items
-        (category, title, subtitle, years, description, content, url, source_type, is_featured, is_pinned)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-      ).bind(category, title, subtitle, years, description, content, urlVal, sourceType, isFeatured, isPinned).run();
-      return jsonNoCache({ ok: true, id: ins.meta?.last_row_id || null });
+        (category, title, subtitle, years, description, content,
+         title_en, subtitle_en, description_en, content_en,
+         title_pl, subtitle_pl, description_pl, content_pl,
+         url, source_type, is_featured, is_pinned)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).bind(
+        category, title, subtitle, years, description, content,
+        title_en, subtitle_en, description_en, content_en,
+        title_pl, subtitle_pl, description_pl, content_pl,
+        urlVal, sourceType, isFeatured, isPinned
+      ).run();
+      await edgeCachePurgePrefix(url.origin, ['/api/library', '/api/library?limit=200']);
+      return jsonNoCache({ ok: true, id: ins.meta?.last_row_id || null, translated: trStatus });
     }
 
     if (path === 'library/update' && request.method === 'POST') {
@@ -4128,25 +4409,71 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       const id = Number(body?.id || 0);
       if (!id || !String(body?.title || '').trim()) return jsonNoCache({ error: 'Вкажіть ID та назву матеріалу' }, 400);
 
+      const title = String(body.title || '').trim().slice(0, 300);
+      const subtitle = String(body.subtitle || '').trim().slice(0, 300);
+      const description = String(body.description || '').trim().slice(0, 1500);
+      const content = String(body.content || '').trim().slice(0, 50000);
+      let title_en = String(body.title_en || '').trim().slice(0, 350);
+      let subtitle_en = String(body.subtitle_en || '').trim().slice(0, 350);
+      let description_en = String(body.description_en || '').trim().slice(0, 2000);
+      let content_en = String(body.content_en || '').trim().slice(0, 50000);
+      let title_pl = String(body.title_pl || '').trim().slice(0, 350);
+      let subtitle_pl = String(body.subtitle_pl || '').trim().slice(0, 350);
+      let description_pl = String(body.description_pl || '').trim().slice(0, 2000);
+      let content_pl = String(body.content_pl || '').trim().slice(0, 50000);
+
+      const trStatus = { en: !!title_en, pl: !!title_pl, errors: [] };
+      if (body.auto_translate) {
+        const needEn = !title_en || (content && !content_en);
+        const needPl = !title_pl || (content && !content_pl);
+        if (needEn || needPl) {
+          const baseFields = { title, subtitle, description, content };
+          const [enRes, plRes] = await Promise.allSettled([
+            needEn ? translateLibraryFields(env, baseFields, 'English') : Promise.resolve(null),
+            needPl ? translateLibraryFields(env, baseFields, 'Polish') : Promise.resolve(null)
+          ]);
+          if (needEn) {
+            if (enRes.status === 'fulfilled' && enRes.value) {
+              title_en = enRes.value.title; subtitle_en = enRes.value.subtitle;
+              description_en = enRes.value.description; content_en = enRes.value.content;
+              trStatus.en = true;
+            } else trStatus.errors.push('EN: ' + (enRes.reason?.message || 'err'));
+          }
+          if (needPl) {
+            if (plRes.status === 'fulfilled' && plRes.value) {
+              title_pl = plRes.value.title; subtitle_pl = plRes.value.subtitle;
+              description_pl = plRes.value.description; content_pl = plRes.value.content;
+              trStatus.pl = true;
+            } else trStatus.errors.push('PL: ' + (plRes.reason?.message || 'err'));
+          }
+        }
+      }
+
       await db.prepare(`UPDATE library_items
-        SET category = ?, title = ?, subtitle = ?, years = ?, description = ?, content = ?, url = ?, source_type = ?,
-            is_featured = ?, is_pinned = ?, updated_at = datetime('now')
+        SET category = ?, title = ?, subtitle = ?, years = ?, description = ?, content = ?,
+            title_en = ?, subtitle_en = ?, description_en = ?, content_en = ?,
+            title_pl = ?, subtitle_pl = ?, description_pl = ?, content_pl = ?,
+            url = ?, source_type = ?, is_featured = ?, is_pinned = ?, updated_at = datetime('now')
         WHERE id = ?`
       ).bind(
         String(body.category || 'links').trim().slice(0, 40),
-        String(body.title || '').trim().slice(0, 300),
-        String(body.subtitle || '').trim().slice(0, 300),
+        title, subtitle,
         String(body.years || '').trim().slice(0, 80),
-        String(body.description || '').trim().slice(0, 1500),
-        String(body.content || '').trim().slice(0, 50000),
+        description, content,
+        title_en, subtitle_en, description_en, content_en,
+        title_pl, subtitle_pl, description_pl, content_pl,
         String(body.url || '').trim().slice(0, 1000),
         String(body.source_type || 'drive').trim().slice(0, 30),
         body.is_featured ? 1 : 0,
         body.is_pinned ? 1 : 0,
         id
       ).run();
+      try {
+        await ensureAiTables(db);
+        await db.prepare('DELETE FROM ai_cache WHERE cache_key IN (?, ?)').bind(`lib_tr:${id}:en`, `lib_tr:${id}:pl`).run();
+      } catch (_) {}
       await edgeCachePurgePrefix(url.origin, ['/api/library', '/api/library?limit=200']);
-      return jsonNoCache({ ok: true });
+      return jsonNoCache({ ok: true, translated: trStatus });
     }
 
     if (path === 'library/delete' && request.method === 'POST') {

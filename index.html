@@ -480,7 +480,17 @@
       houseTarget: { village: '', house: '' },
       houseData: null,
       houseFilter: 'all',
-      lang: localStorage.getItem('kv_lang') || 'ua',
+      lang: (() => {
+        try {
+          const qp = (new URLSearchParams(location.search).get('lang') || '').trim().toLowerCase();
+          if (qp === 'en' || qp === 'pl' || qp === 'ua' || qp === 'uk') {
+            const norm = qp === 'uk' ? 'ua' : qp;
+            localStorage.setItem('kv_lang', norm);
+            return norm;
+          }
+        } catch (_) {}
+        return localStorage.getItem('kv_lang') || 'ua';
+      })(),
       coverage: { data: null, loading: false, kind: 'all', selected: null },
       personTab: 'timeline',
       personFbTopics: { key: '', items: [] },
@@ -5948,35 +5958,67 @@ ${_shareCtx.url}`;
         const res = await apiGet(`library/${id}${curLang !== 'ua' ? `?lang=${curLang}` : ''}`);
         const it = res.item;
         const catInfo = LIB_CAT_MAP[it.category] || { label: it.category };
-        let libTranslated = (curLang !== 'ua' && res.cached_translation) ? res.cached_translation : null;
-        let showingTr = !!libTranslated;
+        const translationsByLang = {};
+        if (curLang !== 'ua' && res.cached_translation) {
+          translationsByLang[curLang] = res.cached_translation;
+        }
+        let activeLang = (curLang !== 'ua' && translationsByLang[curLang]) ? curLang : 'ua';
         const fmtParas = (txt) => String(txt || '').split(/\n{2,}/).map(p => `<p class="text-sm text-ink leading-relaxed whitespace-pre-line">${esc(p.trim())}</p>`).join('');
-        const paras = fmtParas(it.content || it.description || '');
-        const initTitle = showingTr ? (libTranslated.title || it.title) : it.title;
-        const initSub = showingTr ? (libTranslated.subtitle || it.subtitle) : it.subtitle;
-        const initParas = showingTr ? fmtParas(libTranslated.content || libTranslated.description || '') : paras;
-        const initBtnLabel = showingTr
-          ? (curLang === 'pl' ? 'Pokaż oryginał (UA)' : 'Show original (UA)')
-          : (curLang === 'pl' ? 'Przetłumacz przez AI (PL)' : 'Translate with AI (EN)');
+        const parasUa = fmtParas(it.content || it.description || '');
+        const initTr = activeLang !== 'ua' ? translationsByLang[activeLang] : null;
+        const initTitle = initTr ? (initTr.title || it.title) : it.title;
+        const initSub = initTr ? (initTr.subtitle || it.subtitle) : it.subtitle;
+        const initParas = initTr ? fmtParas(initTr.content || initTr.description || '') : parasUa;
+
+        const aiLangOpts = [
+          ['de', 'DE — Deutsch'],
+          ['fr', 'FR — Français'],
+          ['es', 'ES — Español'],
+          ['it', 'IT — Italiano'],
+          ['cs', 'CS — Čeština'],
+          ['sk', 'SK — Slovenčina'],
+          ['pt', 'PT — Português'],
+          ['nl', 'NL — Nederlands'],
+          ['ro', 'RO — Română'],
+          ['hu', 'HU — Magyar'],
+          ['sv', 'SV — Svenska'],
+          ['lt', 'LT — Lietuvių'],
+          ['he', 'HE — עברית'],
+          ['tr', 'TR — Türkçe'],
+          ['ja', 'JA — 日本語'],
+          ['ko', 'KO — 한국어'],
+          ['zh', 'ZH — 中文'],
+          ['custom', curLang === 'en' ? 'Other language...' : (curLang === 'pl' ? 'Inny język...' : 'Інша мова...')]
+        ];
+        const defaultSelectLang = 'de';
+        const trBtnText = curLang === 'en' ? 'Translate with AI' : (curLang === 'pl' ? 'Przetłumacz przez AI' : 'Перекласти через ШІ');
+        const origBtnText = curLang === 'en' ? 'Show original (UA)' : (curLang === 'pl' ? 'Pokaż oryginał (UA)' : 'Показати оригінал (UA)');
+
         titleEl.textContent = initTitle;
         bodyEl.innerHTML = `
           <div class="space-y-4">
             <div class="flex flex-wrap items-center gap-2 text-xs">
               <span class="px-2.5 py-0.5 rounded-full font-semibold ${LIB_CAT_BADGE[it.category] || 'bg-ivory text-ink'}">${esc(catInfo.label)}</span>
               ${it.years ? `<span class="font-mono text-muted">${esc(it.years)}</span>` : ''}
-              ${initSub ? `<span id="lib-modal-subtitle" class="text-muted">· ${esc(initSub)}</span>` : ''}
+              ${initSub ? `<span id="lib-modal-subtitle" class="text-muted">· ${esc(initSub)}</span>` : '<span id="lib-modal-subtitle" class="text-muted hidden"></span>'}
+              <span id="lib-modal-lang-badge" class="${activeLang !== 'ua' ? '' : 'hidden'} px-2 py-0.5 rounded-full font-semibold bg-sageLight text-sage text-[11px]">${activeLang !== 'ua' ? activeLang.toUpperCase() : ''}</span>
               <span class="text-muted ml-auto">Додано: ${esc(fmtLibDate(it.created_at))}</span>
             </div>
             <div id="lib-modal-content-box" class="space-y-3 bg-parchment/50 border border-borderwarm rounded-2xl p-5">
               ${initParas || '<p class="text-sm text-muted">Текст відсутній.</p>'}
             </div>
             <div class="flex flex-wrap items-center justify-between gap-2 pt-2">
-              <div>
-                ${(curLang !== 'ua') ? `
-                  <button type="button" id="lib-modal-ai-tr-btn" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sageLight border border-sage/30 text-sage text-xs font-semibold hover:bg-sage hover:text-white transition-colors">
-                    <i data-lucide="languages" class="w-3.5 h-3.5"></i><span>${initBtnLabel}</span>
-                  </button>
-                ` : ''}
+              <div class="flex flex-wrap items-center gap-1.5">
+                <select id="lib-modal-tr-lang" aria-label="Target language" class="px-2.5 py-2 rounded-xl border border-borderwarm bg-white text-xs font-semibold text-ink focus:outline-none focus:border-sage">
+                  ${aiLangOpts.map(([code, lbl]) => `<option value="${code}" ${code === defaultSelectLang ? 'selected' : ''}>${lbl}</option>`).join('')}
+                </select>
+                <input id="lib-modal-tr-custom" type="text" placeholder="${curLang === 'en' ? 'Language name...' : (curLang === 'pl' ? 'Nazwa języka...' : 'Назва мови...')}" class="hidden w-32 px-2.5 py-2 rounded-xl border border-borderwarm bg-white text-xs text-ink focus:outline-none focus:border-sage" />
+                <button type="button" id="lib-modal-ai-tr-btn" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sageLight border border-sage/30 text-sage text-xs font-semibold hover:bg-sage hover:text-white transition-colors">
+                  <i data-lucide="languages" class="w-3.5 h-3.5"></i><span>${trBtnText}</span>
+                </button>
+                <button type="button" id="lib-modal-orig-btn" class="${activeLang !== 'ua' ? '' : 'hidden'} inline-flex items-center gap-1 px-3 py-2 rounded-xl border border-borderwarm bg-white text-muted hover:text-ink text-xs font-semibold transition-colors">
+                  ${origBtnText}
+                </button>
               </div>
               <div class="flex flex-wrap items-center gap-2">
               <button type="button" id="lib-modal-share-btn" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-parchment border border-borderwarm text-ink text-xs font-semibold hover:border-burgundy hover:text-burgundy transition-colors">
@@ -5994,8 +6036,8 @@ ${_shareCtx.url}`;
         document.getElementById('lib-modal-share-btn')?.addEventListener('click', () => {
           openShareModal(buildLibraryShareCtx(it));
         });
-        const syncLibCardTranslation = (tr) => {
-          if (!tr) return;
+        const syncLibCardTranslation = (tr, langCode) => {
+          if (!tr || langCode !== state.lang) return;
           for (const arr of [state.library.items || [], state.library.featured || []]) {
             const found = arr.find(x => Number(x.id) === Number(it.id));
             if (found) {
@@ -6014,45 +6056,77 @@ ${_shareCtx.url}`;
             renderRouteShell();
           }
         };
+        const applyView = (langKey, trObj, badgeText) => {
+          const contentBox = document.getElementById('lib-modal-content-box');
+          const subEl = document.getElementById('lib-modal-subtitle');
+          const badgeEl = document.getElementById('lib-modal-lang-badge');
+          const origBtn = document.getElementById('lib-modal-orig-btn');
+          activeLang = langKey;
+          if (langKey === 'ua' || !trObj) {
+            titleEl.textContent = it.title;
+            if (subEl) {
+              subEl.textContent = it.subtitle ? '· ' + it.subtitle : '';
+              subEl.classList.toggle('hidden', !it.subtitle);
+            }
+            if (contentBox) contentBox.innerHTML = parasUa || '<p class="text-sm text-muted">Текст відсутній.</p>';
+            if (badgeEl) badgeEl.classList.add('hidden');
+            if (origBtn) origBtn.classList.add('hidden');
+          } else {
+            titleEl.textContent = trObj.title || it.title;
+            const sTxt = trObj.subtitle || it.subtitle || '';
+            if (subEl) {
+              subEl.textContent = sTxt ? '· ' + sTxt : '';
+              subEl.classList.toggle('hidden', !sTxt);
+            }
+            if (contentBox) contentBox.innerHTML = fmtParas(trObj.content || trObj.description || '') || parasUa;
+            if (badgeEl) {
+              badgeEl.textContent = badgeText || langKey.toUpperCase();
+              badgeEl.classList.remove('hidden');
+            }
+            if (origBtn) origBtn.classList.remove('hidden');
+          }
+        };
+        const selLang = document.getElementById('lib-modal-tr-lang');
+        const customInp = document.getElementById('lib-modal-tr-custom');
+        selLang?.addEventListener('change', () => {
+          if (customInp) customInp.classList.toggle('hidden', selLang.value !== 'custom');
+          if (selLang.value === 'custom') customInp?.focus();
+        });
+        document.getElementById('lib-modal-orig-btn')?.addEventListener('click', () => applyView('ua', null, ''));
         document.getElementById('lib-modal-ai-tr-btn')?.addEventListener('click', async (ev) => {
           const btn = ev.currentTarget;
           const lblSpan = btn.querySelector('span') || btn;
+          let targetCode = selLang ? selLang.value : 'en';
+          let targetName = '';
+          if (targetCode === 'custom') {
+            targetName = (customInp?.value || '').trim();
+            if (!targetName) {
+              customInp?.focus();
+              showToast(curLang === 'en' ? 'Enter target language name' : (curLang === 'pl' ? 'Wpisz nazwę języka' : 'Вкажіть назву мови для перекладу'));
+              return;
+            }
+            targetCode = targetName.toLowerCase().replace(/[^a-z0-9]+/g, '_').slice(0, 14) || 'custom';
+          }
+          if (translationsByLang[targetCode]) {
+            applyView(targetCode, translationsByLang[targetCode], targetName || targetCode.toUpperCase());
+            return;
+          }
           try {
-            const contentBox = document.getElementById('lib-modal-content-box');
-            const subEl = document.getElementById('lib-modal-subtitle');
-            if (libTranslated && showingTr) {
-              showingTr = false;
-              titleEl.textContent = it.title;
-              if (subEl && it.subtitle) subEl.textContent = '· ' + it.subtitle;
-              if (contentBox) contentBox.innerHTML = paras || '<p class="text-sm text-muted">Текст відсутній.</p>';
-              lblSpan.textContent = state.lang === 'pl' ? 'Pokaż tłumaczenie AI (PL)' : 'Show AI translation (EN)';
-              return;
-            }
-            if (libTranslated && !showingTr) {
-              showingTr = true;
-              titleEl.textContent = libTranslated.title || it.title;
-              if (subEl && (libTranslated.subtitle || it.subtitle)) subEl.textContent = '· ' + (libTranslated.subtitle || it.subtitle);
-              if (contentBox) contentBox.innerHTML = fmtParas(libTranslated.content || libTranslated.description || '');
-              lblSpan.textContent = state.lang === 'pl' ? 'Pokaż oryginał (UA)' : 'Show original (UA)';
-              return;
-            }
             btn.disabled = true;
-            lblSpan.textContent = state.lang === 'pl' ? 'Tłumaczenie przez AI...' : 'Translating with AI...';
-            const trRes = await apiPost('ai/translate-library', { id: it.id, lang: state.lang });
+            lblSpan.textContent = curLang === 'en' ? 'Translating...' : (curLang === 'pl' ? 'Tłumaczenie...' : 'Переклад ШІ...');
+            const trRes = await apiPost('ai/translate-library', { id: it.id, lang: targetCode, langName: targetName || undefined });
             if (!trRes?.translated) throw new Error('Empty translation');
-            libTranslated = trRes.translated;
-            showingTr = true;
-            titleEl.textContent = libTranslated.title || it.title;
-            if (subEl && (libTranslated.subtitle || it.subtitle)) subEl.textContent = '· ' + (libTranslated.subtitle || it.subtitle);
-            if (contentBox) contentBox.innerHTML = fmtParas(libTranslated.content || libTranslated.description || '');
-            lblSpan.textContent = state.lang === 'pl' ? 'Pokaż oryginał (UA)' : 'Show original (UA)';
-            syncLibCardTranslation(libTranslated);
-            showToast(trRes.cached ? (state.lang === 'pl' ? 'Załadowano z pamięci podręcznej AI' : 'Loaded from AI cache') : (state.lang === 'pl' ? 'Przetłumaczono przez AI' : 'Translated with AI'));
+            translationsByLang[targetCode] = trRes.translated;
+            applyView(targetCode, trRes.translated, trRes.langName || targetCode.toUpperCase());
+            syncLibCardTranslation(trRes.translated, targetCode);
+            showToast(trRes.cached
+              ? (curLang === 'en' ? 'Loaded saved translation' : (curLang === 'pl' ? 'Załadowano zapisane tłumaczenie' : 'Завантажено збережений переклад'))
+              : (curLang === 'en' ? 'Translated with AI' : (curLang === 'pl' ? 'Przetłumaczono przez AI' : 'Перекладено через ШІ')));
           } catch (e) {
-            lblSpan.textContent = state.lang === 'pl' ? 'Błąd tłumaczenia AI' : 'AI translation error';
-            showToast((state.lang === 'pl' ? 'Błąd: ' : 'Error: ') + (e?.message || e));
+            showToast((curLang === 'en' ? 'Error: ' : (curLang === 'pl' ? 'Błąd: ' : 'Помилка: ')) + (e?.message || e));
           } finally {
             btn.disabled = false;
+            lblSpan.textContent = trBtnText;
           }
         });
         applyStaticI18n();
@@ -6083,9 +6157,11 @@ ${_shareCtx.url}`;
       const bodyEl = document.getElementById('modal-body');
       modalLockBackdrop = true;
       setDetailModalWide(true);
-      document.getElementById('modal-kicker').textContent = item ? 'Редагування матеріалу' : 'Новий матеріал';
+      document.getElementById('modal-kicker').textContent = item ? 'Редагування матеріалу (UA / EN / PL)' : 'Новий тримовний матеріал';
       titleEl.textContent = item ? `Редагувати матеріал #${item.id}` : 'Додати матеріал у Бібліотеку / Новини';
       const hasAdminKey = !!state.admin.key;
+      const hasEnInit = !!(src.title_en && String(src.title_en).trim());
+      const hasPlInit = !!(src.title_pl && String(src.title_pl).trim());
       bodyEl.innerHTML = `
         <form id="lib-editor-form" class="space-y-3.5">
           ${!hasAdminKey ? `
@@ -6094,7 +6170,7 @@ ${_shareCtx.url}`;
               <input id="le-admin-key" type="password" required placeholder="Введіть код адміністратора" class="w-full px-3 py-2 rounded-xl border border-borderwarm bg-white text-sm" />
             </div>
           ` : ''}
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
               <label class="block text-xs font-semibold text-muted mb-1">Категорія *</label>
               <select id="le-cat" class="w-full px-3 py-2 rounded-xl border border-borderwarm bg-white text-sm">
@@ -6114,16 +6190,6 @@ ${_shareCtx.url}`;
                 ].map(([v, l]) => `<option value="${v}" ${(src.source_type || 'article') === v ? 'selected' : ''}>${l}</option>`).join('')}
               </select>
             </div>
-          </div>
-          <div>
-            <label class="block text-xs font-semibold text-muted mb-1">Назва матеріалу / заголовок статті *</label>
-            <input id="le-title" type="text" required value="${esc(src.title || '')}" placeholder="Напр. Інвентарний опис 1817 р. або Нова стаття про присілок Помлинів" class="w-full px-3 py-2 rounded-xl border border-borderwarm bg-white text-sm" />
-          </div>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label class="block text-xs font-semibold text-muted mb-1">Підзаголовок / шифр архіву / автор</label>
-              <input id="le-subtitle" type="text" value="${esc(src.subtitle || '')}" placeholder="Напр. ЦДІАЛ ф. 201, оп. 4а, спр. 2359" class="w-full px-3 py-2 rounded-xl border border-borderwarm bg-white text-sm" />
-            </div>
             <div>
               <label class="block text-xs font-semibold text-muted mb-1">Роки охоплення</label>
               <input id="le-years" type="text" value="${esc(src.years || '')}" placeholder="Напр. 1786–1822 або 2026" class="w-full px-3 py-2 rounded-xl border border-borderwarm bg-white text-sm" />
@@ -6133,15 +6199,82 @@ ${_shareCtx.url}`;
             <label class="block text-xs font-semibold text-muted mb-1">Посилання URL (Google Диск, FamilySearch, сайт — необов’язково для статті)</label>
             <input id="le-url" type="url" value="${esc(src.url || '')}" placeholder="https://drive.google.com/..." class="w-full px-3 py-2 rounded-xl border border-borderwarm bg-white text-sm" />
           </div>
-          <div>
-            <label class="block text-xs font-semibold text-muted mb-1">Короткий опис (показується на картці та в блоці новин)</label>
-            <textarea id="le-desc" rows="2" placeholder="1–2 речення про зміст джерела або статті..." class="w-full px-3 py-2 rounded-xl border border-borderwarm bg-white text-sm">${esc(src.description || '')}</textarea>
+
+          <div class="rounded-2xl border border-borderwarm bg-parchment/40 p-3.5 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-borderwarm/70">
+              <div class="flex flex-wrap items-center gap-1.5" role="tablist">
+                <button type="button" data-le-tab="ua" class="le-lang-tab px-3 py-1.5 rounded-xl text-xs font-semibold bg-burgundy text-white">UA · Українська *</button>
+                <button type="button" data-le-tab="en" class="le-lang-tab px-3 py-1.5 rounded-xl text-xs font-semibold bg-white border border-borderwarm text-ink hover:border-burgundy">EN · English <span id="le-dot-en" class="${hasEnInit ? 'text-sage' : 'text-muted'}">●</span></button>
+                <button type="button" data-le-tab="pl" class="le-lang-tab px-3 py-1.5 rounded-xl text-xs font-semibold bg-white border border-borderwarm text-ink hover:border-burgundy">PL · Polski <span id="le-dot-pl" class="${hasPlInit ? 'text-sage' : 'text-muted'}">●</span></button>
+              </div>
+              <button type="button" id="le-ai-translate-now" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sageLight border border-sage/30 text-sage text-xs font-semibold hover:bg-sage hover:text-white transition-colors">
+                <i data-lucide="sparkles" class="w-3.5 h-3.5"></i><span>Перекласти зараз (EN + PL)</span>
+              </button>
+            </div>
+
+            <div id="le-pane-ua" class="le-lang-pane space-y-3">
+              <div>
+                <label class="block text-xs font-semibold text-muted mb-1">Назва матеріалу / заголовок статті (UA) *</label>
+                <input id="le-title" type="text" required value="${esc(src.title || '')}" placeholder="Напр. Інвентарний опис 1817 р. або Нова стаття про присілок Помлинів" class="w-full px-3 py-2 rounded-xl border border-borderwarm bg-white text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-muted mb-1">Підзаголовок / шифр архіву / автор (UA)</label>
+                <input id="le-subtitle" type="text" value="${esc(src.subtitle || '')}" placeholder="Напр. ЦДІАЛ ф. 201, оп. 4а, спр. 2359" class="w-full px-3 py-2 rounded-xl border border-borderwarm bg-white text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-muted mb-1">Короткий опис (UA — показується на картці та в блоці новин)</label>
+                <textarea id="le-desc" rows="2" placeholder="1–2 речення про зміст джерела або статті..." class="w-full px-3 py-2 rounded-xl border border-borderwarm bg-white text-sm">${esc(src.description || '')}</textarea>
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-muted mb-1">Повний текст статті / розшифровки (UA)</label>
+                <textarea id="le-content" rows="10" placeholder="Вставте текст статті, історичної довідки чи інструкції..." class="w-full px-3 py-2 rounded-xl border border-borderwarm bg-white text-sm">${esc(src.content || '')}</textarea>
+              </div>
+            </div>
+
+            <div id="le-pane-en" class="le-lang-pane hidden space-y-3">
+              <div>
+                <label class="block text-xs font-semibold text-muted mb-1">Title / Article Headline (English)</label>
+                <input id="le-title-en" type="text" value="${esc(src.title_en || '')}" placeholder="Auto-filled by AI or enter manually..." class="w-full px-3 py-2 rounded-xl border border-borderwarm bg-white text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-muted mb-1">Subtitle / Archive Reference (English)</label>
+                <input id="le-subtitle-en" type="text" value="${esc(src.subtitle_en || '')}" class="w-full px-3 py-2 rounded-xl border border-borderwarm bg-white text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-muted mb-1">Short Description (English)</label>
+                <textarea id="le-desc-en" rows="2" class="w-full px-3 py-2 rounded-xl border border-borderwarm bg-white text-sm">${esc(src.description_en || '')}</textarea>
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-muted mb-1">Full Article Text (English)</label>
+                <textarea id="le-content-en" rows="10" class="w-full px-3 py-2 rounded-xl border border-borderwarm bg-white text-sm">${esc(src.content_en || '')}</textarea>
+              </div>
+            </div>
+
+            <div id="le-pane-pl" class="le-lang-pane hidden space-y-3">
+              <div>
+                <label class="block text-xs font-semibold text-muted mb-1">Tytuł materiału / artykułu (Polski)</label>
+                <input id="le-title-pl" type="text" value="${esc(src.title_pl || '')}" placeholder="Wypełniane automatycznie przez AI lub ręcznie..." class="w-full px-3 py-2 rounded-xl border border-borderwarm bg-white text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-muted mb-1">Podtytuł / sygnatura archiwalna (Polski)</label>
+                <input id="le-subtitle-pl" type="text" value="${esc(src.subtitle_pl || '')}" class="w-full px-3 py-2 rounded-xl border border-borderwarm bg-white text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-muted mb-1">Krótki opis (Polski)</label>
+                <textarea id="le-desc-pl" rows="2" class="w-full px-3 py-2 rounded-xl border border-borderwarm bg-white text-sm">${esc(src.description_pl || '')}</textarea>
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-muted mb-1">Pełny tekst artykułu (Polski)</label>
+                <textarea id="le-content-pl" rows="10" class="w-full px-3 py-2 rounded-xl border border-borderwarm bg-white text-sm">${esc(src.content_pl || '')}</textarea>
+              </div>
+            </div>
           </div>
-          <div>
-            <label class="block text-xs font-semibold text-muted mb-1">Повний текст статті / розшифровки (необов’язково — з’явиться кнопка «Читати»)</label>
-            <textarea id="le-content" rows="12" placeholder="Вставте текст статті, історичної довідки чи інструкції..." class="w-full px-3 py-2 rounded-xl border border-borderwarm bg-white text-sm">${esc(src.content || '')}</textarea>
-          </div>
-          <div class="flex flex-wrap items-center gap-5 pt-1">
+
+          <div class="flex flex-wrap items-center gap-x-5 gap-y-2 pt-1">
+            <label class="inline-flex items-center gap-2 text-xs font-semibold text-sage cursor-pointer">
+              <input id="le-auto-tr" type="checkbox" checked class="rounded border-borderwarm text-sage" />
+              Автоматично перекласти порожні EN та PL поля через ШІ при збереженні
+            </label>
             <label class="inline-flex items-center gap-2 text-xs font-semibold text-ink cursor-pointer">
               <input id="le-featured" type="checkbox" ${(src.is_featured !== undefined ? src.is_featured : 1) ? 'checked' : ''} class="rounded border-borderwarm text-burgundy" />
               Показувати у блоці «Новини та оновлення» на головній
@@ -6154,16 +6287,85 @@ ${_shareCtx.url}`;
           <p id="le-err" class="text-xs text-burgundy hidden"></p>
           <div class="flex items-center justify-end gap-2 pt-2 border-t border-borderwarm">
             <button type="button" id="le-cancel" class="px-4 py-2 rounded-xl border border-borderwarm text-xs font-semibold text-muted hover:text-ink">Скасувати</button>
-            <button type="submit" class="px-5 py-2 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy/90">${item ? 'Зберегти зміни' : 'Опублікувати'}</button>
+            <button type="submit" id="le-submit-btn" class="px-5 py-2 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy/90">${item ? 'Зберегти зміни' : 'Опублікувати'}</button>
           </div>
         </form>
       `;
       modal.classList.remove('hidden');
       modal.classList.add('flex');
+      lucide.createIcons();
+
+      const updateLangDots = () => {
+        const dotEn = document.getElementById('le-dot-en');
+        const dotPl = document.getElementById('le-dot-pl');
+        const hasEn = !!(document.getElementById('le-title-en')?.value || '').trim();
+        const hasPl = !!(document.getElementById('le-title-pl')?.value || '').trim();
+        if (dotEn) { dotEn.classList.toggle('text-sage', hasEn); dotEn.classList.toggle('text-muted', !hasEn); }
+        if (dotPl) { dotPl.classList.toggle('text-sage', hasPl); dotPl.classList.toggle('text-muted', !hasPl); }
+      };
+
+      document.querySelectorAll('.le-lang-tab').forEach(tabBtn => {
+        tabBtn.addEventListener('click', () => {
+          const target = tabBtn.dataset.leTab;
+          document.querySelectorAll('.le-lang-tab').forEach(b => {
+            const active = b.dataset.leTab === target;
+            b.className = 'le-lang-tab px-3 py-1.5 rounded-xl text-xs font-semibold ' + (active ? 'bg-burgundy text-white' : 'bg-white border border-borderwarm text-ink hover:border-burgundy');
+          });
+          document.querySelectorAll('.le-lang-pane').forEach(p => {
+            p.classList.toggle('hidden', p.id !== `le-pane-${target}`);
+          });
+        });
+      });
+
+      document.getElementById('le-ai-translate-now')?.addEventListener('click', async (ev) => {
+        const btn = ev.currentTarget;
+        const lbl = btn.querySelector('span') || btn;
+        const keyInput = document.getElementById('le-admin-key');
+        const key = (state.admin.key || (keyInput ? keyInput.value.trim() : '')).trim();
+        const errEl = document.getElementById('le-err');
+        errEl.classList.add('hidden');
+        if (!key) { errEl.textContent = 'Спочатку введіть код адміністратора'; errEl.classList.remove('hidden'); return; }
+        const uaTitle = (document.getElementById('le-title')?.value || '').trim();
+        if (!uaTitle) { errEl.textContent = 'Спочатку заповніть українську назву матеріалу'; errEl.classList.remove('hidden'); return; }
+        btn.disabled = true;
+        lbl.textContent = 'Переклад EN + PL...';
+        try {
+          const trRes = await apiPost('library/translate-draft', {
+            title: uaTitle,
+            subtitle: (document.getElementById('le-subtitle')?.value || '').trim(),
+            description: (document.getElementById('le-desc')?.value || '').trim(),
+            content: (document.getElementById('le-content')?.value || '').trim(),
+            langs: ['en', 'pl']
+          }, { 'X-Admin-Key': key });
+          if (trRes.en) {
+            document.getElementById('le-title-en').value = trRes.en.title || '';
+            document.getElementById('le-subtitle-en').value = trRes.en.subtitle || '';
+            document.getElementById('le-desc-en').value = trRes.en.description || '';
+            document.getElementById('le-content-en').value = trRes.en.content || '';
+          }
+          if (trRes.pl) {
+            document.getElementById('le-title-pl').value = trRes.pl.title || '';
+            document.getElementById('le-subtitle-pl').value = trRes.pl.subtitle || '';
+            document.getElementById('le-desc-pl').value = trRes.pl.description || '';
+            document.getElementById('le-content-pl').value = trRes.pl.content || '';
+          }
+          updateLangDots();
+          editorDirty = true;
+          showToast('Переклад на EN та PL готовий! Можете переглянути вкладки та зберегти.');
+        } catch (err) {
+          errEl.textContent = err.message || 'Помилка перекладу';
+          errEl.classList.remove('hidden');
+        } finally {
+          btn.disabled = false;
+          lbl.textContent = 'Перекласти зараз (EN + PL)';
+        }
+      });
+
       let editorDirty = false;
       const formEl = document.getElementById('lib-editor-form');
       formEl?.addEventListener('input', () => {
         editorDirty = true;
+        updateLangDots();
         if (!item) {
           try {
             sessionStorage.setItem('kv_lib_draft', JSON.stringify({
@@ -6175,6 +6377,14 @@ ${_shareCtx.url}`;
               url: document.getElementById('le-url')?.value || '',
               description: document.getElementById('le-desc')?.value || '',
               content: document.getElementById('le-content')?.value || '',
+              title_en: document.getElementById('le-title-en')?.value || '',
+              subtitle_en: document.getElementById('le-subtitle-en')?.value || '',
+              description_en: document.getElementById('le-desc-en')?.value || '',
+              content_en: document.getElementById('le-content-en')?.value || '',
+              title_pl: document.getElementById('le-title-pl')?.value || '',
+              subtitle_pl: document.getElementById('le-subtitle-pl')?.value || '',
+              description_pl: document.getElementById('le-desc-pl')?.value || '',
+              content_pl: document.getElementById('le-content-pl')?.value || '',
               is_featured: document.getElementById('le-featured')?.checked ? 1 : 0,
               is_pinned: document.getElementById('le-pinned')?.checked ? 1 : 0
             }));
@@ -6188,7 +6398,10 @@ ${_shareCtx.url}`;
         const keyInput = document.getElementById('le-admin-key');
         const key = (state.admin.key || (keyInput ? keyInput.value.trim() : '')).trim();
         const errEl = document.getElementById('le-err');
+        const submitBtn = document.getElementById('le-submit-btn');
+        errEl.classList.add('hidden');
         if (!key) { errEl.textContent = 'Введіть код адміністратора'; errEl.classList.remove('hidden'); return; }
+        const autoTr = !!document.getElementById('le-auto-tr')?.checked;
         const payload = {
           id: item ? item.id : undefined,
           category: document.getElementById('le-cat').value,
@@ -6199,20 +6412,40 @@ ${_shareCtx.url}`;
           url: document.getElementById('le-url').value.trim(),
           description: document.getElementById('le-desc').value.trim(),
           content: document.getElementById('le-content').value.trim(),
+          title_en: (document.getElementById('le-title-en')?.value || '').trim(),
+          subtitle_en: (document.getElementById('le-subtitle-en')?.value || '').trim(),
+          description_en: (document.getElementById('le-desc-en')?.value || '').trim(),
+          content_en: (document.getElementById('le-content-en')?.value || '').trim(),
+          title_pl: (document.getElementById('le-title-pl')?.value || '').trim(),
+          subtitle_pl: (document.getElementById('le-subtitle-pl')?.value || '').trim(),
+          description_pl: (document.getElementById('le-desc-pl')?.value || '').trim(),
+          content_pl: (document.getElementById('le-content-pl')?.value || '').trim(),
+          auto_translate: autoTr,
           is_featured: document.getElementById('le-featured').checked ? 1 : 0,
           is_pinned: document.getElementById('le-pinned').checked ? 1 : 0
         };
+        if (submitBtn) {
+          submitBtn.disabled = true;
+          submitBtn.textContent = autoTr && (!payload.title_en || !payload.title_pl) ? 'Збереження та автопереклад...' : 'Збереження...';
+        }
         try {
-          await apiPost(item ? 'library/update' : 'library', payload, { 'X-Admin-Key': key });
+          const saveRes = await apiPost(item ? 'library/update' : 'library', payload, { 'X-Admin-Key': key });
           state.admin.key = key;
           sessionStorage.setItem('kv_admin_key', key);
           if (!item) sessionStorage.removeItem('kv_lib_draft');
           closeModal(true);
-          showToast(item ? 'Матеріал оновлено' : 'Матеріал додано до Бібліотеки');
+          const trInfo = saveRes?.translated;
+          const trSuffix = (trInfo && (trInfo.en || trInfo.pl)) ? ` (UA${trInfo.en ? ' + EN' : ''}${trInfo.pl ? ' + PL' : ''})` : '';
+          showToast((item ? 'Матеріал оновлено' : 'Матеріал додано до Бібліотеки') + trSuffix);
           await loadLibraryData();
         } catch (err) {
           errEl.textContent = err.message || 'Помилка збереження';
           errEl.classList.remove('hidden');
+        } finally {
+          if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.textContent = item ? 'Зберегти зміни' : 'Опублікувати';
+          }
         }
       });
     }
@@ -6742,9 +6975,17 @@ ${_shareCtx.url}`;
                   <h2 class="font-serif text-lg font-bold text-ink">Керування Бібліотекою та новинами</h2>
                   <p class="text-xs text-muted">Усі матеріали з позначкою «На головній» автоматично з’являються у блоці новин на стартовій сторінці.</p>
                 </div>
-                <button type="button" id="admin-lib-add-btn" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy/90">
-                  <i data-lucide="plus" class="w-4 h-4"></i>Додати матеріал / статтю / новину
-                </button>
+                <div class="flex flex-wrap items-center gap-2">
+                  ${(() => {
+                    const missingCnt = allLib.filter(x => !x.has_en || !x.has_pl).length;
+                    return `<button type="button" id="admin-lib-translate-all-btn" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sageLight border border-sage/30 text-sage text-xs font-semibold hover:bg-sage hover:text-white transition-colors" ${missingCnt === 0 ? 'title="Усі матеріали вже перекладено"' : ''}>
+                      <i data-lucide="sparkles" class="w-3.5 h-3.5"></i><span>${missingCnt > 0 ? `Доперекласти всі старі (${missingCnt})` : 'Усі статті перекладено (EN + PL)'}</span>
+                    </button>`;
+                  })()}
+                  <button type="button" id="admin-lib-add-btn" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy/90">
+                    <i data-lucide="plus" class="w-4 h-4"></i>Додати матеріал / статтю / новину
+                  </button>
+                </div>
               </div>
               <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pt-3 border-t border-borderwarm/70">
                 <div class="flex flex-wrap gap-1.5">
@@ -6776,6 +7017,10 @@ ${_shareCtx.url}`;
                         <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold ${LIB_CAT_BADGE[it.category] || 'bg-ivory text-ink'}">${esc(catInfo.label)}</span>
                         ${it.is_featured ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-sageLight text-sage">На головній</span>' : ''}
                         ${it.is_pinned ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-ochreLight text-ochre">Закріплено</span>' : ''}
+                        <span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-sageLight text-sage">UA</span>
+                        <span class="px-1.5 py-0.5 rounded text-[10px] font-bold ${it.has_en ? 'bg-sageLight text-sage' : 'bg-ivory text-muted'}">EN</span>
+                        <span class="px-1.5 py-0.5 rounded text-[10px] font-bold ${it.has_pl ? 'bg-sageLight text-sage' : 'bg-ivory text-muted'}">PL</span>
+                        <a href="/library/${it.id}" target="_blank" rel="noopener" class="text-[10px] font-semibold text-burgundy hover:underline" title="SEO-сторінка статті">SEO ↗</a>
                         ${it.years ? `<span class="text-[11px] font-mono text-muted">${esc(it.years)}</span>` : ''}
                         ${it.created_at ? `<span class="text-[11px] text-muted">· ${esc(fmtLibDate(it.created_at))}</span>` : ''}
                       </div>
@@ -7391,6 +7636,31 @@ ${_shareCtx.url}`;
         }
       }));
       document.getElementById('admin-lib-add-btn')?.addEventListener('click', () => openLibraryEditorModal(null));
+      document.getElementById('admin-lib-translate-all-btn')?.addEventListener('click', async (ev) => {
+        const btn = ev.currentTarget;
+        const lbl = btn.querySelector('span') || btn;
+        if (!state.admin.key) { showToast('Спочатку увійдіть в адмін-панель'); return; }
+        btn.disabled = true;
+        let totalDone = 0;
+        let lastErr = '';
+        try {
+          for (let step = 0; step < 60; step++) {
+            lbl.textContent = `Переклад EN + PL... (готово: ${totalDone})`;
+            const res = await apiPost('library/translate-missing', { batchSize: 2 }, { 'X-Admin-Key': state.admin.key });
+            totalDone += Number(res.translatedCount || 0);
+            if (Array.isArray(res.errors) && res.errors.length) lastErr = res.errors[0];
+            if (!res.remaining || res.remaining <= 0 || Number(res.translatedCount || 0) === 0) break;
+          }
+          await loadLibraryData();
+          if (totalDone > 0) showToast(`Перекладено матеріалів: ${totalDone} (EN + PL)`);
+          else if (lastErr) showToast('Помилка перекладу: ' + lastErr);
+          else showToast('Усі матеріали вже мають переклади EN та PL');
+        } catch (err) {
+          showToast('Помилка: ' + (err?.message || err));
+        } finally {
+          btn.disabled = false;
+        }
+      });
       document.querySelectorAll('.admin-lib-cat-btn').forEach(btn => btn.addEventListener('click', () => {
         state.admin.libCat = btn.dataset.alibCat || 'all';
         document.getElementById('app-root').innerHTML = renderAdminPage();
