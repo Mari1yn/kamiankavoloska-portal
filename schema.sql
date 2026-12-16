@@ -385,3 +385,12 @@ CREATE TABLE IF NOT EXISTS coverage_notes (
   updated_at TEXT NOT NULL DEFAULT (datetime('now')),
   PRIMARY KEY (village, decade, kind)
 );
+
+-- 17. ПОСТІЙНИЙ КЕШ ПЕРЕКЛАДІВ ПРИМІТОК (births, marriages, deaths, graves — НЕ ВИДАЛЯЄТЬСЯ ПРИ СИНХРОНІЗАЦІЇ!)
+CREATE TABLE IF NOT EXISTS notes_translations (
+  text_hash TEXT PRIMARY KEY,
+  src_text TEXT NOT NULL DEFAULT '',
+  text_en TEXT NOT NULL DEFAULT '',
+  text_pl TEXT NOT NULL DEFAULT '',
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);

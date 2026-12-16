@@ -502,6 +502,7 @@
       coverage: { data: null, loading: false, kind: 'all', selected: null },
       personTab: 'timeline',
       personFbTopics: { key: '', items: [] },
+      noteTrCache: (() => { try { return JSON.parse(sessionStorage.getItem('kv_note_tr_cache') || '{"en":{},"pl":{}}'); } catch (_) { return { en: {}, pl: {} }; } })(),
       personKumivstvo: { key: '', loading: false, filter: 'all', items: [], totalFound: 0, counts: { godfather: 0, godmother: 0, witness: 0, total: 0 }, window: null },
       personMemories: { key: '', loading: false, items: [] },
       surnameMemories: { key: '', loading: false, items: [] },
@@ -2180,7 +2181,7 @@
             `${pLang === 'pl' ? 'Ojciec:' : (pLang === 'en' ? 'Father:' : 'Батько:')} <strong>${esc(trN(b.father_name) || '—')} ${esc(trS(toMaleSurname(b.surname || '')))}</strong>${gpPat ? ` <span class="text-muted">(${pLang === 'pl' ? 'rodzice:' : (pLang === 'en' ? 'parents:' : 'батьки:')} ${esc(gpPat)})</span>` : ''}`,
             `${pLang === 'pl' ? 'Matka:' : (pLang === 'en' ? 'Mother:' : 'Мати:')} <strong>${esc(trN(b.mother_name) || '—')}</strong>${b.mother_maiden ? ` (${neeW} <strong>${esc(trS(b.mother_maiden))}</strong>)` : ''}${gpMat ? ` <span class="text-muted">(${pLang === 'pl' ? 'rodzice:' : (pLang === 'en' ? 'parents:' : 'батьки:')} ${esc(gpMat)})</span>` : ''}`,
             b.status ? `${pLang === 'pl' ? 'Zawód / status:' : (pLang === 'en' ? 'Occupation / status:' : 'Вид діяльності / статус:')} ${esc(trStatus(b.status))}` : '',
-            b.note ? `${noteLbl} ${esc(b.note)}` : ''
+            b.note ? `${noteLbl} ${renderArchivalNoteHtml(b.note)}` : ''
           ].filter(Boolean),
           actions: [`<button type="button" data-ev-type="birth" data-ev-id="${esc(b.id)}" class="open-event-btn px-2.5 py-1 rounded-lg bg-sageLight text-sage text-xs font-semibold hover:bg-sage hover:text-white transition-colors">Картка події →</button>`],
           ref: `${bkLbl} ${b.book || '—'}${b.page ? `, ${pgLbl} ${b.page}` : ''} · ${cdLbl} ${b.id}`,
@@ -2201,7 +2202,7 @@
             (m.bride_father_name || m.bride_mother_name || m.bride_mother_maiden)
               ? `${pLang === 'pl' ? 'Rodzice panny młodej:' : (pLang === 'en' ? "Bride's parents:" : 'Батьки нареченої:')} <strong>${esc(trN(m.bride_father_name) || '—')}</strong> ${andW} <strong>${esc(trN(m.bride_mother_name) || '—')}</strong>${m.bride_mother_maiden ? ` (${neeW} ${esc(trS(m.bride_mother_maiden))})` : ''}` : '',
             m.witnesses ? `${pLang === 'pl' ? 'Świadkowie:' : (pLang === 'en' ? 'Witnesses:' : 'Свідки:')} <strong>${esc(trWit(m.witnesses))}</strong>` : (pLang === 'pl' ? 'Świadkowie: brak danych' : (pLang === 'en' ? 'Witnesses: not listed' : 'Свідки: не вказано')),
-            m.note ? `${noteLbl} ${esc(m.note)}` : ''
+            m.note ? `${noteLbl} ${renderArchivalNoteHtml(m.note)}` : ''
           ].filter(Boolean),
           actions: [
             `<button type="button" data-ev-type="marriage" data-ev-id="${esc(m.id)}" class="open-event-btn px-2.5 py-1 rounded-lg bg-burgundyLight text-burgundy text-xs font-semibold hover:bg-burgundy hover:text-white transition-colors">Картка події шлюбу →</button>`,
@@ -2238,7 +2239,7 @@
           details: [
             d.age ? `${pLang === 'pl' ? 'Wiek w chwili zgonu:' : (pLang === 'en' ? 'Age at death:' : 'Вік на момент смерті:')} <strong>${esc(trAge(d.age))}</strong>` : '',
             d.village || d.house ? `${pLang === 'pl' ? 'Miejsce:' : (pLang === 'en' ? 'Place:' : 'Місце:')} <strong>${renderHouseChip(d.village, d.house, 'underline decoration-ochre/60 hover:text-burgundy font-bold')}</strong>` : '',
-            d.note ? `${noteLbl} <span class="whitespace-pre-line">${esc(d.note)}</span>` : ''
+            d.note ? `${noteLbl} ${renderArchivalNoteHtml(d.note, 'whitespace-pre-line')}` : ''
           ].filter(Boolean),
           actions: [`<button type="button" data-ev-type="death" data-ev-id="${esc(d.id)}" class="open-event-btn px-2.5 py-1 rounded-lg bg-ivory text-ink text-xs font-semibold hover:bg-ink hover:text-white transition-colors">Картка події смерті →</button>`],
           ref: `${bkLbl} ${d.book || '—'}${d.page ? `, ${pgLbl} ${d.page}` : ''} · ${dIdLbl} ${d.id}`,
@@ -2255,7 +2256,7 @@
             `${pLang === 'pl' ? 'Napis:' : (pLang === 'en' ? 'Inscription:' : 'Напис:')} <strong>${esc(trS(g.surname || ''))} ${esc(trN(g.name || ''))} ${esc(g.patronymic && pLang !== 'ua' ? translitCyr(g.patronymic, pLang, 'name') : (g.patronymic || ''))}</strong>`,
             `${pLang === 'pl' ? 'Daty na nagrobku:' : (pLang === 'en' ? 'Gravestone dates:' : 'Дати на пам\'ятнику:')} <strong>${esc(g.birth_date || '?')} — ${esc(g.death_date || '?')}</strong>`,
             g.photo_file ? `${pLang === 'pl' ? 'Plik zdjęcia:' : (pLang === 'en' ? 'Photo file:' : 'Фотофайл:')} <span class="font-mono text-xs">${esc(g.photo_file)}</span>` : '',
-            g.note ? `${notesLbl} ${esc(g.note)}` : ''
+            g.note ? `${notesLbl} ${renderArchivalNoteHtml(g.note)}` : ''
           ].filter(Boolean),
           ref: `${pLang === 'pl' ? 'Nr wpisu' : (pLang === 'en' ? 'Record #' : '№ запису')} ${g.id || g.row_id}`,
           url: g.photo_url, urlLabel: pLang === 'pl' ? 'Otwórz zdjęcie nagrobka' : (pLang === 'en' ? 'Open gravestone photo' : 'Відкрити фото пам\'ятника')
@@ -2571,7 +2572,8 @@
           id: d.id,
           title: `${trS(d.surname)} ${trN(d.name)}`,
           personHash: splitCsvIdsClient(d.birth_ids)[0] ? `person/${encodeURIComponent(splitCsvIdsClient(d.birth_ids)[0])}` : '',
-          sub: d.age ? `${hLang === 'pl' ? 'Wiek:' : (hLang === 'en' ? 'Age:' : 'Вік:')} ${trAgeH(d.age)}${d.note ? ` · ${d.note}` : ''}` : (d.note || ''),
+          sub: d.age ? `${hLang === 'pl' ? 'Wiek:' : (hLang === 'en' ? 'Age:' : 'Вік:')} ${trAgeH(d.age)}` : '',
+          noteRaw: d.note || '',
           book: d.book,
           page: d.page
         });
@@ -2753,7 +2755,7 @@
                         <span class="text-xs font-mono text-muted">${esc(ev.date)}</span>
                         ${ev.personHash ? `<a href="#/${ev.personHash}" class="font-serif font-bold text-sm text-ink hover:text-burgundy">${esc(ev.title)}</a>` : `<span class="font-serif font-bold text-sm text-ink">${esc(ev.title)}</span>`}
                       </div>
-                      ${ev.sub ? `<p class="text-xs text-muted">${esc(ev.sub)}</p>` : ''}
+                      ${(ev.sub || ev.noteRaw) ? `<p class="text-xs text-muted">${esc(ev.sub)}${ev.sub && ev.noteRaw ? ' · ' : ''}${ev.noteRaw ? renderArchivalNoteHtml(ev.noteRaw) : ''}</p>` : ''}
                     </div>
                     <div class="flex items-center gap-2 shrink-0 text-xs">
                       <a href="#/event/${ev.kind}/${encodeURIComponent(ev.id)}" class="px-2.5 py-1 rounded-lg border border-borderwarm bg-parchment/50 hover:border-burgundy font-semibold text-burgundy">${hLang === 'pl' ? 'Akt' : (hLang === 'en' ? 'Event' : 'Подія')} #${esc(ev.id)} →</a>
@@ -2998,6 +3000,70 @@
       finally {
         state.coverage.loading = false;
       }
+    }
+
+    function renderArchivalNoteHtml(rawNote, extraClass = '') {
+      const txt = String(rawNote || '').trim();
+      if (!txt) return '';
+      const curLang = state.lang || 'ua';
+      if (curLang === 'ua' || !/[А-Яа-яІіЇїЄєҐґ]/.test(txt)) {
+        return `<span class="${extraClass}">${esc(txt)}</span>`;
+      }
+      const cache = (state.noteTrCache && state.noteTrCache[curLang]) || {};
+      const tr = cache[txt];
+      return `<span class="${extraClass}" data-note-src="${esc(txt)}" title="${esc(txt)}">${esc(tr || txt)}</span>`;
+    }
+
+    let _noteHydrateTimer = null;
+    let _noteHydrateInFlight = new Set();
+    function scheduleHydrateNotes() {
+      const curLang = state.lang || 'ua';
+      if (curLang !== 'en' && curLang !== 'pl') return;
+      clearTimeout(_noteHydrateTimer);
+      _noteHydrateTimer = setTimeout(async () => {
+        const lang = state.lang || 'ua';
+        if (lang !== 'en' && lang !== 'pl') return;
+        if (!state.noteTrCache[lang]) state.noteTrCache[lang] = {};
+        const cache = state.noteTrCache[lang];
+        const els = [...document.querySelectorAll('[data-note-src]')];
+        const missing = [];
+        const seen = new Set();
+        for (const el of els) {
+          const orig = el.getAttribute('data-note-src') || '';
+          if (!orig) continue;
+          if (cache[orig]) {
+            if (el.textContent !== cache[orig]) el.textContent = cache[orig];
+            continue;
+          }
+          const flightKey = lang + ':' + orig;
+          if (!seen.has(orig) && !_noteHydrateInFlight.has(flightKey)) {
+            seen.add(orig);
+            missing.push(orig);
+            _noteHydrateInFlight.add(flightKey);
+          }
+        }
+        if (!missing.length) return;
+        try {
+          const res = await apiPost('ai/translate-notes', { texts: missing.slice(0, 30), lang });
+          const map = res?.translations || {};
+          let changed = false;
+          for (const [k, v] of Object.entries(map)) {
+            if (v) { cache[k] = v; changed = true; }
+          }
+          if (changed) {
+            try { sessionStorage.setItem('kv_note_tr_cache', JSON.stringify(state.noteTrCache)); } catch (_) {}
+            if ((state.lang || 'ua') === lang) {
+              document.querySelectorAll('[data-note-src]').forEach(el => {
+                const orig = el.getAttribute('data-note-src') || '';
+                if (cache[orig] && el.textContent !== cache[orig]) el.textContent = cache[orig];
+              });
+            }
+          }
+        } catch (_) {
+        } finally {
+          for (const m of missing) _noteHydrateInFlight.delete(lang + ':' + m);
+        }
+      }, 60);
     }
 
     function renderPersonFbTopicsBlock() {
@@ -4460,7 +4526,7 @@
         renderEventField('Метрична книга', r.book),
         renderEventField('Номер сторінки', r.page),
         renderEventField('Код запису в таблиці', `${r.id}`),
-        r.note ? renderEventField('Примітка з метрики / індексатора', r.note, { full: true, pre: true }) : ''
+        r.note ? renderEventField('Примітка з метрики / індексатора', renderArchivalNoteHtml(r.note, 'whitespace-pre-line'), { full: true, raw: true }) : ''
       ].filter(Boolean).join('');
 
       const linkedChips = [];
@@ -11201,6 +11267,7 @@ ${_shareCtx.url}`;
     const i18nOrigTextMap = new WeakMap();
     let i18nApplying = false;
     function applyStaticI18n(container) {
+      if (typeof scheduleHydrateNotes === 'function') scheduleHydrateNotes();
       if (i18nApplying) return;
       i18nApplying = true;
       try {

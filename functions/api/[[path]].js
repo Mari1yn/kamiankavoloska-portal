@@ -1949,6 +1949,137 @@ async function translateLibraryFields(env, fields, targetLangName) {
   };
 }
 
+let _notesTrSchemaReady = false;
+async function ensureNotesTranslationsTable(db) {
+  if (_notesTrSchemaReady) return;
+  await db.prepare(`CREATE TABLE IF NOT EXISTS notes_translations (
+    text_hash TEXT PRIMARY KEY,
+    src_text TEXT NOT NULL DEFAULT '',
+    text_en TEXT NOT NULL DEFAULT '',
+    text_pl TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+  )`).run();
+  _notesTrSchemaReady = true;
+}
+
+async function sha256Hex(str) {
+  const buf = new TextEncoder().encode(String(str || ''));
+  const digest = await crypto.subtle.digest('SHA-256', buf);
+  return [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+function quickTranslateSystemNote(txt, lang) {
+  // Fast deterministic translation for auto-generated birth-link notes in deaths table
+  if (!txt.includes('Інформація про запис про народження:') && !txt.includes('Код запису в базі:')) return null;
+  let out = txt;
+  if (lang === 'en') {
+    out = out
+      .replace(/Інформація про запис про народження:\s*/g, 'Birth record info: ')
+      .replace(/Код запису в базі:\s*/g, 'Record ID: ')
+      .replace(/Посилання на скан:\s*/g, ' | Scan link: ')
+      .replace(/Метрична книга:\s*/g, ' | Metric book: ')
+      .replace(/Скан:\s*/g, ' | Scan p. ')
+      .replace(/Батько:\s*/g, ' | Father: ')
+      .replace(/Мати:\s*/g, ' | Mother: ')
+      .replace(/\(дівоче:\s*/g, '(née ');
+  } else {
+    out = out
+      .replace(/Інформація про запис про народження:\s*/g, 'Informacja o akcie urodzenia: ')
+      .replace(/Код запису в базі:\s*/g, 'Kod wpisu w bazie: ')
+      .replace(/Посилання на скан:\s*/g, ' | Link do skanu: ')
+      .replace(/Метрична книга:\s*/g, ' | Księga metrykalna: ')
+      .replace(/Скан:\s*/g, ' | Skan str. ')
+      .replace(/Батько:\s*/g, ' | Ojciec: ')
+      .replace(/Мати:\s*/g, ' | Matka: ')
+      .replace(/\(дівоче:\s*/g, '(z domu ');
+  }
+  return out;
+}
+
+async function translateArchivalNotesBatch(db, env, rawTexts, lang, maxNew = 15) {
+  const col = lang === 'pl' ? 'text_pl' : 'text_en';
+  const unique = [];
+  const seen = new Set();
+  for (const t of (Array.isArray(rawTexts) ? rawTexts : [])) {
+    const s = String(t || '').trim();
+    if (!s || s.length > 4000 || seen.has(s)) continue;
+    if (!/[А-Яа-яІіЇїЄєҐґ]/.test(s)) continue;
+    seen.add(s);
+    unique.push(s);
+    if (unique.length >= 40) break;
+  }
+  if (!unique.length) return { translations: {}, pending: 0 };
+
+  await ensureNotesTranslationsTable(db);
+  const items = await Promise.all(unique.map(async (text) => ({ text, hash: await sha256Hex(text) })));
+  const ph = items.map(() => '?').join(',');
+  const existingRes = await db.prepare(`SELECT text_hash, ${col} AS tr FROM notes_translations WHERE text_hash IN (${ph})`)
+    .bind(...items.map(i => i.hash)).all();
+  const byHash = new Map();
+  for (const row of (existingRes.results || [])) {
+    if (row.tr && String(row.tr).trim()) byHash.set(row.text_hash, String(row.tr));
+  }
+
+  const translations = {};
+  const missing = [];
+  for (const it of items) {
+    if (byHash.has(it.hash)) {
+      translations[it.text] = byHash.get(it.hash);
+    } else {
+      missing.push(it);
+    }
+  }
+
+  const toTranslate = missing.slice(0, maxNew);
+  const pending = Math.max(0, missing.length - toTranslate.length);
+
+  if (toTranslate.length) {
+    const targetName = lang === 'pl' ? 'Polish' : 'English';
+    const systemPrompt = `You translate short Ukrainian archival genealogical notes (from 1784-1938 Galician Greek-Catholic metric books and cemetery records of Kamianka Voloska parish) into clear, natural ${targetName}.
+Rules:
+1. Preserve exact dates, house numbers, metric book codes (e.g. 298/154), URLs, and Latin/Polish original surname spellings mentioned in quotes or after "у книзі".
+2. Transliterate Ukrainian personal names and village names naturally into ${targetName}.
+3. Translate genealogical terms accurately (e.g., "Прим. (ч):" -> "${lang === 'pl' ? 'Uwaga (m):' : 'Note (groom):'}", "Прим. (ж):" -> "${lang === 'pl' ? 'Uwaga (ż):' : 'Note (bride):'}", "дім нареченої" -> "${lang === 'pl' ? 'dom panny młodej' : "bride's house"}", "Священник:" -> "${lang === 'pl' ? 'Ksiądz:' : 'Priest:'}", "парох" -> "${lang === 'pl' ? 'proboszcz' : 'parish priest'}").
+4. Return ONLY a valid JSON object mapping each string index key ("0", "1", ...) to its translated string.`;
+    const payloadObj = {};
+    toTranslate.forEach((it, idx) => { payloadObj[String(idx)] = it.text; });
+    try {
+      const res = await callGeminiApi(env, {
+        systemPrompt,
+        userPrompt: JSON.stringify(payloadObj),
+        jsonMode: true,
+        maxTokens: 3500,
+        temperature: 0.1
+      });
+      if (res && res.text) {
+        const cleanJson = String(res.text).replace(/^\s*```(?:json)?\s*/i, '').replace(/\s*```\s*$/, '').trim();
+        const parsed = JSON.parse(cleanJson);
+        const stmts = [];
+        toTranslate.forEach((it, idx) => {
+          const tr = String(parsed?.[String(idx)] || '').trim();
+          if (tr) {
+            translations[it.text] = tr;
+            stmts.push(
+              db.prepare(`INSERT INTO notes_translations (text_hash, src_text, ${col}, updated_at)
+                VALUES (?, ?, ?, datetime('now'))
+                ON CONFLICT(text_hash) DO UPDATE SET ${col} = excluded.${col}, updated_at = datetime('now')`)
+                .bind(it.hash, it.text, tr)
+            );
+          }
+        });
+        if (stmts.length) await db.batch(stmts);
+      }
+    } catch (_) {
+      // Fallback for structured death notes if Gemini is temporarily busy
+      for (const it of toTranslate) {
+        const q = quickTranslateSystemNote(it.text, lang);
+        if (q) translations[it.text] = q;
+      }
+    }
+  }
+  return { translations, pending };
+}
+
 let _aiSchemaReady = false;
 async function ensureAiTables(db) {
   if (_aiSchemaReady) return;
@@ -2919,6 +3050,19 @@ export async function onRequest(context) {
     }
 
     // POST /api/ai/bio — Біографічний нарис предка (з кешем у D1)
+    if (path === 'ai/translate-notes' && request.method === 'POST') {
+      const body = await request.json().catch(() => ({}));
+      const lang = body?.lang === 'pl' ? 'pl' : (body?.lang === 'en' ? 'en' : '');
+      const texts = Array.isArray(body?.texts) ? body.texts : [];
+      if (!lang || !texts.length) return jsonNoCache({ ok: true, translations: {}, pending: 0 });
+      try {
+        const out = await translateArchivalNotesBatch(db, env, texts, lang, 15);
+        return jsonNoCache({ ok: true, lang, translations: out.translations, pending: out.pending });
+      } catch (e) {
+        return jsonNoCache({ error: e?.message || 'Note translation unavailable' }, 502);
+      }
+    }
+
     if (path === 'ai/translate-library' && request.method === 'POST') {
       await ensureAiTables(db);
       await ensureLibraryTable(db);
