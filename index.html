@@ -2237,10 +2237,10 @@
       // Перемикач Наречений <-> Наречена (якщо картку відкрито із запису про шлюб)
       const spouseSwitcher = primaryMarriage ? `
         <div class="bg-white rounded-2xl border border-borderwarm p-3.5 shadow-sm flex flex-wrap items-center justify-between gap-2">
-          <span class="text-xs font-semibold text-muted">Відкрито із запису про шлюб #${esc(primaryMarriage.id)} (${esc(primaryMarriage.marriage_date || primaryMarriage.year)}):</span>
+          <span class="text-xs font-semibold text-muted">${pLang === 'pl' ? 'Otwarto z aktu ślubu' : (pLang === 'en' ? 'Opened from marriage record' : 'Відкрито із запису про шлюб')} #${esc(primaryMarriage.id)} (${esc(primaryMarriage.marriage_date || primaryMarriage.year)}):</span>
           <div class="flex flex-wrap gap-1.5">
-            <button type="button" data-swrole="groom" class="sw-role-btn px-3 py-1.5 rounded-xl text-xs font-semibold border border-borderwarm transition-colors ${role==='groom'?'pill-active':'bg-parchment text-ink hover:border-burgundy'}">Наречений: ${esc(primaryMarriage.groom_name)} ${esc(primaryMarriage.groom_surname)}</button>
-            <button type="button" data-swrole="bride" class="sw-role-btn px-3 py-1.5 rounded-xl text-xs font-semibold border border-borderwarm transition-colors ${role==='bride'?'pill-active':'bg-parchment text-ink hover:border-burgundy'}">Наречена: ${esc(primaryMarriage.bride_name)} ${esc(primaryMarriage.bride_surname)}</button>
+            <button type="button" data-swrole="groom" class="sw-role-btn px-3 py-1.5 rounded-xl text-xs font-semibold border border-borderwarm transition-colors ${role==='groom'?'pill-active':'bg-parchment text-ink hover:border-burgundy'}">${pLang === 'pl' ? 'Pan młody:' : (pLang === 'en' ? 'Groom:' : 'Наречений:')} ${esc(trN(primaryMarriage.groom_name))} ${esc(trS(primaryMarriage.groom_surname))}</button>
+            <button type="button" data-swrole="bride" class="sw-role-btn px-3 py-1.5 rounded-xl text-xs font-semibold border border-borderwarm transition-colors ${role==='bride'?'pill-active':'bg-parchment text-ink hover:border-burgundy'}">${pLang === 'pl' ? 'Panna młoda:' : (pLang === 'en' ? 'Bride:' : 'Наречена:')} ${esc(trN(primaryMarriage.bride_name))} ${esc(trS(primaryMarriage.bride_surname))}</button>
             <button type="button" data-ev-type="marriage" data-ev-id="${esc(primaryMarriage.id)}" class="open-event-btn px-3 py-1.5 rounded-xl text-xs font-semibold border border-burgundy/40 bg-burgundyLight/60 text-burgundy hover:bg-burgundy hover:text-white transition-colors">Картка події шлюбу →</button>
           </div>
         </div>
@@ -2322,11 +2322,11 @@
                 <div class="p-4 rounded-xl border border-borderwarm bg-parchment/60 flex flex-col justify-between gap-2.5">
                   <div>
                     <div class="flex items-center justify-between gap-2">
-                      <p class="text-xs text-muted">Батько${pf.patronymic ? ` · по батькові: «${esc(pf.patronymic)}»` : ''}</p>
-                      ${tf?.birthId ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-sageLight text-sage">Картка #${esc(tf.birthId)}</span>` : ''}
+                      <p class="text-xs text-muted">${pLang === 'pl' ? 'Ojciec' : (pLang === 'en' ? 'Father' : 'Батько')}${pf.patronymic ? (pLang === 'pl' ? ` · z patronimiku: „${esc(translitCyr(pf.patronymic, 'pl'))}”` : (pLang === 'en' ? ` · from patronymic: "${esc(translitCyr(pf.patronymic, 'en'))}"` : ` · по батькові: «${esc(pf.patronymic)}»`)) : ''}</p>
+                      ${tf?.birthId ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-sageLight text-sage">${pLang === 'pl' ? 'Karta' : (pLang === 'en' ? 'Card' : 'Картка')} #${esc(tf.birthId)}</span>` : ''}
                     </div>
-                    <p class="font-semibold text-ink mt-0.5">${esc(pf.fatherName || '—')} ${pf.fatherName ? esc(pfFatherSur) : ''}</p>
-                    ${tf?.parentsText ? `<p class="text-xs text-muted mt-1">Батьки: ${esc(tf.parentsText)}</p>` : ''}
+                    <p class="font-semibold text-ink mt-0.5">${esc(trN(pf.fatherName) || '—')} ${pf.fatherName ? esc(trS(pfFatherSur)) : ''}</p>
+                    ${tf?.parentsText ? `<p class="text-xs text-muted mt-1">${pLang === 'pl' ? 'Rodzice:' : (pLang === 'en' ? 'Parents:' : 'Батьки:')} ${esc(pLang !== 'ua' ? translitCyr(tf.parentsText, pLang) : tf.parentsText)}</p>` : ''}
                   </div>
                   ${pf.fatherName ? `
                     <div class="flex flex-wrap gap-1.5 pt-1">
@@ -2339,11 +2339,11 @@
                 <div class="p-4 rounded-xl border border-borderwarm bg-parchment/60 flex flex-col justify-between gap-2.5">
                   <div>
                     <div class="flex items-center justify-between gap-2">
-                      <p class="text-xs text-muted">Мати</p>
-                      ${tm?.birthId ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-sageLight text-sage">Картка #${esc(tm.birthId)}</span>` : ''}
+                      <p class="text-xs text-muted">${pLang === 'pl' ? 'Matka' : (pLang === 'en' ? 'Mother' : 'Мати')}</p>
+                      ${tm?.birthId ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-sageLight text-sage">${pLang === 'pl' ? 'Karta' : (pLang === 'en' ? 'Card' : 'Картка')} #${esc(tm.birthId)}</span>` : ''}
                     </div>
-                    <p class="font-semibold text-ink mt-0.5">${esc(pf.motherName || '—')} ${pf.motherMaiden ? `(з дому ${esc(pf.motherMaiden)})` : ''}</p>
-                    ${tm?.parentsText ? `<p class="text-xs text-muted mt-1">Батьки: ${esc(tm.parentsText)}</p>` : ''}
+                    <p class="font-semibold text-ink mt-0.5">${esc(trN(pf.motherName) || '—')} ${pf.motherMaiden ? `(${neeW} ${esc(trS(pf.motherMaiden))})` : ''}</p>
+                    ${tm?.parentsText ? `<p class="text-xs text-muted mt-1">${pLang === 'pl' ? 'Rodzice:' : (pLang === 'en' ? 'Parents:' : 'Батьки:')} ${esc(pLang !== 'ua' ? translitCyr(tm.parentsText, pLang) : tm.parentsText)}</p>` : ''}
                   </div>
                   <div class="flex flex-wrap gap-1.5 pt-1">
                     ${tm?.birthId ? `<button type="button" data-open-person="${esc(tm.birthId)}" class="open-person-btn inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-sage text-white text-xs font-semibold hover:opacity-90">Відкрити картку →</button>` : ''}
@@ -2805,6 +2805,8 @@
       const village = d.village || births[0]?.village || deaths[0]?.village || marriages[0]?.groom_village || '';
       const birthY = Number(births[0]?.year || 0) || parseYearNum(d.birthDate);
       const deathY = Number(deaths[0]?.year || 0) || parseYearNum(d.deathDate);
+      const gl = state.lang || 'ua';
+      const trVG = v => (v && gl !== 'ua') ? translitCyr(v, gl, 'village') : (v || '');
       const hints = [];
 
       // 1. Відсутній запис про народження
@@ -2821,18 +2823,31 @@
           estBy = Number(m.year) - (ageNum > 14 && ageNum < 90 ? ageNum : 23);
         }
         if (estBy > 1650 && estBy < 1784) {
-          hints.push({
+          hints.push(gl === 'pl' ? {
+            title: 'Akt urodzenia może być nieobecny w bazie',
+            text: `Szacowany rok urodzenia (~${estBy} r.) poprzedza najstarsze zachowane księgi metrykalne parafii (od 1784 r.).`
+          } : (gl === 'en' ? {
+            title: 'Birth record may be absent from the database',
+            text: `Estimated birth year (~${estBy}) predates the earliest surviving parish metric books (from 1784).`
+          } : {
             title: 'Запис про народження може бути відсутнім у базі',
             text: `Орієнтовний рік народження (~${estBy} р.) передує найдавнішим збереженим метрикам парафії (з 1784 р.).`
-          });
+          }));
         } else if (estBy >= 1784 && village) {
           const dec = Math.floor(estBy / 10) * 10;
           const info = lookupCoverageCell(village, dec, 'birth');
           if (info && (info.status === 'missing' || info.status === 'partial' || info.count === 0)) {
-            hints.push({
+            const vDisp = trVG(info.village);
+            hints.push(gl === 'pl' ? {
+              title: 'Akt urodzenia może brakować z powodu luki w metrykach',
+              text: `Szacowany rok urodzenia (~${estBy} r.) przypada na lata ${dec}–${dec + 9}, dla których dla wsi ${vDisp} ${info.status === 'missing' ? 'brakuje ksiąg metrykalnych urodzeń' : (info.count === 0 ? 'w bazie nie ma obecnie aktów urodzeń' : 'metryki zachowały się jedynie częściowo')}${info.note ? ` (${info.note})` : ''}.`
+            } : (gl === 'en' ? {
+              title: 'Birth record may be missing due to a gap in metric books',
+              text: `Estimated birth year (~${estBy}) falls within ${dec}–${dec + 9}, when for ${vDisp} ${info.status === 'missing' ? 'birth metric books are missing' : (info.count === 0 ? 'there are currently no birth records in the database' : 'metric books survived only partially')}${info.note ? ` (${info.note})` : ''}.`
+            } : {
               title: 'Запис про народження може бути відсутнім через прогалину в метриках',
               text: `Орієнтовний рік народження (~${estBy} р.) припадає на ${dec}–${dec + 9} рр., за які по с. ${info.village} ${info.status === 'missing' ? 'відсутні метричні книги народжень' : (info.count === 0 ? 'у базі наразі немає записів народжень' : 'метрики збережені лише частково')}${info.note ? ` (${info.note})` : ''}.`
-            });
+            }));
           }
         }
       }
@@ -2842,10 +2857,16 @@
         const diedYoung = deathY > 0 && (deathY - birthY) < 16;
         if (!diedYoung) {
           if (birthY + 18 > 1938) {
-            hints.push({
+            hints.push(gl === 'pl' ? {
+              title: 'Akt ślubu może wykraczać poza zakres archiwum',
+              text: 'Prawdopodobny wiek zawarcia małżeństwa przypada po 1938 roku, a zdigitalizowane metryki na portalu obejmują lata 1784–1938.'
+            } : (gl === 'en' ? {
+              title: 'Marriage record may be outside the archive range',
+              text: 'Likely marriage age falls after 1938, whereas digitized metric books on the portal cover 1784–1938.'
+            } : {
               title: 'Запис про шлюб може бути поза межами архіву',
               text: `Імовірний шлюбний вік припадає на період після 1938 року, а оцифровані метрики на порталі охоплюють 1784–1938 рр.`
-            });
+            }));
           } else if (village) {
             const y1 = birthY + 18;
             const y2 = Math.min(1938, birthY + 35);
@@ -2857,11 +2878,18 @@
               .filter(info => info && (info.status === 'missing' || info.status === 'partial' || info.count === 0));
             if (gaps.length) {
               const first = gaps[0];
+              const vDisp = trVG(first.village);
               const rangeTxt = gaps.map(g => `${g.decade}–${g.decade + 9}`).join(', ');
-              hints.push({
+              hints.push(gl === 'pl' ? {
+                title: 'Akt ślubu może brakować z powodu luki w księgach',
+                text: `Prawdopodobny okres ślubu (~${y1}–${y2}) obejmuje lata (${rangeTxt}), dla których dla wsi ${vDisp} brakuje lub są niepełne księgi małżeństw${first.note ? ` (${first.note})` : ''}.`
+              } : (gl === 'en' ? {
+                title: 'Marriage record may be missing due to a gap in metric books',
+                text: `Likely marriage period (~${y1}–${y2}) overlaps years (${rangeTxt}) when marriage books for ${vDisp} are missing or incomplete${first.note ? ` (${first.note})` : ''}.`
+              } : {
                 title: 'Запис про шлюб може бути відсутнім через прогалину в книгах',
                 text: `Імовірний період шлюбу (~${y1}–${y2} рр.) зачіпає роки (${rangeTxt} рр.), за які по с. ${first.village} відсутні або неповні шлюбні метрики${first.note ? ` (${first.note})` : ''}.`
-              });
+              }));
             }
           }
         }
@@ -2870,10 +2898,16 @@
       // 3. Відсутній запис про смерть
       if (!deaths.length && !graves.length && birthY >= 1760) {
         if (birthY + 65 > 1938) {
-          hints.push({
+          hints.push(gl === 'pl' ? {
+            title: 'Akt zgonu może nie występować w metrykach sprzed 1938 r.',
+            text: 'Osoba mogła umrzeć po 1938 roku (późniejsze rejestry USC nie są obecnie w bazie; warto też sprawdzić sekcję „Cmentarze”).'
+          } : (gl === 'en' ? {
+            title: 'Death record may not appear in pre-1938 metric books',
+            text: 'The person may have passed away after 1938 (later civil registries are not yet in the database; also check the "Cemeteries" section).'
+          } : {
             title: 'Запис про смерть може бути відсутнім у метриках до 1938 р.',
             text: `Особа могла померти після 1938 року (пізніші РАЦС-реєстри наразі не входять до бази; варто перевірити також розділ «Цвинтарі»).`
-          });
+          }));
         } else if (village) {
           const y1 = birthY + 25;
           const y2 = Math.min(1938, birthY + 80);
@@ -2885,15 +2919,21 @@
             .filter(info => info && (info.status === 'missing' || info.count === 0));
           if (gaps.length) {
             const first = gaps[0];
+            const vDisp = trVG(first.village);
             const rangeTxt = gaps.slice(0, 3).map(g => `${g.decade}–${g.decade + 9}`).join(', ');
-            hints.push({
+            hints.push(gl === 'pl' ? {
+              title: 'Akt zgonu może brakować z powodu zaginionych ksiąg',
+              text: `Możliwy okres zgonu przypada na lata, w których dla wsi ${vDisp} brakuje ksiąg zgonów za ${rangeTxt}${first.note ? ` (${first.note})` : ''}.`
+            } : (gl === 'en' ? {
+              title: 'Death record may be missing due to lost metric books',
+              text: `Likely death period includes years (${rangeTxt}) for which death metric books for ${vDisp} are missing${first.note ? ` (${first.note})` : ''}.`
+            } : {
               title: 'Запис про смерть може бути відсутнім через втрачені метрики',
               text: `Можливий період смерті припадає на роки, серед яких по с. ${first.village} відсутні метрики смертей за ${rangeTxt} рр.${first.note ? ` (${first.note})` : ''}.`
-            });
+            }));
           }
         }
       }
-
       if (!hints.length) return '';
       return `
         <section class="rounded-2xl border border-ochre/35 bg-ochreLight/45 p-4 sm:p-5 space-y-2.5">
@@ -9580,6 +9620,14 @@ ${_shareCtx.url}`;
         "Файл GEDCOM (.ged) завантажено!": "GEDCOM (.ged) file downloaded!",
         "Архівну листівку PNG завантажено!": "Archival PNG card downloaded!",
         "Не вдалося скопіювати": "Failed to copy",
+        "Напр.: Народження ~1892, с. Липник, цікавить дівоче прізвище матері...": "e.g., Birth ~1892, Lypnyk village, looking for mother's maiden name...",
+        "з пам'ятника": "from gravestone",
+        "зі шлюбу": "from marriage",
+        "зі смерті": "from death",
+        "Зі шлюбу": "From marriage",
+        "З пам'ятника": "From gravestone",
+        "Дані з пам'ятника": "From gravestone",
+        "Дані зі шлюбу": "From marriage record",
         "Дякуємо! Ваше повідомлення збережено для адміністратора.": "Thank you! Your message has been sent to the administrator.",
         "Статус спадковості будинку оновлено": "House continuity status updated",
         "Статус збереженості оновлено": "Survival status updated",
@@ -10147,6 +10195,14 @@ ${_shareCtx.url}`;
         "Файл GEDCOM (.ged) завантажено!": "Pobrano plik GEDCOM (.ged)!",
         "Архівну листівку PNG завантажено!": "Pobrano kartę archiwalną PNG!",
         "Не вдалося скопіювати": "Nie udało się skopiować",
+        "Напр.: Народження ~1892, с. Липник, цікавить дівоче прізвище матері...": "Np.: Urodzenie ~1892, wieś Lipnik, interesuje nazwisko panieńskie matki...",
+        "з пам'ятника": "z nagrobka",
+        "зі шлюбу": "ze ślubu",
+        "зі смерті": "ze zgonu",
+        "Зі шлюбу": "Ze ślubu",
+        "З пам'ятника": "Z nagrobka",
+        "Дані з пам'ятника": "Z nagrobka",
+        "Дані зі шлюбу": "Z aktu ślubu",
         "Дякуємо! Ваше повідомлення збережено для адміністратора.": "Dziękujemy! Twoja wiadomość została wysłana do administratora.",
         "Статус спадковості будинку оновлено": "Zaktualizowano status ciągłości domu",
         "Статус збереженості оновлено": "Zaktualizowano status zachowania ksiąg",
