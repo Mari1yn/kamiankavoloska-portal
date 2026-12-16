@@ -3461,6 +3461,7 @@
         const btn = document.getElementById('mem-send-btn');
         if (btn) { btn.disabled = true; btn.classList.add('opacity-60'); }
         try {
+          const _memTok = getReporterToken();
           await apiPost('memories/submit', {
             target_type: targetType,
             target_id: targetId,
@@ -3472,8 +3473,10 @@
             story,
             photo_data: compressedPhoto,
             author_name,
-            author_contact
-          });
+            author_contact,
+            reporterToken: _memTok
+          }, _memTok ? { 'X-Reporter-Token': _memTok } : {});
+          try { localStorage.setItem('kv_has_reports', '1'); } catch (_) {}
           document.getElementById('modal-body').innerHTML = `
             <div class="py-4 text-center space-y-3">
               <div class="w-12 h-12 rounded-full bg-sageLight text-sage mx-auto flex items-center justify-center">
@@ -7800,7 +7803,17 @@ ${_shareCtx.url}`;
                   <div class="flex flex-wrap items-start justify-between gap-2">
                     <div class="flex flex-wrap items-center gap-2 text-xs">
                       <span class="px-2.5 py-0.5 rounded-full font-semibold ${stBadge[m.status] || 'bg-ivory text-muted'}">${stLabel[m.status] || esc(m.status)}</span>
-                      <span class="px-2.5 py-0.5 rounded-full bg-parchment border border-borderwarm font-medium text-ink">${m.target_type === 'surname' ? `Рід: ${esc(m.surname)}` : `Особа: ${esc(m.person_name || m.surname || m.target_id)}`}</span>
+                      ${(() => {
+                        const targetHref = m.target_type === 'surname'
+                          ? `#/surname/${encodeURIComponent(m.surname || m.target_id || '')}`
+                          : (m.target_id ? `#/person/${encodeURIComponent(m.target_id)}` : '');
+                        const targetLabel = m.target_type === 'surname'
+                          ? `Рід: ${esc(m.surname || m.target_id)}`
+                          : `Особа: ${esc(m.person_name || m.surname || m.target_id)}`;
+                        return targetHref
+                          ? `<a href="${targetHref}" target="_blank" rel="noopener" title="Відкрити профіль у новій вкладці" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-parchment border border-borderwarm font-medium text-burgundy hover:border-burgundy hover:bg-burgundyLight/60 transition-colors">${targetLabel}<i data-lucide="external-link" class="w-3 h-3"></i></a>`
+                          : `<span class="px-2.5 py-0.5 rounded-full bg-parchment border border-borderwarm font-medium text-ink">${targetLabel}</span>`;
+                      })()}
                       ${m.village ? `<span class="text-muted">${esc(m.village)}${m.house ? `, буд. №${esc(m.house)}` : ''}</span>` : ''}
                     </div>
                     <span class="text-[11px] font-mono text-muted">#${m.id} · ${esc(String(m.created_at || '').slice(0, 16))}</span>
@@ -7832,10 +7845,49 @@ ${_shareCtx.url}`;
                         <label class="block text-[11px] font-semibold text-muted mb-0.5">Текст спогаду (можна підредагувати перед схваленням)</label>
                         <textarea data-mem-story="${m.id}" rows="3" class="w-full px-2.5 py-1.5 rounded-lg border border-borderwarm text-xs bg-parchment/40">${esc(m.story || '')}</textarea>
                       </div>
+                      <div class="rounded-xl border border-sage/30 bg-sageLight/25 p-3 space-y-2">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                          <label class="inline-flex items-center gap-1.5 text-[11px] font-semibold text-sage">
+                            <i data-lucide="heart-handshake" class="w-3.5 h-3.5"></i>Зворотнє повідомлення автору (подяка)
+                          </label>
+                          <div class="flex flex-wrap items-center gap-1.5">
+                            ${m.author_reply ? `<span class="text-[10.5px] font-medium ${m.user_notified_at ? 'text-sage' : 'text-muted'}">${m.user_notified_at ? 'Прочитано на порталі' : 'Збережено для порталу'}</span>` : ''}
+                            <button type="button" data-mem-tpl="${m.id}" class="admin-mem-tpl-btn px-2 py-0.5 rounded-lg border border-sage/40 bg-white text-[11px] font-semibold text-sage hover:bg-sage hover:text-white transition-colors">Шаблон подяки</button>
+                          </div>
+                        </div>
+                        <textarea data-mem-reply="${m.id}" rows="2" placeholder="Напишіть подяку автору — вона збережеться як сповіщення на порталі, а також її можна одразу надіслати на email чи скопіювати..." class="w-full px-2.5 py-1.5 rounded-lg border border-borderwarm text-xs bg-white focus:outline-none focus:border-sage">${esc(m.author_reply || '')}</textarea>
+                        <div class="flex flex-wrap items-center gap-2">
+                          ${(() => {
+                            const contact = String(m.author_contact || '').trim();
+                            const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact);
+                            const isTg = /^@[a-zA-Z0-9_]{3,}$/.test(contact) || /t\.me\//i.test(contact);
+                            return `
+                              ${isEmail ? `<button type="button" data-mem-email="${m.id}" class="admin-mem-email-btn inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-borderwarm text-[11px] font-semibold text-burgundy hover:border-burgundy transition-colors"><i data-lucide="mail" class="w-3.5 h-3.5"></i>Надіслати на email (${esc(contact)})</button>` : ''}
+                              ${isTg ? `<button type="button" data-mem-tg="${m.id}" class="admin-mem-tg-btn inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-borderwarm text-[11px] font-semibold text-burgundy hover:border-burgundy transition-colors"><i data-lucide="send" class="w-3.5 h-3.5"></i>Написати в Telegram</button>` : ''}
+                              <button type="button" data-mem-copy-reply="${m.id}" class="admin-mem-copy-reply-btn inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-borderwarm text-[11px] font-medium text-muted hover:text-ink hover:border-ink/40 transition-colors"><i data-lucide="copy" class="w-3 h-3"></i>Скопіювати з посиланням</button>
+                            `;
+                          })()}
+                        </div>
+                      </div>
                       <div class="flex flex-wrap items-center gap-2 pt-1">
-                        <button type="button" data-mem-act="approve" data-mem-id="${m.id}" class="admin-mem-mod-btn inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-sage text-white text-xs font-semibold hover:bg-sage/90"><i data-lucide="check" class="w-3.5 h-3.5"></i>Схвалити</button>
-                        <button type="button" data-mem-act="reject" data-mem-id="${m.id}" class="admin-mem-mod-btn inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-ochreLight text-ochre text-xs font-semibold hover:bg-ochre hover:text-white transition-colors"><i data-lucide="x" class="w-3.5 h-3.5"></i>Відхилити</button>
-                        <button type="button" data-mem-act="delete" data-mem-id="${m.id}" class="admin-mem-mod-btn inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-borderwarm text-muted text-xs font-semibold hover:text-burgundy hover:border-burgundy ml-auto"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i>Видалити</button>
+                        ${m.status !== 'approved' ? `
+                          <button type="button" data-mem-act="approve" data-mem-id="${m.id}" class="admin-mem-mod-btn inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-sage text-white text-xs font-semibold hover:bg-sage/90 transition-colors"><i data-lucide="check" class="w-3.5 h-3.5"></i>Схвалити</button>
+                        ` : `
+                          <span class="inline-flex items-center gap-1 text-xs font-semibold text-sage"><i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i>Опубліковано на порталі</span>
+                          <button type="button" data-mem-act="approve" data-mem-save="${m.id}" data-mem-id="${m.id}" class="admin-mem-mod-btn hidden inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundyHover transition-colors"><i data-lucide="save" class="w-3.5 h-3.5"></i>Зберегти зміни</button>
+                        `}
+                        ${m.status !== 'rejected' ? `
+                          <button type="button" data-mem-act="reject" data-mem-id="${m.id}" class="admin-mem-mod-btn inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-ochreLight text-ochre text-xs font-semibold hover:bg-ochre hover:text-white transition-colors"><i data-lucide="x" class="w-3.5 h-3.5"></i>${m.status === 'approved' ? 'Зняти з публікації' : 'Відхилити'}</button>
+                        ` : ''}
+                        ${(() => {
+                          const targetHref = m.target_type === 'surname'
+                            ? `#/surname/${encodeURIComponent(m.surname || m.target_id || '')}`
+                            : (m.target_id ? `#/person/${encodeURIComponent(m.target_id)}` : '');
+                          return targetHref
+                            ? `<a href="${targetHref}" target="_blank" rel="noopener" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-borderwarm bg-white text-ink text-xs font-semibold hover:border-burgundy hover:text-burgundy transition-colors ml-auto"><i data-lucide="external-link" class="w-3.5 h-3.5"></i>${m.target_type === 'surname' ? 'Відкрити рід' : 'Відкрити профіль'}</a>`
+                            : '';
+                        })()}
+                        <button type="button" data-mem-act="delete" data-mem-id="${m.id}" class="admin-mem-mod-btn inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-borderwarm text-muted text-xs font-semibold hover:text-burgundy hover:border-burgundy ${m.target_id || m.surname ? '' : 'ml-auto'}"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i>Видалити</button>
                       </div>
                     </div>
                   </div>
@@ -8128,18 +8180,91 @@ ${_shareCtx.url}`;
         const it = (state.admin.memories || []).find(x => Number(x.id) === Number(btn.dataset.adminMemId));
         if (it) openMemoryPhotoLightbox(it);
       }));
+      const buildMemReplyText = (m, includeLink = true) => {
+        const raw = (document.querySelector(`[data-mem-reply="${m.id}"]`)?.value || '').trim();
+        const defText = `Добрий день${m.author_name ? ', ' + m.author_name : ''}! Щиро дякую, що поділилися родинним спогадом${m.photo_data ? ' та фотографією' : ''} для порталу Кам’янка Волоська. Публікацію схвалено — вона вже з’явилася на сайті!`;
+        const text = raw || defText;
+        if (!includeLink) return text;
+        const pathHash = m.target_type === 'surname'
+          ? `#/surname/${encodeURIComponent(m.surname || m.target_id || '')}`
+          : (m.target_id ? `#/person/${encodeURIComponent(m.target_id)}` : '');
+        const fullUrl = pathHash ? `${window.location.origin}/${pathHash}` : window.location.origin;
+        return `${text}\n\nПереглянути на порталі: ${fullUrl}\n\nЗ повагою, Павло Солтис (kamiankavoloska.org)`;
+      };
+      document.querySelectorAll('[data-mem-year], [data-mem-note], [data-mem-story], [data-mem-reply]').forEach(el => el.addEventListener('input', () => {
+        const id = el.dataset.memYear || el.dataset.memNote || el.dataset.memStory || el.dataset.memReply;
+        const saveBtn = document.querySelector(`[data-mem-save="${id}"]`);
+        if (saveBtn) saveBtn.classList.remove('hidden');
+      }));
+      document.querySelectorAll('.admin-mem-tpl-btn').forEach(btn => btn.addEventListener('click', () => {
+        const id = Number(btn.dataset.memTpl);
+        const m = (state.admin.memories || []).find(x => Number(x.id) === id);
+        const ta = document.querySelector(`[data-mem-reply="${id}"]`);
+        if (!m || !ta) return;
+        ta.value = `Добрий день${m.author_name ? ', ' + m.author_name : ''}! Щиро дякую, що поділилися родинним спогадом${m.photo_data ? ' та фотографією' : ''} для порталу Кам’янка Волоська. Публікацію схвалено — вона вже з’явилася на сайті!`;
+        ta.focus();
+        const saveBtn = document.querySelector(`[data-mem-save="${id}"]`);
+        if (saveBtn) saveBtn.classList.remove('hidden');
+      }));
+      document.querySelectorAll('.admin-mem-email-btn').forEach(btn => btn.addEventListener('click', async () => {
+        const id = Number(btn.dataset.memEmail);
+        const m = (state.admin.memories || []).find(x => Number(x.id) === id);
+        if (!m) return;
+        const replyTa = document.querySelector(`[data-mem-reply="${id}"]`);
+        const replyVal = buildMemReplyText(m, false);
+        if (replyTa && !replyTa.value.trim()) replyTa.value = replyVal;
+        try {
+          await apiPost('admin/memories/moderate', { id, action: 'reply', author_reply: replyVal }, adminHeaders());
+        } catch (_) {}
+        const targetTitle = m.target_type === 'surname' ? (m.surname || '') : (m.person_name || m.surname || '');
+        const subj = `Дякуємо за спогад на kamiankavoloska.org${targetTitle ? ' — ' + targetTitle : ''}`;
+        const body = buildMemReplyText(m, true);
+        window.location.href = `mailto:${encodeURIComponent(m.author_contact.trim())}?subject=${encodeURIComponent(subj)}&body=${encodeURIComponent(body)}`;
+        showToast('Подяку збережено, відкриваю поштовий клієнт');
+      }));
+      document.querySelectorAll('.admin-mem-tg-btn').forEach(btn => btn.addEventListener('click', async () => {
+        const id = Number(btn.dataset.memTg);
+        const m = (state.admin.memories || []).find(x => Number(x.id) === id);
+        if (!m) return;
+        const replyVal = buildMemReplyText(m, false);
+        const fullMsg = buildMemReplyText(m, true);
+        try { await navigator.clipboard.writeText(fullMsg); } catch (_) {}
+        try { await apiPost('admin/memories/moderate', { id, action: 'reply', author_reply: replyVal }, adminHeaders()); } catch (_) {}
+        const c = String(m.author_contact || '').trim();
+        const tgUrl = c.startsWith('http') ? c : `https://t.me/${c.replace(/^@/, '').replace(/^t\.me\//i, '')}`;
+        window.open(tgUrl, '_blank', 'noopener');
+        showToast('Текст подяки скопійовано — вставте його в Telegram');
+      }));
+      document.querySelectorAll('.admin-mem-copy-reply-btn').forEach(btn => btn.addEventListener('click', async () => {
+        const id = Number(btn.dataset.memCopyReply);
+        const m = (state.admin.memories || []).find(x => Number(x.id) === id);
+        if (!m) return;
+        const fullMsg = buildMemReplyText(m, true);
+        try {
+          await navigator.clipboard.writeText(fullMsg);
+          showToast('Текст подяки з посиланням скопійовано');
+        } catch (_) {
+          showToast('Не вдалося скопіювати автоматично');
+        }
+      }));
       document.querySelectorAll('.admin-mem-mod-btn').forEach(btn => btn.addEventListener('click', async () => {
         const id = Number(btn.dataset.memId);
         const action = btn.dataset.memAct;
+        const isSaveEdit = Boolean(btn.dataset.memSave);
         if (action === 'delete' && !confirm('Видалити цей спогад назавжди?')) return;
         const story = document.querySelector(`[data-mem-story="${id}"]`)?.value;
         const photo_year = document.querySelector(`[data-mem-year="${id}"]`)?.value;
         const admin_note = document.querySelector(`[data-mem-note="${id}"]`)?.value;
+        const author_reply = document.querySelector(`[data-mem-reply="${id}"]`)?.value;
+        btn.disabled = true;
+        btn.classList.add('opacity-60');
         try {
-          await apiPost('admin/memories/moderate', { id, action, story, photo_year, admin_note }, { 'X-Admin-Key': state.admin.key });
-          showToast(action === 'approve' ? 'Спогад схвалено і опубліковано' : (action === 'reject' ? 'Спогад відхилено' : 'Спогад видалено'));
+          await apiPost('admin/memories/moderate', { id, action, story, photo_year, admin_note, author_reply }, adminHeaders());
+          showToast(isSaveEdit ? 'Зміни та подяку збережено' : (action === 'approve' ? 'Спогад схвалено і опубліковано' : (action === 'reject' ? 'Спогад знято з публікації' : 'Спогад видалено')));
           await loadAdminReports();
         } catch (err) {
+          btn.disabled = false;
+          btn.classList.remove('opacity-60');
           showToast('Помилка: ' + err.message);
         }
       }));
@@ -8643,17 +8768,22 @@ ${_shareCtx.url}`;
       } catch (_) {}
     }
 
-    async function ackReportNotifications(ids) {
-      if (!ids || !ids.length) return;
+    async function ackReportNotifications(ids, memoryIds = []) {
+      const repIds = (ids || []).map(Number).filter(Boolean);
+      const memIds = (memoryIds || []).map(Number).filter(Boolean);
+      if (!repIds.length && !memIds.length) return;
       try {
         const tok = getReporterToken();
-        await apiPost('my-reports/ack', { ids, reporterToken: tok }, tok ? { 'X-Reporter-Token': tok } : {});
+        await apiPost('my-reports/ack', { ids: repIds, memoryIds: memIds, reporterToken: tok }, tok ? { 'X-Reporter-Token': tok } : {});
       } catch (_) {}
-      const idSet = new Set(ids.map(Number));
-      state.myUnreadReports = (state.myUnreadReports || []).filter(r => !idSet.has(Number(r.id)));
-      if (state.cabinet.reports?.length) {
+      const repSet = new Set(repIds);
+      const memSet = new Set(memIds);
+      state.myUnreadReports = (state.myUnreadReports || []).filter(r =>
+        r.kind === 'memory' ? !memSet.has(Number(r.id)) : !repSet.has(Number(r.id))
+      );
+      if (state.cabinet.reports?.length && repSet.size) {
         const nowStr = new Date().toISOString().slice(0, 19).replace('T', ' ');
-        state.cabinet.reports.forEach(r => { if (idSet.has(Number(r.id))) r.user_notified_at = nowStr; });
+        state.cabinet.reports.forEach(r => { if (repSet.has(Number(r.id))) r.user_notified_at = nowStr; });
       }
       renderReportFeedbackPopup();
     }
@@ -8673,7 +8803,9 @@ ${_shareCtx.url}`;
         rejected: { label: 'Розглянуто (без змін)', cls: 'bg-ivory text-muted', defNote: 'Звернення розглянуто адміністратором, зміни наразі не внесені.' },
         in_progress: { label: 'У роботі', cls: 'bg-ochreLight text-ochre', defNote: 'Ваше звернення взято в роботу.' }
       };
-      const allIds = list.map(it => it.id);
+      const allRepIds = list.filter(it => it.kind !== 'memory').map(it => it.id);
+      const allMemIds = list.filter(it => it.kind === 'memory').map(it => it.id);
+      const onlyMem = allMemIds.length === list.length;
       box.innerHTML = `
         <div class="bg-white rounded-2xl border border-borderwarm shadow-2xl overflow-hidden">
           <div class="h-1.5 bg-gradient-to-r from-sage via-ochre to-burgundy"></div>
@@ -8681,7 +8813,7 @@ ${_shareCtx.url}`;
             <div class="flex items-center gap-2">
               <div class="w-7 h-7 rounded-lg bg-sageLight text-sage flex items-center justify-center shrink-0"><i data-lucide="bell-ring" class="w-4 h-4"></i></div>
               <div>
-                <p class="font-serif text-sm font-bold text-ink">${list.length === 1 ? 'Ваше звернення опрацьовано' : `Опрацьовано звернень: ${list.length}`}</p>
+                <p class="font-serif text-sm font-bold text-ink">${onlyMem ? (list.length === 1 ? 'Ваш спогад розглянуто' : `Розглянуто спогадів: ${list.length}`) : (list.length === 1 ? 'Ваше звернення опрацьовано' : `Нових сповіщень: ${list.length}`)}</p>
                 <p class="text-[11px] text-muted">Відповідь адміністратора kamiankavoloska.org</p>
               </div>
             </div>
@@ -8689,6 +8821,30 @@ ${_shareCtx.url}`;
           </div>
           <div class="p-4 space-y-3 max-h-[60vh] overflow-y-auto">
             ${list.map(it => {
+              if (it.kind === 'memory') {
+                const isOk = it.status === 'approved';
+                const replyText = (it.author_reply || '').trim() || (isOk ? 'Щиро дякуємо, що поділилися родинною пам’яттю! Ваш спогад уже опубліковано на порталі.' : 'Дякуємо за звернення. Наразі публікацію не додано на портал.');
+                const label = it.target_type === 'surname' ? `Рід: ${it.surname || it.target_id}` : (it.person_name || it.surname || 'Профіль особи');
+                return `
+                  <div class="rounded-xl border border-sage/35 bg-sageLight/20 p-3 space-y-2">
+                    <div class="flex flex-wrap items-center justify-between gap-1.5">
+                      <span class="px-2 py-0.5 rounded-full text-[10.5px] font-semibold ${isOk ? 'bg-sageLight text-sage' : 'bg-ivory text-muted'}">${isOk ? 'Спогад опубліковано' : 'Спогад розглянуто'}</span>
+                      ${it.reviewed_at ? `<span class="text-[10.5px] text-muted">${esc(String(it.reviewed_at).slice(0, 16))}</span>` : ''}
+                    </div>
+                    <p class="text-xs font-bold text-ink">${esc(label)}</p>
+                    ${it.story ? `<p class="text-[11.5px] text-muted line-clamp-2 italic">«${esc(it.story)}»</p>` : ''}
+                    <div class="rounded-lg bg-white border border-borderwarm/70 px-3 py-2 text-xs text-ink whitespace-pre-wrap leading-relaxed">
+                      <span class="block text-[10.5px] font-semibold text-sage mb-0.5">Повідомлення від автора порталу:</span>
+                      ${esc(replyText)}
+                    </div>
+                    ${(it.target_id || it.surname) ? `
+                      <div class="flex items-center justify-end gap-2 pt-0.5">
+                        <button type="button" data-rfp-mem-id="${it.id}" data-rfp-mtype="${esc(it.target_type || 'person')}" data-rfp-mtid="${esc(it.target_id || '')}" data-rfp-msur="${esc(it.surname || '')}" class="rfp-open-mem-btn px-2.5 py-1 rounded-lg bg-parchment border border-borderwarm text-[11.5px] font-semibold text-burgundy hover:border-burgundy">Переглянути публікацію →</button>
+                      </div>
+                    ` : ''}
+                  </div>
+                `;
+              }
               const si = stInfo[it.status] || stInfo.fixed;
               const noteText = (it.admin_note || '').trim() || si.defNote;
               return `
@@ -8721,16 +8877,24 @@ ${_shareCtx.url}`;
       `;
       box.classList.remove('hidden');
       lucide.createIcons();
-      document.getElementById('rfp-close-btn')?.addEventListener('click', () => ackReportNotifications(allIds));
-      document.getElementById('rfp-ack-btn')?.addEventListener('click', () => ackReportNotifications(allIds));
+      document.getElementById('rfp-close-btn')?.addEventListener('click', () => ackReportNotifications(allRepIds, allMemIds));
+      document.getElementById('rfp-ack-btn')?.addEventListener('click', () => ackReportNotifications(allRepIds, allMemIds));
       document.getElementById('rfp-go-cab-btn')?.addEventListener('click', () => {
-        ackReportNotifications(allIds);
+        ackReportNotifications(allRepIds, allMemIds);
         state.cabinet.tab = 'reports';
         navigate('cabinet');
       });
       box.querySelectorAll('.rfp-open-card-btn').forEach(btn => btn.addEventListener('click', () => {
-        ackReportNotifications([Number(btn.dataset.rfpOpenId)]);
+        ackReportNotifications([Number(btn.dataset.rfpOpenId)], []);
         navigate('person', { type: btn.dataset.rfpType || 'birth', id: btn.dataset.rfpEid });
+      }));
+      box.querySelectorAll('.rfp-open-mem-btn').forEach(btn => btn.addEventListener('click', () => {
+        ackReportNotifications([], [Number(btn.dataset.rfpMemId)]);
+        if (btn.dataset.rfpMtype === 'surname') {
+          window.location.hash = `#/surname/${encodeURIComponent(btn.dataset.rfpMsur || btn.dataset.rfpMtid)}`;
+        } else {
+          window.location.hash = `#/person/${encodeURIComponent(btn.dataset.rfpMtid)}`;
+        }
       }));
     }
 

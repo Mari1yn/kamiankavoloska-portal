@@ -2979,7 +2979,9 @@ async function computeHouseContinuity(db, village, house, births, marriages, dea
   return list.slice(0, 12);
 }
 
+let _memoriesMigrated = false;
 async function ensureMemoriesTable(db) {
+  if (_memoriesMigrated) return;
   await db.prepare(`
     CREATE TABLE IF NOT EXISTS descendant_memories (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -2996,10 +2998,24 @@ async function ensureMemoriesTable(db) {
       author_contact TEXT DEFAULT '',
       status TEXT NOT NULL DEFAULT 'pending',
       admin_note TEXT DEFAULT '',
+      author_reply TEXT NOT NULL DEFAULT '',
+      user_id INTEGER NOT NULL DEFAULT 0,
+      reporter_token TEXT NOT NULL DEFAULT '',
+      user_notified_at TEXT NOT NULL DEFAULT '',
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       reviewed_at TEXT DEFAULT ''
     )
   `).run();
+  const memExtraCols = [
+    "ALTER TABLE descendant_memories ADD COLUMN author_reply TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE descendant_memories ADD COLUMN user_id INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE descendant_memories ADD COLUMN reporter_token TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE descendant_memories ADD COLUMN user_notified_at TEXT NOT NULL DEFAULT ''"
+  ];
+  for (const sql of memExtraCols) {
+    try { await db.prepare(sql).run(); } catch (_) {}
+  }
+  _memoriesMigrated = true;
 }
 
 async function ensureFbTopicsTable(db) {
@@ -4312,11 +4328,31 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         rows = await db.prepare("SELECT * FROM error_reports WHERE reporter_token = ? ORDER BY id DESC LIMIT 100").bind(token).all();
       }
       const items = rows.results || [];
-      const unread = items.filter(it =>
+      const unreadReports = items.filter(it =>
         !it.user_notified_at &&
         (it.status === 'fixed' || it.status === 'rejected' || (it.status === 'in_progress' && String(it.admin_note || '').trim() !== ''))
-      );
-      return jsonNoCache({ items, unread });
+      ).map(it => ({ ...it, kind: 'report' }));
+      let unreadMemories = [];
+      try {
+        await ensureMemoriesTable(db);
+        const conds = [];
+        const binds = [];
+        if (user?.id) { conds.push('user_id = ?'); binds.push(user.id); }
+        if (user?.email) { conds.push("(author_contact != '' AND LOWER(TRIM(author_contact)) = LOWER(?))"); binds.push(user.email); }
+        if (token) { conds.push("(reporter_token != '' AND reporter_token = ?)"); binds.push(token); }
+        if (conds.length) {
+          const mRows = await db.prepare(`
+            SELECT id, target_type, target_id, person_name, surname, village, house, story, status, author_reply, reviewed_at, user_notified_at
+            FROM descendant_memories
+            WHERE (${conds.join(' OR ')})
+              AND (user_notified_at IS NULL OR user_notified_at = '')
+              AND status IN ('approved', 'rejected')
+            ORDER BY id DESC LIMIT 30
+          `).bind(...binds).all();
+          unreadMemories = (mRows.results || []).map(m => ({ ...m, kind: 'memory' }));
+        }
+      } catch (_) {}
+      return jsonNoCache({ items, unread: [...unreadMemories, ...unreadReports] });
     }
 
     // 0a3. POST /api/my-reports/ack (позначити сповіщення про опрацьовані звернення як переглянуті)
@@ -4326,21 +4362,38 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       try { user = await getAuthUser(request, env, db); } catch (_) {}
       const token = String(body?.reporterToken || request.headers.get('X-Reporter-Token') || '').trim().slice(0, 80);
       const ids = Array.isArray(body?.ids) ? body.ids.map(x => parseInt(x, 10)).filter(x => x > 0).slice(0, 50) : [];
-      if (!ids.length || (!user && !token)) {
+      const memoryIds = Array.isArray(body?.memoryIds) ? body.memoryIds.map(x => parseInt(x, 10)).filter(x => x > 0).slice(0, 50) : [];
+      if ((!ids.length && !memoryIds.length) || (!user && !token)) {
         return jsonNoCache({ ok: true, updated: 0 });
       }
-      await ensureErrorReportsTable(db);
       let updated = 0;
-      for (const id of ids) {
-        let res;
-        if (user && token) {
-          res = await db.prepare("UPDATE error_reports SET user_notified_at = datetime('now') WHERE id = ? AND (user_id = ? OR (reporter_token != '' AND reporter_token = ?))").bind(id, user.id, token).run();
-        } else if (user) {
-          res = await db.prepare("UPDATE error_reports SET user_notified_at = datetime('now') WHERE id = ? AND user_id = ?").bind(id, user.id).run();
-        } else {
-          res = await db.prepare("UPDATE error_reports SET user_notified_at = datetime('now') WHERE id = ? AND reporter_token = ?").bind(id, token).run();
+      if (ids.length) {
+        await ensureErrorReportsTable(db);
+        for (const id of ids) {
+          let res;
+          if (user && token) {
+            res = await db.prepare("UPDATE error_reports SET user_notified_at = datetime('now') WHERE id = ? AND (user_id = ? OR (reporter_token != '' AND reporter_token = ?))").bind(id, user.id, token).run();
+          } else if (user) {
+            res = await db.prepare("UPDATE error_reports SET user_notified_at = datetime('now') WHERE id = ? AND user_id = ?").bind(id, user.id).run();
+          } else {
+            res = await db.prepare("UPDATE error_reports SET user_notified_at = datetime('now') WHERE id = ? AND reporter_token = ?").bind(id, token).run();
+          }
+          if (res?.meta?.changes) updated += res.meta.changes;
         }
-        if (res?.meta?.changes) updated += res.meta.changes;
+      }
+      if (memoryIds.length) {
+        await ensureMemoriesTable(db);
+        const conds = [];
+        const baseBinds = [];
+        if (user?.id) { conds.push('user_id = ?'); baseBinds.push(user.id); }
+        if (user?.email) { conds.push("(author_contact != '' AND LOWER(TRIM(author_contact)) = LOWER(?))"); baseBinds.push(user.email); }
+        if (token) { conds.push("(reporter_token != '' AND reporter_token = ?)"); baseBinds.push(token); }
+        if (conds.length) {
+          for (const mid of memoryIds) {
+            const res = await db.prepare(`UPDATE descendant_memories SET user_notified_at = datetime('now') WHERE id = ? AND (${conds.join(' OR ')})`).bind(mid, ...baseBinds).run();
+            if (res?.meta?.changes) updated += res.meta.changes;
+          }
+        }
       }
       return jsonNoCache({ ok: true, updated });
     }
@@ -4421,9 +4474,8 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
 
     // 0c. POST /api/reports/status (оновлення статусу та коментаря адміністратором із тригером сповіщення)
     if (path === 'reports/status' && request.method === 'POST') {
-      if (!checkAdminKey(request, env)) {
-        return jsonNoCache({ error: 'Невірний код доступу адміністратора' }, 401);
-      }
+      const { actor: _staffActor, error: _staffErr } = await requireStaff(request, env, db, 'moderator');
+      if (_staffErr) return _staffErr;
       const body = await request.json().catch(() => null);
       const id = parseInt(body?.id, 10);
       const status = String(body?.status || '').trim();
@@ -6573,10 +6625,12 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         return jsonNoCache({ error: 'Непідтримуваний формат фото' }, 400);
       }
 
+      const memUserId = _blkUser?.id || 0;
+      const memRepToken = String(body.reporterToken || request.headers.get('X-Reporter-Token') || '').trim().slice(0, 80);
       const ins = await db.prepare(`
-        INSERT INTO descendant_memories (target_type, target_id, person_name, surname, village, house, photo_year, story, photo_data, author_name, author_contact, status)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')
-      `).bind(targetType, targetId, personName, surname, village, house, photoYear, story, photoData, authorName, authorContact).run();
+        INSERT INTO descendant_memories (target_type, target_id, person_name, surname, village, house, photo_year, story, photo_data, author_name, author_contact, user_id, reporter_token, status)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')
+      `).bind(targetType, targetId, personName, surname, village, house, photoYear, story, photoData, authorName, authorContact, memUserId, memRepToken).run();
 
       return jsonNoCache({ ok: true, id: ins.meta?.last_row_id || null, status: 'pending' });
     }
@@ -6612,19 +6666,36 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         await db.prepare('DELETE FROM descendant_memories WHERE id = ?').bind(id).run();
         return jsonNoCache({ ok: true, deleted: id });
       }
-      const status = action === 'approve' ? 'approved' : (action === 'reject' ? 'rejected' : '');
+      const prev = await db.prepare('SELECT status, author_reply FROM descendant_memories WHERE id = ?').bind(id).first();
+      if (!prev) return jsonNoCache({ error: 'Спогад не знайдено' }, 404);
+      const status = action === 'approve' ? 'approved' : (action === 'reject' ? 'rejected' : (action === 'reply' ? prev.status : ''));
       if (!status) return jsonNoCache({ error: 'Невідома дія' }, 400);
-      if (typeof body.story === 'string' || typeof body.photo_year === 'string') {
-        await db.prepare(`
-          UPDATE descendant_memories
-          SET status = ?, story = COALESCE(?, story), photo_year = COALESCE(?, photo_year), admin_note = COALESCE(?, admin_note), reviewed_at = datetime('now')
-          WHERE id = ?
-        `).bind(status, body.story ?? null, body.photo_year ?? null, body.admin_note ?? null, id).run();
-      } else {
-        await db.prepare(`UPDATE descendant_memories SET status = ?, reviewed_at = datetime('now') WHERE id = ?`).bind(status, id).run();
-      }
-      await logAudit(db, _staffActor, 'memory_moderate', `Спогад #${id}`, `Статус: ${status}`);
-      return jsonNoCache({ ok: true, id, status });
+      const hasReply = typeof body.author_reply === 'string';
+      const nextReply = hasReply ? body.author_reply.trim().slice(0, 1500) : (prev.author_reply || '');
+      const statusChanged = prev.status !== status;
+      const replyChanged = hasReply && nextReply !== (prev.author_reply || '');
+      const resetNotify = statusChanged || (replyChanged && nextReply !== '');
+      await db.prepare(`
+        UPDATE descendant_memories
+        SET status = ?,
+            story = COALESCE(?, story),
+            photo_year = COALESCE(?, photo_year),
+            admin_note = COALESCE(?, admin_note),
+            author_reply = ?,
+            reviewed_at = datetime('now'),
+            user_notified_at = CASE WHEN ? = 1 THEN '' ELSE user_notified_at END
+        WHERE id = ?
+      `).bind(
+        status,
+        typeof body.story === 'string' ? body.story : null,
+        typeof body.photo_year === 'string' ? body.photo_year : null,
+        typeof body.admin_note === 'string' ? body.admin_note : null,
+        nextReply,
+        resetNotify ? 1 : 0,
+        id
+      ).run();
+      await logAudit(db, _staffActor, 'memory_moderate', `Спогад #${id}`, `Статус: ${status}${nextReply ? ' · подяка збережена' : ''}`);
+      return jsonNoCache({ ok: true, id, status, author_reply: nextReply });
     }
 
     // 5a. GET /api/surnames (каталог прізвищ) & GET /api/surname?q=... (публічна сторінка роду)
