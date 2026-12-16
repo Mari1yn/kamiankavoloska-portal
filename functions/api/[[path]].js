@@ -1011,9 +1011,31 @@ async function ensureCabinetTables(db) {
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     )`)
   ]);
-  try {
-    await db.prepare(`ALTER TABLE user_bookmarks ADD COLUMN tree_status TEXT NOT NULL DEFAULT ''`).run();
-  } catch (_) {}
+  try { await db.prepare(`ALTER TABLE user_bookmarks ADD COLUMN tree_status TEXT NOT NULL DEFAULT ''`).run(); } catch (_) {}
+  try { await db.prepare(`ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'user'`).run(); } catch (_) {}
+  try { await db.prepare(`ALTER TABLE users ADD COLUMN is_blocked INTEGER NOT NULL DEFAULT 0`).run(); } catch (_) {}
+  try { await db.prepare(`ALTER TABLE users ADD COLUMN ai_vip INTEGER NOT NULL DEFAULT 0`).run(); } catch (_) {}
+  try { await db.prepare(`ALTER TABLE users ADD COLUMN admin_note TEXT NOT NULL DEFAULT ''`).run(); } catch (_) {}
+  await db.batch([
+    db.prepare(`CREATE TABLE IF NOT EXISTS user_role_invites (
+      email TEXT PRIMARY KEY,
+      role TEXT NOT NULL DEFAULT 'moderator',
+      admin_note TEXT NOT NULL DEFAULT '',
+      invited_by TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS admin_audit_log (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      actor_email TEXT NOT NULL DEFAULT '',
+      actor_name TEXT NOT NULL DEFAULT '',
+      actor_role TEXT NOT NULL DEFAULT '',
+      action TEXT NOT NULL DEFAULT '',
+      target TEXT NOT NULL DEFAULT '',
+      details TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )`),
+    db.prepare(`CREATE INDEX IF NOT EXISTS idx_audit_log_created ON admin_audit_log(created_at DESC)`)
+  ]);
   _cabinetSchemaReady = true;
 }
 
@@ -1257,13 +1279,39 @@ function parseCookies(request) {
   return map;
 }
 
+const ROLE_RANK = { user: 0, moderator: 1, admin: 2, owner: 3 };
+
+function isOwnerEmail(email, env) {
+  const e = String(email || '').trim().toLowerCase();
+  if (!e) return false;
+  const extras = String((env && env.OWNER_EMAIL) || '').split(',').map(x => x.trim().toLowerCase()).filter(Boolean);
+  return e === 'soltisp@gmail.com' || extras.includes(e);
+}
+
+function normalizeUserRecord(u, env) {
+  if (!u) return null;
+  const owner = isOwnerEmail(u.email, env);
+  const rawRole = String(u.role || 'user').toLowerCase();
+  const role = owner ? 'owner' : (['admin', 'moderator', 'user'].includes(rawRole) ? rawRole : 'user');
+  return {
+    id: u.id,
+    email: u.email || '',
+    name: u.name || '',
+    picture: u.picture || '',
+    role,
+    is_owner: owner,
+    is_blocked: owner ? 0 : (Number(u.is_blocked || 0) ? 1 : 0),
+    ai_vip: owner ? 1 : (Number(u.ai_vip || 0) ? 1 : 0)
+  };
+}
+
 async function getAuthUser(request, env, db) {
   const cookies = parseCookies(request);
   const sess = await verifySessionToken(cookies.kv_session, getSessionSecret(env));
   if (!sess) return null;
   await ensureCabinetTables(db);
-  const user = await db.prepare('SELECT id, email, name, picture FROM users WHERE id = ?').bind(sess.uid).first();
-  return user || null;
+  const row = await db.prepare('SELECT id, email, name, picture, role, is_blocked, ai_vip FROM users WHERE id = ?').bind(sess.uid).first();
+  return normalizeUserRecord(row, env);
 }
 
 function jsonWithCookie(data, cookieHeader, status = 200) {
@@ -1275,7 +1323,62 @@ function jsonWithCookie(data, cookieHeader, status = 200) {
 function checkAdminKey(request, env) {
   const expected = (env && env.ADMIN_KEY ? String(env.ADMIN_KEY) : 'kamianka2026').trim();
   const provided = (request.headers.get('X-Admin-Key') || '').trim();
-  return provided && provided === expected;
+  return !!(provided && provided === expected);
+}
+
+async function getStaffActor(request, env, db) {
+  const user = await getAuthUser(request, env, db);
+  if (user && !user.is_blocked && (ROLE_RANK[user.role] || 0) >= 1) {
+    return {
+      id: user.id,
+      email: user.email,
+      name: user.name || user.email,
+      role: user.role,
+      is_owner: user.is_owner,
+      via: 'google'
+    };
+  }
+  if (checkAdminKey(request, env)) {
+    return {
+      id: 0,
+      email: 'admin-key',
+      name: 'Резервний ключ адміністратора',
+      role: 'owner',
+      is_owner: true,
+      via: 'key'
+    };
+  }
+  return null;
+}
+
+async function requireStaff(request, env, db, minRole = 'moderator') {
+  const actor = await getStaffActor(request, env, db);
+  if (!actor) {
+    return { actor: null, error: jsonNoCache({ error: 'Потрібен вхід адміністратора або модератора' }, 401) };
+  }
+  const need = ROLE_RANK[minRole] || 1;
+  const have = ROLE_RANK[actor.role] || 0;
+  if (have < need) {
+    return { actor: null, error: jsonNoCache({ error: 'Недостатньо прав доступу для цієї дії (потрібна роль адміністратора)' }, 403) };
+  }
+  return { actor, error: null };
+}
+
+async function logAudit(db, actor, action, target = '', details = '') {
+  try {
+    await ensureCabinetTables(db);
+    await db.prepare(`
+      INSERT INTO admin_audit_log (actor_email, actor_name, actor_role, action, target, details)
+      VALUES (?, ?, ?, ?, ?, ?)
+    `).bind(
+      String(actor?.email || '').slice(0, 160),
+      String(actor?.name || '').slice(0, 120),
+      String(actor?.role || '').slice(0, 30),
+      String(action || '').slice(0, 80),
+      String(target || '').slice(0, 200),
+      String(details || '').slice(0, 400)
+    ).run();
+  } catch (_) {}
 }
 
 
@@ -2152,17 +2255,22 @@ async function getAiQuotaStatus(db, env, user) {
     const uRow = await db.prepare("SELECT COUNT(*) AS c FROM ai_usage WHERE day = date('now') AND user_id = ?").bind(user.id).first();
     userUsed = Number(uRow?.c || 0);
   }
-  const userRem = Math.max(0, cfg.userDailyLimit - userUsed);
+  const isBlocked = !!(user && user.is_blocked);
+  const isVip = !!(user && (user.ai_vip || ['owner', 'admin', 'moderator'].includes(user.role)));
+  const effUserLimit = isBlocked ? 0 : (isVip ? Math.max(cfg.userDailyLimit, 200) : cfg.userDailyLimit);
+  const userRem = Math.max(0, effUserLimit - userUsed);
   const globalRem = Math.max(0, cfg.globalDailyLimit - globalUsed);
   return {
     configured: !!cfg.apiKey,
     model: cfg.model,
     authenticated: !!(user && user.id),
+    blocked: isBlocked,
+    vip: isVip,
     userUsed,
-    limit: cfg.userDailyLimit,
+    limit: effUserLimit,
     globalUsed,
     globalLimit: cfg.globalDailyLimit,
-    remaining: user && user.id ? Math.min(userRem, globalRem) : 0
+    remaining: (user && user.id && !isBlocked) ? Math.min(userRem, globalRem) : 0
   };
 }
 
@@ -3686,9 +3794,8 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
 
     // POST /api/admin/house-links/save (підтвердити або приховати спадковість будинку)
     if (path === 'admin/house-links/save' && request.method === 'POST') {
-      const adminKey = (env.ADMIN_KEY || 'kamianka2026').trim();
-      const reqKey = (request.headers.get('X-Admin-Key') || '').trim();
-      if (reqKey !== adminKey) return jsonNoCache({ error: 'Невірний код доступу адміністратора' }, 401);
+      const { actor: _staffActor, error: _staffErr } = await requireStaff(request, env, db, 'admin');
+      if (_staffErr) return _staffErr;
       await ensureHouseLinksTable(db);
       const body = await request.json().catch(() => null);
       const oldVillage = String(body?.old_village || '').trim();
@@ -3743,9 +3850,8 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
 
     // GET /api/admin/fb-topics
     if (path === 'admin/fb-topics' && request.method === 'GET') {
-      const adminKey = (env.ADMIN_KEY || 'kamianka2026').trim();
-      const reqKey = (request.headers.get('X-Admin-Key') || '').trim();
-      if (reqKey !== adminKey) return jsonNoCache({ error: 'Невірний код доступу адміністратора' }, 401);
+      const { actor: _staffActor, error: _staffErr } = await requireStaff(request, env, db, 'moderator');
+      if (_staffErr) return _staffErr;
       await ensureFbTopicsTable(db);
       const res = await db.prepare('SELECT * FROM fb_topics ORDER BY id DESC LIMIT 500').all();
       return jsonNoCache({ items: res.results || [] });
@@ -3753,9 +3859,8 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
 
     // POST /api/admin/fb-topics/save (додати або оновити тему)
     if (path === 'admin/fb-topics/save' && request.method === 'POST') {
-      const adminKey = (env.ADMIN_KEY || 'kamianka2026').trim();
-      const reqKey = (request.headers.get('X-Admin-Key') || '').trim();
-      if (reqKey !== adminKey) return jsonNoCache({ error: 'Невірний код доступу адміністратора' }, 401);
+      const { actor: _staffActor, error: _staffErr } = await requireStaff(request, env, db, 'moderator');
+      if (_staffErr) return _staffErr;
       await ensureFbTopicsTable(db);
       const body = await request.json().catch(() => null);
       const id = Number(body?.id || 0);
@@ -3780,9 +3885,8 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
 
     // POST /api/admin/fb-topics/delete
     if (path === 'admin/fb-topics/delete' && request.method === 'POST') {
-      const adminKey = (env.ADMIN_KEY || 'kamianka2026').trim();
-      const reqKey = (request.headers.get('X-Admin-Key') || '').trim();
-      if (reqKey !== adminKey) return jsonNoCache({ error: 'Невірний код доступу адміністратора' }, 401);
+      const { actor: _staffActor, error: _staffErr } = await requireStaff(request, env, db, 'moderator');
+      if (_staffErr) return _staffErr;
       await ensureFbTopicsTable(db);
       const body = await request.json().catch(() => null);
       const id = Number(body?.id || 0);
@@ -3794,9 +3898,8 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
 
     // POST /api/admin/fb-topics/analyze (ШІ-розбір постів із букмарклета або вставленого тексту)
     if (path === 'admin/fb-topics/analyze' && request.method === 'POST') {
-      const adminKey = (env.ADMIN_KEY || 'kamianka2026').trim();
-      const reqKey = (request.headers.get('X-Admin-Key') || '').trim();
-      if (reqKey !== adminKey) return jsonNoCache({ error: 'Невірний код доступу адміністратора' }, 401);
+      const { actor: _staffActor, error: _staffErr } = await requireStaff(request, env, db, 'moderator');
+      if (_staffErr) return _staffErr;
       await ensureFbTopicsTable(db);
       const body = await request.json().catch(() => null);
 
@@ -3949,9 +4052,8 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
 
     // POST /api/admin/fb-topics/bulk-save (пакетне збереження підтверджених тем)
     if (path === 'admin/fb-topics/bulk-save' && request.method === 'POST') {
-      const adminKey = (env.ADMIN_KEY || 'kamianka2026').trim();
-      const reqKey = (request.headers.get('X-Admin-Key') || '').trim();
-      if (reqKey !== adminKey) return jsonNoCache({ error: 'Невірний код доступу адміністратора' }, 401);
+      const { actor: _staffActor, error: _staffErr } = await requireStaff(request, env, db, 'moderator');
+      if (_staffErr) return _staffErr;
       await ensureFbTopicsTable(db);
       const body = await request.json().catch(() => null);
       const list = Array.isArray(body?.items) ? body.items : [];
@@ -4022,7 +4124,20 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
           last_login_at = datetime('now')
       `).bind(sub, email, name, picture).run();
 
-      const user = await db.prepare('SELECT id, email, name, picture FROM users WHERE google_sub = ?').bind(sub).first();
+      if (isOwnerEmail(email, env)) {
+        await db.prepare("UPDATE users SET role = 'owner', is_blocked = 0, ai_vip = 1 WHERE google_sub = ?").bind(sub).run();
+      } else if (email) {
+        const inv = await db.prepare('SELECT email, role, admin_note, invited_by FROM user_role_invites WHERE LOWER(email) = LOWER(?)').bind(email).first();
+        if (inv && ['admin', 'moderator'].includes(inv.role)) {
+          await db.prepare(`
+            UPDATE users SET role = ?, admin_note = CASE WHEN TRIM(admin_note) = '' THEN ? ELSE admin_note END WHERE google_sub = ?
+          `).bind(inv.role, inv.admin_note || '', sub).run();
+          await db.prepare('DELETE FROM user_role_invites WHERE LOWER(email) = LOWER(?)').bind(email).run();
+          await logAudit(db, { email, name, role: inv.role }, 'invite_claimed', email, `Активовано попередньо призначену роль: ${inv.role}`);
+        }
+      }
+      const userRow = await db.prepare('SELECT id, email, name, picture, role, is_blocked, ai_vip FROM users WHERE google_sub = ?').bind(sub).first();
+      const user = normalizeUserRecord(userRow, env);
       const exp = Date.now() + 30 * 24 * 60 * 60 * 1000;
       const token = await signSessionToken({ uid: user.id, exp }, getSessionSecret(env));
       const isHttps = url.protocol === 'https:';
@@ -4145,6 +4260,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
 
     // 0a. POST /api/report-error (користувацьке повідомлення про помилку в картці)
     if (path === 'report-error' && request.method === 'POST') {
+      const _blkUser = await getAuthUser(request, env, db); if (_blkUser?.is_blocked) return jsonNoCache({ error: 'Ваш обліковий запис обмежено адміністратором.' }, 403);
       const body = await request.json().catch(() => null);
       if (!body || typeof body !== 'object') return jsonNoCache({ error: 'Некоректний запит' }, 400);
       // Антиспам honeypot: якщо приховане поле заповнене ботом — тихо повертаємо ok
@@ -4231,9 +4347,8 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
 
     // 0b. GET /api/reports (адмін-список повідомлень про помилки)
     if (path === 'reports' && request.method === 'GET') {
-      if (!checkAdminKey(request, env)) {
-        return jsonResp({ error: 'Невірний код доступу адміністратора' }, 401);
-      }
+      const { actor: _staffActor, error: _staffErr } = await requireStaff(request, env, db, 'moderator');
+      if (_staffErr) return _staffErr;
       await ensureErrorReportsTable(db);
       const status = (url.searchParams.get('status') || 'all').trim();
       const validStatuses = ['new', 'in_progress', 'fixed', 'rejected'];
@@ -4255,6 +4370,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
 
     // 0d. POST /api/contact (форма зворотного зв'язку на сторінці Про проєкт)
     if (path === 'contact' && request.method === 'POST') {
+      const _blkUser = await getAuthUser(request, env, db); if (_blkUser?.is_blocked) return jsonNoCache({ error: 'Ваш обліковий запис обмежено адміністратором.' }, 403);
       const body = await request.json().catch(() => null);
       if (!body || typeof body !== 'object') return jsonResp({ error: 'Некоректний запит' }, 400);
       if (body.hp && String(body.hp).trim() !== '') return jsonResp({ ok: true, id: 0 });
@@ -4273,7 +4389,8 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
 
     // 0e. GET /api/messages (адмін-список звернень)
     if (path === 'messages' && request.method === 'GET') {
-      if (!checkAdminKey(request, env)) return jsonResp({ error: 'Невірний код доступу адміністратора' }, 401);
+      const { actor: _staffActor, error: _staffErr } = await requireStaff(request, env, db, 'moderator');
+      if (_staffErr) return _staffErr;
       await ensureContactMessagesTable(db);
       const status = (url.searchParams.get('status') || 'all').trim();
       const valid = ['new', 'replied', 'archived'];
@@ -4291,7 +4408,8 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
 
     // 0f. POST /api/messages/status (оновлення статусу звернення)
     if (path === 'messages/status' && request.method === 'POST') {
-      if (!checkAdminKey(request, env)) return jsonResp({ error: 'Невірний код доступу адміністратора' }, 401);
+      const { actor: _staffActor, error: _staffErr } = await requireStaff(request, env, db, 'moderator');
+      if (_staffErr) return _staffErr;
       const body = await request.json().catch(() => null);
       const id = parseInt(body?.id, 10);
       const status = String(body?.status || '').trim();
@@ -4446,9 +4564,8 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
     }
 
     if (path === 'library/translate-draft' && request.method === 'POST') {
-      const adminKey = (env.ADMIN_KEY || 'kamianka2026').trim();
-      const reqKey = (request.headers.get('X-Admin-Key') || '').trim();
-      if (reqKey !== adminKey) return jsonNoCache({ error: 'Невірний код доступу адміністратора' }, 401);
+      const { actor: _staffActor, error: _staffErr } = await requireStaff(request, env, db, 'moderator');
+      if (_staffErr) return _staffErr;
       const body = await request.json().catch(() => null);
       if (!body || !String(body.title || '').trim()) return jsonNoCache({ error: 'Спочатку заповніть українську назву матеріалу' }, 400);
       const fields = {
@@ -4478,9 +4595,8 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
     }
 
     if (path === 'library/translate-missing' && request.method === 'POST') {
-      const adminKey = (env.ADMIN_KEY || 'kamianka2026').trim();
-      const reqKey = (request.headers.get('X-Admin-Key') || '').trim();
-      if (reqKey !== adminKey) return jsonNoCache({ error: 'Невірний код доступу адміністратора' }, 401);
+      const { actor: _staffActor, error: _staffErr } = await requireStaff(request, env, db, 'moderator');
+      if (_staffErr) return _staffErr;
       await ensureLibraryTable(db);
       const body = await request.json().catch(() => ({}));
       const batchSize = Math.min(3, Math.max(1, parseInt(body?.batchSize || '2', 10) || 2));
@@ -4538,9 +4654,8 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
     }
 
     if (path === 'library' && request.method === 'POST') {
-      const adminKey = (env.ADMIN_KEY || 'kamianka2026').trim();
-      const reqKey = (request.headers.get('X-Admin-Key') || '').trim();
-      if (reqKey !== adminKey) return jsonNoCache({ error: 'Невірний код доступу адміністратора' }, 401);
+      const { actor: _staffActor, error: _staffErr } = await requireStaff(request, env, db, 'moderator');
+      if (_staffErr) return _staffErr;
       await ensureLibraryTable(db);
       const body = await request.json().catch(() => null);
       if (!body || !String(body.title || '').trim()) return jsonNoCache({ error: 'Вкажіть назву матеріалу' }, 400);
@@ -4608,9 +4723,8 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
     }
 
     if (path === 'library/update' && request.method === 'POST') {
-      const adminKey = (env.ADMIN_KEY || 'kamianka2026').trim();
-      const reqKey = (request.headers.get('X-Admin-Key') || '').trim();
-      if (reqKey !== adminKey) return jsonNoCache({ error: 'Невірний код доступу адміністратора' }, 401);
+      const { actor: _staffActor, error: _staffErr } = await requireStaff(request, env, db, 'moderator');
+      if (_staffErr) return _staffErr;
       await ensureLibraryTable(db);
       const body = await request.json().catch(() => null);
       const id = Number(body?.id || 0);
@@ -4684,9 +4798,8 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
     }
 
     if (path === 'library/delete' && request.method === 'POST') {
-      const adminKey = (env.ADMIN_KEY || 'kamianka2026').trim();
-      const reqKey = (request.headers.get('X-Admin-Key') || '').trim();
-      if (reqKey !== adminKey) return jsonNoCache({ error: 'Невірний код доступу адміністратора' }, 401);
+      const { actor: _staffActor, error: _staffErr } = await requireStaff(request, env, db, 'moderator');
+      if (_staffErr) return _staffErr;
       await ensureLibraryTable(db);
       const body = await request.json().catch(() => null);
       const id = Number(body?.id || 0);
@@ -4750,11 +4863,224 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       return jsonNoCache({ ok: true });
     }
 
+    // ==================== КЕРУВАННЯ КОРИСТУВАЧАМИ, РОЛЯМИ ТА ЖУРНАЛОМ ДІЙ (v19.0) ====================
+    if (path === 'admin/users' && request.method === 'GET') {
+      const { actor, error } = await requireStaff(request, env, db, 'admin');
+      if (error) return error;
+      await ensureCabinetTables(db);
+      await ensureErrorReportsTable(db);
+      await ensureAiTables(db);
+
+      const q = (url.searchParams.get('q') || '').trim().toLowerCase();
+      const roleFilter = (url.searchParams.get('role') || 'all').trim().toLowerCase();
+
+      const [uRes, invRes, bmRes, ntRes, repRes, aiRes] = await Promise.all([
+        db.prepare(`
+          SELECT id, email, name, picture, role, is_blocked, ai_vip, admin_note, created_at, last_login_at
+          FROM users
+          ORDER BY last_login_at DESC, id DESC
+          LIMIT 500
+        `).all(),
+        db.prepare('SELECT email, role, admin_note, invited_by, created_at FROM user_role_invites ORDER BY created_at DESC').all(),
+        db.prepare('SELECT user_id, COUNT(*) AS c FROM user_bookmarks GROUP BY user_id').all().catch(() => ({ results: [] })),
+        db.prepare('SELECT user_id, COUNT(*) AS c FROM user_notes GROUP BY user_id').all().catch(() => ({ results: [] })),
+        db.prepare('SELECT LOWER(reporter_email) AS em, COUNT(*) AS c FROM error_reports WHERE reporter_email != "" GROUP BY LOWER(reporter_email)').all().catch(() => ({ results: [] })),
+        db.prepare("SELECT user_id, COUNT(*) AS c FROM ai_usage WHERE day = date('now') GROUP BY user_id").all().catch(() => ({ results: [] }))
+      ]);
+
+      const bmMap = Object.fromEntries((bmRes.results || []).map(r => [r.user_id, Number(r.c || 0)]));
+      const ntMap = Object.fromEntries((ntRes.results || []).map(r => [r.user_id, Number(r.c || 0)]));
+      const repMap = Object.fromEntries((repRes.results || []).map(r => [r.em, Number(r.c || 0)]));
+      const aiMap = Object.fromEntries((aiRes.results || []).map(r => [r.user_id, Number(r.c || 0)]));
+
+      const allUsers = (uRes.results || []).map(r => {
+        const norm = normalizeUserRecord(r, env);
+        return {
+          ...norm,
+          admin_note: r.admin_note || '',
+          created_at: r.created_at || '',
+          last_login_at: r.last_login_at || '',
+          bookmarks_count: bmMap[r.id] || 0,
+          notes_count: ntMap[r.id] || 0,
+          reports_count: repMap[(r.email || '').toLowerCase()] || 0,
+          ai_today: aiMap[r.id] || 0
+        };
+      });
+
+      const counts = {
+        all: allUsers.length,
+        owner: allUsers.filter(u => u.role === 'owner').length,
+        admin: allUsers.filter(u => u.role === 'admin' || u.role === 'owner').length,
+        moderator: allUsers.filter(u => u.role === 'moderator').length,
+        user: allUsers.filter(u => u.role === 'user').length,
+        blocked: allUsers.filter(u => u.is_blocked).length,
+        vip: allUsers.filter(u => u.ai_vip && u.role === 'user').length
+      };
+
+      let items = allUsers;
+      if (roleFilter === 'admin') items = items.filter(u => u.role === 'admin' || u.role === 'owner');
+      else if (roleFilter === 'moderator') items = items.filter(u => u.role === 'moderator');
+      else if (roleFilter === 'user') items = items.filter(u => u.role === 'user');
+      else if (roleFilter === 'blocked') items = items.filter(u => u.is_blocked);
+      else if (roleFilter === 'vip') items = items.filter(u => u.ai_vip);
+
+      if (q) {
+        items = items.filter(u =>
+          (u.name || '').toLowerCase().includes(q) ||
+          (u.email || '').toLowerCase().includes(q) ||
+          (u.admin_note || '').toLowerCase().includes(q)
+        );
+      }
+
+      return jsonNoCache({
+        users: items,
+        invites: invRes.results || [],
+        counts,
+        actor: { email: actor.email, name: actor.name, role: actor.role, is_owner: actor.is_owner }
+      });
+    }
+
+    if (path === 'admin/users/update' && request.method === 'POST') {
+      const { actor, error } = await requireStaff(request, env, db, 'admin');
+      if (error) return error;
+      await ensureCabinetTables(db);
+      const body = await request.json().catch(() => ({}));
+      const targetId = parseInt(body.user_id || '0', 10);
+      if (!targetId) return jsonNoCache({ error: 'Не вказано user_id' }, 400);
+
+      const targetRow = await db.prepare('SELECT id, email, name, role, is_blocked, ai_vip, admin_note FROM users WHERE id = ?').bind(targetId).first();
+      if (!targetRow) return jsonNoCache({ error: 'Користувача не знайдено' }, 404);
+      const target = normalizeUserRecord(targetRow, env);
+
+      if (target.is_owner) {
+        if (body.role !== undefined || body.is_blocked !== undefined) {
+          return jsonNoCache({ error: 'Неможливо змінити роль або заблокувати власника порталу' }, 403);
+        }
+      }
+      if (!actor.is_owner && target.role === 'admin') {
+        return jsonNoCache({ error: 'Редагувати іншого адміністратора може лише власник порталу' }, 403);
+      }
+
+      let newRole = target.role;
+      let newBlocked = target.is_blocked;
+      let newVip = target.ai_vip;
+      let newNote = targetRow.admin_note || '';
+      const changes = [];
+
+      if (body.role !== undefined) {
+        const reqRole = String(body.role || '').trim().toLowerCase();
+        if (!['user', 'moderator', 'admin'].includes(reqRole)) {
+          return jsonNoCache({ error: 'Недопустима роль (дозволено: user, moderator, admin)' }, 400);
+        }
+        if (reqRole === 'admin' && !actor.is_owner) {
+          return jsonNoCache({ error: 'Надавати роль адміністратора може лише власник порталу' }, 403);
+        }
+        if (reqRole !== target.role) {
+          newRole = reqRole;
+          changes.push(`роль: ${target.role} → ${newRole}`);
+        }
+      }
+      if (body.is_blocked !== undefined) {
+        const bVal = body.is_blocked ? 1 : 0;
+        if (bVal !== target.is_blocked) {
+          newBlocked = bVal;
+          changes.push(bVal ? 'заблоковано' : 'розблоковано');
+        }
+      }
+      if (body.ai_vip !== undefined) {
+        const vVal = body.ai_vip ? 1 : 0;
+        if (vVal !== target.ai_vip) {
+          newVip = vVal;
+          changes.push(vVal ? 'увімкнено VIP ШІ' : 'вимкнено VIP ШІ');
+        }
+      }
+      if (body.admin_note !== undefined) {
+        const nVal = String(body.admin_note || '').trim().slice(0, 300);
+        if (nVal !== newNote) {
+          newNote = nVal;
+          changes.push('оновлено примітку');
+        }
+      }
+
+      await db.prepare(`
+        UPDATE users SET role = ?, is_blocked = ?, ai_vip = ?, admin_note = ? WHERE id = ?
+      `).bind(newRole, newBlocked, newVip, newNote, targetId).run();
+
+      if (changes.length) {
+        await logAudit(db, actor, 'user_update', `${target.name || target.email} (${target.email})`, changes.join('; '));
+      }
+      return jsonNoCache({ ok: true, user_id: targetId, role: newRole, is_blocked: newBlocked, ai_vip: newVip, admin_note: newNote });
+    }
+
+    if (path === 'admin/users/invite' && request.method === 'POST') {
+      const { actor, error } = await requireStaff(request, env, db, 'admin');
+      if (error) return error;
+      await ensureCabinetTables(db);
+      const body = await request.json().catch(() => ({}));
+      const email = String(body.email || '').trim().toLowerCase();
+      const role = String(body.role || 'moderator').trim().toLowerCase();
+      const note = String(body.admin_note || '').trim().slice(0, 300);
+
+      if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        return jsonNoCache({ error: 'Вкажіть коректний email' }, 400);
+      }
+      if (!['moderator', 'admin'].includes(role)) {
+        return jsonNoCache({ error: 'Дозволено призначати лише moderator або admin' }, 400);
+      }
+      if (role === 'admin' && !actor.is_owner) {
+        return jsonNoCache({ error: 'Призначати адміністраторів може лише власник порталу' }, 403);
+      }
+      if (isOwnerEmail(email, env)) {
+        return jsonNoCache({ error: 'Цей email уже є власником порталу' }, 400);
+      }
+
+      // If user already exists, upgrade directly!
+      const existing = await db.prepare('SELECT id, email, name, role FROM users WHERE LOWER(email) = LOWER(?)').bind(email).first();
+      if (existing) {
+        await db.prepare('UPDATE users SET role = ?, admin_note = CASE WHEN ? != "" THEN ? ELSE admin_note END WHERE id = ?')
+          .bind(role, note, note, existing.id).run();
+        await logAudit(db, actor, 'user_update', `${existing.name || email} (${email})`, `роль: ${existing.role || 'user'} → ${role}`);
+        return jsonNoCache({ ok: true, appliedImmediately: true, email, role });
+      }
+
+      await db.prepare(`
+        INSERT INTO user_role_invites (email, role, admin_note, invited_by, created_at)
+        VALUES (?, ?, ?, ?, datetime('now'))
+        ON CONFLICT(email) DO UPDATE SET role = excluded.role, admin_note = excluded.admin_note, invited_by = excluded.invited_by, created_at = datetime('now')
+      `).bind(email, role, note, actor.email).run();
+      await logAudit(db, actor, 'user_invite', email, `Попередньо призначено роль: ${role}${note ? ' · ' + note : ''}`);
+      return jsonNoCache({ ok: true, appliedImmediately: false, email, role });
+    }
+
+    if (path === 'admin/users/invite-delete' && request.method === 'POST') {
+      const { actor, error } = await requireStaff(request, env, db, 'admin');
+      if (error) return error;
+      await ensureCabinetTables(db);
+      const body = await request.json().catch(() => ({}));
+      const email = String(body.email || '').trim().toLowerCase();
+      if (!email) return jsonNoCache({ error: 'Не вказано email' }, 400);
+      const inv = await db.prepare('SELECT role FROM user_role_invites WHERE LOWER(email) = LOWER(?)').bind(email).first();
+      if (inv && inv.role === 'admin' && !actor.is_owner) {
+        return jsonNoCache({ error: 'Скасувати запрошення адміністратора може лише власник' }, 403);
+      }
+      await db.prepare('DELETE FROM user_role_invites WHERE LOWER(email) = LOWER(?)').bind(email).run();
+      await logAudit(db, actor, 'user_invite_delete', email, 'Скасовано попереднє запрошення');
+      return jsonNoCache({ ok: true, email });
+    }
+
+    if (path === 'admin/audit-log' && request.method === 'GET') {
+      const { actor, error } = await requireStaff(request, env, db, 'admin');
+      if (error) return error;
+      await ensureCabinetTables(db);
+      const limit = Math.min(200, Math.max(10, parseInt(url.searchParams.get('limit') || '80', 10) || 80));
+      const res = await db.prepare('SELECT * FROM admin_audit_log ORDER BY id DESC LIMIT ?').bind(limit).all();
+      return jsonNoCache({ items: res.results || [] });
+    }
+
     // 1b. GET /api/admin/analytics (зведена статистика порталу + Cloudflare Web Analytics)
     if (path === 'admin/analytics' && request.method === 'GET') {
-      const adminKey = (env.ADMIN_KEY || 'kamianka2026').trim();
-      const reqKey = (request.headers.get('X-Admin-Key') || '').trim();
-      if (reqKey !== adminKey) return jsonNoCache({ error: 'Невірний код доступу адміністратора' }, 401);
+      const { actor: _staffActor, error: _staffErr } = await requireStaff(request, env, db, 'admin');
+      if (_staffErr) return _staffErr;
 
       const days = Math.min(Math.max(parseInt(url.searchParams.get('days') || '30', 10) || 30, 1), 90);
       await ensureAnalyticsTables(db);
@@ -4849,9 +5175,8 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
 
     // 1c. POST /api/admin/cloudflare-config (збереження налаштувань Cloudflare Web Analytics)
     if (path === 'admin/cloudflare-config' && request.method === 'POST') {
-      const adminKey = (env.ADMIN_KEY || 'kamianka2026').trim();
-      const reqKey = (request.headers.get('X-Admin-Key') || '').trim();
-      if (reqKey !== adminKey) return jsonNoCache({ error: 'Невірний код доступу адміністратора' }, 401);
+      const { actor: _staffActor, error: _staffErr } = await requireStaff(request, env, db, 'admin');
+      if (_staffErr) return _staffErr;
 
       await ensureAnalyticsTables(db);
       const body = await request.json().catch(() => null);
@@ -4877,9 +5202,8 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
 
     // 1d. POST /api/admin/ai-limits (налаштування денних лімітів ШІ з адмінки)
     if (path === 'admin/ai-limits' && request.method === 'POST') {
-      const adminKey = (env.ADMIN_KEY || 'kamianka2026').trim();
-      const reqKey = (request.headers.get('X-Admin-Key') || '').trim();
-      if (reqKey !== adminKey) return jsonNoCache({ error: 'Невірний код доступу адміністратора' }, 401);
+      const { actor: _staffActor, error: _staffErr } = await requireStaff(request, env, db, 'admin');
+      if (_staffErr) return _staffErr;
 
       await ensureAnalyticsTables(db);
       const body = await request.json().catch(() => null);
@@ -4952,9 +5276,8 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
 
     // POST /api/admin/coverage/save (позначити статус книги / додати примітку для клітинки матриці)
     if (path === 'admin/coverage/save' && request.method === 'POST') {
-      const adminKey = (env.ADMIN_KEY || 'kamianka2026').trim();
-      const reqKey = (request.headers.get('X-Admin-Key') || '').trim();
-      if (reqKey !== adminKey) return jsonNoCache({ error: 'Невірний код доступу адміністратора' }, 401);
+      const { actor: _staffActor, error: _staffErr } = await requireStaff(request, env, db, 'admin');
+      if (_staffErr) return _staffErr;
       await ensureCoverageNotesTable(db);
       const body = await request.json().catch(() => null);
       const village = String(body?.village || '').trim();
@@ -6226,6 +6549,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
     }
 
     if (path === 'memories/submit' && request.method === 'POST') {
+      const _blkUser = await getAuthUser(request, env, db); if (_blkUser?.is_blocked) return jsonNoCache({ error: 'Ваш обліковий запис обмежено адміністратором.' }, 403);
       await ensureMemoriesTable(db);
       const body = await request.json().catch(() => ({}));
       const authorName = String(body.author_name || '').trim().slice(0, 120);
@@ -6258,8 +6582,8 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
     }
 
     if (path === 'admin/memories' && request.method === 'GET') {
-      const admErr = requireAdmin(request, env);
-      if (admErr) return admErr;
+      const { actor: _staffActor, error: _staffErr } = await requireStaff(request, env, db, 'moderator');
+      if (_staffErr) return _staffErr;
       await ensureMemoriesTable(db);
       const r = await db.prepare(`
         SELECT * FROM descendant_memories
@@ -6277,8 +6601,8 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
     }
 
     if (path === 'admin/memories/moderate' && request.method === 'POST') {
-      const admErr = requireAdmin(request, env);
-      if (admErr) return admErr;
+      const { actor: _staffActor, error: _staffErr } = await requireStaff(request, env, db, 'moderator');
+      if (_staffErr) return _staffErr;
       await ensureMemoriesTable(db);
       const body = await request.json().catch(() => ({}));
       const id = parseInt(body.id || '0', 10);
@@ -6299,6 +6623,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       } else {
         await db.prepare(`UPDATE descendant_memories SET status = ?, reviewed_at = datetime('now') WHERE id = ?`).bind(status, id).run();
       }
+      await logAudit(db, _staffActor, 'memory_moderate', `Спогад #${id}`, `Статус: ${status}`);
       return jsonNoCache({ ok: true, id, status });
     }
 

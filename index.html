@@ -293,6 +293,7 @@
         <div class="flex flex-wrap items-center justify-center sm:justify-start gap-x-5 gap-y-2">
           <a href="https://www.facebook.com/groups/448332028280505" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 font-medium text-ink/80 hover:text-burgundy transition-colors"><i data-lucide="users" class="w-3.5 h-3.5 text-burgundy"></i>Спільнота у Facebook</a>
           <a href="mailto:info@kamiankavoloska.org" class="inline-flex items-center gap-1.5 font-medium text-ink/80 hover:text-burgundy transition-colors"><i data-lucide="mail" class="w-3.5 h-3.5 text-burgundy"></i>info@kamiankavoloska.org</a>
+          <button id="footer-support-btn" type="button" class="inline-flex items-center gap-1.5 font-medium text-ink/80 hover:text-burgundy transition-colors"><i data-lucide="heart" class="w-3.5 h-3.5 text-burgundy"></i>Підтримка проєкту</button>
         </div>
         <button id="footer-admin-btn" type="button" class="text-[11px] text-muted/70 hover:text-burgundy inline-flex items-center gap-1 transition-colors"><i data-lucide="shield" class="w-3 h-3"></i>Панель адміністратора</button>
       </div>
@@ -558,7 +559,7 @@
       myUnreadReports: [],
       library: { items: [], counts: { all: 0 }, featured: [], loaded: false, cat: 'all', q: '', targetId: 0 },
       treeError: '',
-      admin: { key: sessionStorage.getItem('kv_admin_key') || '', tab: 'reports', libCat: 'all', libSort: 'newest', fbTopics: [], fbEditId: 0, fbImportWaiting: false, fbImportLoading: false, fbImportError: '', fbImportStats: null, fbImportPendingPosts: [], fbImportCandidates: [], fbShowManualPaste: false, status: 'all', items: [], counts: { all: 0, new: 0, in_progress: 0, fixed: 0, rejected: 0 }, msgStatus: 'all', messages: [], msgCounts: { all: 0, new: 0, replied: 0, archived: 0 }, memories: [], memCounts: { all: 0, pending: 0, approved: 0, rejected: 0 }, memStatus: 'all', analytics: { data: null, loading: false, error: '', days: 30, cfSaving: false, showCfSetup: false, showOnlineList: false }, loaded: false, error: '' },
+      admin: { key: sessionStorage.getItem('kv_admin_key') || '', tab: 'reports', libCat: 'all', libSort: 'newest', fbTopics: [], fbEditId: 0, fbImportWaiting: false, fbImportLoading: false, fbImportError: '', fbImportStats: null, fbImportPendingPosts: [], fbImportCandidates: [], fbShowManualPaste: false, status: 'all', items: [], counts: { all: 0, new: 0, in_progress: 0, fixed: 0, rejected: 0 }, msgStatus: 'all', messages: [], msgCounts: { all: 0, new: 0, replied: 0, archived: 0 }, memories: [], memCounts: { all: 0, pending: 0, approved: 0, rejected: 0 }, memStatus: 'all', analytics: { data: null, loading: false, error: '', days: 30, cfSaving: false, showCfSetup: false, showOnlineList: false }, users: [], invites: [], userCounts: { all: 0, owner: 0, admin: 0, moderator: 0, user: 0, blocked: 0, vip: 0 }, userFilter: 'all', userSearch: '', usersLoading: false, auditLog: [], auditLoading: false, loaded: false, error: '' },
       houseTarget: { village: '', house: '' },
       houseData: null,
       houseFilter: 'all',
@@ -670,8 +671,25 @@
       return data;
     }
 
+    function getStaffRole() {
+      const u = state.auth && state.auth.user;
+      if (u && !u.is_blocked) {
+        if (u.is_owner || u.role === 'owner') return 'owner';
+        if (u.role === 'admin' || u.role === 'moderator') return u.role;
+      }
+      if (state.admin && state.admin.key) return 'owner';
+      return '';
+    }
+    function isStaff() { return !!getStaffRole(); }
+    function isFullAdmin() { const r = getStaffRole(); return r === 'owner' || r === 'admin'; }
+    function isOwnerRole() { return getStaffRole() === 'owner'; }
+    function adminHeaders() { return (state.admin && state.admin.key) ? { 'X-Admin-Key': state.admin.key } : {}; }
+
     async function apiGetAdmin(path, adminKey) {
-      const res = await fetch(`/api/${path}`, { headers: { 'X-Admin-Key': adminKey || '' } });
+      const hdrs = {};
+      const k = adminKey || (state.admin && state.admin.key) || '';
+      if (k) hdrs['X-Admin-Key'] = k;
+      const res = await fetch(`/api/${path}`, { headers: hdrs });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
       return data;
@@ -2717,7 +2735,7 @@
       const families = Array.from(famMap.values()).sort((a, b) => a.minY - b.minY);
 
       // Спадковість (~1850)
-      const isAdmin = !!state.admin.key;
+      const isAdmin = isStaff();
       const continuity = (data.continuity || []).filter(c => isAdmin || c.status !== 'rejected');
       const filteredTl = state.houseFilter === 'all' ? timeline : timeline.filter(x => x.kind === state.houseFilter);
 
@@ -3827,7 +3845,7 @@
       const villages = c.data.villages || [];
       const notes = c.data.notes || {};
       const kind = c.kind || 'all';
-      const isAdmin = !!state.admin.key;
+      const isAdmin = isStaff();
 
       const getVal = (cell) => {
         if (!cell) return 0;
@@ -5927,6 +5945,10 @@ ${_shareCtx.url}`;
         }
       });
       document.getElementById('footer-admin-btn')?.addEventListener('click', () => navigate('admin'));
+      document.getElementById('footer-support-btn')?.addEventListener('click', () => {
+        navigate('about');
+        setTimeout(() => document.getElementById('about-support')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 120);
+      });
     }
 
     // ==================== АДМІН-ПАНЕЛЬ ПОВІДОМЛЕНЬ ПРО ПОМИЛКИ (#/admin) ====================
@@ -6045,7 +6067,7 @@ ${_shareCtx.url}`;
 
     function renderLibraryPage() {
       const lib = state.library;
-      const isAdmin = !!state.admin.key;
+      const isAdmin = isStaff();
       const q = (lib.q || '').trim().toLowerCase();
       let list = lib.items || [];
       if (lib.cat && lib.cat !== 'all') list = list.filter(it => it.category === lib.cat);
@@ -6359,7 +6381,7 @@ ${_shareCtx.url}`;
       setDetailModalWide(true);
       document.getElementById('modal-kicker').textContent = item ? 'Редагування матеріалу (UA / EN / PL)' : 'Новий тримовний матеріал';
       titleEl.textContent = item ? `Редагувати матеріал #${item.id}` : 'Додати матеріал у Бібліотеку / Новини';
-      const hasAdminKey = !!state.admin.key;
+      const hasAdminKey = isStaff();
       const hasEnInit = !!(src.title_en && String(src.title_en).trim());
       const hasPlInit = !!(src.title_pl && String(src.title_pl).trim());
       bodyEl.innerHTML = `
@@ -7081,29 +7103,258 @@ ${_shareCtx.url}`;
       }
     }
 
+    function renderAdminUsersHtml() {
+      const a = state.admin;
+      const owner = isOwnerRole();
+      const c = a.userCounts || { all: 0, owner: 0, admin: 0, moderator: 0, user: 0, blocked: 0, vip: 0 };
+      const roleLabels = { owner: 'Власник', admin: 'Адміністратор', moderator: 'Модератор', user: 'Користувач' };
+      const roleBadges = {
+        owner: 'bg-burgundy text-white',
+        admin: 'bg-ochreLight text-ochre border border-ochre/30',
+        moderator: 'bg-sageLight text-sage border border-sage/30',
+        user: 'bg-parchment text-muted border border-borderwarm'
+      };
+      const invs = a.invites || [];
+      const users = a.users || [];
+
+      return `
+        <div class="space-y-5">
+          <div class="grid grid-cols-2 sm:grid-cols-5 gap-3">
+            <div class="bg-white rounded-2xl border border-borderwarm p-4 shadow-sm">
+              <p class="text-[11px] uppercase tracking-wider font-semibold text-muted">Усього</p>
+              <p class="text-2xl font-serif font-bold text-ink mt-1">${c.all}</p>
+            </div>
+            <div class="bg-white rounded-2xl border border-borderwarm p-4 shadow-sm">
+              <p class="text-[11px] uppercase tracking-wider font-semibold text-ochre">Адміністратори</p>
+              <p class="text-2xl font-serif font-bold text-ochre mt-1">${c.admin}</p>
+            </div>
+            <div class="bg-white rounded-2xl border border-borderwarm p-4 shadow-sm">
+              <p class="text-[11px] uppercase tracking-wider font-semibold text-sage">Модератори</p>
+              <p class="text-2xl font-serif font-bold text-sage mt-1">${c.moderator}</p>
+            </div>
+            <div class="bg-white rounded-2xl border border-borderwarm p-4 shadow-sm">
+              <p class="text-[11px] uppercase tracking-wider font-semibold text-burgundy">VIP ШІ</p>
+              <p class="text-2xl font-serif font-bold text-burgundy mt-1">${c.vip}</p>
+            </div>
+            <div class="bg-white rounded-2xl border border-borderwarm p-4 shadow-sm">
+              <p class="text-[11px] uppercase tracking-wider font-semibold text-muted">Заблоковані</p>
+              <p class="text-2xl font-serif font-bold text-ink/70 mt-1">${c.blocked}</p>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-borderwarm p-5 shadow-sm space-y-3">
+            <div>
+              <h2 class="font-serif text-lg font-bold text-ink flex items-center gap-2">
+                <i data-lucide="user-plus" class="w-4 h-4 text-burgundy"></i>
+                Призначити роль за email
+              </h2>
+              <p class="text-xs text-muted mt-0.5">Якщо користувач уже зареєстрований — роль оновиться миттєво. Якщо ще ні — активується автоматично при першому вході через Google.</p>
+            </div>
+            <form id="admin-user-invite-form" class="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+              <input id="admin-invite-email" type="email" required placeholder="email@gmail.com" class="sm:col-span-4 px-3.5 py-2 rounded-xl border border-borderwarm bg-parchment/40 text-xs focus:outline-none focus:border-burgundy focus:bg-white" />
+              <select id="admin-invite-role" class="sm:col-span-3 px-3 py-2 rounded-xl border border-borderwarm bg-white text-xs font-semibold text-ink focus:outline-none focus:border-burgundy">
+                <option value="moderator">Модератор</option>
+                ${owner ? '<option value="admin">Адміністратор</option>' : ''}
+              </select>
+              <input id="admin-invite-note" type="text" placeholder="Примітка (напр. індексація Бишкова)" class="sm:col-span-3 px-3.5 py-2 rounded-xl border border-borderwarm bg-parchment/40 text-xs focus:outline-none focus:border-burgundy focus:bg-white" />
+              <button type="submit" class="sm:col-span-2 px-4 py-2 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy/90">Призначити</button>
+            </form>
+            ${invs.length ? `
+              <div class="pt-2 border-t border-borderwarm/70 space-y-1.5">
+                <p class="text-[11px] font-semibold uppercase tracking-wider text-muted">Очікують першого входу (${invs.length}):</p>
+                <div class="flex flex-wrap gap-2">
+                  ${invs.map(inv => `
+                    <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-parchment border border-borderwarm text-xs">
+                      <span class="font-semibold text-ink">${esc(inv.email)}</span>
+                      <span class="px-1.5 py-0.5 rounded-md text-[10px] font-bold ${inv.role === 'admin' ? 'bg-ochreLight text-ochre' : 'bg-sageLight text-sage'}">${esc(roleLabels[inv.role] || inv.role)}</span>
+                      ${inv.admin_note ? `<span class="text-[11px] text-muted">· ${esc(inv.admin_note)}</span>` : ''}
+                      ${(owner || inv.role !== 'admin') ? `<button type="button" class="admin-inv-del-btn text-muted hover:text-burgundy ml-1" data-inv-email="${esc(inv.email)}" title="Скасувати"><i data-lucide="x" class="w-3.5 h-3.5"></i></button>` : ''}
+                    </div>
+                  `).join('')}
+                </div>
+              </div>
+            ` : ''}
+          </div>
+
+          <div class="bg-white rounded-2xl border border-borderwarm p-4 sm:p-5 shadow-sm space-y-4">
+            <div class="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
+              <div class="flex flex-wrap gap-1.5">
+                ${[
+                  ['all', `Усі (${c.all})`],
+                  ['admin', `Адміни (${c.admin})`],
+                  ['moderator', `Модератори (${c.moderator})`],
+                  ['vip', `VIP ШІ (${c.vip})`],
+                  ['blocked', `Заблоковані (${c.blocked})`]
+                ].map(([k, lbl]) => `
+                  <button type="button" data-ufilter="${k}" class="admin-ufilter-btn px-3 py-1.5 rounded-xl text-xs font-semibold border border-borderwarm ${a.userFilter === k ? 'pill-active' : 'bg-parchment text-ink hover:border-burgundy'}">${lbl}</button>
+                `).join('')}
+              </div>
+              <div class="relative w-full md:w-72">
+                <i data-lucide="search" class="w-3.5 h-3.5 text-muted absolute left-3 top-1/2 -translate-y-1/2"></i>
+                <input id="admin-user-search" type="text" value="${esc(a.userSearch || '')}" placeholder="Пошук за ім’ям, email або нотаткою..." class="w-full pl-8 pr-3 py-2 rounded-xl border border-borderwarm bg-parchment/40 text-xs focus:outline-none focus:border-burgundy focus:bg-white" />
+              </div>
+            </div>
+
+            ${a.usersLoading ? `<p class="text-sm text-muted py-6 text-center">Завантаження списку користувачів...</p>` : (
+              !users.length ? `<p class="text-sm text-muted py-6 text-center">Користувачів за цим фільтром не знайдено.</p>` : `
+              <div class="space-y-3">
+                ${users.map(u => {
+                  const canEditRole = !u.is_owner && (owner || u.role !== 'admin');
+                  const initials = ((u.name || u.email || 'U').trim().slice(0, 2)).toUpperCase();
+                  return `
+                    <div class="rounded-2xl border ${u.is_blocked ? 'border-burgundy/40 bg-burgundyLight/25' : 'border-borderwarm bg-parchment/35'} p-4 space-y-3">
+                      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                        <div class="flex items-center gap-3 min-w-0">
+                          ${u.picture
+                            ? `<img src="${esc(u.picture)}" alt="" class="w-10 h-10 rounded-full border border-borderwarm object-cover shrink-0" referrerpolicy="no-referrer" />`
+                            : `<div class="w-10 h-10 rounded-full bg-burgundyLight text-burgundy font-serif font-bold text-sm flex items-center justify-center shrink-0">${esc(initials)}</div>`}
+                          <div class="min-w-0">
+                            <div class="flex items-center gap-2 flex-wrap">
+                              <span class="font-semibold text-sm text-ink truncate">${esc(u.name || 'Без імені')}</span>
+                              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${roleBadges[u.role] || roleBadges.user}">${esc(roleLabels[u.role] || u.role)}</span>
+                              ${u.ai_vip && u.role === 'user' ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-burgundyLight text-burgundy">VIP ШІ</span>` : ''}
+                              ${u.is_blocked ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-burgundy text-white">Заблоковано</span>` : ''}
+                            </div>
+                            <p class="text-xs text-muted truncate">${esc(u.email)}</p>
+                            <p class="text-[11px] text-muted mt-0.5">
+                              Вхід: ${esc((u.last_login_at || '').slice(0, 16) || '—')} · Реєстрація: ${esc((u.created_at || '').slice(0, 10) || '—')} · Закладок: <strong>${u.bookmarks_count || 0}</strong> · Нотаток: <strong>${u.notes_count || 0}</strong> · Тікетів: <strong>${u.reports_count || 0}</strong> · ШІ сьогодні: <strong>${u.ai_today || 0}</strong>
+                            </p>
+                          </div>
+                        </div>
+
+                        <div class="flex flex-wrap items-center gap-2 shrink-0">
+                          ${canEditRole ? `
+                            <select class="admin-user-role-sel px-2.5 py-1.5 rounded-xl border border-borderwarm bg-white text-xs font-semibold text-ink focus:outline-none focus:border-burgundy" data-uid="${u.id}">
+                              <option value="user" ${u.role === 'user' ? 'selected' : ''}>Користувач</option>
+                              <option value="moderator" ${u.role === 'moderator' ? 'selected' : ''}>Модератор</option>
+                              ${owner ? `<option value="admin" ${u.role === 'admin' ? 'selected' : ''}>Адміністратор</option>` : ''}
+                            </select>
+                            <button type="button" class="admin-user-vip-btn inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-xs font-semibold transition-colors ${u.ai_vip ? 'bg-burgundyLight border-burgundy/40 text-burgundy' : 'bg-white border-borderwarm text-muted hover:border-burgundy'}" data-uid="${u.id}" data-vip="${u.ai_vip ? '1' : '0'}" title="Збільшена ШІ-квота (200/день)">
+                              <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>VIP ШІ
+                            </button>
+                            <button type="button" class="admin-user-blk-btn inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-xs font-semibold transition-colors ${u.is_blocked ? 'bg-sageLight border-sage/40 text-sage' : 'bg-white border-borderwarm text-muted hover:border-burgundy hover:text-burgundy'}" data-uid="${u.id}" data-blk="${u.is_blocked ? '1' : '0'}">
+                              <i data-lucide="${u.is_blocked ? 'check-circle-2' : 'ban'}" class="w-3.5 h-3.5"></i>${u.is_blocked ? 'Розблокувати' : 'Блокувати'}
+                            </button>
+                          ` : `<span class="text-[11px] text-muted italic px-2">${u.is_owner ? 'Захищений власник' : 'Тільки власник може змінювати адміна'}</span>`}
+                        </div>
+                      </div>
+
+                      ${canEditRole ? `
+                        <div class="flex items-center gap-2 pt-2 border-t border-borderwarm/60">
+                          <input type="text" class="admin-user-note-inp flex-1 px-3 py-1.5 rounded-xl border border-borderwarm bg-white text-xs focus:outline-none focus:border-burgundy" data-uid="${u.id}" value="${esc(u.admin_note || '')}" placeholder="Внутрішня примітка адміна (бачить лише адміністрація)..." />
+                          <button type="button" class="admin-user-note-save px-3 py-1.5 rounded-xl bg-parchment border border-borderwarm text-xs font-semibold text-ink hover:border-burgundy hover:text-burgundy shrink-0" data-uid="${u.id}">Зберегти</button>
+                        </div>
+                      ` : (u.admin_note ? `<p class="text-xs text-muted pt-1 border-t border-borderwarm/60">Примітка: ${esc(u.admin_note)}</p>` : '')}
+                    </div>
+                  `;
+                }).join('')}
+              </div>`
+            )}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderAdminAuditHtml() {
+      const a = state.admin;
+      const logs = a.auditLog || [];
+      const actLabels = {
+        user_update: 'Зміна користувача',
+        user_invite: 'Запрошення за email',
+        user_invite_delete: 'Скасування запрошення',
+        invite_claimed: 'Активація ролі при вході',
+        memory_moderate: 'Модерація спогаду',
+        report_status: 'Тікет про помилку',
+        library_create: 'Нова стаття Бібліотеки',
+        library_update: 'Редагування Бібліотеки',
+        library_delete: 'Видалення з Бібліотеки'
+      };
+      const roleLabels = { owner: 'Власник', admin: 'Адмін', moderator: 'Модератор' };
+      return `
+        <div class="bg-white rounded-2xl border border-borderwarm p-5 sm:p-6 shadow-sm space-y-4">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <div>
+              <h2 class="font-serif text-lg font-bold text-ink flex items-center gap-2">
+                <i data-lucide="scroll-text" class="w-4 h-4 text-burgundy"></i>
+                Журнал дій адміністрації та модераторів
+              </h2>
+              <p class="text-xs text-muted mt-0.5">Останні 80 дій персоналу порталу в базі D1.</p>
+            </div>
+            <button id="admin-audit-refresh" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-borderwarm bg-parchment text-xs font-semibold hover:border-burgundy">
+              <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>Оновити лог
+            </button>
+          </div>
+          ${a.auditLoading ? `<p class="text-sm text-muted py-6 text-center">Завантаження журналу...</p>` : (
+            !logs.length ? `<p class="text-sm text-muted py-6 text-center">Журнал дій поки що порожній.</p>` : `
+            <div class="divide-y divide-borderwarm/70">
+              ${logs.map(l => `
+                <div class="py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 text-xs">
+                  <div class="space-y-0.5 min-w-0">
+                    <div class="flex items-center gap-2 flex-wrap">
+                      <span class="font-semibold text-ink">${esc(l.actor_name || l.actor_email || 'Система')}</span>
+                      ${l.actor_role ? `<span class="px-1.5 py-0.5 rounded-md bg-parchment border border-borderwarm text-[10px] font-semibold text-muted">${esc(roleLabels[l.actor_role] || l.actor_role)}</span>` : ''}
+                      <span class="px-2 py-0.5 rounded-md bg-burgundyLight text-burgundy text-[10px] font-bold">${esc(actLabels[l.action] || l.action)}</span>
+                      ${l.target ? `<span class="font-medium text-ink/90">${esc(l.target)}</span>` : ''}
+                    </div>
+                    ${l.details ? `<p class="text-muted">${esc(l.details)}</p>` : ''}
+                  </div>
+                  <span class="text-[11px] text-muted font-mono shrink-0">${esc((l.created_at || '').slice(0, 16))}</span>
+                </div>
+              `).join('')}
+            </div>`
+          )}
+        </div>
+      `;
+    }
+
     function renderAdminPage() {
       const a = state.admin;
-      if (!a.key || !a.loaded) {
+      const staffRole = getStaffRole();
+      const fullAdmin = isFullAdmin();
+      const roleTitles = { owner: 'Власник', admin: 'Адміністратор', moderator: 'Модератор' };
+
+      if (!staffRole || !a.loaded) {
+        const loggedUser = state.auth && state.auth.user;
         return `
-          <div class="max-w-md mx-auto bg-white rounded-2xl border border-borderwarm p-6 sm:p-8 shadow-sm space-y-4">
+          <div class="max-w-md mx-auto bg-white rounded-2xl border border-borderwarm p-6 sm:p-8 shadow-sm space-y-5">
             <div class="flex items-center gap-2.5">
               <div class="w-10 h-10 rounded-xl bg-burgundyLight text-burgundy flex items-center justify-center"><i data-lucide="shield" class="w-5 h-5"></i></div>
               <div>
-                <h1 class="font-serif text-xl font-bold text-ink">Повідомлення про помилки</h1>
-                <p class="text-xs text-muted">Панель адміністратора kamiankavoloska.org</p>
+                <h1 class="font-serif text-xl font-bold text-ink">Панель керування</h1>
+                <p class="text-xs text-muted">Адміністратори та модератори kamiankavoloska.org</p>
               </div>
             </div>
-            <form id="admin-login-form" class="space-y-3">
-              <div>
-                <label class="block text-xs font-semibold text-muted mb-1">Код доступу адміністратора</label>
-                <input id="admin-key-input" type="password" value="${esc(a.key || '')}" placeholder="Введіть код доступу" class="w-full px-3.5 py-2.5 rounded-xl border border-borderwarm bg-parchment/40 text-sm focus:outline-none focus:border-burgundy focus:bg-white" />
-              </div>
-              ${a.error ? `<p class="text-xs text-burgundy">${esc(a.error)}</p>` : ''}
-              <button type="submit" class="w-full px-4 py-2.5 rounded-xl bg-burgundy text-white text-sm font-semibold hover:bg-burgundy/90">Увійти</button>
-            </form>
+
+            ${staffRole && !a.loaded && !a.error ? `
+              <p class="text-sm text-muted text-center py-4">Завантаження панелі (${esc(roleTitles[staffRole] || staffRole)})...</p>
+            ` : `
+              ${loggedUser ? `
+                <div class="p-3.5 rounded-xl bg-parchment border border-borderwarm text-xs text-ink/85 space-y-1">
+                  <p>Ви увійшли як <strong>${esc(loggedUser.name || loggedUser.email)}</strong> (${esc(loggedUser.email)}).</p>
+                  <p class="text-muted">Поточний рівень доступу: <strong>Користувач</strong>. Якщо вам потрібні права модератора або адміністратора — зверніться до власника порталу.</p>
+                </div>
+              ` : `
+                <div class="space-y-2.5">
+                  <p class="text-xs text-muted leading-relaxed">Якщо вам призначено роль <strong>адміністратора</strong> або <strong>модератора</strong>, увійдіть через свій Google-акаунт — панель відкриється автоматично без пароля.</p>
+                  <button id="admin-google-login-btn" type="button" class="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-burgundy text-white text-sm font-semibold hover:bg-burgundy/90">
+                    <i data-lucide="log-in" class="w-4 h-4"></i>Увійти через Google
+                  </button>
+                </div>
+              `}
+
+              <details class="rounded-xl border border-borderwarm bg-parchment/40 px-3.5 py-2.5 text-xs" ${a.error ? 'open' : ''}>
+                <summary class="cursor-pointer font-semibold text-muted hover:text-ink select-none">Резервний вхід за кодом адміністратора</summary>
+                <form id="admin-login-form" class="space-y-3 mt-3">
+                  <input id="admin-key-input" type="password" value="${esc(a.key || '')}" placeholder="Введіть резервний код доступу" class="w-full px-3.5 py-2 rounded-xl border border-borderwarm bg-white text-sm focus:outline-none focus:border-burgundy" />
+                  ${a.error ? `<p class="text-xs text-burgundy">${esc(a.error)}</p>` : ''}
+                  <button type="submit" class="w-full px-4 py-2 rounded-xl bg-ink text-white text-xs font-semibold hover:bg-ink/90">Увійти за кодом</button>
+                </form>
+              </details>
+            `}
           </div>
         `;
       }
+      if (!fullAdmin && ['analytics', 'users', 'audit'].includes(a.tab)) a.tab = 'reports';
 
       const typeLab = { birth: 'Народження', marriage: 'Шлюб', death: 'Смерть', grave: "Пам'ятник" };
       const stLabels = { new: 'Нове', in_progress: 'У роботі', fixed: 'Виправлено', rejected: 'Відхилено' };
@@ -7118,14 +7369,22 @@ ${_shareCtx.url}`;
         <div class="space-y-5">
           <div class="bg-white rounded-2xl border border-borderwarm p-5 sm:p-6 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4">
             <div>
-              <h1 class="font-serif text-2xl font-bold text-ink flex items-center gap-2"><i data-lucide="shield" class="w-5 h-5 text-burgundy"></i>Панель адміністратора</h1>
+              <div class="flex items-center gap-2.5 flex-wrap">
+                <h1 class="font-serif text-2xl font-bold text-ink flex items-center gap-2"><i data-lucide="shield" class="w-5 h-5 text-burgundy"></i>${fullAdmin ? 'Панель адміністратора' : 'Панель модератора'}</h1>
+                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold ${staffRole === 'owner' ? 'bg-burgundy text-white' : (staffRole === 'admin' ? 'bg-ochreLight text-ochre' : 'bg-sageLight text-sage')}">${esc(roleTitles[staffRole] || staffRole)}</span>
+                ${state.auth?.user?.email ? `<span class="text-xs text-muted">${esc(state.auth.user.email)}</span>` : ''}
+              </div>
               <div class="flex flex-wrap gap-2 mt-2">
                 <button type="button" data-atab="reports" class="admin-main-tab px-3 py-1.5 rounded-xl text-xs font-semibold border border-borderwarm ${a.tab === 'reports' ? 'pill-active' : 'bg-parchment text-ink hover:border-burgundy'}">Помилки в картках (${a.counts.new} нових / ${a.counts.all})</button>
                 <button type="button" data-atab="messages" class="admin-main-tab px-3 py-1.5 rounded-xl text-xs font-semibold border border-borderwarm ${a.tab === 'messages' ? 'pill-active' : 'bg-parchment text-ink hover:border-burgundy'}">Звернення з «Про проєкт» (${a.msgCounts.new} нових / ${a.msgCounts.all})</button>
                 <button type="button" data-atab="library" class="admin-main-tab px-3 py-1.5 rounded-xl text-xs font-semibold border border-borderwarm ${a.tab === 'library' ? 'pill-active' : 'bg-parchment text-ink hover:border-burgundy'}">Бібліотека та новини (${state.library.counts.all || 0})</button>
                 <button type="button" data-atab="fbtopics" class="admin-main-tab inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border border-borderwarm transition-colors ${a.tab === 'fbtopics' ? 'pill-active' : 'bg-white text-ink hover:border-burgundy'}"><i data-lucide="messages-square" class="w-3.5 h-3.5"></i>Теми Facebook (${(a.fbTopics || []).length})</button>
                 <button type="button" data-atab="memories" class="admin-main-tab inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border border-borderwarm ${a.tab === 'memories' ? 'pill-active' : 'bg-parchment text-ink hover:border-burgundy'}"><i data-lucide="camera" class="w-3.5 h-3.5"></i>Спогади та фото (${a.memCounts?.pending || 0} очікують / ${a.memCounts?.all || 0})</button>
-                <button type="button" data-atab="analytics" class="admin-main-tab inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border border-borderwarm ${a.tab === 'analytics' ? 'pill-active' : 'bg-parchment text-ink hover:border-burgundy'}"><span class="w-2 h-2 rounded-full ${a.analytics?.data?.onlineNow ? 'bg-sage animate-pulse' : 'bg-muted/40'}"></span>Аналітика${a.analytics?.data ? ` (${a.analytics.data.onlineNow} онлайн)` : ''}</button>
+                ${fullAdmin ? `
+                  <button type="button" data-atab="analytics" class="admin-main-tab inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border border-borderwarm ${a.tab === 'analytics' ? 'pill-active' : 'bg-parchment text-ink hover:border-burgundy'}"><span class="w-2 h-2 rounded-full ${a.analytics?.data?.onlineNow ? 'bg-sage animate-pulse' : 'bg-muted/40'}"></span>Аналітика${a.analytics?.data ? ` (${a.analytics.data.onlineNow} онлайн)` : ''}</button>
+                  <button type="button" data-atab="users" class="admin-main-tab inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border border-borderwarm ${a.tab === 'users' ? 'pill-active' : 'bg-parchment text-ink hover:border-burgundy'}"><i data-lucide="users" class="w-3.5 h-3.5"></i>Користувачі та ролі${a.userCounts?.all ? ` (${a.userCounts.all})` : ''}</button>
+                  <button type="button" data-atab="audit" class="admin-main-tab inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border border-borderwarm ${a.tab === 'audit' ? 'pill-active' : 'bg-parchment text-ink hover:border-burgundy'}"><i data-lucide="scroll-text" class="w-3.5 h-3.5"></i>Журнал дій</button>
+                ` : ''}
               </div>
             </div>
             <div class="flex flex-wrap gap-2">
@@ -7136,7 +7395,7 @@ ${_shareCtx.url}`;
             </div>
           </div>
 
-          ${a.tab === 'memories' ? renderAdminMemoriesHtml() : (a.tab === 'fbtopics' ? renderAdminFbTopicsHtml() : (a.tab === 'analytics' ? renderAdminAnalyticsHtml() : (a.tab === 'library' ? (() => {
+          ${a.tab === 'users' && fullAdmin ? renderAdminUsersHtml() : (a.tab === 'audit' && fullAdmin ? renderAdminAuditHtml() : (a.tab === 'memories' ? renderAdminMemoriesHtml() : (a.tab === 'fbtopics' ? renderAdminFbTopicsHtml() : (a.tab === 'analytics' && fullAdmin ? renderAdminAnalyticsHtml() : (a.tab === 'library' ? (() => {
             const allLib = state.library.items || [];
             const catCur = a.libCat || 'all';
             const sortCur = a.libSort || 'newest';
@@ -7351,7 +7610,7 @@ ${_shareCtx.url}`;
               `;
             }).join('') : '<div class="bg-white rounded-2xl border border-borderwarm p-8 text-center text-sm text-muted">Повідомлень у цій категорії поки немає.</div>'}
           </div>
-          `))))}
+          `))))))}
         </div>
       `;
     }
@@ -7431,7 +7690,7 @@ ${_shareCtx.url}`;
 
     async function runFbTopicsAiAnalyze(payload) {
       const a = state.admin;
-      if (!a.key) return;
+      if (!isStaff()) return;
       a.fbImportLastPayload = payload;
       a.fbImportLoading = true;
       a.fbImportProgress = '';
@@ -7758,9 +8017,56 @@ ${_shareCtx.url}`;
       `;
     }
 
+    async function loadAdminUsers() {
+      if (!isFullAdmin()) return;
+      const a = state.admin;
+      a.usersLoading = true;
+      if (state.route === 'admin' && a.tab === 'users') {
+        document.getElementById('app-root').innerHTML = renderAdminPage();
+        bindAdminEvents(); lucide.createIcons();
+      }
+      try {
+        const qs = `q=${encodeURIComponent(a.userSearch || '')}&role=${encodeURIComponent(a.userFilter || 'all')}`;
+        const res = await apiGetAdmin(`admin/users?${qs}`, a.key);
+        a.users = res.users || [];
+        a.invites = res.invites || [];
+        a.userCounts = res.counts || a.userCounts;
+      } catch (err) {
+        showToast('Помилка завантаження користувачів: ' + err.message);
+      } finally {
+        a.usersLoading = false;
+        if (state.route === 'admin' && a.tab === 'users') {
+          document.getElementById('app-root').innerHTML = renderAdminPage();
+          bindAdminEvents(); lucide.createIcons();
+        }
+      }
+    }
+
+    async function loadAdminAuditLog() {
+      if (!isFullAdmin()) return;
+      const a = state.admin;
+      a.auditLoading = true;
+      if (state.route === 'admin' && a.tab === 'audit') {
+        document.getElementById('app-root').innerHTML = renderAdminPage();
+        bindAdminEvents(); lucide.createIcons();
+      }
+      try {
+        const res = await apiGetAdmin('admin/audit-log?limit=80', a.key);
+        a.auditLog = res.items || [];
+      } catch (err) {
+        showToast('Помилка завантаження журналу: ' + err.message);
+      } finally {
+        a.auditLoading = false;
+        if (state.route === 'admin' && a.tab === 'audit') {
+          document.getElementById('app-root').innerHTML = renderAdminPage();
+          bindAdminEvents(); lucide.createIcons();
+        }
+      }
+    }
+
     async function loadAdminReports() {
       const a = state.admin;
-      if (!a.key) return;
+      if (!isStaff()) return;
       a.error = '';
       try {
         const [res, mRes, fbRes, memRes] = await Promise.all([
@@ -7778,8 +8084,10 @@ ${_shareCtx.url}`;
         a.msgCounts = mRes.counts || { all: 0, new: 0, replied: 0, archived: 0 };
         a.loaded = true;
         if (!state.library.loaded) { try { const lr = await apiGet('library?limit=200'); state.library.items = lr.items || []; state.library.counts = lr.counts || { all: state.library.items.length }; state.library.loaded = true; } catch (_) {} }
-        if (a.tab === 'analytics' || !a.analytics.data) { apiGetAdmin(`admin/analytics?days=${a.analytics.days || 30}`, a.key).then(r => { a.analytics.data = r; if (state.route === 'admin') { document.getElementById('app-root').innerHTML = renderAdminPage(); bindAdminEvents(); lucide.createIcons(); if (a.tab === 'analytics') initAdminAnalyticsChart(); } }).catch(() => {}); }
-        sessionStorage.setItem('kv_admin_key', a.key);
+        if (isFullAdmin() && (a.tab === 'analytics' || !a.analytics.data)) { apiGetAdmin(`admin/analytics?days=${a.analytics.days || 30}`, a.key).then(r => { a.analytics.data = r; if (state.route === 'admin') { document.getElementById('app-root').innerHTML = renderAdminPage(); bindAdminEvents(); lucide.createIcons(); if (a.tab === 'analytics') initAdminAnalyticsChart(); } }).catch(() => {}); }
+        if (a.key) sessionStorage.setItem('kv_admin_key', a.key);
+        if (isFullAdmin() && a.tab === 'users') loadAdminUsers();
+        if (isFullAdmin() && a.tab === 'audit') loadAdminAuditLog();
         if (a.fbImportPendingPosts && a.fbImportPendingPosts.length && !a.fbImportLoading) {
           const pending = a.fbImportPendingPosts.slice();
           a.fbImportPendingPosts = [];
@@ -7839,7 +8147,7 @@ ${_shareCtx.url}`;
       document.getElementById('admin-lib-translate-all-btn')?.addEventListener('click', async (ev) => {
         const btn = ev.currentTarget;
         const lbl = btn.querySelector('span') || btn;
-        if (!state.admin.key) { showToast('Спочатку увійдіть в адмін-панель'); return; }
+        if (!isStaff()) { showToast('Спочатку увійдіть в адмін-панель'); return; }
         btn.disabled = true;
         let totalDone = 0;
         let lastErr = '';
@@ -7895,7 +8203,78 @@ ${_shareCtx.url}`;
         if (state.admin.tab === 'analytics') {
           if (state.admin.analytics.data) initAdminAnalyticsChart();
           else loadAdminAnalytics();
+        } else if (state.admin.tab === 'users') {
+          loadAdminUsers();
+        } else if (state.admin.tab === 'audit') {
+          loadAdminAuditLog();
         }
+      }));
+      document.getElementById('admin-google-login-btn')?.addEventListener('click', () => openAuthModal());
+      document.getElementById('admin-audit-refresh')?.addEventListener('click', () => loadAdminAuditLog());
+      document.querySelectorAll('.admin-ufilter-btn').forEach(btn => btn.addEventListener('click', () => {
+        state.admin.userFilter = btn.dataset.ufilter || 'all';
+        loadAdminUsers();
+      }));
+      let _uSearchTm = null;
+      document.getElementById('admin-user-search')?.addEventListener('input', e => {
+        state.admin.userSearch = e.target.value;
+        clearTimeout(_uSearchTm);
+        _uSearchTm = setTimeout(() => loadAdminUsers(), 280);
+      });
+      document.getElementById('admin-user-invite-form')?.addEventListener('submit', async e => {
+        e.preventDefault();
+        const email = (document.getElementById('admin-invite-email')?.value || '').trim();
+        const role = (document.getElementById('admin-invite-role')?.value || 'moderator').trim();
+        const admin_note = (document.getElementById('admin-invite-note')?.value || '').trim();
+        try {
+          const res = await apiPost('admin/users/invite', { email, role, admin_note }, adminHeaders());
+          showToast(res.appliedImmediately ? `Роль для ${email} оновлено одразу!` : `Запрошення для ${email} збережено`);
+          loadAdminUsers();
+        } catch (err) { showToast('Помилка: ' + err.message); }
+      });
+      document.querySelectorAll('.admin-inv-del-btn').forEach(btn => btn.addEventListener('click', async () => {
+        const email = btn.dataset.invEmail || '';
+        if (!email) return;
+        try {
+          await apiPost('admin/users/invite-delete', { email }, adminHeaders());
+          showToast('Запрошення скасовано');
+          loadAdminUsers();
+        } catch (err) { showToast('Помилка: ' + err.message); }
+      }));
+      document.querySelectorAll('.admin-user-role-sel').forEach(sel => sel.addEventListener('change', async () => {
+        const user_id = Number(sel.dataset.uid);
+        try {
+          await apiPost('admin/users/update', { user_id, role: sel.value }, adminHeaders());
+          showToast('Роль користувача оновлено');
+          loadAdminUsers();
+        } catch (err) { showToast('Помилка: ' + err.message); loadAdminUsers(); }
+      }));
+      document.querySelectorAll('.admin-user-vip-btn').forEach(btn => btn.addEventListener('click', async () => {
+        const user_id = Number(btn.dataset.uid);
+        const cur = btn.dataset.vip === '1';
+        try {
+          await apiPost('admin/users/update', { user_id, ai_vip: !cur }, adminHeaders());
+          showToast(!cur ? 'Увімкнено VIP ШІ-квоту' : 'Вимкнено VIP ШІ-квоту');
+          loadAdminUsers();
+        } catch (err) { showToast('Помилка: ' + err.message); }
+      }));
+      document.querySelectorAll('.admin-user-blk-btn').forEach(btn => btn.addEventListener('click', async () => {
+        const user_id = Number(btn.dataset.uid);
+        const cur = btn.dataset.blk === '1';
+        try {
+          await apiPost('admin/users/update', { user_id, is_blocked: !cur }, adminHeaders());
+          showToast(!cur ? 'Користувача заблоковано' : 'Користувача розблоковано');
+          loadAdminUsers();
+        } catch (err) { showToast('Помилка: ' + err.message); }
+      }));
+      document.querySelectorAll('.admin-user-note-save').forEach(btn => btn.addEventListener('click', async () => {
+        const user_id = Number(btn.dataset.uid);
+        const inp = document.querySelector(`.admin-user-note-inp[data-uid="${user_id}"]`);
+        const admin_note = inp ? inp.value.trim() : '';
+        try {
+          await apiPost('admin/users/update', { user_id, admin_note }, adminHeaders());
+          showToast('Примітку збережено');
+        } catch (err) { showToast('Помилка: ' + err.message); }
       }));
       document.getElementById('toggle-online-list-btn')?.addEventListener('click', () => {
         state.admin.analytics.showOnlineList = !state.admin.analytics.showOnlineList;
@@ -9643,6 +10022,23 @@ ${_shareCtx.url}`;
         p1: '<strong>kamiankavoloska.org</strong> — to otwarty, niekomercyjny portal genealogiczny stworzony przez pasjonatów i potomków mieszkańców dawnej parafii <strong>Kamionka Wołoska</strong> (a także przysiółków i okolicznych wsi: <em>Lipnik, Pomłynów, Stare Sioło, Bobroidy, Byszków, Berezyna, Kruszyna, Hołe, Krywe, Milawa, Budy, Pilce</em>).',
         p2: `Portal wyrósł z naszej społeczności na Facebooku i ma na celu udostępnienie dziedzictwa archiwalnego każdemu: krok po kroku digitalizujemy i indeksujemy księgi metrykalne urodzeń, ślubów i zgonów (${s.yearSpan.min}–${s.yearSpan.max}), fotografujemy i opisujemy stare nagrobki na lokalnych cmentarzach oraz łączymy dokumenty w spójne karty osób i drzewa genealogiczne. Dostęp do wszystkich materiałów na stronie jest i zawsze pozostanie <strong>całkowicie bezpłatny</strong>.`,
         m1: 'zindeksowanych wpisów', m2: 'ksiąg metrykalnych', m3: 'zakres lat', m4: 'zdjęć nagrobków (4 cmentarze)',
+        authKicker: 'Autor projektu',
+        authName: 'Paweł Sołtys',
+        authInitials: 'PS',
+        authText: 'Nazywam się <strong>Paweł Sołtys</strong> — jestem autorem i twórcą portalu <strong>kamiankavoloska.org</strong>. Moi przodkowie ze strony ojca pochodzą ze wsi <strong>Pomłynów</strong>, która wchodziła w skład parafii Kamionka Wołoska. Projekt ten opiera się na wynikach mojej osobistej indeksacji ksiąg metrykalnych oraz materiałów archiwalnych, którą prowadziłem przez kilka lat, aby historia naszych przodków była otwarta i dostępna dla każdego.',
+        authWriteLbl: 'Napisz do autora',
+        supKicker: 'Wsparcie projektu',
+        supTitle: 'Podziękuj za pracę',
+        supText: 'Dostęp do wszystkich materiałów na portalu jest i zawsze pozostanie całkowicie bezpłatny. Jeśli strona pomogła Ci odnaleźć przodków i chcesz dobrowolnie podziękować za wieloletnią pracę nad indeksacją, możesz wesprzeć projekt dowolną kwotą. Wszystkie zebrane środki przeznaczane są wyłącznie na utrzymanie strony, domenę, usługi tłumaczenia AI oraz dodawanie nowych źródeł archiwalnych.',
+        supCardLbl: 'Numer karty',
+        supIbanSummary: 'Dane do przelewu IBAN / NBU',
+        supRecipLbl: 'Odbiorca',
+        supTaxLbl: 'NIP / IPN',
+        supPurpLbl: 'Tytuł przelewu',
+        supMonoBtn: 'Otwórz w banku (link QR NBU)',
+        supPrivatBtn: 'Wpłać przez Privat24',
+        supQrHint: 'Zeskanuj w aplikacji bankowej',
+        supCopied: 'Skopiowano do schowka',
         fbKicker: 'Dyskusje społeczności i historia lokalna',
         fbTitle: 'Społeczność „Kamionka Wołoska” na Facebooku',
         fbDesc: 'To właśnie z naszej grupy na Facebooku narodził się ten portal. Jeśli szukasz dalekich krewnych, chcesz podzielić się starymi zdjęciami rodzinnymi, zapytać o konkretny przysiółek lub omówić znaleziska z bazy — dołącz do grupy!',
@@ -9670,6 +10066,23 @@ ${_shareCtx.url}`;
         p1: '<strong>kamiankavoloska.org</strong> is an open, non-profit genealogy portal created by volunteers and descendants of residents of the historic parish of <strong>Kamianka Voloska</strong> (along with its hamlets and neighboring villages: <em>Lypnyk, Pomlyniv, Stare Selo, Bobroidy, Byshkiv, Berezyna, Krushyna, Hole, Kryve, Myliava, Budy, Piltse</em>).',
         p2: `The portal grew out of our Facebook community with a mission to make archival heritage accessible to everyone: step by step we digitize and index metric books of births, marriages, and deaths (${s.yearSpan.min}–${s.yearSpan.max}), photograph and transcribe old gravestones at local cemeteries, and link records into unified person profiles and family trees. Access to all materials on the site is and will always remain <strong>completely free</strong>.`,
         m1: 'indexed records', m2: 'metric books', m3: 'years covered', m4: 'gravestone photos (4 cemeteries)',
+        authKicker: 'Project Author',
+        authName: 'Pavlo Soltys',
+        authInitials: 'PS',
+        authText: 'My name is <strong>Pavlo Soltys</strong> — I am the author and creator of <strong>kamiankavoloska.org</strong>. My paternal ancestors come from the village of <strong>Pomlyniv</strong>, which was part of Kamianka Voloska parish. This project is based on the results of my personal indexing of metric books and archival records, which I carried out over several years to make the history of our ancestors open and accessible to everyone.',
+        authWriteLbl: 'Contact author',
+        supKicker: 'Support the Project',
+        supTitle: 'Say Thank You',
+        supText: 'Access to all materials on this portal is and will always remain completely free. If the archive helped you find your ancestors and you would like to say thank you for years of indexing work, you may support the project with any amount. All contributions go exclusively toward maintaining the portal, domain costs, AI translation services, and adding new archival resources.',
+        supCardLbl: 'Card number',
+        supIbanSummary: 'IBAN / bank transfer details',
+        supRecipLbl: 'Recipient',
+        supTaxLbl: 'Tax ID (IPN)',
+        supPurpLbl: 'Payment purpose',
+        supMonoBtn: 'Open in banking app (NBU QR link)',
+        supPrivatBtn: 'Send via Privat24',
+        supQrHint: 'Scan with your banking app',
+        supCopied: 'Copied to clipboard',
         fbKicker: 'Community discussions & local history',
         fbTitle: 'Kamianka Voloska Community on Facebook',
         fbDesc: 'This portal was born from our Facebook community. If you are looking for distant relatives, want to share old family photos, ask about a specific hamlet, or discuss discoveries from the database — join the group!',
@@ -9697,6 +10110,23 @@ ${_shareCtx.url}`;
         p1: "<strong>kamiankavoloska.org</strong> — це відкритий некомерційний генеалогічний портал, створений ентузіастами та нащадками мешканців давньої парафії <strong>Кам'янка Волоська</strong> (а також присілків і навколишніх сіл: <em>Липник, Помлинів, Старе Село, Боброїди, Бишків, Березина, Крушина, Голе, Криве, Милява, Буди, Пільце</em>).",
         p2: `Портал виріс із нашої спільноти у Facebook і покликаний зробити архівну спадщину доступною кожному: ми крок за кроком оцифровуємо та індексуємо метричні книги народжень, шлюбів і смертей (${s.yearSpan.min}–${s.yearSpan.max} рр.), фотографуємо й описуємо старі надгробки на місцевих цвинтарях та пов'язуємо документи в єдині картки осіб і родинні дерева. Доступ до всіх матеріалів на сайті є і завжди залишатиметься <strong>повністю безкоштовним</strong>.`,
         m1: 'індексованих записів', m2: 'метричних книг', m3: 'охоплення років', m4: "фото пам'ятників (4 цвинтарі)",
+        authKicker: 'Автор проєкту',
+        authName: 'Павло Солтис',
+        authInitials: 'ПС',
+        authText: "Мене звати <strong>Павло Солтис</strong> — я автор і творець порталу <strong>kamiankavoloska.org</strong>. Мої предки по батьківській лінії походять із села <strong>Помлинів</strong>, яке входило до складу парафії Кам'янка Волоська. Цей проєкт базується на результатах моєї особистої індексації метричних книг та архівних матеріалів, яку я проводив протягом кількох років, щоб зробити історію наших предків відкритою та доступною для кожного.",
+        authWriteLbl: 'Написати автору',
+        supKicker: 'Підтримка проєкту',
+        supTitle: 'Подякувати за працю',
+        supText: 'Доступ до всіх матеріалів на порталі є і завжди залишатиметься повністю безкоштовним. Якщо портал допоміг вам знайти предків і ви маєте бажання подякувати за багаторічну працю — ви можете підтримати проєкт довільною сумою. Усі зібрані кошти спрямовуються виключно на підтримку цього проєкту, домен, сервіси перекладу та додавання нових архівних ресурсів.',
+        supCardLbl: 'Номер картки',
+        supIbanSummary: 'Реквізити IBAN',
+        supRecipLbl: 'Отримувач',
+        supTaxLbl: 'ІПН / РНОКПП',
+        supPurpLbl: 'Призначення платежу',
+        supMonoBtn: 'Відкрити у банку (QR-посилання)',
+        supPrivatBtn: 'Поповнити через Приват24',
+        supQrHint: 'Скануйте застосунком банку',
+        supCopied: 'Скопійовано в буфер обміну', 
         fbKicker: 'Живе обговорення та історія громади',
         fbTitle: "Спільнота «Кам'янка Волоська» у Facebook",
         fbDesc: 'Саме з нашої Facebook-спільноти народився цей портал. Якщо ви шукаєте далеких родичів, хочете поділитися старими сімейними фотографіями, розпитати про конкретний присілок чи обговорити знахідки з бази — долучайтеся до групи!',
@@ -9750,6 +10180,152 @@ ${_shareCtx.url}`;
                   <p class="text-xl sm:text-2xl font-serif font-bold text-ochre">${fmtNum(s.totals.graves)}</p>
                   <p class="text-xs text-muted mt-0.5">${a.m4}</p>
                 </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Автор проєкту -->
+          <section class="bg-white rounded-2xl border border-borderwarm p-6 sm:p-7 shadow-sm flex flex-col sm:flex-row items-start gap-5">
+            <div class="w-14 h-14 rounded-2xl bg-burgundyLight border border-burgundy/20 text-burgundy font-serif font-bold text-xl flex items-center justify-center shrink-0 select-none">
+              ${a.authInitials}
+            </div>
+            <div class="space-y-1.5 min-w-0">
+              <div class="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-burgundy">
+                <i data-lucide="feather" class="w-3.5 h-3.5"></i>
+                ${a.authKicker}
+              </div>
+              <h2 class="font-serif text-xl sm:text-2xl font-bold text-ink">${a.authName}</h2>
+              <p class="text-sm sm:text-[15px] text-ink/85 leading-relaxed">${a.authText}</p>
+              <div class="flex flex-wrap items-center gap-2 pt-2">
+                <a href="https://www.facebook.com/soltisp" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-parchment border border-borderwarm text-xs font-semibold text-ink hover:border-burgundy hover:text-burgundy transition-colors">
+                  <i data-lucide="globe" class="w-3.5 h-3.5 text-burgundy"></i>
+                  Facebook
+                  <i data-lucide="arrow-up-right" class="w-3 h-3 text-muted"></i>
+                </a>
+                <a href="https://t.me/Mari1yn" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-parchment border border-borderwarm text-xs font-semibold text-ink hover:border-burgundy hover:text-burgundy transition-colors">
+                  <i data-lucide="send" class="w-3.5 h-3.5 text-burgundy"></i>
+                  Telegram (@Mari1yn)
+                  <i data-lucide="arrow-up-right" class="w-3 h-3 text-muted"></i>
+                </a>
+              </div>
+            </div>
+          </section>
+
+          <!-- Підтримка проєкту (ненав'язливий блок подяки) -->
+          <section id="about-support" class="bg-white rounded-2xl border border-borderwarm p-5 sm:p-7 shadow-sm space-y-5 scroll-mt-20">
+            <div class="space-y-1.5 max-w-3xl">
+              <div class="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-burgundy">
+                <i data-lucide="heart" class="w-3.5 h-3.5"></i>
+                ${a.supKicker}
+              </div>
+              <h2 class="font-serif text-xl sm:text-2xl font-bold text-ink">${a.supTitle}</h2>
+              <p class="text-sm text-ink/80 leading-relaxed">${a.supText}</p>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <!-- Monobank -->
+              <div class="rounded-2xl bg-parchment/60 border border-borderwarm p-4 sm:p-5 flex flex-col justify-between gap-3.5">
+                <div class="space-y-3">
+                  <div class="flex items-center justify-between gap-2 pb-1">
+                    <img src="/assets/logo-mono.svg" alt="monobank" class="h-5 sm:h-6 w-auto" />
+                    <span class="text-[11px] font-medium text-muted">UAH · IBAN / QR</span>
+                  </div>
+
+                  <div class="rounded-xl bg-white border border-borderwarm px-3.5 py-2.5 space-y-1.5">
+                    <div class="flex items-center justify-between gap-2">
+                      <p class="text-[10px] uppercase tracking-wider font-semibold text-muted">${a.supCardLbl}</p>
+                      <button type="button" data-copy-val="4441111065736021" class="px-2.5 py-1 rounded-lg bg-parchment border border-borderwarm text-[11px] font-semibold text-ink hover:border-burgundy hover:text-burgundy transition-colors shrink-0">${a.copyBtn}</button>
+                    </div>
+                    <code class="text-[15px] sm:text-base font-mono font-semibold text-ink tracking-wider whitespace-nowrap block">4441 1110 6573 6021</code>
+                  </div>
+
+                  <a href="https://bank.gov.ua/qr/QkNECjAwMgoxClVDVAoK0KHQvtC70YLQuNGBINCf0LDQstC70L4g0J_QtdGC0YDQvtCy0LjRhwpVQTA2MzIyMDAxMDAwMDAyNjIwNzM2MTI0NTY4MQoKMzAxMDAxMDQ5NQoKCtCf0L7Qv9C-0LLQvdC10L3QvdGPINGA0LDRhdGD0L3QutGDCgo=" target="_blank" rel="noopener noreferrer" class="w-full inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl bg-white border border-borderwarm text-xs font-semibold text-ink hover:border-burgundy hover:text-burgundy transition-colors">
+                    <i data-lucide="qr-code" class="w-4 h-4 text-burgundy shrink-0"></i>
+                    <span>${a.supMonoBtn}</span>
+                    <i data-lucide="arrow-up-right" class="w-3.5 h-3.5 text-muted shrink-0"></i>
+                  </a>
+
+                  <a href="https://bank.gov.ua/qr/QkNECjAwMgoxClVDVAoK0KHQvtC70YLQuNGBINCf0LDQstC70L4g0J_QtdGC0YDQvtCy0LjRhwpVQTA2MzIyMDAxMDAwMDAyNjIwNzM2MTI0NTY4MQoKMzAxMDAxMDQ5NQoKCtCf0L7Qv9C-0LLQvdC10L3QvdGPINGA0LDRhdGD0L3QutGDCgo=" target="_blank" rel="noopener noreferrer" class="flex items-center gap-3.5 p-2.5 rounded-xl bg-white/80 border border-borderwarm/70 hover:border-burgundy/50 transition-colors group">
+                    <img src="/assets/qr-mono.png" alt="Monobank QR" class="w-20 h-20 sm:w-24 sm:h-24 rounded-lg border border-borderwarm/70 bg-white p-1 shrink-0" loading="lazy" />
+                    <div class="min-w-0 space-y-0.5">
+                      <p class="text-xs font-semibold text-ink group-hover:text-burgundy transition-colors">QR-код НБУ</p>
+                      <p class="text-[11px] text-muted leading-snug">${a.supQrHint}</p>
+                    </div>
+                  </a>
+                </div>
+
+                <details class="rounded-xl bg-white/85 border border-borderwarm/80 px-3.5 py-2.5 text-xs">
+                  <summary class="cursor-pointer font-semibold text-ink/85 hover:text-burgundy select-none">${a.supIbanSummary}</summary>
+                  <div class="mt-2.5 pt-2.5 border-t border-borderwarm/70 space-y-2">
+                    <div class="flex items-center justify-between gap-2">
+                      <div class="min-w-0"><span class="text-muted block text-[10px] uppercase">IBAN</span><code class="font-mono text-[11px] text-ink break-all">UA063220010000026207361245681</code></div>
+                      <button type="button" data-copy-val="UA063220010000026207361245681" class="px-2 py-0.5 rounded-md bg-parchment border border-borderwarm text-[11px] font-semibold text-ink hover:border-burgundy shrink-0">${a.copyBtn}</button>
+                    </div>
+                    <div class="flex items-center justify-between gap-2">
+                      <div class="min-w-0"><span class="text-muted block text-[10px] uppercase">${a.supRecipLbl}</span><span class="text-ink font-medium">Солтис Павло Петрович</span></div>
+                      <button type="button" data-copy-val="Солтис Павло Петрович" class="px-2 py-0.5 rounded-md bg-parchment border border-borderwarm text-[11px] font-semibold text-ink hover:border-burgundy shrink-0">${a.copyBtn}</button>
+                    </div>
+                    <div class="flex items-center justify-between gap-2">
+                      <div class="min-w-0"><span class="text-muted block text-[10px] uppercase">${a.supTaxLbl}</span><code class="font-mono text-[11px] text-ink">3010010495</code></div>
+                      <button type="button" data-copy-val="3010010495" class="px-2 py-0.5 rounded-md bg-parchment border border-borderwarm text-[11px] font-semibold text-ink hover:border-burgundy shrink-0">${a.copyBtn}</button>
+                    </div>
+                    <div><span class="text-muted block text-[10px] uppercase">${a.supPurpLbl}</span><span class="text-ink">Поповнення рахунку</span></div>
+                  </div>
+                </details>
+              </div>
+
+              <!-- ПриватБанк -->
+              <div class="rounded-2xl bg-parchment/60 border border-borderwarm p-4 sm:p-5 flex flex-col justify-between gap-3.5">
+                <div class="space-y-3">
+                  <div class="flex items-center justify-between gap-2 pb-1">
+                    <div class="inline-flex items-center gap-2">
+                      <img src="/assets/logo-privat.svg" alt="ПриватБанк" class="h-5 w-5 sm:h-6 sm:w-6 shrink-0" />
+                      <span class="font-sans font-bold text-[15px] sm:text-base tracking-tight text-ink">ПриватБанк</span>
+                    </div>
+                    <span class="text-[11px] font-medium text-muted">UAH · Privat24</span>
+                  </div>
+
+                  <div class="rounded-xl bg-white border border-borderwarm px-3.5 py-2.5 space-y-1.5">
+                    <div class="flex items-center justify-between gap-2">
+                      <p class="text-[10px] uppercase tracking-wider font-semibold text-muted">${a.supCardLbl}</p>
+                      <button type="button" data-copy-val="4149499377161847" class="px-2.5 py-1 rounded-lg bg-parchment border border-borderwarm text-[11px] font-semibold text-ink hover:border-burgundy hover:text-burgundy transition-colors shrink-0">${a.copyBtn}</button>
+                    </div>
+                    <code class="text-[15px] sm:text-base font-mono font-semibold text-ink tracking-wider whitespace-nowrap block">4149 4993 7716 1847</code>
+                  </div>
+
+                  <a href="https://www.privat24.ua/send/lav58" target="_blank" rel="noopener noreferrer" class="w-full inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl bg-white border border-borderwarm text-xs font-semibold text-ink hover:border-sage hover:text-sage transition-colors">
+                    <i data-lucide="credit-card" class="w-4 h-4 text-sage shrink-0"></i>
+                    <span>${a.supPrivatBtn}</span>
+                    <i data-lucide="arrow-up-right" class="w-3.5 h-3.5 text-muted shrink-0"></i>
+                  </a>
+
+                  <a href="https://www.privat24.ua/send/lav58" target="_blank" rel="noopener noreferrer" class="flex items-center gap-3.5 p-2.5 rounded-xl bg-white/80 border border-borderwarm/70 hover:border-sage/50 transition-colors group">
+                    <img src="/assets/qr-privat.png" alt="Privat24 QR" class="w-20 h-20 sm:w-24 sm:h-24 rounded-lg border border-borderwarm/70 bg-white p-1 shrink-0" loading="lazy" />
+                    <div class="min-w-0 space-y-0.5">
+                      <p class="text-xs font-semibold text-ink group-hover:text-sage transition-colors">QR-код Приват24</p>
+                      <p class="text-[11px] text-muted leading-snug">${a.supQrHint}</p>
+                    </div>
+                  </a>
+                </div>
+
+                <details class="rounded-xl bg-white/85 border border-borderwarm/80 px-3.5 py-2.5 text-xs">
+                  <summary class="cursor-pointer font-semibold text-ink/85 hover:text-burgundy select-none">${a.supIbanSummary}</summary>
+                  <div class="mt-2.5 pt-2.5 border-t border-borderwarm/70 space-y-2">
+                    <div class="flex items-center justify-between gap-2">
+                      <div class="min-w-0"><span class="text-muted block text-[10px] uppercase">IBAN</span><code class="font-mono text-[11px] text-ink break-all">UA903052990262076400947545749</code></div>
+                      <button type="button" data-copy-val="UA903052990262076400947545749" class="px-2 py-0.5 rounded-md bg-parchment border border-borderwarm text-[11px] font-semibold text-ink hover:border-burgundy shrink-0">${a.copyBtn}</button>
+                    </div>
+                    <div class="flex items-center justify-between gap-2">
+                      <div class="min-w-0"><span class="text-muted block text-[10px] uppercase">${a.supRecipLbl}</span><span class="text-ink font-medium">Солтис Павло Петрович</span></div>
+                      <button type="button" data-copy-val="Солтис Павло Петрович" class="px-2 py-0.5 rounded-md bg-parchment border border-borderwarm text-[11px] font-semibold text-ink hover:border-burgundy shrink-0">${a.copyBtn}</button>
+                    </div>
+                    <div class="flex items-center justify-between gap-2">
+                      <div class="min-w-0"><span class="text-muted block text-[10px] uppercase">${a.supTaxLbl}</span><code class="font-mono text-[11px] text-ink">3010010495</code></div>
+                      <button type="button" data-copy-val="3010010495" class="px-2 py-0.5 rounded-md bg-parchment border border-borderwarm text-[11px] font-semibold text-ink hover:border-burgundy shrink-0">${a.copyBtn}</button>
+                    </div>
+                    <div><span class="text-muted block text-[10px] uppercase">${a.supPurpLbl}</span><span class="text-ink">Поповнення рахунку</span></div>
+                  </div>
+                </details>
               </div>
             </div>
           </section>
@@ -9854,6 +10430,12 @@ ${_shareCtx.url}`;
 
     function bindAboutEvents() {
       document.getElementById('copy-email-btn')?.addEventListener('click', () => copyText('info@kamiankavoloska.org', 'Адресу info@kamiankavoloska.org скопійовано'));
+      document.querySelectorAll('#about-support [data-copy-val]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const v = btn.getAttribute('data-copy-val') || '';
+          if (v) copyText(v, (state.lang === 'en' ? 'Copied: ' : (state.lang === 'pl' ? 'Skopiowano: ' : 'Скопійовано: ')) + v);
+        });
+      });
       document.getElementById('contact-admin-form')?.addEventListener('submit', async e => {
         e.preventDefault();
         const errEl = document.getElementById('cf-err');
@@ -9967,7 +10549,7 @@ ${_shareCtx.url}`;
         'Приклади карток, де поєднано народження, шлюб, смерть та фото пам’ятника на цвинтарі':
           'Sample profiles combining birth, marriage, death records and gravestone photo',
         'Бібліотека та джерела Кам’янки Волоської': 'Library & Sources of Kamianka Voloska',
-        'Про проєкт kamiankavoloska.org': 'About kamiankavoloska.org',
+        'Про проєкт kamiankavoloska.org': 'About kamiankavoloska.org', 'Підтримка проєкту': 'Support the project',
         'Некомерційна волонтерська ініціатива': 'Non-profit volunteer initiative',
         'Працює на Cloudflare Pages + D1 (SQLite FTS5)': 'Powered by Cloudflare Pages + D1 (SQLite FTS5)',
         "· Генеалогічний портал парафії Кам'янка Волоська (1784–1938)": '· Genealogy portal of Kamianka Voloska parish (1784–1938)',
@@ -10547,7 +11129,7 @@ ${_shareCtx.url}`;
         'Приклади карток, де поєднано народження, шлюб, смерть та фото пам’ятника на цвинтарі':
           'Przykłady kart łączących akty urodzenia, ślubu, zgonu oraz zdjęcie nagrobka',
         'Бібліотека та джерела Кам’янки Волоської': 'Biblioteka i źródła Kamionki Wołoskiej',
-        'Про проєкт kamiankavoloska.org': 'O projekcie kamiankavoloska.org',
+        'Про проєкт kamiankavoloska.org': 'O projekcie kamiankavoloska.org', 'Підтримка проєкту': 'Wsparcie projektu',
         'Некомерційна волонтерська ініціатива': 'Niekomercyjna inicjatywa wolontariacka',
         'Працює на Cloudflare Pages + D1 (SQLite FTS5)': 'Działa na Cloudflare Pages + D1 (SQLite FTS5)',
         "· Генеалогічний портал парафії Кам'янка Волоська (1784–1938)": '· Portal genealogiczny parafii Kamionka Wołoska (1784–1938)',
@@ -11645,8 +12227,8 @@ ${_shareCtx.url}`;
         } else if (state.route === 'admin') {
           root.innerHTML = renderAdminPage();
           bindAdminEvents();
-          if (state.admin.key && !state.admin.loaded) loadAdminReports();
-          else if (state.admin.key && state.admin.loaded && state.admin.fbImportPendingPosts?.length && !state.admin.fbImportLoading) {
+          if (isStaff() && !state.admin.loaded) loadAdminReports();
+          else if (isStaff() && state.admin.loaded && state.admin.fbImportPendingPosts?.length && !state.admin.fbImportLoading) {
             const pending = state.admin.fbImportPendingPosts.slice();
             state.admin.fbImportPendingPosts = [];
             runFbTopicsAiAnalyze({ posts: pending });
