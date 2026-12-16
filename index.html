@@ -5665,10 +5665,10 @@ ${_shareCtx.url}`;
             <div class="flex flex-wrap items-center gap-2 text-xs">
               <span class="px-2.5 py-0.5 rounded-full font-semibold ${LIB_CAT_BADGE[it.category] || 'bg-ivory text-ink'}">${esc(catInfo.label)}</span>
               ${it.years ? `<span class="font-mono text-muted">${esc(it.years)}</span>` : ''}
-              ${it.subtitle ? `<span class="text-muted">· ${esc(it.subtitle)}</span>` : ''}
+              ${it.subtitle ? `<span id="lib-modal-subtitle" class="text-muted">· ${esc(it.subtitle)}</span>` : ''}
               <span class="text-muted ml-auto">Додано: ${esc(fmtLibDate(it.created_at))}</span>
             </div>
-            <div class="space-y-3 bg-parchment/50 border border-borderwarm rounded-2xl p-5">
+            <div id="lib-modal-content-box" class="space-y-3 bg-parchment/50 border border-borderwarm rounded-2xl p-5">
               ${paras || '<p class="text-sm text-muted">Текст відсутній.</p>'}
             </div>
             <div class="flex flex-wrap items-center justify-between gap-2 pt-2">
@@ -5699,37 +5699,42 @@ ${_shareCtx.url}`;
         let showingTr = false;
         document.getElementById('lib-modal-ai-tr-btn')?.addEventListener('click', async (ev) => {
           const btn = ev.currentTarget;
-          const contentBox = bodyEl.querySelector('.bg-parchment\/50');
-          if (libTranslated && showingTr) {
-            showingTr = false;
-            titleEl.textContent = it.title;
-            if (contentBox) contentBox.innerHTML = paras || '<p class="text-sm text-muted">Текст відсутній.</p>';
-            btn.querySelector('span').textContent = state.lang === 'pl' ? 'Pokaż tłumaczenie AI (PL)' : 'Show AI translation (EN)';
-            return;
-          }
-          if (libTranslated && !showingTr) {
-            showingTr = true;
-            titleEl.textContent = libTranslated.title || it.title;
-            const tp = String(libTranslated.content || libTranslated.description || '').split(/\n{2,}/).map(p => `<p class="text-sm text-ink leading-relaxed whitespace-pre-line">${esc(p.trim())}</p>`).join('');
-            if (contentBox) contentBox.innerHTML = tp;
-            btn.querySelector('span').textContent = state.lang === 'pl' ? 'Pokaż oryginał (UA)' : 'Show original (UA)';
-            return;
-          }
-          btn.disabled = true;
-          btn.querySelector('span').textContent = state.lang === 'pl' ? 'Tłumaczenie przez AI...' : 'Translating with AI...';
+          const lblSpan = btn.querySelector('span') || btn;
           try {
+            const contentBox = document.getElementById('lib-modal-content-box');
+            const subEl = document.getElementById('lib-modal-subtitle');
+            if (libTranslated && showingTr) {
+              showingTr = false;
+              titleEl.textContent = it.title;
+              if (subEl && it.subtitle) subEl.textContent = '· ' + it.subtitle;
+              if (contentBox) contentBox.innerHTML = paras || '<p class="text-sm text-muted">Текст відсутній.</p>';
+              lblSpan.textContent = state.lang === 'pl' ? 'Pokaż tłumaczenie AI (PL)' : 'Show AI translation (EN)';
+              return;
+            }
+            if (libTranslated && !showingTr) {
+              showingTr = true;
+              titleEl.textContent = libTranslated.title || it.title;
+              if (subEl && (libTranslated.subtitle || it.subtitle)) subEl.textContent = '· ' + (libTranslated.subtitle || it.subtitle);
+              const tp = String(libTranslated.content || libTranslated.description || '').split(/\n{2,}/).map(p => `<p class="text-sm text-ink leading-relaxed whitespace-pre-line">${esc(p.trim())}</p>`).join('');
+              if (contentBox) contentBox.innerHTML = tp;
+              lblSpan.textContent = state.lang === 'pl' ? 'Pokaż oryginał (UA)' : 'Show original (UA)';
+              return;
+            }
+            btn.disabled = true;
+            lblSpan.textContent = state.lang === 'pl' ? 'Tłumaczenie przez AI...' : 'Translating with AI...';
             const trRes = await apiPost('ai/translate-library', { id: it.id, lang: state.lang });
             if (!trRes?.translated) throw new Error('Empty translation');
             libTranslated = trRes.translated;
             showingTr = true;
             titleEl.textContent = libTranslated.title || it.title;
+            if (subEl && (libTranslated.subtitle || it.subtitle)) subEl.textContent = '· ' + (libTranslated.subtitle || it.subtitle);
             const tp = String(libTranslated.content || libTranslated.description || '').split(/\n{2,}/).map(p => `<p class="text-sm text-ink leading-relaxed whitespace-pre-line">${esc(p.trim())}</p>`).join('');
             if (contentBox) contentBox.innerHTML = tp;
-            btn.querySelector('span').textContent = state.lang === 'pl' ? 'Pokaż oryginał (UA)' : 'Show original (UA)';
+            lblSpan.textContent = state.lang === 'pl' ? 'Pokaż oryginał (UA)' : 'Show original (UA)';
             showToast(trRes.cached ? (state.lang === 'pl' ? 'Załadowano z pamięci podręcznej AI' : 'Loaded from AI cache') : (state.lang === 'pl' ? 'Przetłumaczono przez AI' : 'Translated with AI'));
           } catch (e) {
-            btn.querySelector('span').textContent = state.lang === 'pl' ? 'Błąd tłumaczenia AI' : 'AI translation error';
-            showToast('Помилка: ' + e.message);
+            lblSpan.textContent = state.lang === 'pl' ? 'Błąd tłumaczenia AI' : 'AI translation error';
+            showToast((state.lang === 'pl' ? 'Błąd: ' : 'Error: ') + (e?.message || e));
           } finally {
             btn.disabled = false;
           }
@@ -9368,6 +9373,72 @@ ${_shareCtx.url}`;
         "Напр.: «Іван Солтис із Липника, бл. 1890» або «шлюб Василя Сулима і Марії»": "E.g. \"Ivan Soltys from Lypnyk, ca. 1890\" or \"marriage of Vasyl Sulym and Mariya\"",
         "Знайти через ШІ": "Search with AI",
         "Напр. Іван, Василь...": "E.g. Ivan, Vasyl...",
+        "Кам'янка Волоська": "Kamianka Voloska",
+        "Кам’янка Волоська": "Kamianka Voloska",
+        "Панель адміністратора": "Admin Panel",
+        "Панель адміністратора kamiankavoloska.org": "kamiankavoloska.org Admin Panel",
+        "Напр. Солтис, Сулим...": "E.g. Soltys, Sulym...",
+        "Прямі посилання на метричні книги на Google Диску, фонди FamilySearch та AGAD, інвентарні описи 1762 та 1817 рр., кадастрові мапи, краєзнавчі книги, статті та фотоархіви цвинтарів.": "Direct links to metric books on Google Drive, FamilySearch and AGAD collections, 1762 and 1817 inventories, cadastral maps, local history books, articles, and cemetery photo archives.",
+        "Пошук за назвою, роками, шифром (напр. 1817, Липник, Чавс, FamilySearch)...": "Search by title, years, or call number (e.g. 1817, Lypnyk, Chavs, FamilySearch)...",
+        "Редагувати": "Edit",
+        "Видалити": "Delete",
+        "Закрити": "Close",
+        "Закріплено": "Pinned",
+        "Збільшити": "Zoom in",
+        "Зменшити": "Zoom out",
+        "Шукати всі записи": "Search all records",
+        "Шукати всі записи цієї особи": "Search all records for this person",
+        "Відкрити повну картку події народження": "Open full birth event card",
+        "Відкрити повну картку події смерті": "Open full death event card",
+        "Відкрити повну картку події шлюбу": "Open full marriage event card",
+        "Розгорнути на весь екран": "Expand to fullscreen",
+        "Згорнути (Esc)": "Exit fullscreen (Esc)",
+        "Джерело даних про батьків": "Source of parent data",
+        "Краєзнавство": "Local History",
+        "Пошук по ваших нотатках або іменах...": "Search your notes or names...",
+        "Прізвище (напр. Солтис)": "Surname (e.g. Soltys)",
+        "Ім'я (напр. Іван)": "First name (e.g. Ivan)",
+        "Рік ±5": "Year ±5",
+        "Напр.: Липник": "E.g.: Lypnyk",
+        "Напр.: Солтис, Сулим, Коваль": "E.g.: Soltys, Sulym, Koval",
+        "Вільний пошук по тексту": "Free text search",
+        "Вік (напр. 65)": "Age (e.g. 65)",
+        "Номер будинку": "House number",
+        "Метрична книга": "Metric book",
+        "Сторінка": "Page",
+        "Примітка": "Note",
+        "Примітки": "Notes",
+        "Свідки": "Witnesses",
+        "По батькові": "Patronymic",
+        "Від": "From",
+        "До": "To",
+        "Точний ID": "Exact ID",
+        "Точний Код запису": "Exact Record Code",
+        "Назва фотофайлу": "Photo filename",
+        "Рік / дата народження": "Birth year / date",
+        "Рік / дата смерті": "Death year / date",
+        "Прізвище нареченого": "Groom's surname",
+        "Ім'я нареченого": "Groom's first name",
+        "Дівоче прізв. нареченої": "Bride's maiden name",
+        "Ім'я нареченої": "Bride's first name",
+        "Село нареченого": "Groom's village",
+        "Село нареченої": "Bride's village",
+        "Будинок нареченого": "Groom's house",
+        "Будинок нареченої": "Bride's house",
+        "Ім'я батька": "Father's first name",
+        "Ім'я матері": "Mother's first name",
+        "Дівоче прізвище матері": "Mother's maiden name",
+        "Дід по батьку (ім'я)": "Paternal grandfather (name)",
+        "Баба по батьку (ім'я)": "Paternal grandmother (name)",
+        "Баба по батьку (дівоче)": "Paternal grandmother (maiden)",
+        "Дід по матері (ім'я)": "Maternal grandfather (name)",
+        "Баба по матері (ім'я)": "Maternal grandmother (name)",
+        "Баба по матері (дівоче)": "Maternal grandmother (maiden)",
+        "Вид діяльності / статус": "Occupation / status",
+        "Село (необов’язково)": "Village (optional)",
+        "Село (необов'язково)": "Village (optional)",
+        "Код, буд., примітка...": "Code, house #, note...",
+        "Номер запису": "Record number",
         "Усі села / цвинтарі...": "All villages / cemeteries...",
         "напр. 1895": "e.g. 1895",
         "Тільки сама особа": "Person only",
@@ -9732,6 +9803,72 @@ ${_shareCtx.url}`;
         "Напр.: «Іван Солтис із Липника, бл. 1890» або «шлюб Василя Сулима і Марії»": "Np.: „Jan Sołtys z Lipnika, ok. 1890” lub „ślub Bazylego Sułyma i Marii”",
         "Знайти через ШІ": "Szukaj przez AI",
         "Напр. Іван, Василь...": "Np. Jan, Bazyli...",
+        "Кам'янка Волоська": "Kamionka Wołoska",
+        "Кам’янка Волоська": "Kamionka Wołoska",
+        "Панель адміністратора": "Panel administratora",
+        "Панель адміністратора kamiankavoloska.org": "Panel administratora kamiankavoloska.org",
+        "Напр. Солтис, Сулим...": "Np. Sołtys, Sułym...",
+        "Прямі посилання на метричні книги на Google Диску, фонди FamilySearch та AGAD, інвентарні описи 1762 та 1817 рр., кадастрові мапи, краєзнавчі книги, статті та фотоархіви цвинтарів.": "Bezpośrednie linki do ksiąg metrykalnych na Dysku Google, zasobów FamilySearch i AGAD, inwentarzy z 1762 i 1817 r., map katastralnych, książek krajoznawczych, artykułów i archiwów zdjęć cmentarzy.",
+        "Пошук за назвою, роками, шифром (напр. 1817, Липник, Чавс, FamilySearch)...": "Szukaj według tytułu, lat lub sygnatury (np. 1817, Lipnik, Czaws, FamilySearch)...",
+        "Редагувати": "Edytuj",
+        "Видалити": "Usuń",
+        "Закрити": "Zamknij",
+        "Закріплено": "Przypięte",
+        "Збільшити": "Powiększ",
+        "Зменшити": "Pomniejsz",
+        "Шукати всі записи": "Szukaj wszystkich wpisów",
+        "Шукати всі записи цієї особи": "Szukaj wszystkich wpisów tej osoby",
+        "Відкрити повну картку події народження": "Otwórz pełną kartę aktu urodzenia",
+        "Відкрити повну картку події смерті": "Otwórz pełną kartę aktu zgonu",
+        "Відкрити повну картку події шлюбу": "Otwórz pełną kartę aktu małżeństwa",
+        "Розгорнути на весь екран": "Rozwiń na pełny ekran",
+        "Згорнути (Esc)": "Zwiń (Esc)",
+        "Джерело даних про батьків": "Źródło danych o rodzicach",
+        "Краєзнавство": "Krajoznawstwo",
+        "Пошук по ваших нотатках або іменах...": "Szukaj w swoich notatkach lub imionach...",
+        "Прізвище (напр. Солтис)": "Nazwisko (np. Sołtys)",
+        "Ім'я (напр. Іван)": "Imię (np. Jan)",
+        "Рік ±5": "Rok ±5",
+        "Напр.: Липник": "Np.: Lipnik",
+        "Напр.: Солтис, Сулим, Коваль": "Np.: Sołtys, Sułym, Kowal",
+        "Вільний пошук по тексту": "Swobodne wyszukiwanie w tekście",
+        "Вік (напр. 65)": "Wiek (np. 65)",
+        "Номер будинку": "Numer domu",
+        "Метрична книга": "Księga metrykalna",
+        "Сторінка": "Strona",
+        "Примітка": "Uwaga",
+        "Примітки": "Uwagi",
+        "Свідки": "Świadkowie",
+        "По батькові": "Imię ojca (patronimik)",
+        "Від": "Od",
+        "До": "Do",
+        "Точний ID": "Dokładne ID",
+        "Точний Код запису": "Dokładny kod wpisu",
+        "Назва фотофайлу": "Nazwa pliku zdjęcia",
+        "Рік / дата народження": "Rok / data urodzenia",
+        "Рік / дата смерті": "Rok / data zgonu",
+        "Прізвище нареченого": "Nazwisko pana młodego",
+        "Ім'я нареченого": "Imię pana młodego",
+        "Дівоче прізв. нареченої": "Nazwisko panieńskie panny młodej",
+        "Ім'я нареченої": "Imię panny młodej",
+        "Село нареченого": "Wieś pana młodego",
+        "Село нареченої": "Wieś panny młodej",
+        "Будинок нареченого": "Dom pana młodego",
+        "Будинок нареченої": "Dom panny młodej",
+        "Ім'я батька": "Imię ojca",
+        "Ім'я матері": "Imię matki",
+        "Дівоче прізвище матері": "Nazwisko panieńskie matki",
+        "Дід по батьку (ім'я)": "Dziadek ze strony ojca (imię)",
+        "Баба по батьку (ім'я)": "Babka ze strony ojca (imię)",
+        "Баба по батьку (дівоче)": "Babka ze strony ojca (panieńskie)",
+        "Дід по матері (ім'я)": "Dziadek ze strony matki (imię)",
+        "Баба по матері (ім'я)": "Babka ze strony matki (imię)",
+        "Баба по матері (дівоче)": "Babka ze strony matki (panieńskie)",
+        "Вид діяльності / статус": "Zawód / status",
+        "Село (необов’язково)": "Wieś (opcjonalnie)",
+        "Село (необов'язково)": "Wieś (opcjonalnie)",
+        "Код, буд., примітка...": "Kod, nr domu, uwaga...",
+        "Номер запису": "Numer wpisu",
         "Усі села / цвинтарі...": "Wszystkie wsie / cmentarze...",
         "напр. 1895": "np. 1895",
         "Тільки сама особа": "Tylko ta osoba",
@@ -10002,7 +10139,7 @@ ${_shareCtx.url}`;
         [/^Народжень:\s*(\d+)$/i, 'Urodzeń: $1'],
         [/^Шлюбів:\s*(\d+)$/i, 'Małżeństw: $1'],
         [/^Смертей:\s*(\d+)$/i, 'Zgonów: $1'],
-        [/^Додано:\s*/i, 'Dodano: ']
+        [/^Додано:\s*/i, 'Dodano: '], [/^Архів першоджерел\s*·\s*(\d+)\s*матеріалів$/i, 'Archiwum źródeł pierwotnych · $1 materiałów']
       ] : [
         // Home hero & counters
         [/^Архів парафії\s+(.+?)\s*·\s*(\d+)\s+метричних книг\s*·\s*(\d+)\s+цвинтарі$/i, 'Parish Archive $1 · $2 metric books · $3 cemeteries'],
@@ -10060,7 +10197,7 @@ ${_shareCtx.url}`;
         [/^Народжень:\s*(\d+)$/i, 'Births: $1'],
         [/^Шлюбів:\s*(\d+)$/i, 'Marriages: $1'],
         [/^Смертей:\s*(\d+)$/i, 'Deaths: $1'],
-        [/^Додано:\s*/i, 'Added: ']
+        [/^Додано:\s*/i, 'Added: '], [/^Архів першоджерел\s*·\s*(\d+)\s*матеріалів$/i, 'Primary source archive · $1 items']
       ];
 
       let out = core;
@@ -10074,6 +10211,7 @@ ${_shareCtx.url}`;
       return changed ? (lead + out + trail) : raw;
     }
 
+    const i18nOrigTextMap = new WeakMap();
     let i18nApplying = false;
     function applyStaticI18n(container) {
       if (i18nApplying) return;
@@ -10095,28 +10233,41 @@ ${_shareCtx.url}`;
           if (!hsb.dataset.ukLabel) hsb.dataset.ukLabel = hsb.textContent.trim();
           hsb.textContent = tUi(hsb.dataset.ukLabel);
         }
-        const roots = container ? [container] : [document.getElementById('app-root'), document.getElementById('detail-modal'), document.querySelector('footer')].filter(Boolean);
+        const roots = container ? [container] : [document.querySelector('header'), document.getElementById('app-root'), document.getElementById('detail-modal'), document.querySelector('footer')].filter(Boolean);
         for (const root of roots) {
           root.querySelectorAll('input[placeholder], textarea[placeholder]').forEach(el => {
             if (!el.dataset.ukPlaceholder) el.dataset.ukPlaceholder = el.placeholder;
             el.placeholder = lang === 'ua' ? el.dataset.ukPlaceholder : translateUiPhrase(el.dataset.ukPlaceholder, lang);
           });
-          if (lang === 'ua') continue;
+          root.querySelectorAll('[title]').forEach(el => {
+            if (el.id === 'lang-switcher') return;
+            if (!el.dataset.ukTitle && /[А-Яа-яІіЇїЄєҐґ]/.test(el.title || '')) el.dataset.ukTitle = el.title;
+            if (el.dataset.ukTitle) {
+              el.title = lang === 'ua' ? el.dataset.ukTitle : translateUiPhrase(el.dataset.ukTitle, lang);
+            }
+          });
           const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
           const nodes = [];
           let n;
           while ((n = walker.nextNode())) {
             const p = n.parentElement;
             if (!p || p.tagName === 'SCRIPT' || p.tagName === 'STYLE' || p.tagName === 'TEXTAREA' || p.tagName === 'INPUT') continue;
-            if (/[А-Яа-яІіЇїЄєҐґ]/.test(n.nodeValue || '')) nodes.push(n);
+            if (p.closest('#lang-switcher, nav .nav-btn, #mobile-menu .nav-btn, #header-search-btn')) continue;
+            if (i18nOrigTextMap.has(n) || /[А-Яа-яІіЇїЄєҐґ]/.test(n.nodeValue || '')) nodes.push(n);
           }
           for (const tn of nodes) {
+            if (!i18nOrigTextMap.has(tn)) i18nOrigTextMap.set(tn, tn.nodeValue);
+            const ukVal = i18nOrigTextMap.get(tn);
+            if (lang === 'ua') {
+              if (tn.nodeValue !== ukVal) tn.nodeValue = ukVal;
+              continue;
+            }
             const p = tn.parentElement;
-            let nextVal = translateUiPhrase(tn.nodeValue, lang);
-            if (nextVal === tn.nodeValue && p && p.closest('td, .ft-name, .ft-meta, .quick-chip, #search-results a, #family-results a')) {
-              const core = tn.nodeValue.trim();
-              const lead = tn.nodeValue.match(/^\s*/)[0];
-              const trail = tn.nodeValue.match(/\s*$/)[0];
+            let nextVal = translateUiPhrase(ukVal, lang);
+            if (nextVal === ukVal && p && p.closest('td, .ft-name, .ft-meta, .quick-chip, #search-results a, #family-results a')) {
+              const core = ukVal.trim();
+              const lead = ukVal.match(/^\s*/)[0];
+              const trail = ukVal.match(/\s*$/)[0];
               const m3 = core.match(/^([А-ЯІЇЄҐ][а-яіїєґ'’\-]+)\s+([А-ЯІЇЄҐ][а-яіїєґ'’\-]+)\s+([А-ЯІЇЄҐ][а-яіїєґ'’]+(?:ович|евич|йович|ївич|івна|ївна|овна|евна))$/);
               if (m3) {
                 const father = fatherNameFromPatronymic(m3[3]);

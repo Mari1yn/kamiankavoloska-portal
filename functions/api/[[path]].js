@@ -2796,11 +2796,12 @@ export async function onRequest(context) {
         description: item.description || '',
         content: String(item.content || '').slice(0, 12000)
       });
-      const res = await callGeminiApi(env, { systemPrompt, userPrompt, jsonMode: true, maxTokens: 3200, temperature: 0.15 });
+      const res = await callGeminiApi(env, { systemPrompt, userPrompt, jsonMode: true, maxTokens: 4096, temperature: 0.15 });
       if (!res || !res.text) return jsonNoCache({ error: 'AI translation unavailable' }, 502);
       let parsed;
       try {
-        parsed = JSON.parse(res.text);
+        const cleanJson = String(res.text || '').replace(/^\s*```(?:json)?\s*/i, '').replace(/\s*```\s*$/, '').trim();
+        parsed = JSON.parse(cleanJson);
       } catch (_) {
         return jsonNoCache({ error: 'AI returned invalid JSON' }, 502);
       }
