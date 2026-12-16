@@ -1260,6 +1260,19 @@
         const r = await apiGet(`search?${qs.toString()}`);
         if (mySeq !== reqSeq) return;
         const c = r.counts || { births: r.births.length, marriages: r.marriages.length, deaths: r.deaths.length, graves: r.graves.length };
+        const sLang = state.lang || 'ua';
+        const sN = v => sLang === 'ua' ? (v || '') : translitCyr(v || '', sLang, 'name');
+        const sS = v => sLang === 'ua' ? (v || '') : translitCyr(v || '', sLang, 'surname');
+        const sV = v => sLang === 'ua' ? (v || '') : translitCyr(v || '', sLang, 'village');
+        const sShown = sLang === 'pl' ? 'pokazano' : (sLang === 'en' ? 'showing' : 'показано');
+        const sBirthsHdr = sLang === 'pl' ? 'Urodzenia' : (sLang === 'en' ? 'Births' : 'Народження');
+        const sMarHdr = sLang === 'pl' ? 'Małżeństwa' : (sLang === 'en' ? 'Marriages' : 'Шлюби');
+        const sDeathHdr = sLang === 'pl' ? 'Zgony' : (sLang === 'en' ? 'Deaths' : 'Смерті');
+        const sGraveHdr = sLang === 'pl' ? 'Nagrobki' : (sLang === 'en' ? 'Gravestones' : "Пам'ятники");
+        const sHousePref = sLang === 'pl' ? ', dom nr ' : (sLang === 'en' ? ', house #' : ', буд. №');
+        const sParentsLbl = sLang === 'pl' ? 'rodzice:' : (sLang === 'en' ? 'parents:' : 'батьки:');
+        const sAnd = sLang === 'pl' ? 'i' : (sLang === 'en' ? 'and' : 'і');
+        const sAgeLbl = sLang === 'pl' ? 'wiek' : (sLang === 'en' ? 'age' : 'вік');
         mount.innerHTML = `
           ${renderExpandedBanner(r.expanded)}
           <div class="flex flex-wrap gap-2 text-xs text-muted px-1">
@@ -1271,13 +1284,13 @@
           </div>
 
           <section class="bg-white rounded-2xl border border-borderwarm p-5 shadow-sm">
-            <h2 class="text-sm font-bold uppercase tracking-wider text-sage mb-3">Народження (${fmtNum(c.births)}${c.births > r.births.length ? `, показано ${r.births.length}` : ''})</h2>
+            <h2 class="text-sm font-bold uppercase tracking-wider text-sage mb-3">${sBirthsHdr} (${fmtNum(c.births)}${c.births > r.births.length ? `, ${sShown} ${r.births.length}` : ''})</h2>
             <div class="divide-y divide-borderwarm/70">
               ${r.births.map(b => `
                 <button type="button" data-open-person="${esc(b.id)}" class="open-person-btn w-full text-left py-2.5 px-2 hover:bg-parchment rounded-lg flex flex-wrap justify-between gap-2">
                   <div>
-                    <p class="text-sm font-semibold text-ink">${esc(b.name)} ${esc(b.surname)} <span class="text-xs font-normal text-muted">· ${esc(b.birth_date || b.year || '?')}</span></p>
-                    <p class="text-xs text-muted">${esc(b.village || '—')}${b.house ? `, буд. №${esc(b.house)}` : ''} · батьки: ${esc(b.father_name || '—')} і ${esc(b.mother_name || '—')} ${b.mother_maiden ? `(${esc(b.mother_maiden)})` : ''}</p>
+                    <p class="text-sm font-semibold text-ink">${esc(sN(b.name))} ${esc(sS(b.surname))} <span class="text-xs font-normal text-muted">· ${esc(b.birth_date || b.year || '?')}</span></p>
+                    <p class="text-xs text-muted">${esc(sV(b.village) || '—')}${b.house ? `${sHousePref}${esc(b.house)}` : ''} · ${sParentsLbl} ${esc(sN(b.father_name) || '—')} ${sAnd} ${esc(sN(b.mother_name) || '—')} ${b.mother_maiden ? `(${esc(sS(b.mother_maiden))})` : ''}</p>
                   </div>
                   <div class="flex items-center gap-1.5">
                     ${b.marriage_ids ? '<span class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-burgundyLight text-burgundy">Шлюб</span>' : ''}
@@ -1292,34 +1305,34 @@
 
           <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
             <section class="bg-white rounded-2xl border border-borderwarm p-5 shadow-sm">
-              <h2 class="text-sm font-bold uppercase tracking-wider text-burgundy mb-3">Шлюби (${fmtNum(c.marriages)})</h2>
+              <h2 class="text-sm font-bold uppercase tracking-wider text-burgundy mb-3">${sMarHdr} (${fmtNum(c.marriages)})</h2>
               <div class="divide-y divide-borderwarm/70">
                 ${r.marriages.map(m => `
                   <button type="button" data-open-marriage="${esc(m.id)}" class="open-marriage-btn w-full text-left py-2 hover:bg-parchment rounded px-1">
-                    <p class="text-sm font-semibold">${esc(m.groom_name)} ${esc(m.groom_surname)} + ${esc(m.bride_name)} ${esc(m.bride_surname)}</p>
-                    <p class="text-xs text-muted">${esc(m.marriage_date || m.year)} · ${esc(m.groom_village || m.bride_village || '—')}${m.groom_age || m.bride_age ? ` · вік ${esc(m.groom_age || '?')}/${esc(m.bride_age || '?')}` : ''}</p>
+                    <p class="text-sm font-semibold">${esc(sN(m.groom_name))} ${esc(sS(m.groom_surname))} + ${esc(sN(m.bride_name))} ${esc(sS(m.bride_surname))}</p>
+                    <p class="text-xs text-muted">${esc(m.marriage_date || m.year)} · ${esc(sV(m.groom_village || m.bride_village) || '—')}${m.groom_age || m.bride_age ? ` · ${sAgeLbl} ${esc(m.groom_age || '?')}/${esc(m.bride_age || '?')}` : ''}</p>
                   </button>
                 `).join('') || '<p class="text-sm text-muted">Немає збігів.</p>'}
               </div>
             </section>
             <section class="bg-white rounded-2xl border border-borderwarm p-5 shadow-sm">
-              <h2 class="text-sm font-bold uppercase tracking-wider text-ink mb-3">Смерті (${fmtNum(c.deaths)})</h2>
+              <h2 class="text-sm font-bold uppercase tracking-wider text-ink mb-3">${sDeathHdr} (${fmtNum(c.deaths)})</h2>
               <div class="divide-y divide-borderwarm/70">
                 ${r.deaths.map(d => `
                   <button type="button" data-open-death="${esc(d.id)}" class="open-death-btn w-full text-left py-2 hover:bg-parchment rounded px-1">
-                    <p class="text-sm font-semibold">${esc(d.name)} ${esc(d.surname)}</p>
-                    <p class="text-xs text-muted">${esc(d.death_date || d.year)} · ${esc(d.village || '—')} ${d.age ? `· ${esc(d.age)}` : ''}</p>
+                    <p class="text-sm font-semibold">${esc(sN(d.name))} ${esc(sS(d.surname))}</p>
+                    <p class="text-xs text-muted">${esc(d.death_date || d.year)} · ${esc(sV(d.village) || '—')} ${d.age ? `· ${esc(d.age)}` : ''}</p>
                   </button>
                 `).join('') || '<p class="text-sm text-muted">Немає збігів.</p>'}
               </div>
             </section>
             <section class="bg-white rounded-2xl border border-borderwarm p-5 shadow-sm">
-              <h2 class="text-sm font-bold uppercase tracking-wider text-ochre mb-3">Пам'ятники (${fmtNum(c.graves)})</h2>
+              <h2 class="text-sm font-bold uppercase tracking-wider text-ochre mb-3">${sGraveHdr} (${fmtNum(c.graves)})</h2>
               <div class="divide-y divide-borderwarm/70">
                 ${r.graves.map(g => `
                   <button type="button" data-open-grave="${esc(g.row_id)}" class="open-grave-btn w-full text-left py-2 hover:bg-parchment rounded px-1">
-                    <p class="text-sm font-semibold">${esc(g.surname)} ${esc(g.name)} ${esc(g.patronymic || '')}</p>
-                    <p class="text-xs text-muted">${esc(g.cemetery || '—')} · ${esc(g.birth_date || '?')}–${esc(g.death_date || '?')}</p>
+                    <p class="text-sm font-semibold">${esc(sS(g.surname))} ${esc(sN(g.name))} ${esc(sN(g.patronymic || ''))}</p>
+                    <p class="text-xs text-muted">${esc(sV(g.cemetery) || '—')} · ${esc(g.birth_date || '?')}–${esc(g.death_date || '?')}</p>
                   </button>
                 `).join('') || '<p class="text-sm text-muted">Немає збігів.</p>'}
               </div>
@@ -1327,6 +1340,7 @@
           </div>
         `;
         bindResultClicks(mount);
+        applyStaticI18n(mount);
       } catch (err) {
         if (mySeq !== reqSeq) return;
         mount.innerHTML = `<div class="bg-white rounded-2xl border border-burgundy/30 p-6 text-sm text-burgundy">${esc(err.message)}</div>`;
@@ -1461,15 +1475,28 @@
       });
 
       try {
-        const fSummary = [...f.hSurname, ...f.hName, ...f.wSurname, ...f.wName].filter(Boolean).join(' + ').trim();
+        const f = state.family || {};
+        const fSummary = [...(f.hSurname || []), ...(f.hName || []), ...(f.wSurname || []), ...(f.wName || [])].filter(Boolean).join(' + ').trim();
         if (fSummary) trackEvent('family_search', { page: 'family', queryText: fSummary });
         const r = await apiGet(`family-search?${qs.toString()}`);
         if (mySeq !== reqSeq) return;
+        const fLang = state.lang || 'ua';
+        const fN = v => fLang === 'ua' ? (v || '') : translitCyr(v || '', fLang, 'name');
+        const fS = v => fLang === 'ua' ? (v || '') : translitCyr(v || '', fLang, 'surname');
+        const fV = v => fLang === 'ua' ? (v || '') : translitCyr(v || '', fLang, 'village');
+        const fHousePref = fLang === 'pl' ? ', dom nr ' : (fLang === 'en' ? ', house #' : ', буд. №');
+        const fAnd = fLang === 'pl' ? 'i' : (fLang === 'en' ? 'and' : 'і');
+        const fParents = fLang === 'pl' ? 'rodzice:' : (fLang === 'en' ? 'parents:' : 'батьки:');
+        const fFather = fLang === 'pl' ? 'ojciec:' : (fLang === 'en' ? 'father:' : 'батько:');
+        const fMother = fLang === 'pl' ? 'matka:' : (fLang === 'en' ? 'mother:' : 'мати:');
+        const fGp = fLang === 'pl' ? 'dziadkowie:' : (fLang === 'en' ? 'grandparents:' : 'дід/баба:');
+        const fBook = fLang === 'pl' ? 'Ks.' : (fLang === 'en' ? 'Book' : 'Кн.');
+        const fCode = fLang === 'pl' ? 'Kod' : (fLang === 'en' ? 'ID' : 'Код');
         const renderBirthList = (list, subtitleFn) => list.map(b => `
           <button type="button" data-open-person="${esc(b.id)}" class="open-person-btn w-full text-left py-2.5 px-2 hover:bg-parchment rounded-lg flex flex-wrap justify-between gap-2">
             <div>
-              <p class="text-sm font-semibold text-ink">${esc(b.name)} ${esc(b.surname)} <span class="text-xs font-normal text-muted">· ${esc(b.birth_date || b.year || '?')}</span></p>
-              <p class="text-xs text-muted">${esc(b.village || '—')}${b.house ? `, буд. №${esc(b.house)}` : ''} · ${subtitleFn(b)}</p>
+              <p class="text-sm font-semibold text-ink">${esc(fN(b.name))} ${esc(fS(b.surname))} <span class="text-xs font-normal text-muted">· ${esc(b.birth_date || b.year || '?')}</span></p>
+              <p class="text-xs text-muted">${esc(fV(b.village) || '—')}${b.house ? `${fHousePref}${esc(b.house)}` : ''} · ${subtitleFn(b)}</p>
             </div>
             <span class="text-xs font-mono text-muted">#${esc(b.id)}</span>
           </button>
@@ -1478,43 +1505,44 @@
         mount.innerHTML = `
           ${renderExpandedBanner(r.expanded)}
           <section class="bg-white rounded-2xl border border-borderwarm p-5 shadow-sm">
-            <h2 class="text-sm font-bold uppercase tracking-wider text-burgundy mb-3">1. Шлюб цієї пари (${r.marriages.length})</h2>
+            <h2 class="text-sm font-bold uppercase tracking-wider text-burgundy mb-3">${fLang === 'pl' ? '1. Ślub tej pary' : (fLang === 'en' ? '1. Marriage of this couple' : '1. Шлюб цієї пари')} (${r.marriages.length})</h2>
             <div class="divide-y divide-borderwarm/70">
               ${r.marriages.map(m => `
                 <button type="button" data-open-marriage="${esc(m.id)}" class="open-marriage-btn w-full text-left py-2.5 px-2 hover:bg-parchment rounded-lg flex flex-wrap justify-between gap-2">
                   <div>
-                    <p class="text-sm font-semibold text-ink">${esc(m.groom_name)} ${esc(m.groom_surname)} + ${esc(m.bride_name)} ${esc(m.bride_surname)}</p>
-                    <p class="text-xs text-muted">${esc(m.marriage_date || m.year)} · ${esc(m.groom_village || m.bride_village || '—')} · Кн. ${esc(m.book || '—')}</p>
+                    <p class="text-sm font-semibold text-ink">${esc(fN(m.groom_name))} ${esc(fS(m.groom_surname))} + ${esc(fN(m.bride_name))} ${esc(fS(m.bride_surname))}</p>
+                    <p class="text-xs text-muted">${esc(m.marriage_date || m.year)} · ${esc(fV(m.groom_village || m.bride_village) || '—')} · ${fBook} ${esc(m.book || '—')}</p>
                   </div>
-                  <span class="text-xs font-mono text-muted">Код ${esc(m.id)}</span>
+                  <span class="text-xs font-mono text-muted">${fCode} ${esc(m.id)}</span>
                 </button>
               `).join('') || '<p class="text-sm text-muted">Запис про шлюб не знайдено.</p>'}
             </div>
           </section>
 
           <section class="bg-white rounded-2xl border border-borderwarm p-5 shadow-sm">
-            <h2 class="text-sm font-bold uppercase tracking-wider text-sage mb-3">2. Діти пари — згадані як батьки (${r.asParents.length})</h2>
+            <h2 class="text-sm font-bold uppercase tracking-wider text-sage mb-3">${fLang === 'pl' ? '2. Dzieci pary — wymienieni jako rodzice' : (fLang === 'en' ? '2. Children — listed as parents' : '2. Діти пари — згадані як батьки')} (${r.asParents.length})</h2>
             <div class="divide-y divide-borderwarm/70">
-              ${renderBirthList(r.asParents, b => `батьки: ${esc(b.father_name || '—')} і ${esc(b.mother_name || '—')} ${b.mother_maiden ? `(${esc(b.mother_maiden)})` : ''}`)}
+              ${renderBirthList(r.asParents, b => `${fParents} ${esc(fN(b.father_name) || '—')} ${fAnd} ${esc(fN(b.mother_name) || '—')} ${b.mother_maiden ? `(${esc(fS(b.mother_maiden))})` : ''}`)}
             </div>
           </section>
 
           <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
             <section class="bg-white rounded-2xl border border-borderwarm p-5 shadow-sm">
-              <h2 class="text-sm font-bold uppercase tracking-wider text-ochre mb-3">3. Онуки по синах — як дід і баба по батьку (${r.asPaternalGrandparents.length})</h2>
+              <h2 class="text-sm font-bold uppercase tracking-wider text-ochre mb-3">${fLang === 'pl' ? '3. Wnuki po synach — dziadkowie ze strony ojca' : (fLang === 'en' ? '3. Grandchildren via sons — paternal grandparents' : '3. Онуки по синах — як дід і баба по батьку')} (${r.asPaternalGrandparents.length})</h2>
               <div class="divide-y divide-borderwarm/70">
-                ${renderBirthList(r.asPaternalGrandparents, b => `батько: ${esc(b.father_name || '—')} · дід/баба: ${esc(b.ff_name || '—')} і ${esc(b.fm_name || '—')} ${b.fm_maiden ? `(${esc(b.fm_maiden)})` : ''}`)}
+                ${renderBirthList(r.asPaternalGrandparents, b => `${fFather} ${esc(fN(b.father_name) || '—')} · ${fGp} ${esc(fN(b.ff_name) || '—')} ${fAnd} ${esc(fN(b.fm_name) || '—')} ${b.fm_maiden ? `(${esc(fS(b.fm_maiden))})` : ''}`)}
               </div>
             </section>
             <section class="bg-white rounded-2xl border border-borderwarm p-5 shadow-sm">
-              <h2 class="text-sm font-bold uppercase tracking-wider text-ochre mb-3">4. Онуки по дочках — як дід і баба по матері (${r.asMaternalGrandparents.length})</h2>
+              <h2 class="text-sm font-bold uppercase tracking-wider text-ochre mb-3">${fLang === 'pl' ? '4. Wnuki po córkach — dziadkowie ze strony matki' : (fLang === 'en' ? '4. Grandchildren via daughters — maternal grandparents' : '4. Онуки по дочках — як дід і баба по матері')} (${r.asMaternalGrandparents.length})</h2>
               <div class="divide-y divide-borderwarm/70">
-                ${renderBirthList(r.asMaternalGrandparents, b => `мати: ${esc(b.mother_name || '—')} (${esc(b.mother_maiden || '—')}) · дід/баба: ${esc(b.mf_name || '—')} і ${esc(b.mm_name || '—')} ${b.mm_maiden ? `(${esc(b.mm_maiden)})` : ''}`)}
+                ${renderBirthList(r.asMaternalGrandparents, b => `${fMother} ${esc(fN(b.mother_name) || '—')} (${esc(fS(b.mother_maiden) || '—')}) · ${fGp} ${esc(fN(b.mf_name) || '—')} ${fAnd} ${esc(fN(b.mm_name) || '—')} ${b.mm_maiden ? `(${esc(fS(b.mm_maiden))})` : ''}`)}
               </div>
             </section>
           </div>
         `;
         bindResultClicks(mount);
+        applyStaticI18n(mount);
       } catch (err) {
         if (mySeq !== reqSeq) return;
         mount.innerHTML = `<div class="bg-white rounded-2xl border border-burgundy/30 p-6 text-sm text-burgundy">${esc(err.message)}</div>`;
@@ -1753,43 +1781,49 @@
         if (totalLine) totalLine.innerHTML = `Знайдено записів: <strong>${fmtNum(data.total)}</strong>`;
         const totalPages = Math.max(1, Math.ceil(data.total / data.pageSize));
 
+        const rLang = state.lang || 'ua';
+        const rN = v => rLang === 'ua' ? (v || '') : translitCyr(v || '', rLang, 'name');
+        const rS = v => rLang === 'ua' ? (v || '') : translitCyr(v || '', rLang, 'surname');
+        const rV = v => rLang === 'ua' ? (v || '') : translitCyr(v || '', rLang, 'village');
+        const rNo = rLang === 'pl' ? ', nr ' : (rLang === 'en' ? ', #' : ', №');
+        const rCode = rLang === 'pl' ? 'Kod' : (rLang === 'en' ? 'ID' : 'Код');
         let head = '', rows = '';
         if (type === 'births') {
           head = '<tr><th class="px-4 py-3 text-left">Особа</th><th class="px-4 py-3 text-left">Дата</th><th class="px-4 py-3 text-left">Село / буд.</th><th class="px-4 py-3 text-left hidden md:table-cell">Батьки</th><th class="px-4 py-3 text-left">Зв\'язки</th></tr>';
           rows = data.items.map(r => `
             <tr data-open-person="${esc(r.id)}" class="open-person-btn cursor-pointer hover:bg-parchment">
-              <td class="px-4 py-3 font-semibold">${esc(r.name)} ${esc(r.surname)} <span class="block text-[11px] font-mono text-muted font-normal">Код ${esc(r.id)}</span></td>
+              <td class="px-4 py-3 font-semibold">${esc(rN(r.name))} ${esc(rS(r.surname))} <span class="block text-[11px] font-mono text-muted font-normal">${rCode} ${esc(r.id)}</span></td>
               <td class="px-4 py-3 whitespace-nowrap">${esc(r.birth_date || r.year || '—')}</td>
-              <td class="px-4 py-3">${esc(r.village || '—')}${r.house ? `, №${esc(r.house)}` : ''}</td>
-              <td class="px-4 py-3 text-xs text-muted hidden md:table-cell">${esc(r.father_name || '—')} / ${esc(r.mother_name || '—')} ${r.mother_maiden ? `(${esc(r.mother_maiden)})` : ''}</td>
+              <td class="px-4 py-3">${esc(rV(r.village) || '—')}${r.house ? `${rNo}${esc(r.house)}` : ''}</td>
+              <td class="px-4 py-3 text-xs text-muted hidden md:table-cell">${esc(rN(r.father_name) || '—')} / ${esc(rN(r.mother_name) || '—')} ${r.mother_maiden ? `(${esc(rS(r.mother_maiden))})` : ''}</td>
               <td class="px-4 py-3"><div class="flex flex-wrap items-center gap-1">${r.marriage_ids ? '<span class="px-2 py-0.5 rounded text-[11px] font-semibold bg-burgundyLight text-burgundy">Шлюб</span>' : ''}${r.death_ids ? '<span class="px-2 py-0.5 rounded text-[11px] font-semibold bg-ivory text-ink">Смерть</span>' : ''}${r.grave_ids ? '<span class="px-2 py-0.5 rounded text-[11px] font-semibold bg-ochreLight text-ochre">Фото</span>' : ''}<button type="button" data-ev-type="birth" data-ev-id="${esc(r.id)}" class="open-event-btn ml-auto px-2 py-0.5 rounded-lg border border-borderwarm bg-white text-[11px] font-semibold text-sage hover:border-sage hover:bg-sageLight/50 transition-colors" title="Відкрити повну картку події народження">Подія →</button></div></td>
             </tr>`).join('');
         } else if (type === 'marriages') {
           head = '<tr><th class="px-4 py-3 text-left">Наречений</th><th class="px-4 py-3 text-left">Наречена</th><th class="px-4 py-3 text-left">Дата</th><th class="px-4 py-3 text-left hidden md:table-cell">Село / Книга</th><th class="px-4 py-3 text-left">Картки</th></tr>';
           rows = data.items.map(r => `
             <tr data-open-marriage="${esc(r.id)}" class="open-marriage-btn cursor-pointer hover:bg-parchment">
-              <td class="px-4 py-3 font-semibold">${esc(r.groom_name)} ${esc(r.groom_surname)}</td>
-              <td class="px-4 py-3 font-semibold">${esc(r.bride_name)} ${esc(r.bride_surname)}</td>
+              <td class="px-4 py-3 font-semibold">${esc(rN(r.groom_name))} ${esc(rS(r.groom_surname))}</td>
+              <td class="px-4 py-3 font-semibold">${esc(rN(r.bride_name))} ${esc(rS(r.bride_surname))}</td>
               <td class="px-4 py-3 whitespace-nowrap">${esc(r.marriage_date || r.year || '—')}</td>
-              <td class="px-4 py-3 text-xs text-muted hidden md:table-cell">${esc(r.groom_village || r.bride_village || '—')} · ${esc(r.book || '—')}</td>
+              <td class="px-4 py-3 text-xs text-muted hidden md:table-cell">${esc(rV(r.groom_village || r.bride_village) || '—')} · ${esc(r.book || '—')}</td>
               <td class="px-4 py-3"><div class="flex flex-wrap items-center gap-1">${r.groom_birth_id ? '<span class="px-2 py-0.5 rounded text-[11px] font-semibold bg-sageLight text-sage">Нар.(ч)</span>' : ''}${r.bride_birth_id ? '<span class="px-2 py-0.5 rounded text-[11px] font-semibold bg-sageLight text-sage">Нар.(др)</span>' : ''}<button type="button" data-ev-type="marriage" data-ev-id="${esc(r.id)}" class="open-event-btn ml-auto px-2 py-0.5 rounded-lg border border-borderwarm bg-white text-[11px] font-semibold text-burgundy hover:border-burgundy hover:bg-burgundyLight/50 transition-colors" title="Відкрити повну картку події шлюбу">Подія →</button></div></td>
             </tr>`).join('');
         } else if (type === 'deaths') {
           head = '<tr><th class="px-4 py-3 text-left">Особа</th><th class="px-4 py-3 text-left">Дата смерті</th><th class="px-4 py-3 text-left">Вік</th><th class="px-4 py-3 text-left hidden md:table-cell">Село</th><th class="px-4 py-3 text-left">Зв\'язок</th></tr>';
           rows = data.items.map(r => `
             <tr data-open-death="${esc(r.id)}" class="open-death-btn cursor-pointer hover:bg-parchment">
-              <td class="px-4 py-3 font-semibold">${esc(r.name)} ${esc(r.surname)}</td>
+              <td class="px-4 py-3 font-semibold">${esc(rN(r.name))} ${esc(rS(r.surname))}</td>
               <td class="px-4 py-3 whitespace-nowrap">${esc(r.death_date || r.year || '—')}</td>
               <td class="px-4 py-3">${esc(r.age || '—')}</td>
-              <td class="px-4 py-3 text-xs text-muted hidden md:table-cell">${esc(r.village || '—')}</td>
+              <td class="px-4 py-3 text-xs text-muted hidden md:table-cell">${esc(rV(r.village) || '—')}</td>
               <td class="px-4 py-3"><div class="flex flex-wrap items-center gap-1">${r.birth_ids ? `<span class="px-2 py-0.5 rounded text-[11px] font-semibold bg-sageLight text-sage">#${esc(splitIds(r.birth_ids)[0])}</span>` : ''}<button type="button" data-ev-type="death" data-ev-id="${esc(r.id)}" class="open-event-btn ml-auto px-2 py-0.5 rounded-lg border border-borderwarm bg-white text-[11px] font-semibold text-ink hover:border-burgundy hover:text-burgundy transition-colors" title="Відкрити повну картку події смерті">Подія →</button></div></td>
             </tr>`).join('');
         } else {
           head = '<tr><th class="px-4 py-3 text-left">Напис</th><th class="px-4 py-3 text-left">Цвинтар</th><th class="px-4 py-3 text-left">Дати</th><th class="px-4 py-3 text-left hidden md:table-cell">Файл</th><th class="px-4 py-3 text-left">Зв\'язок</th></tr>';
           rows = data.items.map(r => `
             <tr data-open-grave="${esc(r.row_id)}" class="open-grave-btn cursor-pointer hover:bg-parchment">
-              <td class="px-4 py-3 font-semibold">${esc(r.surname)} ${esc(r.name)} ${esc(r.patronymic || '')}</td>
-              <td class="px-4 py-3">${esc(r.cemetery || '—')}</td>
+              <td class="px-4 py-3 font-semibold">${esc(rS(r.surname))} ${esc(rN(r.name))} ${esc(rN(r.patronymic || ''))}</td>
+              <td class="px-4 py-3">${esc(rV(r.cemetery) || '—')}</td>
               <td class="px-4 py-3 whitespace-nowrap">${esc(r.birth_date || '?')} — ${esc(r.death_date || '?')}</td>
               <td class="px-4 py-3 text-xs font-mono text-muted hidden md:table-cell">${esc(r.photo_file || '—')}</td>
               <td class="px-4 py-3">${r.birth_ids ? `<span class="px-2 py-0.5 rounded text-[11px] font-semibold bg-sageLight text-sage">#${esc(splitIds(r.birth_ids)[0])}</span>` : '—'}</td>
@@ -2622,7 +2656,7 @@
             ${(data.nearbyHouses || []).length ? `
               <div class="flex flex-wrap items-center gap-1.5 text-xs">
                 <span class="text-muted font-medium">Сусідні номери:</span>
-                ${data.nearbyHouses.map(nh => `<a href="#/${houseHash(data.village, nh)}" class="px-2.5 py-1 rounded-lg bg-white border border-borderwarm hover:border-burgundy text-ink font-semibold transition-colors">№${esc(nh)}</a>`).join('')}
+                ${data.nearbyHouses.map(nh => `<a href="#/${houseHash(data.village, nh)}" class="px-2.5 py-1 rounded-lg bg-white border border-borderwarm hover:border-burgundy text-ink font-semibold transition-colors">${hLang === 'pl' ? 'nr ' : (hLang === 'en' ? '#' : '№')}${esc(nh)}</a>`).join('')}
               </div>
             ` : ''}
           </div>
