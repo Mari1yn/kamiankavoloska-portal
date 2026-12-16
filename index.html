@@ -624,7 +624,7 @@
         }).catch(() => {}));
       }
       if (!state.library.featured.length && !state.library.loaded) {
-        tasks.push(apiGet('library?featured=1&limit=6').then(r => {
+        tasks.push(apiGet('library?featured=1&limit=6' + (state.lang && state.lang !== 'ua' ? '&lang=' + state.lang : '')).then(r => {
           state.library.featured = r.items || [];
         }).catch(() => {}));
       }
@@ -690,11 +690,16 @@
       activeChart = new Chart(canvas.getContext('2d'), {
         type: 'bar',
         data: {
-          labels: decs.map(d => d.decade),
+          labels: decs.map(d => {
+            const s = String(d.decade || '');
+            if ((state.lang || 'ua') === 'en') return s.replace(/-ті$/i, 's');
+            if ((state.lang || 'ua') === 'pl') return s.replace(/-ті$/i, '.');
+            return s;
+          }),
           datasets: [
-            { label: 'Народження', data: decs.map(d => d.births), backgroundColor: '#2E6B52', borderRadius: 4 },
-            { label: 'Смерті', data: decs.map(d => d.deaths), backgroundColor: '#9A6F2B', borderRadius: 4 },
-            { label: 'Шлюби', data: decs.map(d => d.marriages), backgroundColor: '#8B3A3A', borderRadius: 4 }
+            { label: tUi('Народження'), data: decs.map(d => d.births), backgroundColor: '#2E6B52', borderRadius: 4 },
+            { label: tUi('Смерті'), data: decs.map(d => d.deaths), backgroundColor: '#9A6F2B', borderRadius: 4 },
+            { label: tUi('Шлюби'), data: decs.map(d => d.marriages), backgroundColor: '#8B3A3A', borderRadius: 4 }
           ]
         },
         options: {
@@ -939,9 +944,9 @@
                   <button type="button" data-open-person="${esc(b.id)}" class="open-person-btn text-left bg-white rounded-2xl border border-borderwarm p-4 shadow-sm card-hover flex flex-col justify-between gap-3">
                     <div>
                       <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-sageLight text-sage">4/4 джерел</span>
-                      <h3 class="font-serif text-lg font-bold text-ink mt-2">${esc(b.surname)} ${esc(b.name)}</h3>
+                      <h3 class="font-serif text-lg font-bold text-ink mt-2">${esc((state.lang && state.lang !== 'ua') ? `${translitCyr(b.surname, state.lang, 'surname')} ${translitCyr(b.name, state.lang, 'name')}` : `${b.surname} ${b.name}`)}</h3>
                       <p class="text-xs text-muted mt-1">${esc(b.birth_date || b.year)} — ${esc(b.death_date || '?')}</p>
-                      <p class="text-xs text-muted">${esc(b.village)}${b.house ? `, буд. №${esc(b.house)}` : ''}</p>
+                      <p class="text-xs text-muted">${esc((state.lang && state.lang !== 'ua') ? translitCyr(b.village, state.lang, 'village') : b.village)}${b.house ? `, ${(state.lang === 'pl' ? 'dom nr ' : (state.lang === 'en' ? 'house #' : 'буд. №'))}${esc(b.house)}` : ''}</p>
                     </div>
                     <span class="text-xs font-semibold text-burgundy">Відкрити картку →</span>
                   </button>
@@ -963,7 +968,7 @@
                   const pct = Math.max(6, Math.round((v.count / s.topVillages[0].count) * 100));
                   return `
                     <button type="button" data-vill="${esc(v.name)}" class="vill-jump-btn w-full text-left group">
-                      <div class="flex justify-between text-xs mb-1"><span class="font-semibold group-hover:text-burgundy">${esc(v.name)}</span><span class="font-mono text-muted">${fmtNum(v.count)}</span></div>
+                      <div class="flex justify-between text-xs mb-1"><span class="font-semibold group-hover:text-burgundy">${esc((state.lang && state.lang !== 'ua') ? translitCyr(v.name, state.lang, 'village') : v.name)}</span><span class="font-mono text-muted">${fmtNum(v.count)}</span></div>
                       <div class="h-1.5 rounded-full bg-ivory overflow-hidden"><div class="h-full bg-burgundy/80" style="width:${pct}%"></div></div>
                     </button>
                   `;
@@ -1202,7 +1207,7 @@
           <div class="bg-white rounded-2xl border border-borderwarm p-10 text-center space-y-2 shadow-sm">
             <i data-lucide="search" class="w-8 h-8 text-ochre/70 mx-auto"></i>
             <p class="font-serif text-lg font-bold text-ink">Введіть критерії пошуку</p>
-            <p class="text-xs text-muted max-w-md mx-auto">Вкажіть прізвище, ім’я, село, рік або скористайтеся рядком <strong>ШІ-пошуку людською мовою</strong> вище, щоб знайти записи в архіві.</p>
+            <p class="text-xs text-muted max-w-md mx-auto">${state.lang === 'pl' ? 'Wpisz nazwisko, imię, wieś, rok lub skorzystaj z pola <strong>wyszukiwania AI w języku naturalnym</strong> powyżej, aby znaleźć wpisy w archiwum.' : (state.lang === 'en' ? 'Enter a surname, first name, village, year, or use the <strong>natural-language AI search</strong> bar above to find records in the archive.' : 'Вкажіть прізвище, ім’я, село, рік або скористайтеся рядком <strong>ШІ-пошуку людською мовою</strong> вище, щоб знайти записи в архіві.')}</p>
           </div>
         `;
         lucide.createIcons();
@@ -1608,7 +1613,7 @@
                     <span class="text-muted">Рік:</span>
                     <input id="reg-yexact" type="number" value="${esc(f.yearExact)}" placeholder="1895" class="w-20 px-2 py-1 rounded-lg border border-borderwarm text-xs" />
                     <select id="reg-ytol" class="px-1.5 py-1 rounded-lg border border-borderwarm text-xs bg-white">
-                      ${[['0','±0'],['2','±2'],['5','±5'],['10','±10']].map(([v,l]) => `<option value="${v}" ${String(f.yearTol)===v?'selected':''}>${l} р.</option>`).join('')}
+                      ${[['0','±0'],['2','±2'],['5','±5'],['10','±10']].map(([v,l]) => `<option value="${v}" ${String(f.yearTol)===v?'selected':''}>${l} ${state.lang === 'pl' ? 'l.' : (state.lang === 'en' ? 'yrs' : 'р.')}</option>`).join('')}
                     </select>
                   </div>
                   <div class="inline-flex items-center gap-1 text-xs">
@@ -4076,13 +4081,13 @@
             <div class="bg-white rounded-2xl border border-borderwarm p-5 sm:p-6 shadow-sm">
               <h2 class="font-serif text-xl font-bold mb-4">Населені пункти</h2>
               <div class="space-y-2.5">
-                ${s.topVillages.map(v => `<button type="button" data-vill="${esc(v.name)}" class="vill-jump-btn w-full text-left flex justify-between text-sm py-1.5 border-b border-borderwarm/50 hover:text-burgundy"><span class="font-semibold">${esc(v.name)}</span><span class="font-mono text-muted">${fmtNum(v.count)}</span></button>`).join('')}
+                ${s.topVillages.map(v => `<button type="button" data-vill="${esc(v.name)}" class="vill-jump-btn w-full text-left flex justify-between text-sm py-1.5 border-b border-borderwarm/50 hover:text-burgundy"><span class="font-semibold">${esc((state.lang && state.lang !== 'ua') ? translitCyr(v.name, state.lang, 'village') : v.name)}</span><span class="font-mono text-muted">${fmtNum(v.count)}</span></button>`).join('')}
               </div>
             </div>
             <div class="space-y-5">
               <div class="bg-white rounded-2xl border border-borderwarm p-5 shadow-sm">
                 <h2 class="font-serif text-xl font-bold mb-3">Цвинтарі</h2>
-                <div class="grid grid-cols-2 gap-3">${s.cemeteries.map(c => `<button type="button" data-cem="${esc(c.name)}" class="cem-jump-btn text-left p-3.5 rounded-xl border border-borderwarm bg-parchment/60 card-hover"><p class="font-serif font-bold">${esc(c.name)}</p><p class="text-xs text-muted font-mono">${fmtNum(c.count)} фото</p></button>`).join('')}</div>
+                <div class="grid grid-cols-2 gap-3">${s.cemeteries.map(c => `<button type="button" data-cem="${esc(c.name)}" class="cem-jump-btn text-left p-3.5 rounded-xl border border-borderwarm bg-parchment/60 card-hover"><p class="font-serif font-bold">${esc((state.lang && state.lang !== 'ua') ? translitCyr(c.name, state.lang, 'village') : c.name)}</p><p class="text-xs text-muted font-mono">${fmtNum(c.count)} ${state.lang === 'pl' ? 'zdjęć' : (state.lang === 'en' ? 'photos' : 'фото')}</p></button>`).join('')}</div>
               </div>
               <div class="bg-white rounded-2xl border border-borderwarm p-5 shadow-sm">
                 <h2 class="font-serif text-xl font-bold mb-3">Найпоширеніші прізвища</h2>
@@ -5500,8 +5505,8 @@ ${_shareCtx.url}`;
                       <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold ${badgeCls}">${esc(catInfo.label)}</span>
                       <span class="text-[11px] font-mono text-muted">${esc(it.years || fmtLibDate(it.created_at))}</span>
                     </div>
-                    <h3 class="font-serif text-base font-bold text-ink leading-snug">${esc(it.title)}</h3>
-                    ${it.description ? `<p class="text-xs text-muted leading-relaxed line-clamp-3">${esc(it.description)}</p>` : ''}
+                    <h3 class="font-serif text-base font-bold text-ink leading-snug">${esc((state.lang && state.lang !== 'ua' && it.tr_title) ? it.tr_title : it.title)}</h3>
+                    ${(it.tr_description || it.description) ? `<p class="text-xs text-muted leading-relaxed line-clamp-3">${esc((state.lang && state.lang !== 'ua' && it.tr_description) ? it.tr_description : it.description)}</p>` : ''}
                   </div>
                   <div class="flex flex-wrap items-center gap-3 pt-2 border-t border-borderwarm/60">
                     ${it.has_content ? `<button type="button" data-lib-read="${it.id}" class="lib-read-btn inline-flex items-center gap-1 text-xs font-semibold text-burgundy hover:underline"><i data-lucide="book-open" class="w-3.5 h-3.5"></i>Читати →</button>` : ''}
@@ -5517,7 +5522,7 @@ ${_shareCtx.url}`;
 
     async function loadLibraryData() {
       try {
-        const res = await apiGet('library?limit=200');
+        const res = await apiGet('library?limit=200' + (state.lang && state.lang !== 'ua' ? '&lang=' + state.lang : ''));
         state.library.items = res.items || [];
         state.library.counts = res.counts || { all: state.library.items.length };
         state.library.featured = state.library.items.filter(it => it.is_featured === 1).sort((a, b) => b.id - a.id).slice(0, 6);
@@ -5551,7 +5556,7 @@ ${_shareCtx.url}`;
       let list = lib.items || [];
       if (lib.cat && lib.cat !== 'all') list = list.filter(it => it.category === lib.cat);
       if (q) {
-        list = list.filter(it => `${it.title} ${it.subtitle} ${it.years} ${it.description}`.toLowerCase().includes(q));
+        list = list.filter(it => `${it.title} ${it.subtitle} ${it.years} ${it.description} ${it.tr_title || ''} ${it.tr_subtitle || ''} ${it.tr_description || ''}`.toLowerCase().includes(q));
       }
 
       return `
@@ -5614,9 +5619,9 @@ ${_shareCtx.url}`;
                         </div>
                         ${it.years ? `<span class="text-[11px] font-mono text-muted">${esc(it.years)}</span>` : ''}
                       </div>
-                      <h2 class="font-serif text-lg font-bold text-ink leading-snug">${esc(it.title)}</h2>
-                      ${it.subtitle ? `<p class="text-xs font-medium text-burgundy/90">${esc(it.subtitle)}</p>` : ''}
-                      ${it.description ? `<p class="text-xs text-muted leading-relaxed">${esc(it.description)}</p>` : ''}
+                      <h2 class="font-serif text-lg font-bold text-ink leading-snug">${esc((state.lang && state.lang !== 'ua' && it.tr_title) ? it.tr_title : it.title)}</h2>
+                      ${(it.tr_subtitle || it.subtitle) ? `<p class="text-xs font-medium text-burgundy/90">${esc((state.lang && state.lang !== 'ua' && it.tr_subtitle) ? it.tr_subtitle : it.subtitle)}</p>` : ''}
+                      ${(it.tr_description || it.description) ? `<p class="text-xs text-muted leading-relaxed">${esc((state.lang && state.lang !== 'ua' && it.tr_description) ? it.tr_description : it.description)}</p>` : ''}
                     </div>
                     <div class="pt-3 border-t border-borderwarm/70 flex flex-wrap items-center justify-between gap-2">
                       <div class="flex flex-wrap items-center gap-1.5">
@@ -5655,27 +5660,37 @@ ${_shareCtx.url}`;
       modal.classList.remove('hidden');
       modal.classList.add('flex');
       try {
-        const res = await apiGet(`library/${id}`);
+        const curLang = state.lang || 'ua';
+        const res = await apiGet(`library/${id}${curLang !== 'ua' ? `?lang=${curLang}` : ''}`);
         const it = res.item;
         const catInfo = LIB_CAT_MAP[it.category] || { label: it.category };
-        titleEl.textContent = it.title;
-        const paras = String(it.content || it.description || '').split(/\n{2,}/).map(p => `<p class="text-sm text-ink leading-relaxed whitespace-pre-line">${esc(p.trim())}</p>`).join('');
+        let libTranslated = (curLang !== 'ua' && res.cached_translation) ? res.cached_translation : null;
+        let showingTr = !!libTranslated;
+        const fmtParas = (txt) => String(txt || '').split(/\n{2,}/).map(p => `<p class="text-sm text-ink leading-relaxed whitespace-pre-line">${esc(p.trim())}</p>`).join('');
+        const paras = fmtParas(it.content || it.description || '');
+        const initTitle = showingTr ? (libTranslated.title || it.title) : it.title;
+        const initSub = showingTr ? (libTranslated.subtitle || it.subtitle) : it.subtitle;
+        const initParas = showingTr ? fmtParas(libTranslated.content || libTranslated.description || '') : paras;
+        const initBtnLabel = showingTr
+          ? (curLang === 'pl' ? 'Pokaż oryginał (UA)' : 'Show original (UA)')
+          : (curLang === 'pl' ? 'Przetłumacz przez AI (PL)' : 'Translate with AI (EN)');
+        titleEl.textContent = initTitle;
         bodyEl.innerHTML = `
           <div class="space-y-4">
             <div class="flex flex-wrap items-center gap-2 text-xs">
               <span class="px-2.5 py-0.5 rounded-full font-semibold ${LIB_CAT_BADGE[it.category] || 'bg-ivory text-ink'}">${esc(catInfo.label)}</span>
               ${it.years ? `<span class="font-mono text-muted">${esc(it.years)}</span>` : ''}
-              ${it.subtitle ? `<span id="lib-modal-subtitle" class="text-muted">· ${esc(it.subtitle)}</span>` : ''}
+              ${initSub ? `<span id="lib-modal-subtitle" class="text-muted">· ${esc(initSub)}</span>` : ''}
               <span class="text-muted ml-auto">Додано: ${esc(fmtLibDate(it.created_at))}</span>
             </div>
             <div id="lib-modal-content-box" class="space-y-3 bg-parchment/50 border border-borderwarm rounded-2xl p-5">
-              ${paras || '<p class="text-sm text-muted">Текст відсутній.</p>'}
+              ${initParas || '<p class="text-sm text-muted">Текст відсутній.</p>'}
             </div>
             <div class="flex flex-wrap items-center justify-between gap-2 pt-2">
               <div>
-                ${(state.lang && state.lang !== 'ua') ? `
+                ${(curLang !== 'ua') ? `
                   <button type="button" id="lib-modal-ai-tr-btn" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sageLight border border-sage/30 text-sage text-xs font-semibold hover:bg-sage hover:text-white transition-colors">
-                    <i data-lucide="languages" class="w-3.5 h-3.5"></i><span>${state.lang === 'pl' ? 'Przetłumacz przez AI (PL)' : 'Translate with AI (EN)'}</span>
+                    <i data-lucide="languages" class="w-3.5 h-3.5"></i><span>${initBtnLabel}</span>
                   </button>
                 ` : ''}
               </div>
@@ -5695,8 +5710,26 @@ ${_shareCtx.url}`;
         document.getElementById('lib-modal-share-btn')?.addEventListener('click', () => {
           openShareModal(buildLibraryShareCtx(it));
         });
-        let libTranslated = null;
-        let showingTr = false;
+        const syncLibCardTranslation = (tr) => {
+          if (!tr) return;
+          for (const arr of [state.library.items || [], state.library.featured || []]) {
+            const found = arr.find(x => Number(x.id) === Number(it.id));
+            if (found) {
+              found.has_tr = true;
+              found.tr_title = tr.title || found.title;
+              found.tr_subtitle = tr.subtitle || found.subtitle;
+              found.tr_description = tr.description || found.description;
+            }
+          }
+          if (state.route === 'library') {
+            document.getElementById('app-root').innerHTML = renderLibraryPage();
+            bindLibraryEvents();
+            lucide.createIcons();
+            applyStaticI18n();
+          } else if (state.route === 'home') {
+            renderRouteShell();
+          }
+        };
         document.getElementById('lib-modal-ai-tr-btn')?.addEventListener('click', async (ev) => {
           const btn = ev.currentTarget;
           const lblSpan = btn.querySelector('span') || btn;
@@ -5715,8 +5748,7 @@ ${_shareCtx.url}`;
               showingTr = true;
               titleEl.textContent = libTranslated.title || it.title;
               if (subEl && (libTranslated.subtitle || it.subtitle)) subEl.textContent = '· ' + (libTranslated.subtitle || it.subtitle);
-              const tp = String(libTranslated.content || libTranslated.description || '').split(/\n{2,}/).map(p => `<p class="text-sm text-ink leading-relaxed whitespace-pre-line">${esc(p.trim())}</p>`).join('');
-              if (contentBox) contentBox.innerHTML = tp;
+              if (contentBox) contentBox.innerHTML = fmtParas(libTranslated.content || libTranslated.description || '');
               lblSpan.textContent = state.lang === 'pl' ? 'Pokaż oryginał (UA)' : 'Show original (UA)';
               return;
             }
@@ -5728,9 +5760,9 @@ ${_shareCtx.url}`;
             showingTr = true;
             titleEl.textContent = libTranslated.title || it.title;
             if (subEl && (libTranslated.subtitle || it.subtitle)) subEl.textContent = '· ' + (libTranslated.subtitle || it.subtitle);
-            const tp = String(libTranslated.content || libTranslated.description || '').split(/\n{2,}/).map(p => `<p class="text-sm text-ink leading-relaxed whitespace-pre-line">${esc(p.trim())}</p>`).join('');
-            if (contentBox) contentBox.innerHTML = tp;
+            if (contentBox) contentBox.innerHTML = fmtParas(libTranslated.content || libTranslated.description || '');
             lblSpan.textContent = state.lang === 'pl' ? 'Pokaż oryginał (UA)' : 'Show original (UA)';
+            syncLibCardTranslation(libTranslated);
             showToast(trRes.cached ? (state.lang === 'pl' ? 'Załadowano z pamięci podręcznej AI' : 'Loaded from AI cache') : (state.lang === 'pl' ? 'Przetłumaczono przez AI' : 'Translated with AI'));
           } catch (e) {
             lblSpan.textContent = state.lang === 'pl' ? 'Błąd tłumaczenia AI' : 'AI translation error';
@@ -9376,6 +9408,20 @@ ${_shareCtx.url}`;
         "Кам'янка Волоська": "Kamianka Voloska",
         "Кам’янка Волоська": "Kamianka Voloska",
         "Панель адміністратора": "Admin Panel",
+        "Реєстр народжень": "Births Registry",
+        "Реєстр шлюбів": "Marriages Registry",
+        "Реєстр смертей": "Deaths Registry",
+        "Рік:": "Year:",
+        "або": "or",
+        "Накладайте карти 1779–1935 рр. та кадастрові паї поверх супутника з регулюванням прозорості.": "Overlay 1779–1935 historical maps and cadastral parcels onto satellite imagery with adjustable opacity.",
+        "Історичний шар": "Historical Layer",
+        "Показувати маркери присілків": "Show hamlet markers",
+        "Фон Міга (1779–1783)": "Von Mieg (1779–1783)",
+        "Кадастр Старого Села (1844, паї)": "Stare Selo Cadastre (1844, parcels)",
+        "Австрійська (1861–1864)": "Austrian Survey (1861–1864)",
+        "Польська WIG (1935)": "Polish WIG (1935)",
+        "Без накладання": "No overlay",
+        "Прозорість шару:": "Layer opacity:",
         "Панель адміністратора kamiankavoloska.org": "kamiankavoloska.org Admin Panel",
         "Напр. Солтис, Сулим...": "E.g. Soltys, Sulym...",
         "Прямі посилання на метричні книги на Google Диску, фонди FamilySearch та AGAD, інвентарні описи 1762 та 1817 рр., кадастрові мапи, краєзнавчі книги, статті та фотоархіви цвинтарів.": "Direct links to metric books on Google Drive, FamilySearch and AGAD collections, 1762 and 1817 inventories, cadastral maps, local history books, articles, and cemetery photo archives.",
@@ -9806,6 +9852,20 @@ ${_shareCtx.url}`;
         "Кам'янка Волоська": "Kamionka Wołoska",
         "Кам’янка Волоська": "Kamionka Wołoska",
         "Панель адміністратора": "Panel administratora",
+        "Реєстр народжень": "Rejestr urodzeń",
+        "Реєстр шлюбів": "Rejestr małżeństw",
+        "Реєстр смертей": "Rejestr zgonów",
+        "Рік:": "Rok:",
+        "або": "lub",
+        "Накладайте карти 1779–1935 рр. та кадастрові паї поверх супутника з регулюванням прозорості.": "Nakładaj mapy z lat 1779–1935 oraz parcele katastralne na obraz satelitarny z regulacją przezroczystości.",
+        "Історичний шар": "Warstwa historyczna",
+        "Показувати маркери присілків": "Pokaż znaczniki przysiółków",
+        "Фон Міга (1779–1783)": "Von Mieg (1779–1783)",
+        "Кадастр Старого Села (1844, паї)": "Kataster Starego Sioła (1844, parcele)",
+        "Австрійська (1861–1864)": "Austriacka (1861–1864)",
+        "Польська WIG (1935)": "Polska WIG (1935)",
+        "Без накладання": "Bez nakładki",
+        "Прозорість шару:": "Przezroczystość warstwy:",
         "Панель адміністратора kamiankavoloska.org": "Panel administratora kamiankavoloska.org",
         "Напр. Солтис, Сулим...": "Np. Sołtys, Sułym...",
         "Прямі посилання на метричні книги на Google Диску, фонди FamilySearch та AGAD, інвентарні описи 1762 та 1817 рр., кадастрові мапи, краєзнавчі книги, статті та фотоархіви цвинтарів.": "Bezpośrednie linki do ksiąg metrykalnych na Dysku Google, zasobów FamilySearch i AGAD, inwentarzy z 1762 i 1817 r., map katastralnych, książek krajoznawczych, artykułów i archiwów zdjęć cmentarzy.",
@@ -10922,6 +10982,8 @@ ${_shareCtx.url}`;
       const l = btn.dataset.setLang || 'ua';
       state.lang = l;
       try { localStorage.setItem('kv_lang', l); } catch (_) {}
+      state.library.loaded = false;
+      state.library.featured = [];
       applyStaticI18n();
       renderRouteShell();
     }));

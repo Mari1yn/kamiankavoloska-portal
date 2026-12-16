@@ -4001,14 +4001,41 @@ export async function onRequest(context) {
       const counts = { all: allItems.length };
       for (const it of allItems) counts[it.category] = (counts[it.category] || 0) + 1;
 
-      let filtered = allItems;
+      const reqLang = url.searchParams.get('lang') === 'pl' ? 'pl' : (url.searchParams.get('lang') === 'en' ? 'en' : '');
+      let trMap = {};
+      if (reqLang) {
+        try {
+          await ensureAiTables(db);
+          const trRows = await db.prepare('SELECT cache_key, content FROM ai_cache WHERE kind = ? AND cache_key LIKE ?')
+            .bind('lib_tr', `lib_tr:%:${reqLang}`).all();
+          for (const row of (trRows.results || [])) {
+            const m = String(row.cache_key || '').match(/^lib_tr:(\d+):/);
+            if (m && row.content) {
+              try { trMap[Number(m[1])] = JSON.parse(row.content); } catch (_) {}
+            }
+          }
+        } catch (_) {}
+      }
+      const enriched = allItems.map(it => {
+        const tr = trMap[Number(it.id)];
+        if (!tr) return it;
+        return {
+          ...it,
+          has_tr: true,
+          tr_title: tr.title || '',
+          tr_subtitle: tr.subtitle || '',
+          tr_description: tr.description || ''
+        };
+      });
+
+      let filtered = enriched;
       if (featured) {
-        filtered = allItems.filter(it => it.is_featured === 1).sort((a, b) => (b.id - a.id));
+        filtered = enriched.filter(it => it.is_featured === 1).sort((a, b) => (b.id - a.id));
       } else {
         if (cat && cat !== 'all') filtered = filtered.filter(it => it.category === cat);
         if (q) {
           filtered = filtered.filter(it =>
-            `${it.title} ${it.subtitle} ${it.years} ${it.description}`.toLowerCase().includes(q)
+            `${it.title} ${it.subtitle} ${it.years} ${it.description} ${it.tr_title || ''} ${it.tr_subtitle || ''} ${it.tr_description || ''}`.toLowerCase().includes(q)
           );
         }
       }
@@ -4021,7 +4048,16 @@ export async function onRequest(context) {
       await ensureLibraryTable(db);
       const item = await db.prepare('SELECT * FROM library_items WHERE id = ?').bind(idNum).first();
       if (!item) return jsonNoCache({ error: 'Матеріал не знайдено' }, 404);
-      return jsonNoCache({ item });
+      const reqLang = url.searchParams.get('lang') === 'pl' ? 'pl' : (url.searchParams.get('lang') === 'en' ? 'en' : '');
+      let cached_translation = null;
+      if (reqLang) {
+        try {
+          await ensureAiTables(db);
+          const trRow = await db.prepare('SELECT content FROM ai_cache WHERE cache_key = ?').bind(`lib_tr:${idNum}:${reqLang}`).first();
+          if (trRow && trRow.content) cached_translation = JSON.parse(trRow.content);
+        } catch (_) {}
+      }
+      return jsonNoCache({ item, cached_translation });
     }
 
     if (path === 'library' && request.method === 'POST') {
