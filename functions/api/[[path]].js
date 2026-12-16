@@ -2043,6 +2043,8 @@ Rules:
 4. Return ONLY a valid JSON object mapping each string index key ("0", "1", ...) to its translated string.`;
     const payloadObj = {};
     toTranslate.forEach((it, idx) => { payloadObj[String(idx)] = it.text; });
+    let aiError = '';
+    const fallbacks = {};
     try {
       const res = await callGeminiApi(env, {
         systemPrompt,
@@ -2052,11 +2054,19 @@ Rules:
         temperature: 0.1
       });
       if (res && res.text) {
-        const cleanJson = String(res.text).replace(/^\s*```(?:json)?\s*/i, '').replace(/\s*```\s*$/, '').trim();
-        const parsed = JSON.parse(cleanJson);
+        let cleanJson = String(res.text).replace(/^\s*```(?:json)?\s*/i, '').replace(/\s*```\s*$/, '').trim();
+        let parsed;
+        try {
+          parsed = JSON.parse(cleanJson);
+        } catch (_) {
+          const mObj = cleanJson.match(/\{[\s\S]*\}/);
+          if (mObj) parsed = JSON.parse(mObj[0]);
+          else throw new Error('Invalid JSON from AI');
+        }
         const stmts = [];
         toTranslate.forEach((it, idx) => {
-          const tr = String(parsed?.[String(idx)] || '').trim();
+          const val = Array.isArray(parsed) ? parsed[idx] : (parsed?.[String(idx)] ?? parsed?.[idx]);
+          const tr = String(val || '').trim();
           if (tr) {
             translations[it.text] = tr;
             stmts.push(
@@ -2067,17 +2077,21 @@ Rules:
             );
           }
         });
-        if (stmts.length) await db.batch(stmts);
+        if (stmts.length) {
+          try { await db.batch(stmts); } catch (_) {}
+        }
       }
-    } catch (_) {
-      // Fallback for structured death notes if Gemini is temporarily busy
+    } catch (err) {
+      aiError = String(err?.message || err || 'AI busy').slice(0, 160);
+      // Temporary partial fallback (NOT saved to D1 and NOT cached in browser sessionStorage)
       for (const it of toTranslate) {
         const q = quickTranslateSystemNote(it.text, lang);
-        if (q) translations[it.text] = q;
+        if (q) fallbacks[it.text] = q;
       }
     }
+    return { translations, fallbacks, pending, aiError };
   }
-  return { translations, pending };
+  return { translations, fallbacks: {}, pending, aiError: '' };
 }
 
 let _aiSchemaReady = false;
@@ -3057,7 +3071,7 @@ export async function onRequest(context) {
       if (!lang || !texts.length) return jsonNoCache({ ok: true, translations: {}, pending: 0 });
       try {
         const out = await translateArchivalNotesBatch(db, env, texts, lang, 15);
-        return jsonNoCache({ ok: true, lang, translations: out.translations, pending: out.pending });
+        return jsonNoCache({ ok: true, lang, translations: out.translations, fallbacks: out.fallbacks || {}, pending: out.pending, aiError: out.aiError || '' });
       } catch (e) {
         return jsonNoCache({ error: e?.message || 'Note translation unavailable' }, 502);
       }

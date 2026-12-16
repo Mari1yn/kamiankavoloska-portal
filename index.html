@@ -3080,18 +3080,20 @@
         try {
           const res = await apiPost('ai/translate-notes', { texts: missing.slice(0, 30), lang });
           const map = res?.translations || {};
+          const fb = res?.fallbacks || {};
           let changed = false;
           for (const [k, v] of Object.entries(map)) {
             if (v) { cache[k] = v; changed = true; }
           }
           if (changed) {
             try { sessionStorage.setItem('kv_note_tr_cache', JSON.stringify(state.noteTrCache)); } catch (_) {}
-            if ((state.lang || 'ua') === lang) {
-              document.querySelectorAll('[data-note-src]').forEach(el => {
-                const orig = el.getAttribute('data-note-src') || '';
-                if (cache[orig] && el.textContent !== cache[orig]) el.textContent = cache[orig];
-              });
-            }
+          }
+          if ((state.lang || 'ua') === lang && (changed || Object.keys(fb).length)) {
+            document.querySelectorAll('[data-note-src]').forEach(el => {
+              const orig = el.getAttribute('data-note-src') || '';
+              const nextTxt = cache[orig] || fb[orig];
+              if (nextTxt && el.textContent !== nextTxt) el.textContent = nextTxt;
+            });
           }
         } catch (_) {
         } finally {
