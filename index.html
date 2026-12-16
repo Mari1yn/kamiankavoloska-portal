@@ -118,14 +118,14 @@
 </head>
 <body class="font-sans min-h-screen flex flex-col">
   <header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-borderwarm">
-    <div class="max-w-[1440px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
-      <button id="brand-home-btn" type="button" class="flex items-center gap-2.5 min-w-0 text-left group">
+    <div class="max-w-[1440px] mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-2 sm:gap-3">
+      <button id="brand-home-btn" type="button" class="flex items-center gap-2 sm:gap-2.5 min-w-0 text-left group">
         <div class="w-9 h-9 rounded-xl bg-burgundy text-white flex items-center justify-center shrink-0 shadow-sm group-hover:bg-burgundy/90 transition-colors">
           <i data-lucide="book-open" class="w-4 h-4"></i>
         </div>
         <div class="min-w-0">
-          <p class="text-[11px] uppercase tracking-wider text-muted font-semibold leading-none truncate">kamiankavoloska.org</p>
-          <p class="text-sm sm:text-base font-serif font-bold text-ink truncate">Кам'янка Волоська</p>
+          <p class="hidden sm:block text-[11px] uppercase tracking-wider text-muted font-semibold leading-none truncate">kamiankavoloska.org</p>
+          <p class="text-[15px] sm:text-base font-serif font-bold text-ink truncate">Кам'янка Волоська</p>
         </div>
       </button>
 
@@ -143,15 +143,15 @@
       </nav>
 
       <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
-        <div id="lang-switcher" class="inline-flex items-center rounded-xl border border-borderwarm bg-parchment/70 p-0.5 text-[11px] font-semibold shrink-0" title="Language / Język / Мова">
+        <div id="lang-switcher" class="hidden sm:inline-flex items-center rounded-xl border border-borderwarm bg-parchment/70 p-0.5 text-[11px] font-semibold shrink-0" title="Language / Język / Мова">
           <button type="button" data-set-lang="ua" class="lang-btn px-1.5 py-1 rounded-lg transition-colors">UA</button>
           <button type="button" data-set-lang="en" class="lang-btn px-1.5 py-1 rounded-lg transition-colors">EN</button>
           <button type="button" data-set-lang="pl" class="lang-btn px-1.5 py-1 rounded-lg transition-colors">PL</button>
         </div>
         <div id="auth-header-slot" class="flex items-center gap-1.5 shrink-0"></div>
-        <button id="header-search-btn" type="button" class="lg:hidden inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-ivory text-ink border border-borderwarm">
-          <i data-lucide="search" class="w-3.5 h-3.5 text-burgundy"></i>
-          <span>Пошук</span>
+        <button id="header-search-btn" type="button" aria-label="Пошук" class="lg:hidden inline-flex items-center gap-1.5 p-2 sm:px-3 sm:py-2 rounded-xl text-xs font-semibold bg-ivory text-ink border border-borderwarm">
+          <i data-lucide="search" class="w-4 h-4 sm:w-3.5 sm:h-3.5 text-burgundy"></i>
+          <span class="hidden sm:inline">Пошук</span>
         </button>
         <button id="mobile-menu-btn" type="button" class="lg:hidden p-2 rounded-xl border border-borderwarm text-ink hover:bg-ivory" aria-label="Меню">
           <i data-lucide="menu" class="w-5 h-5"></i>
@@ -160,6 +160,14 @@
     </div>
 
     <div id="mobile-menu" class="hidden lg:hidden border-t border-borderwarm bg-white px-4 py-3 space-y-1">
+      <div class="sm:hidden flex items-center justify-between pb-2.5 mb-2 border-b border-borderwarm/70">
+        <span class="text-xs font-semibold text-muted">Мова / Language / Język</span>
+        <div class="inline-flex items-center rounded-xl border border-borderwarm bg-parchment/70 p-0.5 text-xs font-semibold">
+          <button type="button" data-set-lang="ua" class="lang-btn px-2.5 py-1 rounded-lg transition-colors">UA</button>
+          <button type="button" data-set-lang="en" class="lang-btn px-2.5 py-1 rounded-lg transition-colors">EN</button>
+          <button type="button" data-set-lang="pl" class="lang-btn px-2.5 py-1 rounded-lg transition-colors">PL</button>
+        </div>
+      </div>
       <button type="button" data-route="home" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium">Головна</button>
       <button type="button" data-route="search" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium">Пошук особи</button>
       <button type="button" data-route="family" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium">Пошук сім'ї</button>
@@ -3007,8 +3015,8 @@
             ${items.map(t => `
               <div class="rounded-xl bg-parchment/60 border border-borderwarm p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div class="space-y-1">
-                  <p class="text-sm font-semibold text-ink">${esc(t.title)}</p>
-                  ${t.description ? `<p class="text-xs text-muted leading-relaxed">${esc(t.description)}</p>` : ''}
+                  <p class="text-sm font-semibold text-ink">${esc((state.lang && state.lang !== 'ua' && t.tr_title) ? t.tr_title : t.title)}</p>
+                  ${(t.tr_description || t.description) ? `<p class="text-xs text-muted leading-relaxed">${esc((state.lang && state.lang !== 'ua' && t.tr_description) ? t.tr_description : t.description)}</p>` : ''}
                   <p class="text-[11px] text-muted">${esc(tUi('Прізвища:'))} <strong class="text-ink">${esc((state.lang && state.lang !== 'ua') ? String(t.surnames || '').split(',').map(s => translitCyr(s.trim(), state.lang, 'surname')).join(', ') : t.surnames)}</strong>${t.village ? ` · ${esc((state.lang && state.lang !== 'ua') ? translitCyr(t.village, state.lang, 'village') : t.village)}` : ''}</p>
                 </div>
                 <a href="${esc(t.url)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-borderwarm text-xs font-semibold text-ink hover:border-burgundy hover:text-burgundy transition-colors shrink-0">
@@ -3025,7 +3033,8 @@
       const p = state.personData;
       if (!p || !p.display) return;
       const pt = state.profileTarget || {};
-      const key = `${pt.type || 'birth'}:${pt.id || ''}:${pt.role || ''}`;
+      const curLang = state.lang || 'ua';
+      const key = `${pt.type || 'birth'}:${pt.id || ''}:${pt.role || ''}:${curLang}`;
       if (state.personFbTopics.key === key) return;
       state.personFbTopics = { key, items: [] };
       const surSet = new Set();
@@ -3039,6 +3048,7 @@
       if (!surnames) return;
       try {
         const qs = new URLSearchParams({ surnames, village: p.display.village || '' });
+        if (curLang !== 'ua') qs.set('lang', curLang);
         const res = await apiGet(`fb-topics?${qs.toString()}`);
         if (state.personFbTopics.key !== key) return;
         state.personFbTopics.items = res.items || [];

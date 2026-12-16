@@ -2759,11 +2759,57 @@ async function ensureFbTopicsTable(db) {
       surnames TEXT NOT NULL DEFAULT '',
       village TEXT NOT NULL DEFAULT '',
       description TEXT NOT NULL DEFAULT '',
+      title_en TEXT NOT NULL DEFAULT '',
+      description_en TEXT NOT NULL DEFAULT '',
+      title_pl TEXT NOT NULL DEFAULT '',
+      description_pl TEXT NOT NULL DEFAULT '',
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     )`),
     db.prepare(`CREATE INDEX IF NOT EXISTS idx_fb_topics_created ON fb_topics(created_at)`)
   ]);
+  for (const col of ['title_en', 'description_en', 'title_pl', 'description_pl']) {
+    try { await db.prepare(`ALTER TABLE fb_topics ADD COLUMN ${col} TEXT NOT NULL DEFAULT ''`).run(); } catch (_) {}
+  }
   _fbTopicsSchemaReady = true;
+}
+
+async function localizeFbTopicsList(db, env, items, reqLang) {
+  if (!Array.isArray(items) || !items.length || (reqLang !== 'en' && reqLang !== 'pl')) return items;
+  const tCol = reqLang === 'pl' ? 'title_pl' : 'title_en';
+  const dCol = reqLang === 'pl' ? 'description_pl' : 'description_en';
+  const missing = items.filter(t => !String(t[tCol] || '').trim()).slice(0, 10);
+  if (missing.length) {
+    try {
+      const targetName = reqLang === 'pl' ? 'Polish' : 'English';
+      const systemPrompt = `You translate short Ukrainian Facebook genealogy discussion titles and summaries from the Kamianka Voloska parish portal (Galicia) into natural ${targetName}. Preserve surnames, village names (transliterated into ${targetName}), and years. Return ONLY a valid JSON array of objects: [{"id": number, "title": string, "description": string}].`;
+      const userPrompt = JSON.stringify(missing.map(m => ({ id: Number(m.id), title: String(m.title || ''), description: String(m.description || '') })));
+      const res = await callGeminiApi(env, { systemPrompt, userPrompt, jsonMode: true, maxTokens: 1600, temperature: 0.15 });
+      if (res && res.text) {
+        const cleanJson = String(res.text).replace(/^\s*```(?:json)?\s*/i, '').replace(/\s*```\s*$/, '').trim();
+        const arr = JSON.parse(cleanJson);
+        if (Array.isArray(arr)) {
+          const byId = new Map(arr.map(x => [Number(x.id), x]));
+          for (const m of missing) {
+            const tr = byId.get(Number(m.id));
+            if (tr && String(tr.title || '').trim()) {
+              const newT = String(tr.title).trim().slice(0, 300);
+              const newD = String(tr.description || '').trim().slice(0, 800);
+              m[tCol] = newT;
+              m[dCol] = newD;
+              try {
+                await db.prepare(`UPDATE fb_topics SET ${tCol} = ?, ${dCol} = ? WHERE id = ?`).bind(newT, newD, m.id).run();
+              } catch (_) {}
+            }
+          }
+        }
+      }
+    } catch (_) {}
+  }
+  return items.map(t => ({
+    ...t,
+    tr_title: String(t[tCol] || '').trim() || t.title,
+    tr_description: String(t[dCol] || '').trim() || t.description
+  }));
 }
 
 function normSurnameStem(s) {
@@ -3516,11 +3562,13 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       await ensureFbTopicsTable(db);
       const rawSur = String(url.searchParams.get('surnames') || '').trim();
       const village = String(url.searchParams.get('village') || '').trim().toLowerCase();
+      const reqLang = url.searchParams.get('lang') === 'pl' ? 'pl' : (url.searchParams.get('lang') === 'en' ? 'en' : '');
       const qSurs = rawSur.split(',').map(x => normSurnameStem(x)).filter(Boolean);
-      const res = await db.prepare('SELECT id, title, url, surnames, village, description, created_at FROM fb_topics ORDER BY id DESC LIMIT 300').all();
+      const res = await db.prepare('SELECT id, title, url, surnames, village, description, title_en, description_en, title_pl, description_pl, created_at FROM fb_topics ORDER BY id DESC LIMIT 300').all();
       const all = res.results || [];
       if (!qSurs.length) {
-        return jsonNoCache({ items: all });
+        const locAll = reqLang ? await localizeFbTopicsList(db, env, all.slice(0, 15), reqLang) : all;
+        return jsonNoCache({ items: locAll });
       }
       const matched = all.filter(t => {
         const tSurs = String(t.surnames || '').split(',').map(x => normSurnameStem(x)).filter(Boolean);
@@ -3531,7 +3579,8 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         if (tv && village && !tv.includes(village) && !village.includes(tv)) return false;
         return true;
       });
-      return jsonNoCache({ items: matched });
+      const localized = reqLang ? await localizeFbTopicsList(db, env, matched, reqLang) : matched;
+      return jsonNoCache({ items: localized });
     }
 
     // GET /api/admin/fb-topics
@@ -3561,7 +3610,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         return jsonNoCache({ error: 'Заповніть назву теми, посилання на Facebook та хоча б одне прізвище.' }, 400);
       }
       if (id > 0) {
-        await db.prepare('UPDATE fb_topics SET title = ?, url = ?, surnames = ?, village = ?, description = ? WHERE id = ?')
+        await db.prepare("UPDATE fb_topics SET title = ?, url = ?, surnames = ?, village = ?, description = ?, title_en = '', description_en = '', title_pl = '', description_pl = '' WHERE id = ?")
           .bind(title, urlVal, surnames, village, description, id).run();
       } else {
         await db.prepare('INSERT INTO fb_topics (title, url, surnames, village, description) VALUES (?, ?, ?, ?, ?)')
