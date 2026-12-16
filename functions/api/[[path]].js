@@ -2772,6 +2772,50 @@ export async function onRequest(context) {
     }
 
     // POST /api/ai/bio — Біографічний нарис предка (з кешем у D1)
+    if (path === 'ai/translate-library' && request.method === 'POST') {
+      await ensureAiTables(db);
+      await ensureLibraryTable(db);
+      const body = await request.json().catch(() => ({}));
+      const idNum = parseInt(body.id, 10);
+      const lang = body.lang === 'pl' ? 'pl' : (body.lang === 'en' ? 'en' : '');
+      if (!idNum || !lang) return jsonNoCache({ error: 'Invalid id or lang' }, 400);
+      const cacheKey = `lib_tr:${idNum}:${lang}`;
+      const cached = await db.prepare('SELECT content, model, created_at FROM ai_cache WHERE cache_key = ?').bind(cacheKey).first();
+      if (cached && cached.content) {
+        try {
+          return jsonNoCache({ ok: true, cached: true, translated: JSON.parse(cached.content) });
+        } catch (_) {}
+      }
+      const item = await db.prepare('SELECT id, title, subtitle, description, content FROM library_items WHERE id = ?').bind(idNum).first();
+      if (!item) return jsonNoCache({ error: 'Item not found' }, 404);
+      const targetLangName = lang === 'pl' ? 'Polish' : 'English';
+      const systemPrompt = `You are a professional translator for a Ukrainian historical genealogy portal (Kamianka Voloska parish, Galicia, 1784-1938). Translate the provided JSON fields faithfully into natural ${targetLangName}. Preserve dates, archive codes (e.g. ЦДІАЛ ф. 201 / CDIAUL f. 201), and formatting. Return ONLY valid JSON with keys: title, subtitle, description, content.`;
+      const userPrompt = JSON.stringify({
+        title: item.title || '',
+        subtitle: item.subtitle || '',
+        description: item.description || '',
+        content: String(item.content || '').slice(0, 12000)
+      });
+      const res = await callGeminiApi(env, { systemPrompt, userPrompt, jsonMode: true, maxTokens: 3200, temperature: 0.15 });
+      if (!res || !res.text) return jsonNoCache({ error: 'AI translation unavailable' }, 502);
+      let parsed;
+      try {
+        parsed = JSON.parse(res.text);
+      } catch (_) {
+        return jsonNoCache({ error: 'AI returned invalid JSON' }, 502);
+      }
+      const payload = {
+        title: String(parsed.title || item.title || ''),
+        subtitle: String(parsed.subtitle || item.subtitle || ''),
+        description: String(parsed.description || item.description || ''),
+        content: String(parsed.content || item.content || '')
+      };
+      await db.prepare(`INSERT INTO ai_cache (cache_key, kind, content, model, created_at) VALUES (?, 'lib_tr', ?, ?, datetime('now'))
+        ON CONFLICT(cache_key) DO UPDATE SET content = excluded.content, model = excluded.model, created_at = excluded.created_at`)
+        .bind(cacheKey, JSON.stringify(payload), res.model || 'gemini-2.5-flash').run();
+      return jsonNoCache({ ok: true, cached: false, translated: payload });
+    }
+
     if (path === 'ai/bio' && request.method === 'POST') {
       const user = await getAuthUser(request, env, db);
       if (!user) return jsonNoCache({ error: 'Увійдіть через Google, щоб згенерувати біографічний нарис.' }, 401);

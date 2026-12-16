@@ -5671,7 +5671,15 @@ ${_shareCtx.url}`;
             <div class="space-y-3 bg-parchment/50 border border-borderwarm rounded-2xl p-5">
               ${paras || '<p class="text-sm text-muted">Текст відсутній.</p>'}
             </div>
-            <div class="flex flex-wrap items-center justify-end gap-2 pt-2">
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-2">
+              <div>
+                ${(state.lang && state.lang !== 'ua') ? `
+                  <button type="button" id="lib-modal-ai-tr-btn" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sageLight border border-sage/30 text-sage text-xs font-semibold hover:bg-sage hover:text-white transition-colors">
+                    <i data-lucide="languages" class="w-3.5 h-3.5"></i><span>${state.lang === 'pl' ? 'Przetłumacz przez AI (PL)' : 'Translate with AI (EN)'}</span>
+                  </button>
+                ` : ''}
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
               <button type="button" id="lib-modal-share-btn" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-parchment border border-borderwarm text-ink text-xs font-semibold hover:border-burgundy hover:text-burgundy transition-colors">
                 <i data-lucide="share-2" class="w-3.5 h-3.5 text-burgundy"></i>Поділитися матеріалом
               </button>
@@ -5680,11 +5688,51 @@ ${_shareCtx.url}`;
                   <i data-lucide="external-link" class="w-3.5 h-3.5"></i>Відкрити першоджерело ↗
                 </a>
               ` : ''}
+              </div>
             </div>
           </div>
         `;
         document.getElementById('lib-modal-share-btn')?.addEventListener('click', () => {
           openShareModal(buildLibraryShareCtx(it));
+        });
+        let libTranslated = null;
+        let showingTr = false;
+        document.getElementById('lib-modal-ai-tr-btn')?.addEventListener('click', async (ev) => {
+          const btn = ev.currentTarget;
+          const contentBox = bodyEl.querySelector('.bg-parchment\/50');
+          if (libTranslated && showingTr) {
+            showingTr = false;
+            titleEl.textContent = it.title;
+            if (contentBox) contentBox.innerHTML = paras || '<p class="text-sm text-muted">Текст відсутній.</p>';
+            btn.querySelector('span').textContent = state.lang === 'pl' ? 'Pokaż tłumaczenie AI (PL)' : 'Show AI translation (EN)';
+            return;
+          }
+          if (libTranslated && !showingTr) {
+            showingTr = true;
+            titleEl.textContent = libTranslated.title || it.title;
+            const tp = String(libTranslated.content || libTranslated.description || '').split(/\n{2,}/).map(p => `<p class="text-sm text-ink leading-relaxed whitespace-pre-line">${esc(p.trim())}</p>`).join('');
+            if (contentBox) contentBox.innerHTML = tp;
+            btn.querySelector('span').textContent = state.lang === 'pl' ? 'Pokaż oryginał (UA)' : 'Show original (UA)';
+            return;
+          }
+          btn.disabled = true;
+          btn.querySelector('span').textContent = state.lang === 'pl' ? 'Tłumaczenie przez AI...' : 'Translating with AI...';
+          try {
+            const trRes = await apiPost('ai/translate-library', { id: it.id, lang: state.lang });
+            if (!trRes?.translated) throw new Error('Empty translation');
+            libTranslated = trRes.translated;
+            showingTr = true;
+            titleEl.textContent = libTranslated.title || it.title;
+            const tp = String(libTranslated.content || libTranslated.description || '').split(/\n{2,}/).map(p => `<p class="text-sm text-ink leading-relaxed whitespace-pre-line">${esc(p.trim())}</p>`).join('');
+            if (contentBox) contentBox.innerHTML = tp;
+            btn.querySelector('span').textContent = state.lang === 'pl' ? 'Pokaż oryginał (UA)' : 'Show original (UA)';
+            showToast(trRes.cached ? (state.lang === 'pl' ? 'Załadowano z pamięci podręcznej AI' : 'Loaded from AI cache') : (state.lang === 'pl' ? 'Przetłumaczono przez AI' : 'Translated with AI'));
+          } catch (e) {
+            btn.querySelector('span').textContent = state.lang === 'pl' ? 'Błąd tłumaczenia AI' : 'AI translation error';
+            showToast('Помилка: ' + e.message);
+          } finally {
+            btn.disabled = false;
+          }
         });
         applyStaticI18n();
         lucide.createIcons();
@@ -9083,9 +9131,9 @@ ${_shareCtx.url}`;
 
         // Placeholders
         'Прізвище...': 'Surname...', "Ім'я...": 'First name...', 'Цвинтар...': 'Cemetery...', 'Село...': 'Village...',
-        'Усі села...': 'All villages...', 'Напр. Солтис': 'E.g. Солтис', 'Напр. Іван': 'E.g. Іван',
-        'Напр. Сулим': 'E.g. Сулим', 'Напр. Марія': 'E.g. Марія',
-        'Прізвище (напр. Солтис)': 'Surname (e.g. Солтис)', "Ім'я (напр. Іван)": 'First name (e.g. Іван)',
+        'Усі села...': 'All villages...', 'Напр. Солтис': 'E.g. Soltys', 'Напр. Іван': 'E.g. Ivan',
+        'Напр. Сулим': 'E.g. Sulym', 'Напр. Марія': 'E.g. Mariya',
+        'Прізвище (напр. Солтис)': 'Surname (e.g. Soltys)', "Ім'я (напр. Іван)": 'First name (e.g. Ivan)',
         'Код, буд., примітка...': 'Code, house #, note...', 'Вільний пошук по тексту': 'Free text search',
         'Від': 'From', 'До': 'To', 'Рік ±5': 'Year ±5', 'Номер будинку': 'House #', 'Метрична книга': 'Metric book',
         'Сторінка': 'Page', 'Текст у примітці': 'Note text', 'Точний Код запису': 'Exact record code', 'Точний ID': 'Exact ID',
@@ -9296,7 +9344,35 @@ ${_shareCtx.url}`;
         "Показує, за які роки й села в базі вже є проіндексовані записи. Натисніть на будь-яку клітинку, щоб побачити деталі або перейти до пошуку.": "Shows which years and villages already have indexed records. Click any cell to view details or jump to search.",
         "До ~1850 року парафіяльні книги велися спільно без поділу на присілки — шукайте записи за ці роки у рядку": "Before ~1850, parish books were kept jointly without splitting by hamlet — search those years in the row",
         "· Примітка: до ~1850 р. усі присілки записані під «Кам'янка Волоська».": "· Note: before ~1850, all hamlets were recorded under \"Кам'янка Волоська\".",
-        "Для цієї особи поки немає прив'язаних батьків або нащадків — скористайтеся пошуком, щоб знайти пов'язані записи.": "No parents or descendants are linked to this person yet — use search to find related records."
+        "Для цієї особи поки немає прив'язаних батьків або нащадків — скористайтеся пошуком, щоб знайти пов'язані записи.": "No parents or descendants are linked to this person yet — use search to find related records.",
+        "ШІ-помічник дослідника": "AI Research Assistant",
+        "Працює виключно на реальних записах бази kamiankavoloska.org. Готові відповіді кешуються — повторний перегляд не витрачає ліміт.": "Works strictly on real records from kamiankavoloska.org. Results are cached — re-viewing does not use your quota.",
+        "Біографічний нарис предка": "Ancestor Biographical Sketch",
+        "Зв’язна документальна історія українською без вигадок — готово для сімейного альбому чи MyHeritage.": "Coherent documentary story with no fabrications — ready for a family album or MyHeritage.",
+        "Натисніть «Згенерувати нарис», щоб ШІ склав коротку біографію на основі всіх прив’язаних метрик цієї картки.": "Click \"Generate sketch\" so AI writes a short biography based on all linked records in this card.",
+        "Згенерувати нарис": "Generate sketch",
+        "ШІ-детектив родинних зв’язків": "AI Family Link Detective",
+        "Перевіряє до 25 реальних неприв’язаних записів у базі (той самий будинок, село, прізвище ±30 років) і шукає ймовірних родичів.": "Scans up to 25 unlinked records in the database (same house, village, surname ±30 years) to find likely relatives.",
+        "Натисніть «Знайти можливих родичів», щоб ШІ проаналізував сусідні записи по будинку, прізвищу та роках.": "Click \"Find possible relatives\" so AI analyzes nearby records by house, surname, and years.",
+        "Знайти можливих родичів": "Find possible relatives",
+        "Запитати у свого ШІ (без лімітів)": "Ask your own AI (unlimited)",
+        "Копіює всі дані цієї картки, батьків, шлюби, номери книг і посилання на скани у готовий промпт — вставте у свій Gemini, ChatGPT або Claude. Працює навіть без входу через Google.": "Copies all data from this card, parents, marriages, book numbers and scan links into a ready prompt — paste into Gemini, ChatGPT or Claude. Works even without Google sign-in.",
+        "Скопіювати промпт": "Copy prompt",
+        "Відкрити Gemini": "Open Gemini",
+        "Інші профілі": "Other profiles",
+        "Бібліотека та новини": "Library & News",
+        "Завантаження матеріалу...": "Loading article...",
+        "Прізвище та ім'я шукаються в межах": "Surname and given name are matched within",
+        "однієї людини": "the same person",
+        ". Можна додавати кілька прізвищ, імен і сіл одночасно.": ". You can enter multiple surnames, names, and villages at once.",
+        "Напр.: «Іван Солтис із Липника, бл. 1890» або «шлюб Василя Сулима і Марії»": "E.g. \"Ivan Soltys from Lypnyk, ca. 1890\" or \"marriage of Vasyl Sulym and Mariya\"",
+        "Знайти через ШІ": "Search with AI",
+        "Напр. Іван, Василь...": "E.g. Ivan, Vasyl...",
+        "Усі села / цвинтарі...": "All villages / cemeteries...",
+        "напр. 1895": "e.g. 1895",
+        "Тільки сама особа": "Person only",
+        "Особа або батьки": "Person or parents",
+        "Повний текст (FTS5)": "Full text (FTS5)"
       },
       pl: {
         // Navigation & Header
@@ -9419,9 +9495,9 @@ ${_shareCtx.url}`;
 
         // Placeholders
         'Прізвище...': 'Nazwisko...', "Ім'я...": 'Imię...', 'Цвинтар...': 'Cmentarz...', 'Село...': 'Wieś...',
-        'Усі села...': 'Wszystkie wsie...', 'Напр. Солтис': 'Np. Солтис', 'Напр. Іван': 'Np. Іван',
-        'Напр. Сулим': 'Np. Сулим', 'Напр. Марія': 'Np. Марія',
-        'Прізвище (напр. Солтис)': 'Nazwisko (np. Солтис)', "Ім'я (напр. Іван)": 'Imię (np. Іван)',
+        'Усі села...': 'Wszystkie wsie...', 'Напр. Солтис': 'Np. Sołtys', 'Напр. Іван': 'Np. Jan',
+        'Напр. Сулим': 'Np. Sułym', 'Напр. Марія': 'Np. Maria',
+        'Прізвище (напр. Солтис)': 'Nazwisko (np. Sołtys)', "Ім'я (напр. Іван)": 'Imię (np. Jan)',
         'Код, буд., примітка...': 'Kod, nr domu, uwaga...', 'Вільний пошук по тексту': 'Dowolny tekst',
         'Від': 'Od', 'До': 'Do', 'Рік ±5': 'Rok ±5', 'Номер будинку': 'Nr domu', 'Метрична книга': 'Księga metrykalna',
         'Сторінка': 'Strona', 'Текст у примітці': 'Tekst w uwadze', 'Точний Код запису': 'Dokładny kod aktu', 'Точний ID': 'Dokładne ID',
@@ -9632,7 +9708,35 @@ ${_shareCtx.url}`;
         "Показує, за які роки й села в базі вже є проіндексовані записи. Натисніть на будь-яку клітинку, щоб побачити деталі або перейти до пошуку.": "Pokazuje, dla których lat i wsi w bazie są już zindeksowane akta. Kliknij dowolną komórkę, aby zobaczyć szczegóły lub przejść do wyszukiwania.",
         "До ~1850 року парафіяльні книги велися спільно без поділу на присілки — шукайте записи за ці роки у рядку": "Przed ~1850 r. księgi parafialne prowadzono wspólnie bez podziału na przysiółki — szukaj akt z tych lat w wierszu",
         "· Примітка: до ~1850 р. усі присілки записані під «Кам'янка Волоська».": "· Uwaga: przed ~1850 r. wszystkie przysiółki zapisywano pod «Кам'янка Волоська».",
-        "Для цієї особи поки немає прив'язаних батьків або нащадків — скористайтеся пошуком, щоб знайти пов'язані записи.": "Dla tej osoby nie ma jeszcze powiązanych rodziców ani potomków — użyj wyszukiwarki, aby znaleźć powiązane akta."
+        "Для цієї особи поки немає прив'язаних батьків або нащадків — скористайтеся пошуком, щоб знайти пов'язані записи.": "Dla tej osoby nie ma jeszcze powiązanych rodziców ani potomków — użyj wyszukiwarki, aby znaleźć powiązane akta.",
+        "ШІ-помічник дослідника": "Asystent badacza AI",
+        "Працює виключно на реальних записах бази kamiankavoloska.org. Готові відповіді кешуються — повторний перегляд не витрачає ліміт.": "Działa wyłącznie na rzeczywistych aktach z bazy kamiankavoloska.org. Odpowiedzi są zapisywane w pamięci podręcznej — ponowny podgląd nie zużywa limitu.",
+        "Біографічний нарис предка": "Szkic biograficzny przodka",
+        "Зв’язна документальна історія українською без вигадок — готово для сімейного альбому чи MyHeritage.": "Spójna historia dokumentalna bez zmyślania — gotowa do albumu rodzinnego lub MyHeritage.",
+        "Натисніть «Згенерувати нарис», щоб ШІ склав коротку біографію на основі всіх прив’язаних метрик цієї картки.": "Kliknij „Wygeneruj szkic”, aby AI ułożyło krótką biografię na podstawie wszystkich powiązanych metryk z tej karty.",
+        "Згенерувати нарис": "Wygeneruj szkic",
+        "ШІ-детектив родинних зв’язків": "Detektyw powiązań rodzinnych AI",
+        "Перевіряє до 25 реальних неприв’язаних записів у базі (той самий будинок, село, прізвище ±30 років) і шукає ймовірних родичів.": "Sprawdza do 25 niepowiązanych akt w bazie (ten sam dom, wieś, nazwisko ±30 lat) i szuka prawdopodobnych krewnych.",
+        "Натисніть «Знайти можливих родичів», щоб ШІ проаналізував сусідні записи по будинку, прізвищу та роках.": "Kliknij „Znajdź możliwych krewnych”, aby AI przeanalizowało sąsiednie akta wg domu, nazwiska i lat.",
+        "Знайти можливих родичів": "Znajdź możliwych krewnych",
+        "Запитати у свого ШІ (без лімітів)": "Zapytaj własne AI (bez limitów)",
+        "Копіює всі дані цієї картки, батьків, шлюби, номери книг і посилання на скани у готовий промпт — вставте у свій Gemini, ChatGPT або Claude. Працює навіть без входу через Google.": "Kopiuje wszystkie dane z tej karty, rodziców, śluby, numery ksiąg i linki do skanów w gotowy prompt — wklej do Gemini, ChatGPT lub Claude. Działa nawet bez logowania Google.",
+        "Скопіювати промпт": "Kopiuj prompt",
+        "Відкрити Gemini": "Otwórz Gemini",
+        "Інші профілі": "Inne profile",
+        "Бібліотека та новини": "Biblioteka i aktualności",
+        "Завантаження матеріалу...": "Ładowanie materiału...",
+        "Прізвище та ім'я шукаються в межах": "Nazwisko i imię są wyszukiwane w obrębie",
+        "однієї людини": "jednej osoby",
+        ". Можна додавати кілька прізвищ, імен і сіл одночасно.": ". Można wpisać kilka nazwisk, imion i wsi jednocześnie.",
+        "Напр.: «Іван Солтис із Липника, бл. 1890» або «шлюб Василя Сулима і Марії»": "Np.: „Jan Sołtys z Lipnika, ok. 1890” lub „ślub Bazylego Sułyma i Marii”",
+        "Знайти через ШІ": "Szukaj przez AI",
+        "Напр. Іван, Василь...": "Np. Jan, Bazyli...",
+        "Усі села / цвинтарі...": "Wszystkie wsie / cmentarze...",
+        "напр. 1895": "np. 1895",
+        "Тільки сама особа": "Tylko ta osoba",
+        "Особа або батьки": "Osoba lub rodzice",
+        "Повний текст (FTS5)": "Pełny tekst (FTS5)"
       }
     };
 
@@ -9891,7 +9995,14 @@ ${_shareCtx.url}`;
         [/^Не вдалося завантажити бібліотеку:\s*/i, 'Nie udało się załadować biblioteki: '],
         [/^Дякуємо! Звернення #(\d*) збережено\..*$/i, 'Dziękujemy! Zgłoszenie #$1 zostało zapisane. Otrzymasz powiadomienie po rozpatrzeniu.'],
         [/^•\s*Батьки\s+/i, '• Rodzice '],
-        [/\s+—\s+дит\.\s+/i, ' — dz. ']
+        [/\s+—\s+дит\.\s+/i, ' — dz. '],
+        [/^Сьогодні залишилось:\s*(\d+\/\d+)\s*запитів$/i, 'Pozostało dzisiaj: $1 zapytań'],
+        [/^Пам['’]ятники\s*\((\d+)\)$/i, 'Nagrobki ($1)'],
+        [/^Пам['’]ятників:\s*(\d+)$/i, 'Nagrobków: $1'],
+        [/^Народжень:\s*(\d+)$/i, 'Urodzeń: $1'],
+        [/^Шлюбів:\s*(\d+)$/i, 'Małżeństw: $1'],
+        [/^Смертей:\s*(\d+)$/i, 'Zgonów: $1'],
+        [/^Додано:\s*/i, 'Dodano: ']
       ] : [
         // Home hero & counters
         [/^Архів парафії\s+(.+?)\s*·\s*(\d+)\s+метричних книг\s*·\s*(\d+)\s+цвинтарі$/i, 'Parish Archive $1 · $2 metric books · $3 cemeteries'],
@@ -9942,7 +10053,14 @@ ${_shareCtx.url}`;
         [/^Не вдалося завантажити бібліотеку:\s*/i, 'Failed to load library: '],
         [/^Дякуємо! Звернення #(\d*) збережено\..*$/i, 'Thank you! Report #$1 has been saved. You will be notified once reviewed.'],
         [/^•\s*Батьки\s+/i, '• Parents '],
-        [/\s+—\s+дит\.\s+/i, ' — child ']
+        [/\s+—\s+дит\.\s+/i, ' — child '],
+        [/^Сьогодні залишилось:\s*(\d+\/\d+)\s*запитів$/i, 'Remaining today: $1 queries'],
+        [/^Пам['’]ятники\s*\((\d+)\)$/i, 'Gravestones ($1)'],
+        [/^Пам['’]ятників:\s*(\d+)$/i, 'Gravestones: $1'],
+        [/^Народжень:\s*(\d+)$/i, 'Births: $1'],
+        [/^Шлюбів:\s*(\d+)$/i, 'Marriages: $1'],
+        [/^Смертей:\s*(\d+)$/i, 'Deaths: $1'],
+        [/^Додано:\s*/i, 'Added: ']
       ];
 
       let out = core;
@@ -9995,7 +10113,7 @@ ${_shareCtx.url}`;
           for (const tn of nodes) {
             const p = tn.parentElement;
             let nextVal = translateUiPhrase(tn.nodeValue, lang);
-            if (nextVal === tn.nodeValue && p && p.closest('td, .ft-name, .ft-meta, .quick-chip')) {
+            if (nextVal === tn.nodeValue && p && p.closest('td, .ft-name, .ft-meta, .quick-chip, #search-results a, #family-results a')) {
               const core = tn.nodeValue.trim();
               const lead = tn.nodeValue.match(/^\s*/)[0];
               const trail = tn.nodeValue.match(/\s*$/)[0];
@@ -10036,9 +10154,12 @@ ${_shareCtx.url}`;
     function renderHouseChip(village, house, cls) {
       const v = String(village || '').trim();
       const h = String(house || '').trim();
+      const lang = state.lang || 'ua';
+      const vDisp = (v && lang !== 'ua') ? translitCyr(v, lang, 'village') : v;
+      const hPref = lang === 'pl' ? 'dom nr ' : (lang === 'en' ? 'house #' : 'буд. №');
       if (!v && !h) return '—';
-      if (!v || !h) return `${esc(v || '—')}${h ? `, буд. №${esc(h)}` : ''}`;
-      return `${esc(v)}, <a href="#/${houseHash(v, h)}" class="${cls || 'underline decoration-borderwarm hover:decoration-burgundy text-ink hover:text-burgundy font-medium transition-colors'}" title="Відкрити картку будинку ${esc(v)}, буд. №${esc(h)}">буд. №${esc(h)}</a>`;
+      if (!v || !h) return `${esc(vDisp || '—')}${h ? `, ${hPref}${esc(h)}` : ''}`;
+      return `${esc(vDisp)}, <a href="#/${houseHash(v, h)}" class="${cls || 'underline decoration-borderwarm hover:decoration-burgundy text-ink hover:text-burgundy font-medium transition-colors'}" title="${esc(vDisp)}, ${hPref}${esc(h)}">${hPref}${esc(h)}</a>`;
     }
 
     async function navigate(route, params) {
