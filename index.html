@@ -4737,12 +4737,22 @@
       return m ? m[1] : s;
     }
 
-    function formatPlaceForMyHeritage(village) {
+    function formatPlaceForMyHeritage(village, langOverride) {
+      const l = langOverride || state.lang || 'ua';
       const v = String(village || '').trim();
-      if (!v) return "Кам'янка Волоська, Жовківський повіт, Галичина, Україна";
-      if (v.toLowerCase().includes("кам'янка") || v.toLowerCase().includes("кам’янка")) {
-        return `${v}, Жовківський повіт, Галичина, Україна`;
+      const isKv = v.toLowerCase().includes("кам'янка") || v.toLowerCase().includes("кам’янка");
+      if (l === 'en') {
+        if (!v) return 'Kamianka Voloska, Zhovkva district, Galicia, Ukraine';
+        const tv = translitCyr(v, 'en', 'village');
+        return isKv ? `${tv}, Zhovkva district, Galicia, Ukraine` : `${tv}, Kamianka Voloska, Zhovkva district, Galicia, Ukraine`;
       }
+      if (l === 'pl') {
+        if (!v) return 'Kamionka Wołoska, powiat żółkiewski, Galicja, Ukraina';
+        const tv = translitCyr(v, 'pl', 'village');
+        return isKv ? `${tv}, powiat żółkiewski, Galicja, Ukraina` : `${tv}, Kamionka Wołoska, powiat żółkiewski, Galicja, Ukraina`;
+      }
+      if (!v) return "Кам'янка Волоська, Жовківський повіт, Галичина, Україна";
+      if (isKv) return `${v}, Жовківський повіт, Галичина, Україна`;
       return `${v}, Кам'янка Волоська, Жовківський повіт, Галичина, Україна`;
     }
 
@@ -4768,57 +4778,85 @@
       return out.join('\n');
     }
 
-    function buildPersonSourceNote(pd) {
+    function buildPersonSourceNote(pd, langOverride) {
+      const l = langOverride || state.lang || 'ua';
+      const trN = v => (v && l !== 'ua') ? translitCyr(v, l, 'name') : (v || '');
+      const trS = v => (v && l !== 'ua') ? translitCyr(v, l, 'surname') : (v || '');
+      const trV = v => (v && l !== 'ua') ? translitCyr(v, l, 'village') : (v || '');
+      const trAgeG = a => (!a || l === 'ua') ? (a || '') : String(a)
+        .replace(/(^|[\s\d])р\./gi, l === 'pl' ? '$1l.' : '$1yrs')
+        .replace(/(^|[\s\d])міс\./gi, l === 'pl' ? '$1mies.' : '$1mos')
+        .replace(/(^|[\s\d])дн\./gi, l === 'pl' ? '$1dni' : '$1days');
+      const hPref = l === 'pl' ? 'dom nr ' : (l === 'en' ? 'house #' : 'буд. №');
+      const bkLbl = l === 'pl' ? 'Ks.' : (l === 'en' ? 'Book' : 'Кн.');
+      const pgLbl = l === 'pl' ? 'str.' : (l === 'en' ? 'p.' : 'стор.');
+      const codeLbl = l === 'pl' ? 'Kod' : (l === 'en' ? 'Code' : 'Код');
+      const neeW = l === 'pl' ? 'z domu' : (l === 'en' ? 'née' : 'з дому');
+      const andW = l === 'pl' ? 'i' : (l === 'en' ? 'and' : 'та');
+
       const { display = {}, birth: b, marriages = [], deaths = [], graves = [], children = [] } = pd || {};
       const lines = [];
-      const fullName = [display.surname, display.name, display.patronymic].filter(Boolean).join(' ');
-      lines.push(`Джерело: Генеалогічний портал Кам'янка Волоська (kamiankavoloska.org)`);
-      if (fullName) lines.push(`Особа: ${fullName}`);
-      if (display.village) lines.push(`Населений пункт: ${display.village}${display.house ? `, буд. №${display.house}` : ''}`);
+      const fullName = l === 'ua'
+        ? [display.surname, display.name, display.patronymic].filter(Boolean).join(' ')
+        : [trN(display.name), trS(display.surname)].filter(Boolean).join(' ');
+      lines.push(l === 'pl' ? 'Źródło: Portal genealogiczny Kamionka Wołoska (kamiankavoloska.org)' : (l === 'en' ? 'Source: Kamianka Voloska Genealogy Portal (kamiankavoloska.org)' : "Джерело: Генеалогічний портал Кам'янка Волоська (kamiankavoloska.org)"));
+      if (fullName) lines.push(`${l === 'pl' ? 'Osoba' : (l === 'en' ? 'Person' : 'Особа')}: ${fullName}`);
+      if (display.village) lines.push(`${l === 'pl' ? 'Miejscowość' : (l === 'en' ? 'Place' : 'Населений пункт')}: ${trV(display.village)}${display.house ? `, ${hPref}${display.house}` : ''}`);
       if (b) {
-        lines.push(`Народження: ${b.birth_date || b.year || '—'} (Кн. ${b.book || '—'}${b.page ? `, стор. ${b.page}` : ''}, Код #${b.id})`);
-        const father = [b.father_name, toMaleSurname(b.surname || '')].filter(Boolean).join(' ');
-        const mother = [b.mother_name, b.mother_maiden ? `(з дому ${b.mother_maiden})` : ''].filter(Boolean).join(' ');
-        if (father || mother) lines.push(`Батьки: ${father || '—'} та ${mother || '—'}`);
-        const gpPat = [b.ff_name, b.fm_name, b.fm_maiden ? `(${b.fm_maiden})` : ''].filter(Boolean).join(' ');
-        const gpMat = [b.mf_name, b.mm_name, b.mm_maiden ? `(${b.mm_maiden})` : ''].filter(Boolean).join(' ');
-        if (gpPat) lines.push(`Дід і баба по батькові: ${gpPat}`);
-        if (gpMat) lines.push(`Дід і баба по матері: ${gpMat}`);
-        if (b.scan_url) lines.push(`Скан народження: ${b.scan_url}`);
+        lines.push(`${l === 'pl' ? 'Urodzenie' : (l === 'en' ? 'Birth' : 'Народження')}: ${b.birth_date || b.year || '—'} (${bkLbl} ${b.book || '—'}${b.page ? `, ${pgLbl} ${b.page}` : ''}, ${codeLbl} #${b.id})`);
+        const father = [trN(b.father_name), trS(toMaleSurname(b.surname || ''))].filter(Boolean).join(' ');
+        const mother = [trN(b.mother_name), b.mother_maiden ? `(${neeW} ${trS(b.mother_maiden)})` : ''].filter(Boolean).join(' ');
+        if (father || mother) lines.push(`${l === 'pl' ? 'Rodzice' : (l === 'en' ? 'Parents' : 'Батьки')}: ${father || '—'} ${andW} ${mother || '—'}`);
+        const gpPat = [trN(b.ff_name), trN(b.fm_name), b.fm_maiden ? `(${trS(b.fm_maiden)})` : ''].filter(Boolean).join(' ');
+        const gpMat = [trN(b.mf_name), trN(b.mm_name), b.mm_maiden ? `(${trS(b.mm_maiden)})` : ''].filter(Boolean).join(' ');
+        if (gpPat) lines.push(`${l === 'pl' ? 'Dziadkowie ze strony ojca' : (l === 'en' ? 'Paternal grandparents' : 'Дід і баба по батькові')}: ${gpPat}`);
+        if (gpMat) lines.push(`${l === 'pl' ? 'Dziadkowie ze strony matki' : (l === 'en' ? 'Maternal grandparents' : 'Дід і баба по матері')}: ${gpMat}`);
+        if (b.scan_url) lines.push(`${l === 'pl' ? 'Skan urodzenia' : (l === 'en' ? 'Birth scan' : 'Скан народження')}: ${b.scan_url}`);
       }
       marriages.forEach((m, idx) => {
-        lines.push(`Шлюб${marriages.length > 1 ? ` #${idx + 1}` : ''}: ${m.marriage_date || m.year || '—'} — ${m.groom_name || ''} ${m.groom_surname || ''} + ${m.bride_name || ''} ${m.bride_surname || ''} (Кн. ${m.book || '—'}${m.page ? `, стор. ${m.page}` : ''}, ID #${m.id})`);
-        if (m.witnesses) lines.push(`Свідки шлюбу: ${m.witnesses}`);
-        if (m.scan_url) lines.push(`Скан шлюбу: ${m.scan_url}`);
+        const mLbl = l === 'pl' ? 'Ślub' : (l === 'en' ? 'Marriage' : 'Шлюб');
+        lines.push(`${mLbl}${marriages.length > 1 ? ` #${idx + 1}` : ''}: ${m.marriage_date || m.year || '—'} — ${trN(m.groom_name)} ${trS(m.groom_surname)} + ${trN(m.bride_name)} ${trS(m.bride_surname)} (${bkLbl} ${m.book || '—'}${m.page ? `, ${pgLbl} ${m.page}` : ''}, ID #${m.id})`);
+        if (m.witnesses) lines.push(`${l === 'pl' ? 'Świadkowie ślubu' : (l === 'en' ? 'Marriage witnesses' : 'Свідки шлюбу')}: ${l !== 'ua' ? translitCyr(m.witnesses, l) : m.witnesses}`);
+        if (m.scan_url) lines.push(`${l === 'pl' ? 'Skan ślubu' : (l === 'en' ? 'Marriage scan' : 'Скан шлюбу')}: ${m.scan_url}`);
       });
       if (children.length) {
-        lines.push(`Діти (${children.length}): ${children.map(c => `${c.name || ''} ${c.surname || ''} (${c.year || '?'})`).join('; ')}`);
+        lines.push(`${l === 'pl' ? 'Dzieci' : (l === 'en' ? 'Children' : 'Діти')} (${children.length}): ${children.map(c => `${trN(c.name)} ${trS(c.surname)} (${c.year || '?'})`).join('; ')}`);
       }
       deaths.forEach(d => {
-        lines.push(`Смерть: ${d.death_date || d.year || '—'}${d.age ? `, вік: ${d.age}` : ''} (Кн. ${d.book || '—'}${d.page ? `, стор. ${d.page}` : ''}, ID #${d.id})`);
-        if (d.scan_url) lines.push(`Скан смерті: ${d.scan_url}`);
+        const ageTxt = d.age ? `, ${l === 'pl' ? 'wiek' : (l === 'en' ? 'age' : 'вік')}: ${trAgeG(d.age)}` : '';
+        lines.push(`${l === 'pl' ? 'Zgon' : (l === 'en' ? 'Death' : 'Смерть')}: ${d.death_date || d.year || '—'}${ageTxt} (${bkLbl} ${d.book || '—'}${d.page ? `, ${pgLbl} ${d.page}` : ''}, ID #${d.id})`);
+        if (d.scan_url) lines.push(`${l === 'pl' ? 'Skan zgonu' : (l === 'en' ? 'Death scan' : 'Скан смерті')}: ${d.scan_url}`);
       });
       graves.forEach(g => {
-        lines.push(`Пам'ятник (${g.cemetery || 'цвинтар'}): ${g.birth_date || '?'} — ${g.death_date || '?'}${g.photo_url ? ` (${g.photo_url})` : ''}`);
+        const cem = g.cemetery ? trV(g.cemetery) : (l === 'pl' ? 'cmentarz' : (l === 'en' ? 'cemetery' : 'цвинтар'));
+        lines.push(`${l === 'pl' ? 'Nagrobek' : (l === 'en' ? 'Gravestone' : "Пам'ятник")} (${cem}): ${g.birth_date || '?'} — ${g.death_date || '?'}${g.photo_url ? ` (${g.photo_url})` : ''}`);
       });
       const cardId = b ? b.id : (pd.entryId || '');
       const cardUrl = b ? `https://kamiankavoloska.org/s/person/${encodeURIComponent(b.id)}` : window.location.href;
-      if (cardId) lines.push(`Посилання на картку: ${cardUrl}`);
+      if (cardId) lines.push(`${l === 'pl' ? 'Link do karty' : (l === 'en' ? 'Profile link' : 'Посилання на картку')}: ${cardUrl}`);
       return lines.join('\n');
     }
 
-    function buildGedcom551(pd, includeFamily = true) {
+    function buildGedcom551(pd, includeFamily = true, langOverride) {
+      const l = langOverride || state.lang || 'ua';
+      const trN = v => (v && l !== 'ua') ? translitCyr(v, l, 'name') : (v || '');
+      const trS = v => (v && l !== 'ua') ? translitCyr(v, l, 'surname') : (v || '');
+      const gedLang = l === 'pl' ? 'Polish' : (l === 'en' ? 'English' : 'Ukrainian');
+      const portalName = l === 'pl' ? 'Portal Kamionka Wołoska' : (l === 'en' ? 'Kamianka Voloska Portal' : "Портал Кам'янка Волоська");
+      const sourTitl = l === 'pl' ? 'Portal genealogiczny Kamionka Wołoska (kamiankavoloska.org)' : (l === 'en' ? 'Kamianka Voloska Genealogy Portal (kamiankavoloska.org)' : "Генеалогічний портал Кам'янка Волоська (kamiankavoloska.org)");
+
       const { display = {}, birth: b, marriages = [], deaths = [], graves = [], children = [] } = pd || {};
       const lines = [
         '0 HEAD',
         '1 SOUR KAMIANKAVOLOSKA',
-        '2 NAME Портал Кам\'янка Волоська',
+        `2 NAME ${portalName}`,
         '2 VERS 1.0',
         '2 CORP kamiankavoloska.org',
         '1 GEDC',
         '2 VERS 5.5.1',
         '2 FORM LINEAGE-LINKED',
         '1 CHAR UTF-8',
+        `1 LANG ${gedLang}`,
         `1 DATE ${toGedcomDate(new Date().toISOString().slice(0, 10))}`
       ];
 
@@ -4840,11 +4878,12 @@
         let husbId = '', wifeId = '';
         if (b.father_name) {
           husbId = newIndiId();
-          const fSur = toMaleSurname(b.surname || '');
+          const fNam = trN(b.father_name);
+          const fSur = trS(toMaleSurname(b.surname || ''));
           extraIndis.push([
             `0 ${husbId} INDI`,
-            `1 NAME ${b.father_name} /${fSur}/`,
-            `2 GIVN ${b.father_name}`,
+            `1 NAME ${fNam} /${fSur}/`,
+            `2 GIVN ${fNam}`,
             fSur ? `2 SURN ${fSur}` : '',
             '1 SEX M',
             `1 FAMS ${fId}`
@@ -4852,8 +4891,8 @@
         }
         if (b.mother_name || b.mother_maiden) {
           wifeId = newIndiId();
-          const mNam = b.mother_name || '?';
-          const mSur = b.mother_maiden || '';
+          const mNam = b.mother_name ? trN(b.mother_name) : '?';
+          const mSur = b.mother_maiden ? trS(b.mother_maiden) : '';
           extraIndis.push([
             `0 ${wifeId} INDI`,
             `1 NAME ${mNam} /${mSur}/`,
@@ -4887,8 +4926,10 @@
             const byIdHusb = b && String(m.groom_birth_id) === String(b.id);
             if (byIdWife) mainIsWife = true;
             else if (byIdHusb) mainIsWife = false;
-            const spName = mainIsWife ? (m.groom_name || '?') : (m.bride_name || '?');
-            const spSur = mainIsWife ? (m.groom_surname || '') : (m.bride_surname || '');
+            const spNameRaw = mainIsWife ? (m.groom_name || '') : (m.bride_name || '');
+            const spSurRaw = mainIsWife ? (m.groom_surname || '') : (m.bride_surname || '');
+            const spName = spNameRaw ? trN(spNameRaw) : '?';
+            const spSur = spSurRaw ? trS(spSurRaw) : '';
             const spSex = mainIsWife ? 'M' : 'F';
             spouseId = newIndiId();
             extraIndis.push([
@@ -4909,19 +4950,24 @@
             famLines.push('1 MARR');
             const md = toGedcomDate(m.marriage_date || m.year);
             if (md) famLines.push(`2 DATE ${md}`);
-            famLines.push(`2 PLAC ${formatPlaceForMyHeritage(m.groom_village || m.bride_village || display.village)}`);
-            if (m.witnesses) famLines.push(gedLine(2, 'NOTE', `Свідки: ${m.witnesses}`));
+            famLines.push(`2 PLAC ${formatPlaceForMyHeritage(m.groom_village || m.bride_village || display.village, l)}`);
+            if (m.witnesses) {
+              const witLbl = l === 'pl' ? 'Świadkowie' : (l === 'en' ? 'Witnesses' : 'Свідки');
+              famLines.push(gedLine(2, 'NOTE', `${witLbl}: ${l !== 'ua' ? translitCyr(m.witnesses, l) : m.witnesses}`));
+            }
           }
           if (idx === 0 && children.length) {
             children.forEach(ch => {
               const chId = newIndiId();
               const chB = toGedcomDate(ch.birth_date || ch.year);
+              const chNam = ch.name ? trN(ch.name) : '?';
+              const chSur = ch.surname ? trS(ch.surname) : '';
               extraIndis.push([
                 `0 ${chId} INDI`,
-                `1 NAME ${ch.name || '?'} /${ch.surname || ''}/`,
-                ch.name ? `2 GIVN ${ch.name}` : '',
-                ch.surname ? `2 SURN ${ch.surname}` : '',
-                chB ? `1 BIRT\n2 DATE ${chB}\n2 PLAC ${formatPlaceForMyHeritage(ch.village || display.village)}` : '',
+                `1 NAME ${chNam} /${chSur}/`,
+                ch.name ? `2 GIVN ${chNam}` : '',
+                chSur ? `2 SURN ${chSur}` : '',
+                chB ? `1 BIRT\n2 DATE ${chB}\n2 PLAC ${formatPlaceForMyHeritage(ch.village || display.village, l)}` : '',
                 `1 FAMC ${fId}`
               ].filter(Boolean).join('\n'));
               famLines.push(`1 CHIL ${chId}`);
@@ -4932,11 +4978,13 @@
       }
 
       // Головна особа
+      const mainNam = display.name ? trN(display.name) : '?';
+      const mainSur = display.surname ? trS(display.surname) : '';
       const mainLines = [
         `0 ${mainId} INDI`,
-        `1 NAME ${display.name || '?'} /${display.surname || ''}/`,
-        display.name ? `2 GIVN ${display.name}` : '',
-        display.surname ? `2 SURN ${display.surname}` : '',
+        `1 NAME ${mainNam} /${mainSur}/`,
+        display.name ? `2 GIVN ${mainNam}` : '',
+        mainSur ? `2 SURN ${mainSur}` : '',
         mainSex ? `1 SEX ${mainSex}` : ''
       ].filter(Boolean);
 
@@ -4944,23 +4992,23 @@
         const bd = toGedcomDate(b?.birth_date || b?.year || display.birthDate);
         mainLines.push('1 BIRT');
         if (bd) mainLines.push(`2 DATE ${bd}`);
-        mainLines.push(`2 PLAC ${formatPlaceForMyHeritage(b?.village || display.village)}`);
+        mainLines.push(`2 PLAC ${formatPlaceForMyHeritage(b?.village || display.village, l)}`);
       }
       if (deaths.length || display.deathDate) {
         const d0 = deaths[0];
         const dd = toGedcomDate(d0?.death_date || d0?.year || display.deathDate);
         mainLines.push('1 DEAT');
         if (dd) mainLines.push(`2 DATE ${dd}`);
-        mainLines.push(`2 PLAC ${formatPlaceForMyHeritage(d0?.village || display.village)}`);
+        mainLines.push(`2 PLAC ${formatPlaceForMyHeritage(d0?.village || display.village, l)}`);
       }
       if (graves.length) {
         const g0 = graves[0];
         mainLines.push('1 BURI');
-        mainLines.push(`2 PLAC ${formatPlaceForMyHeritage(g0.cemetery || display.village)}`);
+        mainLines.push(`2 PLAC ${formatPlaceForMyHeritage(g0.cemetery || display.village, l)}`);
       }
       famcIds.forEach(fid => mainLines.push(`1 FAMC ${fid}`));
       famsIds.forEach(fid => mainLines.push(`1 FAMS ${fid}`));
-      mainLines.push(gedLine(1, 'NOTE', buildPersonSourceNote(pd)));
+      mainLines.push(gedLine(1, 'NOTE', buildPersonSourceNote(pd, l)));
       mainLines.push('1 SOUR @S1@');
 
       lines.push(mainLines.join('\n'));
@@ -4968,7 +5016,7 @@
       fams.forEach(x => lines.push(x));
       lines.push([
         '0 @S1@ SOUR',
-        "1 TITL Генеалогічний портал Кам'янка Волоська (kamiankavoloska.org)",
+        `1 TITL ${sourTitl}`,
         '1 AUTH kamiankavoloska.org',
         `1 NOTE ${b ? `https://kamiankavoloska.org/s/person/${encodeURIComponent(b.id)}` : 'https://kamiankavoloska.org'}`
       ].join('\n'));
@@ -5153,24 +5201,47 @@
         btn.classList.toggle('text-muted', !on);
       });
 
+      const _ml = state.lang || 'ua';
+      const _trN = v => (v && _ml !== 'ua') ? translitCyr(v, _ml, 'name') : (v || '');
+      const _trS = v => (v && _ml !== 'ua') ? translitCyr(v, _ml, 'surname') : (v || '');
+      const _trAgeM = a => (!a || _ml === 'ua') ? (a || '') : String(a)
+        .replace(/(^|[\s\d])р\./gi, _ml === 'pl' ? '$1l.' : '$1yrs')
+        .replace(/(^|[\s\d])міс\./gi, _ml === 'pl' ? '$1mies.' : '$1mos')
+        .replace(/(^|[\s\d])дн\./gi, _ml === 'pl' ? '$1dni' : '$1days');
+      const _origLbl = _ml === 'pl' ? 'Oryginał:' : (_ml === 'en' ? 'Original:' : 'Оригінал:');
+      const _ageLbl = _ml === 'pl' ? 'Wiek:' : (_ml === 'en' ? 'Age:' : 'Вік:');
+      const _copyLbl = _ml === 'pl' ? 'Kopiuj' : (_ml === 'en' ? 'Copy' : 'Копіювати');
+      const _copiedLbl = _ml === 'pl' ? '✓ Skopiowano' : (_ml === 'en' ? '✓ Copied' : '✓ Скопійовано');
+
       if (activeMhTab === 'copy') {
         const bGed = toGedcomDate(b?.birth_date || b?.year || display.birthDate);
         const dGed = toGedcomDate(deaths[0]?.death_date || deaths[0]?.year || display.deathDate);
         const m0 = marriages[0];
         const mGed = m0 ? toGedcomDate(m0.marriage_date || m0.year) : '';
-        const placeStr = formatPlaceForMyHeritage(b?.village || display.village);
+        const placeStr = formatPlaceForMyHeritage(b?.village || display.village, _ml);
         const rows = [
-          { label: "Ім'я", val: display.name || '' },
-          { label: 'Прізвище', val: display.surname || '' },
-          { label: 'Дата народження (формат MyHeritage)', val: bGed, hint: b?.birth_date && b.birth_date !== bGed ? `Оригінал: ${b.birth_date}` : '' },
-          { label: 'Місце народження', val: placeStr },
-          m0 ? { label: 'Дата шлюбу', val: mGed, hint: `${m0.groom_name || ''} ${m0.groom_surname || ''} + ${m0.bride_name || ''} ${m0.bride_surname || ''}` } : null,
-          dGed ? { label: 'Дата смерті', val: dGed, hint: deaths[0]?.age ? `Вік: ${deaths[0].age}` : '' } : null
+          { label: _ml === 'pl' ? 'Imię' : (_ml === 'en' ? 'First name' : "Ім'я"), val: _trN(display.name) },
+          { label: _ml === 'pl' ? 'Nazwisko' : (_ml === 'en' ? 'Surname' : 'Прізвище'), val: _trS(display.surname) },
+          { label: _ml === 'pl' ? 'Data urodzenia (format MyHeritage)' : (_ml === 'en' ? 'Birth date (MyHeritage format)' : 'Дата народження (формат MyHeritage)'), val: bGed, hint: b?.birth_date && b.birth_date !== bGed ? `${_origLbl} ${b.birth_date}` : '' },
+          { label: _ml === 'pl' ? 'Miejsce urodzenia' : (_ml === 'en' ? 'Place of birth' : 'Місце народження'), val: placeStr },
+          m0 ? { label: _ml === 'pl' ? 'Data ślubu' : (_ml === 'en' ? 'Marriage date' : 'Дата шлюбу'), val: mGed, hint: `${_trN(m0.groom_name)} ${_trS(m0.groom_surname)} + ${_trN(m0.bride_name)} ${_trS(m0.bride_surname)}`.trim() } : null,
+          dGed ? { label: _ml === 'pl' ? 'Data zgonu' : (_ml === 'en' ? 'Death date' : 'Дата смерті'), val: dGed, hint: deaths[0]?.age ? `${_ageLbl} ${_trAgeM(deaths[0].age)}` : '' } : null
         ].filter(r => r && r.val);
 
-        const sourceNote = buildPersonSourceNote(pd);
+        const sourceNote = buildPersonSourceNote(pd, _ml);
+        const introHtml = _ml === 'pl'
+          ? 'Otwórz swoje drzewo w <strong>MyHeritage</strong> w sąsiedniej karcie i kliknij „Dodaj osobę”. Kopiuj poniższe pola jednym kliknięciem — daty są już w formacie MyHeritage (<code class="font-mono text-[11px]">DD MMM YYYY</code>).'
+          : (_ml === 'en'
+            ? 'Open your tree in <strong>MyHeritage</strong> in another tab and click "Add person". Copy the fields below with one click — dates are already in MyHeritage format (<code class="font-mono text-[11px]">DD MMM YYYY</code>).'
+            : 'Відкрийте своє дерево в <strong>MyHeritage</strong> у сусідній вкладці та натисніть «Додати особу». Копіюйте поля нижче по одному кліку — дати вже у форматі MyHeritage (<code class="font-mono text-[11px]">DD MMM YYYY</code>).');
+        const noteLabel = _ml === 'pl'
+          ? 'Gotowa notatka / Źródło (do sekcji Biografia lub Źródła)'
+          : (_ml === 'en'
+            ? 'Ready-made note / Source (for Biography or Sources)'
+            : 'Готова нотатка / Джерело (для розділу «Біографія» або «Джерела»)');
+        const copyNoteLbl = _ml === 'pl' ? 'Kopiuj notatkę' : (_ml === 'en' ? 'Copy note' : 'Копіювати нотатку');
         body.innerHTML = `
-          <p class="text-xs text-muted leading-relaxed">Відкрийте своє дерево в <strong>MyHeritage</strong> у сусідній вкладці та натисніть «Додати особу». Копіюйте поля нижче по одному кліку — дати вже у форматі MyHeritage (<code class="font-mono text-[11px]">DD MMM YYYY</code>).</p>
+          <p class="text-xs text-muted leading-relaxed">${introHtml}</p>
           <div class="space-y-2">
             ${rows.map((r, i) => `
               <div class="flex items-center justify-between gap-2 rounded-xl border border-borderwarm bg-parchment/50 px-3.5 py-2.5">
@@ -5179,14 +5250,14 @@
                   <p class="text-sm font-semibold text-ink break-words">${esc(r.val)}</p>
                   ${r.hint ? `<p class="text-[11px] text-muted">${esc(r.hint)}</p>` : ''}
                 </div>
-                <button type="button" data-mh-copy="${i}" class="mh-copy-field-btn shrink-0 px-3 py-1.5 rounded-lg bg-white border border-borderwarm text-xs font-semibold text-ink hover:border-burgundy hover:text-burgundy transition-colors">Копіювати</button>
+                <button type="button" data-mh-copy="${i}" class="mh-copy-field-btn shrink-0 px-3 py-1.5 rounded-lg bg-white border border-borderwarm text-xs font-semibold text-ink hover:border-burgundy hover:text-burgundy transition-colors">${_copyLbl}</button>
               </div>
             `).join('')}
           </div>
           <div class="space-y-1.5 pt-1">
             <div class="flex items-center justify-between gap-2">
-              <label class="text-[11px] font-semibold uppercase tracking-wide text-muted">Готова нотатка / Джерело (для розділу «Біографія» або «Джерела»)</label>
-              <button type="button" id="mh-copy-note-btn" class="px-3 py-1 rounded-lg bg-burgundy text-white text-xs font-semibold hover:bg-burgundy/90">Копіювати нотатку</button>
+              <label class="text-[11px] font-semibold uppercase tracking-wide text-muted">${noteLabel}</label>
+              <button type="button" id="mh-copy-note-btn" class="px-3 py-1 rounded-lg bg-burgundy text-white text-xs font-semibold hover:bg-burgundy/90">${copyNoteLbl}</button>
             </div>
             <textarea id="mh-note-preview" readonly rows="6" class="w-full px-3 py-2 rounded-xl border border-borderwarm bg-ivory/60 text-xs font-mono text-ink leading-relaxed focus:outline-none">${esc(sourceNote)}</textarea>
           </div>
@@ -5195,9 +5266,9 @@
           const item = rows[Number(btn.dataset.mhCopy)];
           if (!item) return;
           await navigator.clipboard.writeText(item.val).catch(() => {});
-          btn.textContent = '✓ Скопійовано';
+          btn.textContent = _copiedLbl;
           btn.classList.add('border-sage', 'text-sage');
-          setTimeout(() => { btn.textContent = 'Копіювати'; btn.classList.remove('border-sage', 'text-sage'); }, 1500);
+          setTimeout(() => { btn.textContent = _copyLbl; btn.classList.remove('border-sage', 'text-sage'); }, 1500);
         }));
         document.getElementById('mh-copy-note-btn')?.addEventListener('click', async () => {
           await navigator.clipboard.writeText(sourceNote).catch(() => {});
@@ -5205,32 +5276,51 @@
         });
       } else {
         const relCount = (b && (b.father_name || b.mother_name) ? 1 : 0) + marriages.length + children.length;
+        const gedTitle = _ml === 'pl' ? 'Standardowy plik GEDCOM 5.5.1 (UTF-8)' : (_ml === 'en' ? 'Standard GEDCOM 5.5.1 file (UTF-8)' : 'Стандартний файл GEDCOM 5.5.1 (UTF-8)');
+        const gedDesc = _ml === 'pl'
+          ? 'Odpowiedni do importu w <strong>MyHeritage Family Tree Builder</strong> (menu <em>Plik → Importuj GEDCOM</em>), <strong>Gramps</strong>, <strong>Family Tree Maker</strong>, <strong>RootsMagic</strong> i <strong>Ahnenblatt</strong>. Zawiera daty, miejsca, powiązania rodzinne i pełne linki do skanów archiwalnych w wybranym języku.'
+          : (_ml === 'en'
+            ? 'Suitable for import into <strong>MyHeritage Family Tree Builder</strong> (menu <em>File → Import GEDCOM</em>), <strong>Gramps</strong>, <strong>Family Tree Maker</strong>, <strong>RootsMagic</strong>, and <strong>Ahnenblatt</strong>. Includes dates, places, family links, and full archival scan URLs in your selected language.'
+            : 'Підходить для імпорту в <strong>MyHeritage Family Tree Builder</strong> (меню <em>Файл → Імпортувати GEDCOM</em>), <strong>Gramps</strong>, <strong>Family Tree Maker</strong>, <strong>RootsMagic</strong> та <strong>Ahnenblatt</strong>. Містить дати, місця, родинні зв’язки та повні посилання на архівні скани.');
+        const singleTitle = _ml === 'pl' ? 'Tylko ta osoba' : (_ml === 'en' ? 'Person only' : 'Лише ця особа');
+        const singleDesc = _ml === 'pl' ? '1 rekord INDI z datami urodzenia, zgonu, pochówku i pełną notatką źródeł.' : (_ml === 'en' ? '1 INDI record with birth, death, burial dates and full source citations.' : '1 запис INDI з датами народження, смерті, поховання та повною нотаткою джерел.');
+        const famTitle = _ml === 'pl' ? 'Osoba + najbliższa rodzina' : (_ml === 'en' ? 'Person + close family' : 'Особа + найближча родина');
+        const famDesc = _ml === 'pl'
+          ? `Zawiera rodziców, małżonków (${marriages.length}) i dzieci (${children.length}) ze sformowanymi rodzinami FAM.${relCount ? '' : ' (Nie znaleziono dodatkowych krewnych w karcie.)'}`
+          : (_ml === 'en'
+            ? `Includes parents, spouses (${marriages.length}), and children (${children.length}) with structured FAM records.${relCount ? '' : ' (No additional relatives found on this card.)'}`
+            : `Включає батьків, подружжя (${marriages.length}) та дітей (${children.length}) зі сформованими сім’ями FAM.${relCount ? '' : ' (Додаткових родичів у картці не знайдено.)'}`);
+        const webTip = _ml === 'pl'
+          ? 'Wskazówka dla webowej wersji MyHeritage: jeśli chcesz dodać 1 osobę do już istniejącego drzewa online (zamiast tworzyć nowe drzewo z GEDCOM), skorzystaj z pierwszej zakładki <strong>„Szybkie przeniesienie do MyHeritage online”</strong>.'
+          : (_ml === 'en'
+            ? 'Tip for web MyHeritage: if you want to add 1 person to an existing online tree (rather than creating a new tree from GEDCOM), use the first tab <strong>"Quick transfer to web MyHeritage"</strong>.'
+            : 'Порада для веб-версії MyHeritage: якщо ви хочете додати 1 особу в уже існуюче дерево онлайн (а не створювати нове дерево з GEDCOM), скористайтесь першою вкладкою <strong>«Швидке перенесення у веб-MyHeritage»</strong>.');
         body.innerHTML = `
           <div class="rounded-xl border border-borderwarm bg-parchment/55 p-4 space-y-2">
-            <p class="text-sm font-semibold text-ink">Стандартний файл GEDCOM 5.5.1 (UTF-8)</p>
-            <p class="text-xs text-muted leading-relaxed">Підходить для імпорту в <strong>MyHeritage Family Tree Builder</strong> (меню <em>Файл → Імпортувати GEDCOM</em>), <strong>Gramps</strong>, <strong>Family Tree Maker</strong>, <strong>RootsMagic</strong> та <strong>Ahnenblatt</strong>. Містить дати, місця, родинні зв’язки та повні посилання на архівні скани.</p>
+            <p class="text-sm font-semibold text-ink">${gedTitle}</p>
+            <p class="text-xs text-muted leading-relaxed">${gedDesc}</p>
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <button type="button" id="mh-dl-ged-single" class="text-left p-4 rounded-2xl border border-borderwarm bg-white hover:border-burgundy transition-colors space-y-1.5">
               <div class="flex items-center justify-between gap-2">
-                <span class="text-sm font-bold text-ink">Лише ця особа</span>
+                <span class="text-sm font-bold text-ink">${singleTitle}</span>
                 <span class="px-2 py-0.5 rounded-full bg-ivory text-[10.5px] font-mono font-semibold text-muted">.ged</span>
               </div>
-              <p class="text-xs text-muted">1 запис INDI з датами народження, смерті, поховання та повною нотаткою джерел.</p>
+              <p class="text-xs text-muted">${singleDesc}</p>
             </button>
             <button type="button" id="mh-dl-ged-family" class="text-left p-4 rounded-2xl border border-sage/50 bg-sageLight/25 hover:border-sage transition-colors space-y-1.5">
               <div class="flex items-center justify-between gap-2">
-                <span class="text-sm font-bold text-ink">Особа + найближча родина</span>
+                <span class="text-sm font-bold text-ink">${famTitle}</span>
                 <span class="px-2 py-0.5 rounded-full bg-sageLight text-[10.5px] font-mono font-semibold text-sage">.ged</span>
               </div>
-              <p class="text-xs text-muted">Включає батьків, подружжя (${marriages.length}) та дітей (${children.length}) зі сформованими сім’ями FAM.${relCount ? '' : ' (Додаткових родичів у картці не знайдено.)'}</p>
+              <p class="text-xs text-muted">${famDesc}</p>
             </button>
           </div>
-          <p class="text-[11.5px] text-muted">Порада для веб-версії MyHeritage: якщо ви хочете додати 1 особу в уже існуюче дерево онлайн (а не створювати нове дерево з GEDCOM), скористайтесь першою вкладкою <strong>«Швидке перенесення у веб-MyHeritage»</strong>.</p>
+          <p class="text-[11.5px] text-muted">${webTip}</p>
         `;
         const dlGed = (withFam) => {
-          const content = buildGedcom551(pd, withFam);
-          const slug = `${display.surname || 'person'}_${display.name || ''}`.replace(/[^a-zA-Zа-яА-ЯіІїЇєЄґҐ0-9]+/g, '_').replace(/^_|_$/g, '');
+          const content = buildGedcom551(pd, withFam, _ml);
+          const slug = `${_trS(display.surname) || 'person'}_${_trN(display.name) || ''}`.replace(/[^a-zA-Zа-яА-ЯіІїЇєЄґҐ0-9]+/g, '_').replace(/^_|_$/g, '');
           const blob = new Blob([content], { type: 'text/plain;charset=utf-8;' });
           const a = document.createElement('a');
           a.href = URL.createObjectURL(blob);
@@ -5252,7 +5342,9 @@
       activeMhTab = 'copy';
       document.getElementById('mh-tabs-bar')?.classList.remove('hidden');
       const sub = document.getElementById('mh-person-subtitle');
-      if (sub) sub.textContent = `${pd.display.name || ''} ${pd.display.surname || ''} (${pd.display.birthDate || '?'} — ${pd.display.deathDate || '?'})`.trim();
+      const _mhl = state.lang || 'ua';
+      const _mhName = _mhl !== 'ua' ? `${translitCyr(pd.display.name || '', _mhl, 'name')} ${translitCyr(pd.display.surname || '', _mhl, 'surname')}`.trim() : `${pd.display.name || ''} ${pd.display.surname || ''}`.trim();
+      if (sub) sub.textContent = `${_mhName} (${pd.display.birthDate || '?'} — ${pd.display.deathDate || '?'})`.trim();
       const modal = document.getElementById('myheritage-modal');
       if (!modal) return;
       modal.classList.remove('hidden');
@@ -8133,8 +8225,17 @@ ${_shareCtx.url}`;
       const scanUrl = String(r.scan_url || '').trim();
       const isDrive = /drive\.google\.com/i.test(scanUrl);
       const isFS = /familysearch\.org/i.test(scanUrl);
-      const typeUk = d.type === 'marriage' ? 'Шлюб' : (d.type === 'death' ? 'Смерть' : 'Народження');
-      const autoHint = `${typeUk}, ${r.birth_date || r.marriage_date || r.death_date || r.year || ''}, ${r.village || r.groom_village || ''}, кн. ${r.book || '—'}, стор. ${r.page || '—'}`.replace(/\s+/g, ' ').trim();
+      const _el = state.lang || 'ua';
+      const typeLoc = _el === 'pl'
+        ? (d.type === 'marriage' ? 'Ślub' : (d.type === 'death' ? 'Zgon' : 'Urodzenie'))
+        : (_el === 'en'
+          ? (d.type === 'marriage' ? 'Marriage' : (d.type === 'death' ? 'Death' : 'Birth'))
+          : (d.type === 'marriage' ? 'Шлюб' : (d.type === 'death' ? 'Смерть' : 'Народження')));
+      const vRaw = r.village || r.groom_village || '';
+      const vLoc = (_el !== 'ua' && vRaw) ? translitCyr(vRaw, _el, 'village') : vRaw;
+      const bkLoc = _el === 'pl' ? 'ks.' : (_el === 'en' ? 'book' : 'кн.');
+      const pgLoc = _el === 'pl' ? 'str.' : (_el === 'en' ? 'p.' : 'стор.');
+      const autoHint = `${typeLoc}, ${r.birth_date || r.marriage_date || r.death_date || r.year || ''}, ${vLoc}, ${bkLoc} ${r.book || '—'}, ${pgLoc} ${r.page || '—'}`.replace(/\s+/g, ' ').trim();
 
       const quotaBadge = st && st.authenticated
         ? `<span class="px-2.5 py-1 rounded-full bg-ivory border border-borderwarm text-[11px] font-semibold text-ink">${state.lang === 'pl' ? 'Pozostało dziś:' : (state.lang === 'en' ? 'Remaining today:' : 'Сьогодні залишилось:')} <strong class="text-burgundy">${st.remaining}/${st.limit}</strong> ${state.lang === 'pl' ? 'zapytań' : (state.lang === 'en' ? 'requests' : 'запитів')}</span>`
@@ -8441,7 +8542,7 @@ ${_shareCtx.url}`;
       if (qEl) {
         const st = state.ai.status;
         qEl.innerHTML = st && st.authenticated
-          ? `Залишилось запитів сьогодні: <strong class="text-burgundy">${st.remaining}/${st.limit}</strong>`
+          ? `${state.lang === 'pl' ? 'Pozostało zapytań dzisiaj:' : (state.lang === 'en' ? 'Requests remaining today:' : 'Залишилось запитів сьогодні:')} <strong class="text-burgundy">${st.remaining}/${st.limit}</strong>`
           : (!state.auth.user ? '<button type="button" class="ai-open-login-btn underline text-burgundy font-semibold">Увійти через Google</button>' : '');
         qEl.querySelectorAll('.ai-open-login-btn').forEach(b => b.addEventListener('click', () => { closeAiOcrModal(); openAuthModal(); }));
       }
@@ -9010,7 +9111,95 @@ ${_shareCtx.url}`;
 
     function renderAboutPage() {
       const s = state.stats;
-      const topics = ['Питання по родоводу', 'Передати фото / матеріали', 'Долучитися до індексації', 'Пропозиція щодо порталу', 'Інше'];
+      const l = state.lang || 'ua';
+      const topics = l === 'pl'
+        ? ['Pytanie o rodowód', 'Przekazanie zdjęć / materiałów', 'Pomoc przy indeksacji', 'Propozycja dotycząca portalu', 'Inne']
+        : (l === 'en'
+          ? ['Genealogy / family question', 'Share photos / archival materials', 'Help with indexing', 'Portal suggestion', 'Other']
+          : ['Питання по родоводу', 'Передати фото / матеріали', 'Долучитися до індексації', 'Пропозиція щодо порталу', 'Інше']);
+      const a = l === 'pl' ? {
+        badge: 'Niekomercyjna inicjatywa wolontariacka',
+        h1: 'O projekcie kamiankavoloska.org',
+        p1: '<strong>kamiankavoloska.org</strong> — to otwarty, niekomercyjny portal genealogiczny stworzony przez pasjonatów i potomków mieszkańców dawnej parafii <strong>Kamionka Wołoska</strong> (a także przysiółków i okolicznych wsi: <em>Lipnik, Pomłynów, Stare Sioło, Bobroidy, Byszków, Berezyna, Kruszyna, Hołe, Krywe, Milawa, Budy, Pilce</em>).',
+        p2: `Portal wyrósł z naszej społeczności na Facebooku i ma na celu udostępnienie dziedzictwa archiwalnego każdemu: krok po kroku digitalizujemy i indeksujemy księgi metrykalne urodzeń, ślubów i zgonów (${s.yearSpan.min}–${s.yearSpan.max}), fotografujemy i opisujemy stare nagrobki na lokalnych cmentarzach oraz łączymy dokumenty w spójne karty osób i drzewa genealogiczne. Dostęp do wszystkich materiałów na stronie jest i zawsze pozostanie <strong>całkowicie bezpłatny</strong>.`,
+        m1: 'zindeksowanych wpisów', m2: 'ksiąg metrykalnych', m3: 'zakres lat', m4: 'zdjęć nagrobków (4 cmentarze)',
+        fbKicker: 'Dyskusje społeczności i historia lokalna',
+        fbTitle: 'Społeczność „Kamionka Wołoska” na Facebooku',
+        fbDesc: 'To właśnie z naszej grupy na Facebooku narodził się ten portal. Jeśli szukasz dalekich krewnych, chcesz podzielić się starymi zdjęciami rodzinnymi, zapytać o konkretny przysiółek lub omówić znaleziska z bazy — dołącz do grupy!',
+        fbBtn: 'Przejdź do społeczności na Facebooku',
+        c1t: 'Poprawianie nieścisłości',
+        c1d: 'W każdej karcie osoby znajduje się przycisk <strong>„Błąd?”</strong>. Zauważyłeś literówkę w nazwisku, dacie lub powiązaniach — zgłoś jednym kliknięciem, a zweryfikujemy wpis ze skanem.',
+        c2t: 'Pomoc w indeksacji',
+        c2d: 'Baza jest stale uzupełniana o nowe księgi metrykalne i materiały archiwalne. Jeśli masz czas i chęć pomóc w odczytywaniu — napisz do nas poniżej.',
+        c3t: 'Archiwa rodzinne i zdjęcia',
+        c3d: 'Masz stare fotografie, kopie dokumentów lub zdjęcia nagrobków z naszej parafii? Podziel się nimi w grupie na Facebooku lub wyślij na adres e-mail projektu.',
+        ctTitle: 'Kontakty projektu',
+        ctDesc: 'W sprawach bazy, współpracy, przekazywania materiałów archiwalnych lub działania strony napisz bezpośrednio do administratora:',
+        emailLbl: 'E-mail', copyBtn: 'Kopiuj',
+        fbCardLbl: 'Społeczność Facebook', fbCardVal: 'Kamionka Wołoska (grupa)',
+        legal: 'Wszystkie źródła i skany ksiąg metrykalnych publikowane są wyłącznie w celach badawczych, edukacyjnych i kulturowo-historycznych.',
+        formTitle: 'Napisz do administratora',
+        formSub: 'Wiadomość trafi bezpośrednio do panelu administratora portalu.',
+        subjLbl: 'Temat zgłoszenia', nameLbl: 'Twoje imię', namePh: 'Jan Kowalski',
+        contactLbl: 'E-mail lub Telegram do odpowiedzi',
+        msgLbl: 'Wiadomość', msgPh: 'Wpisz swoje pytanie, propozycję lub informację o materiałach...',
+        okMsg: '✓ Wiadomość wysłana do administratora!', submitBtn: 'Wyślij wiadomość'
+      } : (l === 'en' ? {
+        badge: 'Non-profit volunteer initiative',
+        h1: 'About kamiankavoloska.org',
+        p1: '<strong>kamiankavoloska.org</strong> is an open, non-profit genealogy portal created by volunteers and descendants of residents of the historic parish of <strong>Kamianka Voloska</strong> (along with its hamlets and neighboring villages: <em>Lypnyk, Pomlyniv, Stare Selo, Bobroidy, Byshkiv, Berezyna, Krushyna, Hole, Kryve, Myliava, Budy, Piltse</em>).',
+        p2: `The portal grew out of our Facebook community with a mission to make archival heritage accessible to everyone: step by step we digitize and index metric books of births, marriages, and deaths (${s.yearSpan.min}–${s.yearSpan.max}), photograph and transcribe old gravestones at local cemeteries, and link records into unified person profiles and family trees. Access to all materials on the site is and will always remain <strong>completely free</strong>.`,
+        m1: 'indexed records', m2: 'metric books', m3: 'years covered', m4: 'gravestone photos (4 cemeteries)',
+        fbKicker: 'Community discussions & local history',
+        fbTitle: 'Kamianka Voloska Community on Facebook',
+        fbDesc: 'This portal was born from our Facebook community. If you are looking for distant relatives, want to share old family photos, ask about a specific hamlet, or discuss discoveries from the database — join the group!',
+        fbBtn: 'Go to Facebook community',
+        c1t: 'Error correction',
+        c1d: 'Every person profile has a <strong>"Error?"</strong> button. Spotted a typo in a surname, date, or family link — report it in one click and we will verify the record against the scan.',
+        c2t: 'Help with indexing',
+        c2d: 'The database is continuously expanded with new metric books and archival files. If you have time and interest to help transcribe records, write to us below.',
+        c3t: 'Family archives & photos',
+        c3d: 'Have old photographs, document copies, or gravestone photos from our parish? Share them in the Facebook group or send them to the project email.',
+        ctTitle: 'Project contacts',
+        ctDesc: 'For questions about the database, collaboration, contributing archival materials, or technical issues, write directly to the administrator:',
+        emailLbl: 'Email', copyBtn: 'Copy',
+        fbCardLbl: 'Facebook community', fbCardVal: 'Kamianka Voloska (group)',
+        legal: 'All sources and metric book scans are published strictly for research, educational, and cultural-historical purposes.',
+        formTitle: 'Contact administrator',
+        formSub: 'Your message goes directly to the portal administrator.',
+        subjLbl: 'Subject', nameLbl: 'Your name', namePh: 'John Doe',
+        contactLbl: 'Email or Telegram for reply',
+        msgLbl: 'Message', msgPh: 'Write your question, suggestion, or details about archival materials...',
+        okMsg: '✓ Message sent to the administrator!', submitBtn: 'Send message'
+      } : {
+        badge: 'Некомерційна волонтерська ініціатива',
+        h1: 'Про проєкт kamiankavoloska.org',
+        p1: "<strong>kamiankavoloska.org</strong> — це відкритий некомерційний генеалогічний портал, створений ентузіастами та нащадками мешканців давньої парафії <strong>Кам'янка Волоська</strong> (а також присілків і навколишніх сіл: <em>Липник, Помлинів, Старе Село, Боброїди, Бишків, Березина, Крушина, Голе, Криве, Милява, Буди, Пільце</em>).",
+        p2: `Портал виріс із нашої спільноти у Facebook і покликаний зробити архівну спадщину доступною кожному: ми крок за кроком оцифровуємо та індексуємо метричні книги народжень, шлюбів і смертей (${s.yearSpan.min}–${s.yearSpan.max} рр.), фотографуємо й описуємо старі надгробки на місцевих цвинтарях та пов'язуємо документи в єдині картки осіб і родинні дерева. Доступ до всіх матеріалів на сайті є і завжди залишатиметься <strong>повністю безкоштовним</strong>.`,
+        m1: 'індексованих записів', m2: 'метричних книг', m3: 'охоплення років', m4: "фото пам'ятників (4 цвинтарі)",
+        fbKicker: 'Живе обговорення та історія громади',
+        fbTitle: "Спільнота «Кам'янка Волоська» у Facebook",
+        fbDesc: 'Саме з нашої Facebook-спільноти народився цей портал. Якщо ви шукаєте далеких родичів, хочете поділитися старими сімейними фотографіями, розпитати про конкретний присілок чи обговорити знахідки з бази — долучайтеся до групи!',
+        fbBtn: 'Перейти до спільноти у Facebook',
+        c1t: 'Виправлення неточностей',
+        c1d: "У кожній картці особи є кнопка <strong>«Знайшли помилку?»</strong>. Помітили одрук у прізвищі, даті чи зв'язках — повідомте в один клік, і ми звіримо запис зі сканом.",
+        c2t: 'Допомога з індексацією',
+        c2d: 'База постійно поповнюється новими метричними книгами та архівними справами. Якщо маєте час і бажання допомагати з розшифровкою — напишіть нам нижче.',
+        c3t: 'Родинні архіви та фото',
+        c3d: "Маєте старі світлини, копії документів чи фото пам'ятників із нашої парафії? Поділіться ними у Facebook-групі або надішліть на пошту проєкту.",
+        ctTitle: 'Контакти проєкту',
+        ctDesc: 'З питань щодо бази, співпраці, передачі архівних матеріалів або технічної роботи сайту пишіть адміністратору напряму:',
+        emailLbl: 'Електронна пошта', copyBtn: 'Скопіювати',
+        fbCardLbl: 'Спільнота Facebook', fbCardVal: "Кам'янка Волоська (група)",
+        legal: 'Усі джерела та скани метричних книг публікуються виключно з дослідницькою, освітньою та культурно-історичною метою.',
+        formTitle: 'Написати адміністратору',
+        formSub: 'Повідомлення потрапить безпосередньо в панель адміністратора порталу.',
+        subjLbl: 'Тема звернення', nameLbl: "Ваше ім'я", namePh: 'Іван Петренко',
+        contactLbl: 'Email або Telegram для відповіді',
+        msgLbl: 'Повідомлення', msgPh: 'Напишіть ваше питання, пропозицію або інформацію про матеріали...',
+        okMsg: '✓ Повідомлення надіслано адміністратору!', submitBtn: 'Надіслати повідомлення'
+      });
+
       return `
         <div class="max-w-6xl mx-auto space-y-6">
           <!-- Герой-блок -->
@@ -9019,31 +9208,27 @@ ${_shareCtx.url}`;
             <div class="p-6 sm:p-8 space-y-4">
               <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-sageLight text-sage text-xs font-semibold">
                 <i data-lucide="heart-handshake" class="w-3.5 h-3.5"></i>
-                Некомерційна волонтерська ініціатива
+                ${a.badge}
               </div>
-              <h1 class="font-serif text-3xl sm:text-4xl font-bold text-ink">Про проєкт kamiankavoloska.org</h1>
-              <p class="text-sm sm:text-base text-ink/85 leading-relaxed">
-                <strong>kamiankavoloska.org</strong> — це відкритий некомерційний генеалогічний портал, створений ентузіастами та нащадками мешканців давньої парафії <strong>Кам'янка Волоська</strong> (а також присілків і навколишніх сіл: <em>Липник, Помлинів, Старе Село, Боброїди, Бишків, Березина, Крушина, Голе, Криве, Милява, Буди, Пільце</em>).
-              </p>
-              <p class="text-sm text-ink/80 leading-relaxed">
-                Портал виріс із нашої спільноти у Facebook і покликаний зробити архівну спадщину доступною кожному: ми крок за кроком оцифровуємо та індексуємо метричні книги народжень, шлюбів і смертей (${s.yearSpan.min}–${s.yearSpan.max} рр.), фотографуємо й описуємо старі надгробки на місцевих цвинтарях та пов'язуємо документи в єдині картки осіб і родинні дерева. Доступ до всіх матеріалів на сайті є і завжди залишатиметься <strong>повністю безкоштовним</strong>.
-              </p>
+              <h1 class="font-serif text-3xl sm:text-4xl font-bold text-ink">${a.h1}</h1>
+              <p class="text-sm sm:text-base text-ink/85 leading-relaxed">${a.p1}</p>
+              <p class="text-sm text-ink/80 leading-relaxed">${a.p2}</p>
               <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2">
                 <div class="p-3.5 rounded-xl bg-parchment border border-borderwarm">
                   <p class="text-xl sm:text-2xl font-serif font-bold text-burgundy">${fmtNum(s.totals.all)}</p>
-                  <p class="text-xs text-muted mt-0.5">індексованих записів</p>
+                  <p class="text-xs text-muted mt-0.5">${a.m1}</p>
                 </div>
                 <div class="p-3.5 rounded-xl bg-parchment border border-borderwarm">
                   <p class="text-xl sm:text-2xl font-serif font-bold text-ink">${s.totals.books}</p>
-                  <p class="text-xs text-muted mt-0.5">метричних книг</p>
+                  <p class="text-xs text-muted mt-0.5">${a.m2}</p>
                 </div>
                 <div class="p-3.5 rounded-xl bg-parchment border border-borderwarm">
                   <p class="text-xl sm:text-2xl font-serif font-bold text-sage">${s.yearSpan.min}–${s.yearSpan.max}</p>
-                  <p class="text-xs text-muted mt-0.5">охоплення років</p>
+                  <p class="text-xs text-muted mt-0.5">${a.m3}</p>
                 </div>
                 <div class="p-3.5 rounded-xl bg-parchment border border-borderwarm">
                   <p class="text-xl sm:text-2xl font-serif font-bold text-ochre">${fmtNum(s.totals.graves)}</p>
-                  <p class="text-xs text-muted mt-0.5">фото пам'ятників (4 цвинтарі)</p>
+                  <p class="text-xs text-muted mt-0.5">${a.m4}</p>
                 </div>
               </div>
             </div>
@@ -9054,16 +9239,14 @@ ${_shareCtx.url}`;
             <div class="space-y-2 max-w-2xl">
               <div class="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#1877F2]">
                 <i data-lucide="users" class="w-4 h-4"></i>
-                Живе обговорення та історія громади
+                ${a.fbKicker}
               </div>
-              <h2 class="font-serif text-2xl font-bold text-ink">Спільнота «Кам'янка Волоська» у Facebook</h2>
-              <p class="text-sm text-ink/80 leading-relaxed">
-                Саме з нашої Facebook-спільноти народився цей портал. Якщо ви шукаєте далеких родичів, хочете поділитися старими сімейними фотографіями, розпитати про конкретний присілок чи обговорити знахідки з бази — долучайтеся до групи!
-              </p>
+              <h2 class="font-serif text-2xl font-bold text-ink">${a.fbTitle}</h2>
+              <p class="text-sm text-ink/80 leading-relaxed">${a.fbDesc}</p>
             </div>
             <a href="https://www.facebook.com/groups/448332028280505" target="_blank" rel="noopener noreferrer" class="shrink-0 inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-[#1877F2] text-white text-sm font-semibold shadow-sm hover:bg-[#1465CC] transition-colors">
               <i data-lucide="external-link" class="w-4 h-4"></i>
-              Перейти до спільноти у Facebook
+              ${a.fbBtn}
             </a>
           </section>
 
@@ -9071,76 +9254,76 @@ ${_shareCtx.url}`;
           <section class="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div class="bg-white rounded-2xl border border-borderwarm p-5 shadow-sm space-y-2">
               <div class="w-9 h-9 rounded-xl bg-burgundyLight text-burgundy flex items-center justify-center"><i data-lucide="flag" class="w-4 h-4"></i></div>
-              <h3 class="font-serif text-base font-bold text-ink">Виправлення неточностей</h3>
-              <p class="text-xs text-muted leading-relaxed">У кожній картці особи є кнопка <strong>«Знайшли помилку?»</strong>. Помітили одрук у прізвищі, даті чи зв'язках — повідомте в один клік, і ми звіримо запис зі сканом.</p>
+              <h3 class="font-serif text-base font-bold text-ink">${a.c1t}</h3>
+              <p class="text-xs text-muted leading-relaxed">${a.c1d}</p>
             </div>
             <div class="bg-white rounded-2xl border border-borderwarm p-5 shadow-sm space-y-2">
               <div class="w-9 h-9 rounded-xl bg-sageLight text-sage flex items-center justify-center"><i data-lucide="book-open-check" class="w-4 h-4"></i></div>
-              <h3 class="font-serif text-base font-bold text-ink">Допомога з індексацією</h3>
-              <p class="text-xs text-muted leading-relaxed">База постійно поповнюється новими метричними книгами та архівними справами. Якщо маєте час і бажання допомагати з розшифровкою — напишіть нам нижче.</p>
+              <h3 class="font-serif text-base font-bold text-ink">${a.c2t}</h3>
+              <p class="text-xs text-muted leading-relaxed">${a.c2d}</p>
             </div>
             <div class="bg-white rounded-2xl border border-borderwarm p-5 shadow-sm space-y-2">
               <div class="w-9 h-9 rounded-xl bg-ochreLight text-ochre flex items-center justify-center"><i data-lucide="image" class="w-4 h-4"></i></div>
-              <h3 class="font-serif text-base font-bold text-ink">Родинні архіви та фото</h3>
-              <p class="text-xs text-muted leading-relaxed">Маєте старі світлини, копії документів чи фото пам'ятників із нашої парафії? Поділіться ними у Facebook-групі або надішліть на пошту проєкту.</p>
+              <h3 class="font-serif text-base font-bold text-ink">${a.c3t}</h3>
+              <p class="text-xs text-muted leading-relaxed">${a.c3d}</p>
             </div>
           </section>
 
           <!-- Контакти та форма зворотного зв'язку -->
           <section class="grid grid-cols-1 lg:grid-cols-5 gap-6">
             <div class="lg:col-span-2 bg-white rounded-2xl border border-borderwarm p-6 shadow-sm space-y-4">
-              <h2 class="font-serif text-xl font-bold text-ink">Контакти проєкту</h2>
-              <p class="text-sm text-muted leading-relaxed">З питань щодо бази, співпраці, передачі архівних матеріалів або технічної роботи сайту пишіть адміністратору напряму:</p>
+              <h2 class="font-serif text-xl font-bold text-ink">${a.ctTitle}</h2>
+              <p class="text-sm text-muted leading-relaxed">${a.ctDesc}</p>
               <div class="space-y-3 pt-1">
                 <div class="p-3.5 rounded-xl bg-parchment/70 border border-borderwarm flex items-center justify-between gap-2">
                   <div class="min-w-0">
-                    <p class="text-[11px] uppercase tracking-wider font-semibold text-muted">Електронна пошта</p>
+                    <p class="text-[11px] uppercase tracking-wider font-semibold text-muted">${a.emailLbl}</p>
                     <a href="mailto:info@kamiankavoloska.org" class="text-sm font-semibold text-burgundy hover:underline truncate block">info@kamiankavoloska.org</a>
                   </div>
-                  <button type="button" id="copy-email-btn" class="px-2.5 py-1.5 rounded-lg bg-white border border-borderwarm text-xs font-semibold text-ink hover:border-burgundy shrink-0">Скопіювати</button>
+                  <button type="button" id="copy-email-btn" class="px-2.5 py-1.5 rounded-lg bg-white border border-borderwarm text-xs font-semibold text-ink hover:border-burgundy shrink-0">${a.copyBtn}</button>
                 </div>
                 <a href="https://www.facebook.com/groups/448332028280505" target="_blank" rel="noopener noreferrer" class="p-3.5 rounded-xl bg-parchment/70 border border-borderwarm flex items-center justify-between gap-2 hover:border-[#1877F2] transition-colors">
                   <div>
-                    <p class="text-[11px] uppercase tracking-wider font-semibold text-muted">Спільнота Facebook</p>
-                    <p class="text-sm font-semibold text-ink">Кам'янка Волоська (група)</p>
+                    <p class="text-[11px] uppercase tracking-wider font-semibold text-muted">${a.fbCardLbl}</p>
+                    <p class="text-sm font-semibold text-ink">${a.fbCardVal}</p>
                   </div>
                   <i data-lucide="external-link" class="w-4 h-4 text-[#1877F2] shrink-0"></i>
                 </a>
               </div>
-              <p class="text-xs text-muted pt-2 border-t border-borderwarm/70">Усі джерела та скани метричних книг публікуються виключно з дослідницькою, освітньою та культурно-історичною метою.</p>
+              <p class="text-xs text-muted pt-2 border-t border-borderwarm/70">${a.legal}</p>
             </div>
 
             <div class="lg:col-span-3 bg-white rounded-2xl border border-borderwarm p-6 shadow-sm space-y-4">
               <div>
-                <h2 class="font-serif text-xl font-bold text-ink flex items-center gap-2"><i data-lucide="mail" class="w-5 h-5 text-burgundy"></i>Написати адміністратору</h2>
-                <p class="text-xs text-muted mt-0.5">Повідомлення потрапить безпосередньо в панель адміністратора порталу.</p>
+                <h2 class="font-serif text-xl font-bold text-ink flex items-center gap-2"><i data-lucide="mail" class="w-5 h-5 text-burgundy"></i>${a.formTitle}</h2>
+                <p class="text-xs text-muted mt-0.5">${a.formSub}</p>
               </div>
               <form id="contact-admin-form" class="space-y-3.5">
                 <input type="text" id="cf-hp" name="website" tabindex="-1" autocomplete="off" class="hidden" aria-hidden="true" />
                 <div>
-                  <label class="block text-xs font-semibold text-muted mb-1">Тема звернення</label>
+                  <label class="block text-xs font-semibold text-muted mb-1">${a.subjLbl}</label>
                   <select id="cf-topic" class="w-full px-3.5 py-2 rounded-xl border border-borderwarm bg-parchment/40 text-sm focus:outline-none focus:border-burgundy focus:bg-white">
                     ${topics.map(t => `<option value="${esc(t)}">${esc(t)}</option>`).join('')}
                   </select>
                 </div>
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label for="cf-name" class="block text-xs font-semibold text-muted mb-1">Ваше ім'я</label>
-                    <input id="cf-name" type="text" placeholder="Іван Петренко" class="w-full px-3.5 py-2 rounded-xl border border-borderwarm bg-parchment/40 text-sm focus:outline-none focus:border-burgundy focus:bg-white" />
+                    <label for="cf-name" class="block text-xs font-semibold text-muted mb-1">${a.nameLbl}</label>
+                    <input id="cf-name" type="text" placeholder="${a.namePh}" class="w-full px-3.5 py-2 rounded-xl border border-borderwarm bg-parchment/40 text-sm focus:outline-none focus:border-burgundy focus:bg-white" />
                   </div>
                   <div>
-                    <label for="cf-contact" class="block text-xs font-semibold text-muted mb-1">Email або Telegram для відповіді</label>
+                    <label for="cf-contact" class="block text-xs font-semibold text-muted mb-1">${a.contactLbl}</label>
                     <input id="cf-contact" type="text" placeholder="email@example.com" class="w-full px-3.5 py-2 rounded-xl border border-borderwarm bg-parchment/40 text-sm focus:outline-none focus:border-burgundy focus:bg-white" />
                   </div>
                 </div>
                 <div>
-                  <label for="cf-msg" class="block text-xs font-semibold text-muted mb-1">Повідомлення <span class="text-burgundy">*</span></label>
-                  <textarea id="cf-msg" rows="4" required placeholder="Напишіть ваше питання, пропозицію або інформацію про матеріали..." class="w-full px-3.5 py-2.5 rounded-xl border border-borderwarm bg-parchment/40 text-sm focus:outline-none focus:border-burgundy focus:bg-white"></textarea>
+                  <label for="cf-msg" class="block text-xs font-semibold text-muted mb-1">${a.msgLbl} <span class="text-burgundy">*</span></label>
+                  <textarea id="cf-msg" rows="4" required placeholder="${a.msgPh}" class="w-full px-3.5 py-2.5 rounded-xl border border-borderwarm bg-parchment/40 text-sm focus:outline-none focus:border-burgundy focus:bg-white"></textarea>
                 </div>
                 <p id="cf-err" class="text-xs text-burgundy hidden"></p>
                 <div class="flex items-center justify-between gap-3 pt-1">
-                  <span id="cf-ok" class="text-xs font-semibold text-sage hidden">✓ Повідомлення надіслано адміністратору!</span>
-                  <button id="cf-submit" type="submit" class="ml-auto px-5 py-2.5 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy/90 transition-colors">Надіслати повідомлення</button>
+                  <span id="cf-ok" class="text-xs font-semibold text-sage hidden">${a.okMsg}</span>
+                  <button id="cf-submit" type="submit" class="ml-auto px-5 py-2.5 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy/90 transition-colors">${a.submitBtn}</button>
                 </div>
               </form>
             </div>
@@ -9621,6 +9804,30 @@ ${_shareCtx.url}`;
         "Скопіювати архівну цитату": "Copy archival citation",
         "Інші додатки…": "More apps…",
         "ШІ-розшифровка фрагмента скану": "AI scan fragment transcription",
+        "Завантажте фото/скріншот рядка метрики або просто натисніть ": "Upload a photo/screenshot of a metric line or simply press ",
+        "Розшифровка рукописного рядка метрики (латина, польська, стара українська) із перекладом.": "Transcription of a handwritten metric line (Latin, Polish, old Ukrainian) with translation.",
+        "Вставити фрагмент скану (Ctrl+V)": "Paste scan fragment (Ctrl+V)",
+        "Скан цієї події зберігається на FamilySearch": "The scan for this event is hosted on FamilySearch",
+        "FamilySearch вимагає входу у ваш акаунт, тому ШІ не може відкрити сторінку автоматично. Відкрийте скан поруч, скопіюйте потрібний рядок (": "FamilySearch requires signing in to your account, so AI cannot open the page automatically. Open the scan side by side, capture the needed line (",
+        ") і натисніть кнопку вище, щоб вставити його через ": ") and click the button above to paste it via ",
+        "Відкрити на FamilySearch": "Open on FamilySearch",
+        "Підказка події підставиться автоматично: ": "Event hint will be filled automatically: ",
+        "Картку додано в Кабінет дослідника": "Card added to Researcher Cabinet",
+        "Картку прибрано з обраного": "Card removed from favorites",
+        "Промпт для Gemini / ChatGPT скопійовано": "Prompt for Gemini / ChatGPT copied",
+        "Біографічний нарис скопійовано": "Biographical sketch copied",
+        "Файл GEDCOM (.ged) завантажено!": "GEDCOM (.ged) file downloaded!",
+        "Нотатку з джерелами та сканами скопійовано!": "Note with sources and scans copied!",
+        "Нотатку події з джерелом та сканом скопійовано!": "Event note with source and scan copied!",
+        "Позначено як «Додано в дерево»!": "Marked as \"Added to tree\"!",
+        "Статус для дерева знято": "Tree status cleared",
+        "Архівну листівку PNG завантажено!": "Archival PNG postcard downloaded!",
+        "Ви вийшли з Кабінету дослідника": "Signed out of Researcher Cabinet",
+        "Дякуємо! Ваше повідомлення збережено для адміністратора.": "Thank you! Your report has been saved for the administrator.",
+        "Приватну нотатку збережено": "Private note saved",
+        "Нотатку видалено": "Note deleted",
+        "Обрану картку збережено": "Favorite card saved",
+        "Не вдалося скопіювати": "Failed to copy",
         "Копіює всі колонки цієї події, примітки та посилання на скан у готовий промпт — вставте у свій Gemini, ChatGPT або Claude. Працює навіть без входу через Google.": "Copies all columns of this event, notes, and scan link into a ready-made prompt — paste into your Gemini, ChatGPT, or Claude. Works even without Google sign-in.",
         "Знайти батька в базі": "Find father in database",
         "Знайти матір в базі": "Find mother in database",
@@ -10164,6 +10371,30 @@ ${_shareCtx.url}`;
         "Скопіювати архівну цитату": "Kopiuj cytat archiwalny",
         "Інші додатки…": "Inne aplikacje…",
         "ШІ-розшифровка фрагмента скану": "Odczyt fragmentu skanu przez AI",
+        "Завантажте фото/скріншот рядка метрики або просто натисніть ": "Prześlij zdjęcie/zrzut wiersza metryki lub po prostu naciśnij ",
+        "Розшифровка рукописного рядка метрики (латина, польська, стара українська) із перекладом.": "Odczyt rękopiśmiennego wpisu metrykalnego (łacina, polski, staroukraiński) wraz z tłumaczeniem.",
+        "Вставити фрагмент скану (Ctrl+V)": "Wklej fragment skanu (Ctrl+V)",
+        "Скан цієї події зберігається на FamilySearch": "Skan tego aktu znajduje się w serwisie FamilySearch",
+        "FamilySearch вимагає входу у ваш акаунт, тому ШІ не може відкрити сторінку автоматично. Відкрийте скан поруч, скопіюйте потрібний рядок (": "FamilySearch wymaga zalogowania na konto, więc AI nie może otworzyć strony automatycznie. Otwórz skan obok, skopiuj potrzebny wiersz (",
+        ") і натисніть кнопку вище, щоб вставити його через ": ") i kliknij przycisk powyżej, aby wkleić go przez ",
+        "Відкрити на FamilySearch": "Otwórz na FamilySearch",
+        "Підказка події підставиться автоматично: ": "Podpowiedź aktu zostanie uzupełniona automatycznie: ",
+        "Картку додано в Кабінет дослідника": "Kartę dodano do Panelu badacza",
+        "Картку прибрано з обраного": "Kartę usunięto z ulubionych",
+        "Промпт для Gemini / ChatGPT скопійовано": "Skopiowano prompt dla Gemini / ChatGPT",
+        "Біографічний нарис скопійовано": "Skopiowano szkic biograficzny",
+        "Файл GEDCOM (.ged) завантажено!": "Pobrano plik GEDCOM (.ged)!",
+        "Нотатку з джерелами та сканами скопійовано!": "Skopiowano notatkę ze źródłami i skanami!",
+        "Нотатку події з джерелом та сканом скопійовано!": "Skopiowano notatkę aktu ze źródłem i skanem!",
+        "Позначено як «Додано в дерево»!": "Oznaczono jako „Dodano do drzewa”!",
+        "Статус для дерева знято": "Usunięto status drzewa",
+        "Архівну листівку PNG завантажено!": "Pobrano archiwalną kartkę PNG!",
+        "Ви вийшли з Кабінету дослідника": "Wylogowano z Panelu badacza",
+        "Дякуємо! Ваше повідомлення збережено для адміністратора.": "Dziękujemy! Twoje zgłoszenie zostało zapisane dla administratora.",
+        "Приватну нотатку збережено": "Zapisano prywatną notatkę",
+        "Нотатку видалено": "Usunięto notatkę",
+        "Обрану картку збережено": "Zapisano ulubioną kartę",
+        "Не вдалося скопіювати": "Nie udało się skopiować",
         "Копіює всі колонки цієї події, примітки та посилання на скан у готовий промпт — вставте у свій Gemini, ChatGPT або Claude. Працює навіть без входу через Google.": "Kopiuje wszystkie kolumny tego aktu, uwagi i link do skanu jako gotowy prompt — wklej go do swojego Gemini, ChatGPT lub Claude. Działa nawet bez logowania przez Google.",
         "Знайти батька в базі": "Znajdź ojca w bazie",
         "Знайти матір в базі": "Znajdź matkę w bazie",
