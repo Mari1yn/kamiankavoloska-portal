@@ -2090,7 +2090,7 @@
       if (!pd || !pd.display) return '<div class="bg-white rounded-2xl p-8 text-center text-muted">Запис не знайдено.</div>';
       const { entryType, role, primaryMarriage, display, birth: b, marriages = [], deaths = [], graves = [], siblings = [], children = [] } = pd;
       const sourceCount = (b ? 1 : 0) + (marriages.length ? 1 : 0) + (deaths.length ? 1 : 0) + (graves.length ? 1 : 0);
-      const initials = ((display.name || '?')[0] + (display.surname || '?')[0]).toUpperCase();
+      const _iL = state.lang || 'ua'; const _iN = _iL !== 'ua' ? translitCyr(display.name || '', _iL, 'name') : (display.name || ''); const _iS = _iL !== 'ua' ? translitCyr(display.surname || '', _iL, 'surname') : (display.surname || ''); const initials = ((_iN || '?')[0] + (_iS || '?')[0]).toUpperCase();
       const backLabels = {
         home: 'На головну', search: 'До пошуку', family: 'До пошуку сім\'ї',
         births: 'До реєстру народжень', marriages: 'До реєстру шлюбів',
@@ -2465,6 +2465,30 @@
       if (!data) {
         return `<div class="bg-white rounded-2xl border border-borderwarm p-10 text-center text-sm text-muted">Завантаження картки будинку...</div>`;
       }
+      const hLang = state.lang || 'ua';
+      const trN = (v) => (v && hLang !== 'ua') ? translitCyr(v, hLang, 'name') : (v || '');
+      const trS = (v) => (v && hLang !== 'ua') ? translitCyr(v, hLang, 'surname') : (v || '');
+      const trV = (v) => (v && hLang !== 'ua') ? translitCyr(v, hLang, 'village') : (v || '');
+      const trAgeH = (a) => (!a || hLang === 'ua') ? (a || '') : String(a).replace(/\bр\./gi, hLang === 'pl' ? 'l.' : 'yrs').replace(/\bміс\./gi, hLang === 'pl' ? 'mies.' : 'mos').replace(/\bдн\./gi, hLang === 'pl' ? 'dni' : 'days');
+      const andW = hLang === 'pl' ? 'i' : (hLang === 'en' ? 'and' : 'і');
+      const hPref = hLang === 'pl' ? 'dom nr ' : (hLang === 'en' ? 'house #' : 'буд. №');
+      const trReason = (r) => {
+        if (!r || hLang === 'ua') return r || '';
+        const m = String(r).match(/^Батьки\s+(.+?)\s+і\s+(.+?)\s+(\S+)\s+\((.+?)\)\s*—\s*дит\.\s+(.+?)\s*\((\d{4})\)$/);
+        if (m) {
+          const parLbl = hLang === 'pl' ? 'Rodzice' : 'Parents';
+          const chLbl = hLang === 'pl' ? 'dz.' : 'ch.';
+          return `${parLbl} ${trN(m[1])} ${andW} ${trN(m[2])} ${trS(m[3])} (${trS(m[4])}) — ${chLbl} ${trN(m[5])} (${m[6]})`;
+        }
+        const m2 = String(r).match(/^Батьки\s+(.+?)\s+і\s+(.+?)\s+(\S+)\s*—\s*дит\.\s+(.+?)\s*\((\d{4})\)$/);
+        if (m2) {
+          const parLbl = hLang === 'pl' ? 'Rodzice' : 'Parents';
+          const chLbl = hLang === 'pl' ? 'dz.' : 'ch.';
+          return `${parLbl} ${trN(m2[1])} ${andW} ${trN(m2[2])} ${trS(m2[3])} — ${chLbl} ${trN(m2[4])} (${m2[5]})`;
+        }
+        return translitCyr(r, hLang);
+      };
+
       const births = data.births || [];
       const marriages = data.marriages || [];
       const deaths = data.deaths || [];
@@ -2484,9 +2508,9 @@
           year: Number(b.year || 0) || 9999,
           date: b.birth_date || b.year || '?',
           id: b.id,
-          title: `${b.surname} ${b.name}`,
+          title: `${trS(b.surname)} ${trN(b.name)}`,
           personHash: `person/${encodeURIComponent(b.id)}`,
-          sub: (b.father_name || b.mother_name) ? `Батьки: ${b.father_name || '—'} і ${b.mother_name || '—'}${b.mother_maiden ? ` (${b.mother_maiden})` : ''}` : '',
+          sub: (b.father_name || b.mother_name) ? `${hLang === 'pl' ? 'Rodzice:' : (hLang === 'en' ? 'Parents:' : 'Батьки:')} ${trN(b.father_name) || '—'} ${andW} ${trN(b.mother_name) || '—'}${b.mother_maiden ? ` (${trS(b.mother_maiden)})` : ''}` : '',
           book: b.book,
           page: b.page
         });
@@ -2494,13 +2518,17 @@
       for (const m of marriages) {
         const gMatch = (m.groom_village === data.village && m.groom_house === data.house);
         const bMatch = (m.bride_village === data.village && m.bride_house === data.house);
-        const roleNote = gMatch && bMatch ? 'Обидва з цього дому' : (gMatch ? 'З цього дому: наречений' : 'З цього дому: наречена');
+        const roleNote = gMatch && bMatch
+          ? (hLang === 'pl' ? 'Oboje z tego domu' : (hLang === 'en' ? 'Both from this house' : 'Обидва з цього дому'))
+          : (gMatch
+            ? (hLang === 'pl' ? 'Z tego domu: pan młody' : (hLang === 'en' ? 'From this house: groom' : 'З цього дому: наречений'))
+            : (hLang === 'pl' ? 'Z tego domu: panna młoda' : (hLang === 'en' ? 'From this house: bride' : 'З цього дому: наречена')));
         timeline.push({
           kind: 'marriage',
           year: Number(m.year || 0) || 9999,
           date: m.marriage_date || m.year || '?',
           id: m.id,
-          title: `${m.groom_surname} ${m.groom_name} + ${m.bride_surname} ${m.bride_name}`,
+          title: `${trS(m.groom_surname)} ${trN(m.groom_name)} + ${trS(m.bride_surname)} ${trN(m.bride_name)}`,
           personHash: m.groom_birth_id ? `person/${encodeURIComponent(m.groom_birth_id)}` : (m.bride_birth_id ? `person/${encodeURIComponent(m.bride_birth_id)}` : ''),
           sub: roleNote,
           book: m.book,
@@ -2513,9 +2541,9 @@
           year: Number(d.year || 0) || 9999,
           date: d.death_date || d.year || '?',
           id: d.id,
-          title: `${d.surname} ${d.name}`,
+          title: `${trS(d.surname)} ${trN(d.name)}`,
           personHash: splitCsvIdsClient(d.birth_ids)[0] ? `person/${encodeURIComponent(splitCsvIdsClient(d.birth_ids)[0])}` : '',
-          sub: d.age ? `Вік: ${d.age}${d.note ? ` · ${d.note}` : ''}` : (d.note || ''),
+          sub: d.age ? `${hLang === 'pl' ? 'Wiek:' : (hLang === 'en' ? 'Age:' : 'Вік:')} ${trAgeH(d.age)}${d.note ? ` · ${d.note}` : ''}` : (d.note || ''),
           book: d.book,
           page: d.page
         });
@@ -2578,10 +2606,10 @@
                   <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-ochreLight text-ochre">
                     <i data-lucide="home" class="w-3.5 h-3.5"></i>Картка будинку / дворища
                   </span>
-                  <h1 class="font-serif text-2xl sm:text-3xl font-bold text-ink mt-1.5">${esc(data.village)}, буд. №${esc(data.house)}</h1>
+                  <h1 class="font-serif text-2xl sm:text-3xl font-bold text-ink mt-1.5">${esc(trV(data.village))}, ${hPref}${esc(data.house)}</h1>
                   <p class="text-sm text-muted mt-0.5">
-                    ${minY ? `Роки згадок у метриках: <strong>${minY}–${maxY}</strong>` : 'Період не визначено'} ·
-                    Усього записів: <strong>${fmtNum(timeline.length)}</strong>
+                    ${minY ? `${hLang === 'pl' ? 'Lata wzmianek w księgach:' : (hLang === 'en' ? 'Years recorded in metrics:' : 'Роки згадок у метриках:')} <strong>${minY}–${maxY}</strong>` : (hLang === 'pl' ? 'Okres nieokreślony' : (hLang === 'en' ? 'Period unknown' : 'Період не визначено'))} ·
+                    ${hLang === 'pl' ? 'Łącznie wpisów:' : (hLang === 'en' ? 'Total records:' : 'Усього записів:')} <strong>${fmtNum(timeline.length)}</strong>
                   </p>
                 </div>
                 <div class="grid grid-cols-3 gap-2 text-center shrink-0">
@@ -2631,15 +2659,15 @@
                           <span class="text-[11px] font-semibold uppercase tracking-wide text-muted">${dirLabel}</span>
                           <span class="px-2 py-0.5 rounded-full border text-[11px] font-semibold ${badgeCls}">${confText}</span>
                         </div>
-                        <a href="#/${houseHash(c.village, c.house)}" class="block font-serif text-lg font-bold text-burgundy hover:underline">${esc(c.village)}, буд. №${esc(c.house)} →</a>
+                        <a href="#/${houseHash(c.village, c.house)}" class="block font-serif text-lg font-bold text-burgundy hover:underline">${esc(trV(c.village))}, ${hPref}${esc(c.house)} →</a>
                         <ul class="text-xs text-muted space-y-0.5">
-                          ${(c.reasons || []).map(r => `<li>• ${esc(r)}</li>`).join('')}
+                          ${(c.reasons || []).map(r => `<li>• ${esc(trReason(r))}</li>`).join('')}
                         </ul>
                       </div>
                       ${isAdmin ? `
                         <div class="pt-2 border-t border-borderwarm/60 flex flex-wrap items-center gap-2">
-                          <button type="button" data-hl-ov="${esc(oldV)}" data-hl-oh="${esc(oldH)}" data-hl-nv="${esc(newV)}" data-hl-nh="${esc(newH)}" data-hl-st="${c.status === 'confirmed' ? 'auto' : 'confirmed'}" class="house-link-admin-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold border border-sage/40 bg-white text-sage hover:bg-sageLight">${c.status === 'confirmed' ? 'Зняти підтвердження' : 'Підтвердити місток'}</button>
-                          <button type="button" data-hl-ov="${esc(oldV)}" data-hl-oh="${esc(oldH)}" data-hl-nv="${esc(newV)}" data-hl-nh="${esc(newH)}" data-hl-st="${c.status === 'rejected' ? 'auto' : 'rejected'}" class="house-link-admin-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold border border-borderwarm bg-white text-muted hover:text-burgundy">${c.status === 'rejected' ? 'Відновити' : 'Приховати'}</button>
+                          ${c.status !== 'confirmed' ? `<button type="button" data-bridge-act="confirmed" data-ov="${esc(oldV)}" data-oh="${esc(oldH)}" data-nv="${esc(newV)}" data-nh="${esc(newH)}" class="house-bridge-btn px-2.5 py-1 rounded-lg bg-white border border-borderwarm text-[11px] font-semibold text-ink hover:border-sage hover:text-sage">Підтвердити місток</button>` : `<button type="button" data-bridge-act="reset" data-ov="${esc(oldV)}" data-oh="${esc(oldH)}" data-nv="${esc(newV)}" data-nh="${esc(newH)}" class="house-bridge-btn px-2.5 py-1 rounded-lg bg-white border border-borderwarm text-[11px] font-semibold text-muted hover:text-ink">Зняти підтвердження</button>`}
+                          ${c.status !== 'rejected' ? `<button type="button" data-bridge-act="rejected" data-ov="${esc(oldV)}" data-oh="${esc(oldH)}" data-nv="${esc(newV)}" data-nh="${esc(newH)}" class="house-bridge-btn px-2.5 py-1 rounded-lg bg-white border border-borderwarm text-[11px] font-semibold text-muted hover:text-burgundy">Приховати</button>` : `<button type="button" data-bridge-act="reset" data-ov="${esc(oldV)}" data-oh="${esc(oldH)}" data-nv="${esc(newV)}" data-nh="${esc(newH)}" class="house-bridge-btn px-2.5 py-1 rounded-lg bg-white border border-borderwarm text-[11px] font-semibold text-ink">Показати знову</button>`}
                         </div>
                       ` : ''}
                     </div>
@@ -2659,10 +2687,10 @@
                 ${families.map(f => `
                   <a href="#/person/${encodeURIComponent(f.sampleId)}" class="p-3 rounded-xl border border-borderwarm bg-parchment/40 hover:border-burgundy transition-colors block">
                     <div class="flex items-center justify-between gap-2">
-                      <span class="font-serif font-bold text-ink text-sm">${esc(f.surname)}</span>
+                      <span class="font-serif font-bold text-ink text-sm">${esc(trS(f.surname))}</span>
                       <span class="text-[11px] text-muted">${f.minY < 9999 ? (f.minY === f.maxY ? f.minY : `${f.minY}–${f.maxY}`) : ''}</span>
                     </div>
-                    <p class="text-xs text-muted mt-0.5 truncate">${esc(f.father || '—')} і ${esc(f.mother || '—')}${f.motherMaiden ? ` (${esc(f.motherMaiden)})` : ''}</p>
+                    <p class="text-xs text-muted mt-0.5 truncate">${esc(trN(f.father) || '—')} ${andW} ${esc(trN(f.mother) || '—')}${f.motherMaiden ? ` (${esc(trS(f.motherMaiden))})` : ''}</p>
                     <p class="text-[11px] text-sage font-medium mt-1">Дітей у домі: ${fmtNum(f.count)}</p>
                   </a>
                 `).join('')}
@@ -2685,10 +2713,10 @@
             <div class="divide-y divide-borderwarm/70">
               ${filteredTl.length ? filteredTl.map(ev => {
                 const badge = ev.kind === 'birth'
-                  ? '<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-sageLight text-sage">Народження</span>'
+                  ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-sageLight text-sage">${hLang === 'pl' ? 'Urodzenie' : (hLang === 'en' ? 'Birth' : 'Народження')}</span>`
                   : (ev.kind === 'marriage'
-                    ? '<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-burgundyLight text-burgundy">Шлюб</span>'
-                    : '<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-ivory text-muted">Смерть</span>');
+                    ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-burgundyLight text-burgundy">${hLang === 'pl' ? 'Ślub' : (hLang === 'en' ? 'Marriage' : 'Шлюб')}</span>`
+                    : `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-ivory text-muted">${hLang === 'pl' ? 'Zgon' : (hLang === 'en' ? 'Death' : 'Смерть')}</span>`);
                 return `
                   <div class="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <div class="space-y-0.5 min-w-0">
@@ -2700,7 +2728,7 @@
                       ${ev.sub ? `<p class="text-xs text-muted">${esc(ev.sub)}</p>` : ''}
                     </div>
                     <div class="flex items-center gap-2 shrink-0 text-xs">
-                      <a href="#/event/${ev.kind}/${encodeURIComponent(ev.id)}" class="px-2.5 py-1 rounded-lg border border-borderwarm bg-parchment/50 hover:border-burgundy font-semibold text-burgundy">Подія #${esc(ev.id)} →</a>
+                      <a href="#/event/${ev.kind}/${encodeURIComponent(ev.id)}" class="px-2.5 py-1 rounded-lg border border-borderwarm bg-parchment/50 hover:border-burgundy font-semibold text-burgundy">${hLang === 'pl' ? 'Akt' : (hLang === 'en' ? 'Event' : 'Подія')} #${esc(ev.id)} →</a>
                     </div>
                   </div>
                 `;
@@ -4159,33 +4187,55 @@
         return '<div class="bg-white rounded-2xl border border-borderwarm p-8 text-center text-muted">Запис події не знайдено.</div>';
       }
       const { type, record: r, extra: ex = {}, links = {}, samePage = [] } = data;
+      const eLang = state.lang || 'ua';
+      const trN = (v) => (v && eLang !== 'ua') ? translitCyr(v, eLang, 'name') : (v || '');
+      const trS = (v) => (v && eLang !== 'ua') ? translitCyr(v, eLang, 'surname') : (v || '');
+      const trV = (v) => (v && eLang !== 'ua') ? translitCyr(v, eLang, 'village') : (v || '');
+      const trAgeE = (a) => (!a || eLang === 'ua') ? (a || '') : String(a).replace(/\bр\./gi, eLang === 'pl' ? 'l.' : 'yrs').replace(/\bміс\./gi, eLang === 'pl' ? 'mies.' : 'mos').replace(/\bдн\./gi, eLang === 'pl' ? 'dni' : 'days');
+      const trStatE = (st) => {
+        if (!st || eLang === 'ua') return st || '';
+        const low = String(st).trim().toLowerCase();
+        if (low === 'селяни' || low === 'селянин' || low === 'селянка') return eLang === 'pl' ? 'Włościanie' : 'Peasants';
+        if (low === 'господар' || low === 'господарі') return eLang === 'pl' ? 'Gospodarze' : 'Farmers';
+        if (low === 'халупник' || low === 'халупники') return eLang === 'pl' ? 'Chałupnicy' : 'Cottagers';
+        if (low === 'комірник' || low === 'комірники') return eLang === 'pl' ? 'Komornicy' : 'Lodgers';
+        return translitCyr(st, eLang);
+      };
+      const trWitE = (w) => {
+        if (!w || eLang === 'ua') return w || '';
+        const toks = String(w).trim().split(/\s+/);
+        if (toks.length === 2) return `${trN(toks[0])} ${trS(toks[1])}`;
+        return translitCyr(w, eLang);
+      };
+      const neeW = eLang === 'pl' ? 'z domu' : (eLang === 'en' ? 'née' : 'з дому');
+      const hPref = eLang === 'pl' ? 'dom nr ' : (eLang === 'en' ? 'house #' : 'буд. №');
       const meta = {
         birth: {
           badge: 'Подія: Народження',
           icon: 'baby',
           ribbon: 'from-sage via-emerald-600 to-ochre',
           badgeCls: 'bg-sageLight text-sage',
-          title: `${r.name || ''} ${r.surname || ''}`.trim() || `Народження #${r.id}`,
-          date: r.birth_date || (r.year ? `${r.year} р.` : 'Дата не вказана'),
-          place: (r.village && r.house) ? renderHouseChip(r.village, r.house, 'underline decoration-borderwarm hover:text-burgundy font-semibold') : esc([r.village, r.house ? `буд. №${r.house}` : ''].filter(Boolean).join(', '))
+          title: `${trN(r.name)} ${trS(r.surname)}`.trim() || `${tUi('Народження')} #${r.id}`,
+          date: r.birth_date || (r.year ? `${r.year}` : tUi('Дата не вказана')),
+          place: (r.village && r.house) ? renderHouseChip(r.village, r.house, 'underline decoration-borderwarm hover:text-burgundy font-semibold') : esc([trV(r.village), r.house ? `${hPref}${r.house}` : ''].filter(Boolean).join(', '))
         },
         marriage: {
           badge: 'Подія: Одруження (Шлюб)',
           icon: 'heart',
           ribbon: 'from-burgundy via-rose-700 to-ochre',
           badgeCls: 'bg-burgundyLight text-burgundy',
-          title: `${r.groom_name || ''} ${r.groom_surname || ''} + ${r.bride_name || ''} ${r.bride_surname || ''}`.trim(),
-          date: r.marriage_date || (r.year ? `${r.year} р.` : 'Дата не вказана'),
-          place: esc([r.groom_village || r.bride_village].filter(Boolean).join(', '))
+          title: `${trN(r.groom_name)} ${trS(r.groom_surname)} + ${trN(r.bride_name)} ${trS(r.bride_surname)}`.trim(),
+          date: r.marriage_date || (r.year ? `${r.year}` : tUi('Дата не вказана')),
+          place: esc([trV(r.groom_village || r.bride_village)].filter(Boolean).join(', '))
         },
         death: {
           badge: 'Подія: Смерть',
           icon: 'flame',
           ribbon: 'from-ink via-stone-700 to-ochre',
           badgeCls: 'bg-ivory text-ink',
-          title: `${r.name || ''} ${r.surname || ''}`.trim() || `Смерть #${r.id}`,
-          date: r.death_date || (r.year ? `${r.year} р.` : 'Дата не вказана'),
-          place: (r.village && r.house) ? renderHouseChip(r.village, r.house, 'underline decoration-borderwarm hover:text-burgundy font-semibold') : esc([r.village, r.house ? `буд. №${r.house}` : ''].filter(Boolean).join(', '))
+          title: `${trN(r.name)} ${trS(r.surname)}`.trim() || `${tUi('Смерть')} #${r.id}`,
+          date: r.death_date || (r.year ? `${r.year}` : tUi('Дата не вказана')),
+          place: (r.village && r.house) ? renderHouseChip(r.village, r.house, 'underline decoration-borderwarm hover:text-burgundy font-semibold') : esc([trV(r.village), r.house ? `${hPref}${r.house}` : ''].filter(Boolean).join(', '))
         }
       }[type];
 
@@ -4193,37 +4243,37 @@
 
       if (type === 'birth') {
         const mainFields = [
-          renderEventField("Ім'я народженого", r.name),
-          renderEventField("Додаткове ім'я", ex.name_extra),
-          renderEventField('Прізвище', r.surname),
-          renderEventField('Інша форма прізвища', ex.surname_alt),
+          renderEventField("Ім'я народженого", trN(r.name)),
+          renderEventField("Додаткове ім'я", trN(ex.name_extra)),
+          renderEventField('Прізвище', trS(r.surname)),
+          renderEventField('Інша форма прізвища', trS(ex.surname_alt)),
           renderEventField('Дата народження', r.birth_date || (r.year ? String(r.year) : '')),
           renderEventField('Дата хрещення', ex.baptism_date),
-          renderEventField('Населений пункт', r.village),
-          renderEventField('Номер будинку', (r.village && r.house) ? `<a href="#/${houseHash(r.village, r.house)}" class="underline decoration-borderwarm hover:text-burgundy font-semibold">№${esc(r.house)}</a>${ex.house_extra ? ` (дод. №${esc(ex.house_extra)})` : ''}` : esc(r.house ? `№${r.house}${ex.house_extra ? ` (дод. №${esc(ex.house_extra)})` : ''}` : ex.house_extra), { raw: true }),
-          renderEventField('Вид діяльності / статус', r.status),
+          renderEventField('Населений пункт', trV(r.village)),
+          renderEventField('Номер будинку', (r.village && r.house) ? `<a href="#/${houseHash(r.village, r.house)}" class="underline decoration-borderwarm hover:text-burgundy font-semibold">№${esc(r.house)}</a>${ex.house_extra ? ` (+№${esc(ex.house_extra)})` : ''}` : esc(r.house ? `№${r.house}${ex.house_extra ? ` (+№${esc(ex.house_extra)})` : ''}` : ex.house_extra), { raw: true }),
+          renderEventField('Вид діяльності / статус', trStatE(r.status)),
           renderEventField('Перша дитина', ex.first_child)
         ].filter(Boolean).join('');
 
         const fatherFields = [
-          renderEventField("Ім'я батька", [r.father_name, ex.father_name_extra ? `(${ex.father_name_extra})` : ''].filter(Boolean).join(' ')),
-          renderEventField('Звідки батько', ex.father_origin),
-          renderEventField("Дід по батькові (батько батька)", [r.ff_name, ex.ff_name_extra ? `(${ex.ff_name_extra})` : ''].filter(Boolean).join(' ')),
-          renderEventField("Баба по батькові (мати батька)", [r.fm_name, ex.fm_name_extra ? `(${ex.fm_name_extra})` : '', r.fm_maiden ? `з дому ${r.fm_maiden}` : '', ex.fm_surname_alt ? `/ ${ex.fm_surname_alt}` : ''].filter(Boolean).join(' '))
+          renderEventField("Ім'я батька", [trN(r.father_name), ex.father_name_extra ? `(${trN(ex.father_name_extra)})` : ''].filter(Boolean).join(' ')),
+          renderEventField('Звідки батько', trV(ex.father_origin)),
+          renderEventField("Дід по батькові (батько батька)", [trN(r.ff_name), ex.ff_name_extra ? `(${trN(ex.ff_name_extra)})` : ''].filter(Boolean).join(' ')),
+          renderEventField("Баба по батькові (мати батька)", [trN(r.fm_name), ex.fm_name_extra ? `(${trN(ex.fm_name_extra)})` : '', r.fm_maiden ? `${neeW} ${trS(r.fm_maiden)}` : '', ex.fm_surname_alt ? `/ ${trS(ex.fm_surname_alt)}` : ''].filter(Boolean).join(' '))
         ].filter(Boolean).join('');
 
         const motherFields = [
-          renderEventField("Ім'я матері", [r.mother_name, ex.mother_name_extra ? `(${ex.mother_name_extra})` : ''].filter(Boolean).join(' ')),
-          renderEventField('Дівоче прізвище матері', [r.mother_maiden, ex.mother_surname_alt ? `/ ${ex.mother_surname_alt}` : ''].filter(Boolean).join(' ')),
-          renderEventField('Прізвище за іншим шлюбом', ex.mother_prev_marriage),
-          renderEventField('Звідки мати', ex.mother_origin),
-          renderEventField("Дід по матері (батько матері)", [r.mf_name, ex.mf_name_extra ? `(${ex.mf_name_extra})` : ''].filter(Boolean).join(' ')),
-          renderEventField("Баба по матері (мати матері)", [r.mm_name, ex.mm_name_extra ? `(${ex.mm_name_extra})` : '', r.mm_maiden ? `з дому ${r.mm_maiden}` : '', ex.mm_surname_alt ? `/ ${ex.mm_surname_alt}` : ''].filter(Boolean).join(' '))
+          renderEventField("Ім'я матері", [trN(r.mother_name), ex.mother_name_extra ? `(${trN(ex.mother_name_extra)})` : ''].filter(Boolean).join(' ')),
+          renderEventField('Дівоче прізвище матері', [trS(r.mother_maiden), ex.mother_surname_alt ? `/ ${trS(ex.mother_surname_alt)}` : ''].filter(Boolean).join(' ')),
+          renderEventField('Прізвище за іншим шлюбом', trS(ex.mother_prev_marriage)),
+          renderEventField('Звідки мати', trV(ex.mother_origin)),
+          renderEventField("Дід по матері (батько матері)", [trN(r.mf_name), ex.mf_name_extra ? `(${trN(ex.mf_name_extra)})` : ''].filter(Boolean).join(' ')),
+          renderEventField("Баба по матері (мати матері)", [trN(r.mm_name), ex.mm_name_extra ? `(${trN(ex.mm_name_extra)})` : '', r.mm_maiden ? `${neeW} ${trS(r.mm_maiden)}` : '', ex.mm_surname_alt ? `/ ${trS(ex.mm_surname_alt)}` : ''].filter(Boolean).join(' '))
         ].filter(Boolean).join('');
 
         const godpFields = [
-          ex.godfather ? renderEventField('Хрещений батько', `<button type="button" data-ev-search="${esc(ex.godfather)}" class="ev-quick-search text-burgundy hover:underline font-semibold text-left">${esc(ex.godfather)} ↗</button>`, { raw: true }) : '',
-          ex.godmother ? renderEventField('Хрещена мати', `<button type="button" data-ev-search="${esc(ex.godmother)}" class="ev-quick-search text-burgundy hover:underline font-semibold text-left">${esc(ex.godmother)} ↗</button>`, { raw: true }) : ''
+          ex.godfather ? renderEventField('Хрещений батько', `<button type="button" data-ev-search="${esc(ex.godfather)}" class="ev-quick-search text-burgundy hover:underline font-semibold text-left">${esc(trWitE(ex.godfather))} ↗</button>`, { raw: true }) : '',
+          ex.godmother ? renderEventField('Хрещена мати', `<button type="button" data-ev-search="${esc(ex.godmother)}" class="ev-quick-search text-burgundy hover:underline font-semibold text-left">${esc(trWitE(ex.godmother))} ↗</button>`, { raw: true }) : ''
         ].filter(Boolean).join('');
 
         sectionsHtml = `
@@ -4252,28 +4302,28 @@
         `;
       } else if (type === 'marriage') {
         const groomFields = [
-          renderEventField("Ім'я", [r.groom_name, ex.groom_name_extra ? `(${ex.groom_name_extra})` : ''].filter(Boolean).join(' ')),
-          renderEventField('Прізвище', [r.groom_surname, ex.groom_surname_alt ? `/ ${ex.groom_surname_alt}` : ''].filter(Boolean).join(' ')),
-          renderEventField('Вік на момент шлюбу', r.groom_age),
+          renderEventField("Ім'я", [trN(r.groom_name), ex.groom_name_extra ? `(${trN(ex.groom_name_extra)})` : ''].filter(Boolean).join(' ')),
+          renderEventField('Прізвище', [trS(r.groom_surname), ex.groom_surname_alt ? `/ ${trS(ex.groom_surname_alt)}` : ''].filter(Boolean).join(' ')),
+          renderEventField('Вік на момент шлюбу', trAgeE(r.groom_age)),
           renderEventField('Обчислений рік народження', ex.groom_calc_birth),
           renderEventField('Населений пункт і будинок', renderHouseChip(r.groom_village, r.groom_house, 'underline decoration-borderwarm hover:text-burgundy font-semibold'), { raw: true }),
-          renderEventField('Вид діяльності / статус', ex.groom_status),
-          renderEventField('Батько нареченого', [r.groom_father_name, ex.groom_father_extra ? `(${ex.groom_father_extra})` : ''].filter(Boolean).join(' ')),
-          renderEventField('Звідки батько', ex.groom_father_origin),
-          renderEventField('Мати нареченого', [r.groom_mother_name, ex.groom_mother_extra ? `(${ex.groom_mother_extra})` : '', r.groom_mother_maiden ? `з дому ${r.groom_mother_maiden}` : '', ex.groom_mother_alt ? `/ ${ex.groom_mother_alt}` : ''].filter(Boolean).join(' '), { full: true })
+          renderEventField('Вид діяльності / статус', trStatE(ex.groom_status)),
+          renderEventField('Батько нареченого', [trN(r.groom_father_name), ex.groom_father_extra ? `(${trN(ex.groom_father_extra)})` : ''].filter(Boolean).join(' ')),
+          renderEventField('Звідки батько', trV(ex.groom_father_origin)),
+          renderEventField('Мати нареченого', [trN(r.groom_mother_name), ex.groom_mother_extra ? `(${trN(ex.groom_mother_extra)})` : '', r.groom_mother_maiden ? `${neeW} ${trS(r.groom_mother_maiden)}` : '', ex.groom_mother_alt ? `/ ${trS(ex.groom_mother_alt)}` : ''].filter(Boolean).join(' '), { full: true })
         ].filter(Boolean).join('');
 
         const brideFields = [
-          renderEventField("Ім'я", [r.bride_name, ex.bride_name_extra ? `(${ex.bride_name_extra})` : ''].filter(Boolean).join(' ')),
-          renderEventField('Дівоче прізвище', [r.bride_surname, ex.bride_surname_alt ? `/ ${ex.bride_surname_alt}` : ''].filter(Boolean).join(' ')),
-          renderEventField('Прізвище за іншим шлюбом', ex.bride_prev_marriage),
-          renderEventField('Вік на момент шлюбу', r.bride_age),
+          renderEventField("Ім'я", [trN(r.bride_name), ex.bride_name_extra ? `(${trN(ex.bride_name_extra)})` : ''].filter(Boolean).join(' ')),
+          renderEventField('Дівоче прізвище', [trS(r.bride_surname), ex.bride_surname_alt ? `/ ${trS(ex.bride_surname_alt)}` : ''].filter(Boolean).join(' ')),
+          renderEventField('Прізвище за іншим шлюбом', trS(ex.bride_prev_marriage)),
+          renderEventField('Вік на момент шлюбу', trAgeE(r.bride_age)),
           renderEventField('Обчислений рік народження', ex.bride_calc_birth),
           renderEventField('Населений пункт і будинок', renderHouseChip(r.bride_village, r.bride_house, 'underline decoration-borderwarm hover:text-burgundy font-semibold'), { raw: true }),
-          renderEventField('Вид діяльності / статус', ex.bride_status),
-          renderEventField('Батько нареченої', [r.bride_father_name, ex.bride_father_extra ? `(${ex.bride_father_extra})` : ''].filter(Boolean).join(' ')),
-          renderEventField('Мати нареченої', [r.bride_mother_name, ex.bride_mother_extra ? `(${ex.bride_mother_extra})` : '', r.bride_mother_maiden ? `з дому ${r.bride_mother_maiden}` : '', ex.bride_mother_alt ? `/ ${ex.bride_mother_alt}` : ''].filter(Boolean).join(' '), { full: true }),
-          renderEventField('Звідки мати', ex.bride_mother_origin)
+          renderEventField('Вид діяльності / статус', trStatE(ex.bride_status)),
+          renderEventField('Батько нареченої', [trN(r.bride_father_name), ex.bride_father_extra ? `(${trN(ex.bride_father_extra)})` : ''].filter(Boolean).join(' ')),
+          renderEventField('Мати нареченої', [trN(r.bride_mother_name), ex.bride_mother_extra ? `(${trN(ex.bride_mother_extra)})` : '', r.bride_mother_maiden ? `${neeW} ${trS(r.bride_mother_maiden)}` : '', ex.bride_mother_alt ? `/ ${trS(ex.bride_mother_alt)}` : ''].filter(Boolean).join(' '), { full: true }),
+          renderEventField('Звідки мати', trV(ex.bride_mother_origin))
         ].filter(Boolean).join('');
 
         const witnessesList = String(r.witnesses || '').split(',').map(x => x.trim()).filter(Boolean);
@@ -4309,7 +4359,7 @@
               <div class="flex flex-wrap gap-2">
                 ${witnessesList.map((w, i) => `
                   <button type="button" data-ev-search="${esc(w)}" class="ev-quick-search inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-parchment border border-borderwarm text-sm font-semibold text-ink hover:border-burgundy hover:text-burgundy transition-colors">
-                    <span class="text-xs text-muted">Свідок ${i + 1}:</span> ${esc(w)} <i data-lucide="search" class="w-3.5 h-3.5 text-muted"></i>
+                    <span class="text-xs text-muted">${eLang === 'pl' ? 'Świadek' : (eLang === 'en' ? 'Witness' : 'Свідок')} ${i + 1}:</span> ${esc(trWitE(w))} <i data-lucide="search" class="w-3.5 h-3.5 text-muted"></i>
                   </button>
                 `).join('')}
               </div>
@@ -4318,12 +4368,12 @@
         `;
       } else if (type === 'death') {
         const deathFields = [
-          renderEventField("Ім'я", r.name),
-          renderEventField('Прізвище', r.surname),
+          renderEventField("Ім'я", trN(r.name)),
+          renderEventField('Прізвище', trS(r.surname)),
           renderEventField('Дата смерті', r.death_date || (r.year ? String(r.year) : '')),
-          renderEventField('Вік на момент смерті', r.age),
+          renderEventField('Вік на момент смерті', trAgeE(r.age)),
           renderEventField('Орієнтовний рік народження', ex.calc_birth_year),
-          renderEventField('Населений пункт', r.village),
+          renderEventField('Населений пункт', trV(r.village)),
           renderEventField('Номер будинку', (r.village && r.house) ? `<a href="#/${houseHash(r.village, r.house)}" class="underline decoration-borderwarm hover:text-burgundy font-semibold">№${esc(r.house)}</a>` : esc(r.house ? `№${r.house}` : ''), { raw: true })
         ].filter(Boolean).join('');
 
@@ -4344,24 +4394,29 @@
       ].filter(Boolean).join('');
 
       const linkedChips = [];
+      const lblPersonCard = eLang === 'pl' ? 'Karta osoby:' : (eLang === 'en' ? 'Person card:' : 'Картка особи:');
+      const lblEvMar = eLang === 'pl' ? 'Akt małżeństwa' : (eLang === 'en' ? 'Marriage event' : 'Подія шлюбу');
+      const lblEvDeath = eLang === 'pl' ? 'Akt zgonu' : (eLang === 'en' ? 'Death event' : 'Подія смерті');
+      const lblEvBirth = eLang === 'pl' ? 'Akt urodzenia' : (eLang === 'en' ? 'Birth event' : 'Подія народження');
+      const lblGrave = eLang === 'pl' ? 'Nagrobek' : (eLang === 'en' ? 'Gravestone' : "Пам'ятник");
       if (type === 'birth') {
-        linkedChips.push(`<button type="button" data-open-person="${esc(r.id)}" class="open-person-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sageLight text-sage text-xs font-semibold hover:bg-sage hover:text-white transition-colors"><i data-lucide="user" class="w-3.5 h-3.5"></i>Картка особи: ${esc(r.name)} ${esc(r.surname)} →</button>`);
-        (links.marriages || []).forEach(m => linkedChips.push(`<button type="button" data-ev-type="marriage" data-ev-id="${esc(m.id)}" class="open-event-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-burgundyLight text-burgundy text-xs font-semibold hover:bg-burgundy hover:text-white transition-colors"><i data-lucide="heart" class="w-3.5 h-3.5"></i>Подія шлюбу #${esc(m.id)} (${esc(m.marriage_date || m.year || '')}) →</button>`));
-        (links.deaths || []).forEach(d => linkedChips.push(`<button type="button" data-ev-type="death" data-ev-id="${esc(d.id)}" class="open-event-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-ivory text-ink text-xs font-semibold hover:bg-ink hover:text-white transition-colors"><i data-lucide="flame" class="w-3.5 h-3.5"></i>Подія смерті #${esc(d.id)} (${esc(d.death_date || d.year || '')}) →</button>`));
-        (links.graves || []).forEach(g => linkedChips.push(`<button type="button" data-open-grave="${esc(g.row_id)}" class="open-grave-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-ochreLight text-ochre text-xs font-semibold hover:bg-ochre hover:text-white transition-colors"><i data-lucide="camera" class="w-3.5 h-3.5"></i>Пам'ятник (${esc(g.cemetery || 'цвинтар')}) →</button>`));
+        linkedChips.push(`<button type="button" data-open-person="${esc(r.id)}" class="open-person-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sageLight text-sage text-xs font-semibold hover:bg-sage hover:text-white transition-colors"><i data-lucide="user" class="w-3.5 h-3.5"></i>${lblPersonCard} ${esc(trN(r.name))} ${esc(trS(r.surname))} →</button>`);
+        (links.marriages || []).forEach(m => linkedChips.push(`<button type="button" data-ev-type="marriage" data-ev-id="${esc(m.id)}" class="open-event-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-burgundyLight text-burgundy text-xs font-semibold hover:bg-burgundy hover:text-white transition-colors"><i data-lucide="heart" class="w-3.5 h-3.5"></i>${lblEvMar} #${esc(m.id)} (${esc(m.marriage_date || m.year || '')}) →</button>`));
+        (links.deaths || []).forEach(d => linkedChips.push(`<button type="button" data-ev-type="death" data-ev-id="${esc(d.id)}" class="open-event-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-ivory text-ink text-xs font-semibold hover:bg-ink hover:text-white transition-colors"><i data-lucide="flame" class="w-3.5 h-3.5"></i>${lblEvDeath} #${esc(d.id)} (${esc(d.death_date || d.year || '')}) →</button>`));
+        (links.graves || []).forEach(g => linkedChips.push(`<button type="button" data-open-grave="${esc(g.row_id)}" class="open-grave-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-ochreLight text-ochre text-xs font-semibold hover:bg-ochre hover:text-white transition-colors"><i data-lucide="camera" class="w-3.5 h-3.5"></i>${lblGrave} (${esc(trV(g.cemetery) || (eLang === 'pl' ? 'cmentarz' : (eLang === 'en' ? 'cemetery' : 'цвинтар')))}) →</button>`));
         if (r.grave_url) linkedChips.push(`<a href="${esc(r.grave_url)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-borderwarm text-xs font-semibold text-ochre hover:border-ochre"><i data-lucide="external-link" class="w-3.5 h-3.5"></i>Фото пам'ятника ↗</a>`);
       } else if (type === 'marriage') {
-        if (links.groomBirth) linkedChips.push(`<button type="button" data-ev-type="birth" data-ev-id="${esc(links.groomBirth.id)}" class="open-event-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sageLight text-sage text-xs font-semibold hover:bg-sage hover:text-white transition-colors"><i data-lucide="baby" class="w-3.5 h-3.5"></i>Народження нареченого #${esc(links.groomBirth.id)} →</button>`);
-        if (links.brideBirth) linkedChips.push(`<button type="button" data-ev-type="birth" data-ev-id="${esc(links.brideBirth.id)}" class="open-event-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sageLight text-sage text-xs font-semibold hover:bg-sage hover:text-white transition-colors"><i data-lucide="baby" class="w-3.5 h-3.5"></i>Народження нареченої #${esc(links.brideBirth.id)} →</button>`);
-        (links.groomDeaths || []).forEach(d => linkedChips.push(`<button type="button" data-ev-type="death" data-ev-id="${esc(d.id)}" class="open-event-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-ivory text-ink text-xs font-semibold hover:bg-ink hover:text-white transition-colors"><i data-lucide="flame" class="w-3.5 h-3.5"></i>Смерть нареченого #${esc(d.id)} →</button>`));
-        (links.brideDeaths || []).forEach(d => linkedChips.push(`<button type="button" data-ev-type="death" data-ev-id="${esc(d.id)}" class="open-event-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-ivory text-ink text-xs font-semibold hover:bg-ink hover:text-white transition-colors"><i data-lucide="flame" class="w-3.5 h-3.5"></i>Смерть нареченої #${esc(d.id)} →</button>`));
-        (links.groomGraves || []).forEach(g => linkedChips.push(`<button type="button" data-open-grave="${esc(g.row_id)}" class="open-grave-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-ochreLight text-ochre text-xs font-semibold hover:bg-ochre hover:text-white transition-colors"><i data-lucide="camera" class="w-3.5 h-3.5"></i>Пам'ятник нареченого →</button>`));
-        (links.brideGraves || []).forEach(g => linkedChips.push(`<button type="button" data-open-grave="${esc(g.row_id)}" class="open-grave-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-ochreLight text-ochre text-xs font-semibold hover:bg-ochre hover:text-white transition-colors"><i data-lucide="camera" class="w-3.5 h-3.5"></i>Пам'ятник нареченої →</button>`));
+        if (links.groomBirth) linkedChips.push(`<button type="button" data-ev-type="birth" data-ev-id="${esc(links.groomBirth.id)}" class="open-event-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sageLight text-sage text-xs font-semibold hover:bg-sage hover:text-white transition-colors"><i data-lucide="baby" class="w-3.5 h-3.5"></i>${eLang === 'pl' ? 'Urodzenie pana młodego' : (eLang === 'en' ? "Groom's birth" : 'Народження нареченого')} #${esc(links.groomBirth.id)} →</button>`);
+        if (links.brideBirth) linkedChips.push(`<button type="button" data-ev-type="birth" data-ev-id="${esc(links.brideBirth.id)}" class="open-event-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sageLight text-sage text-xs font-semibold hover:bg-sage hover:text-white transition-colors"><i data-lucide="baby" class="w-3.5 h-3.5"></i>${eLang === 'pl' ? 'Urodzenie panny młodej' : (eLang === 'en' ? "Bride's birth" : 'Народження нареченої')} #${esc(links.brideBirth.id)} →</button>`);
+        (links.groomDeaths || []).forEach(d => linkedChips.push(`<button type="button" data-ev-type="death" data-ev-id="${esc(d.id)}" class="open-event-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-ivory text-ink text-xs font-semibold hover:bg-ink hover:text-white transition-colors"><i data-lucide="flame" class="w-3.5 h-3.5"></i>${eLang === 'pl' ? 'Zgon pana młodego' : (eLang === 'en' ? "Groom's death" : 'Смерть нареченого')} #${esc(d.id)} →</button>`));
+        (links.brideDeaths || []).forEach(d => linkedChips.push(`<button type="button" data-ev-type="death" data-ev-id="${esc(d.id)}" class="open-event-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-ivory text-ink text-xs font-semibold hover:bg-ink hover:text-white transition-colors"><i data-lucide="flame" class="w-3.5 h-3.5"></i>${eLang === 'pl' ? 'Zgon panny młodej' : (eLang === 'en' ? "Bride's death" : 'Смерть нареченої')} #${esc(d.id)} →</button>`));
+        (links.groomGraves || []).forEach(g => linkedChips.push(`<button type="button" data-open-grave="${esc(g.row_id)}" class="open-grave-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-ochreLight text-ochre text-xs font-semibold hover:bg-ochre hover:text-white transition-colors"><i data-lucide="camera" class="w-3.5 h-3.5"></i>${eLang === 'pl' ? 'Nagrobek pana młodego' : (eLang === 'en' ? "Groom's gravestone" : "Пам'ятник нареченого")} →</button>`));
+        (links.brideGraves || []).forEach(g => linkedChips.push(`<button type="button" data-open-grave="${esc(g.row_id)}" class="open-grave-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-ochreLight text-ochre text-xs font-semibold hover:bg-ochre hover:text-white transition-colors"><i data-lucide="camera" class="w-3.5 h-3.5"></i>${eLang === 'pl' ? 'Nagrobek panny młodej' : (eLang === 'en' ? "Bride's gravestone" : "Пам'ятник нареченої")} →</button>`));
       } else if (type === 'death') {
         linkedChips.push(`<button type="button" data-open-death="${esc(r.id)}" class="open-death-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-burgundyLight text-burgundy text-xs font-semibold hover:bg-burgundy hover:text-white transition-colors"><i data-lucide="user" class="w-3.5 h-3.5"></i>Картка особи →</button>`);
-        (links.births || []).forEach(b => linkedChips.push(`<button type="button" data-ev-type="birth" data-ev-id="${esc(b.id)}" class="open-event-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sageLight text-sage text-xs font-semibold hover:bg-sage hover:text-white transition-colors"><i data-lucide="baby" class="w-3.5 h-3.5"></i>Подія народження #${esc(b.id)} (${esc(b.birth_date || b.year || '')}) →</button>`));
-        (links.marriages || []).forEach(m => linkedChips.push(`<button type="button" data-ev-type="marriage" data-ev-id="${esc(m.id)}" class="open-event-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-burgundyLight text-burgundy text-xs font-semibold hover:bg-burgundy hover:text-white transition-colors"><i data-lucide="heart" class="w-3.5 h-3.5"></i>Подія шлюбу #${esc(m.id)} (${esc(m.marriage_date || m.year || '')}) →</button>`));
-        (links.graves || []).forEach(g => linkedChips.push(`<button type="button" data-open-grave="${esc(g.row_id)}" class="open-grave-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-ochreLight text-ochre text-xs font-semibold hover:bg-ochre hover:text-white transition-colors"><i data-lucide="camera" class="w-3.5 h-3.5"></i>Пам'ятник (${esc(g.cemetery || 'цвинтар')}) →</button>`));
+        (links.births || []).forEach(b => linkedChips.push(`<button type="button" data-ev-type="birth" data-ev-id="${esc(b.id)}" class="open-event-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sageLight text-sage text-xs font-semibold hover:bg-sage hover:text-white transition-colors"><i data-lucide="baby" class="w-3.5 h-3.5"></i>${lblEvBirth} #${esc(b.id)} (${esc(b.birth_date || b.year || '')}) →</button>`));
+        (links.marriages || []).forEach(m => linkedChips.push(`<button type="button" data-ev-type="marriage" data-ev-id="${esc(m.id)}" class="open-event-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-burgundyLight text-burgundy text-xs font-semibold hover:bg-burgundy hover:text-white transition-colors"><i data-lucide="heart" class="w-3.5 h-3.5"></i>${lblEvMar} #${esc(m.id)} (${esc(m.marriage_date || m.year || '')}) →</button>`));
+        (links.graves || []).forEach(g => linkedChips.push(`<button type="button" data-open-grave="${esc(g.row_id)}" class="open-grave-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-ochreLight text-ochre text-xs font-semibold hover:bg-ochre hover:text-white transition-colors"><i data-lucide="camera" class="w-3.5 h-3.5"></i>${lblGrave} (${esc(trV(g.cemetery) || (eLang === 'pl' ? 'cmentarz' : (eLang === 'en' ? 'cemetery' : 'цвинтар')))}) →</button>`));
       }
 
       const evKey = `${type}:${r.id}`;
@@ -4393,14 +4448,14 @@
           ${samePage.length ? `
             <section class="bg-white rounded-2xl border border-borderwarm p-5 sm:p-6 shadow-sm space-y-3">
               <div>
-                <h2 class="font-serif text-xl font-bold text-ink flex items-center gap-2"><i data-lucide="files" class="w-4 h-4 text-ochre"></i>Інші записи на цій сторінці метрики (стор. ${esc(r.page)})</h2>
-                <p class="text-xs text-muted mt-0.5">Книга ${esc(r.book)} · інші події, записані поруч на тому самому аркуші</p>
+                <h2 class="font-serif text-xl font-bold text-ink flex items-center gap-2"><i data-lucide="files" class="w-4 h-4 text-ochre"></i>${eLang === 'pl' ? `Inne wpisy na tej stronie księgi (str. ${esc(r.page)})` : (eLang === 'en' ? `Other records on this metric page (p. ${esc(r.page)})` : `Інші записи на цій сторінці метрики (стор. ${esc(r.page)})`)}</h2>
+                <p class="text-xs text-muted mt-0.5">${eLang === 'pl' ? `Księga ${esc(r.book)} · inne akty zapisane obok na tej samej karcie` : (eLang === 'en' ? `Book ${esc(r.book)} · other events recorded alongside on the same page` : `Книга ${esc(r.book)} · інші події, записані поруч на тому самому аркуші`)}</p>
               </div>
               <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
                 ${samePage.map(sp => {
                   const spTitle = type === 'marriage'
-                    ? `${sp.groom_name || ''} ${sp.groom_surname || ''} + ${sp.bride_name || ''} ${sp.bride_surname || ''}`.trim()
-                    : `${sp.name || ''} ${sp.surname || ''}`.trim();
+                    ? `${trN(sp.groom_name)} ${trS(sp.groom_surname)} + ${trN(sp.bride_name)} ${trS(sp.bride_surname)}`.trim()
+                    : `${trN(sp.name)} ${trS(sp.surname)}`.trim();
                   return `
                     <button type="button" data-ev-type="${esc(type)}" data-ev-id="${esc(sp.id)}" class="open-event-btn text-left p-3 rounded-xl border border-borderwarm bg-parchment/40 hover:bg-parchment hover:border-burgundy transition-colors">
                       <div class="flex items-center justify-between gap-2 text-[11px] text-muted">
@@ -4408,7 +4463,7 @@
                         <span class="font-mono">#${esc(sp.id)}</span>
                       </div>
                       <p class="text-sm font-semibold text-ink mt-0.5 truncate">${esc(spTitle || '—')}</p>
-                      ${sp.village ? `<p class="text-xs text-muted truncate">${esc(sp.village)}${sp.house ? `, №${esc(sp.house)}` : ''}${sp.age ? ` · ${esc(sp.age)}` : ''}</p>` : ''}
+                      ${sp.village ? `<p class="text-xs text-muted truncate">${esc(trV(sp.village))}${sp.house ? `, №${esc(sp.house)}` : ''}${sp.age ? ` · ${esc(trAgeE(sp.age))}` : ''}</p>` : ''}
                     </button>
                   `;
                 }).join('')}
@@ -9450,6 +9505,17 @@ ${_shareCtx.url}`;
         "Панель адміністратора": "Admin Panel",
         "Реєстр народжень": "Births Registry",
         "Усі записи": "All records",
+        "ШІ-помічник події": "Event AI Assistant",
+        "Розшифровка скану метрики та пояснення латинських і польських термінів. Готові відповіді кешуються — повторний перегляд не витрачає ліміт.": "Metric scan transcription and explanation of Latin and Polish terms. Completed responses are cached — re-viewing does not use your quota.",
+        "Розшифровка скану метрики": "Metric scan transcription",
+        "Скан доступний на Google Диску — ШІ сам знайде потрібний рядок, виріже його та перекладе українською.": "The scan is available on Google Drive — AI will locate the matching entry, crop it, and transcribe it.",
+        "Потрібно розшифрувати інший фрагмент?": "Need to transcribe another fragment?",
+        "Завантажити або вставити скріншот": "Upload or paste screenshot",
+        "Пояснення архівних термінів": "Archival terms explanation",
+        "Простими словами пояснює латинські й польські скорочення, соціальні стани, причини смерті та примітки цього запису.": "Explains Latin and Polish abbreviations, social statuses, causes of death, and notes in plain language.",
+        "Натисніть «Пояснити терміни», щоб отримати зрозумілий розбір усіх архівних позначок цієї події.": "Click \"Explain terms\" for a clear breakdown of all archival notations in this event.",
+        "Пояснити терміни": "Explain terms",
+        "Копіює всі колонки цієї події, примітки та посилання на скан у готовий промпт — вставте у свій Gemini, ChatGPT або Claude. Працює навіть без входу через Google.": "Copies all columns of this event, notes, and scan link into a ready-made prompt — paste into your Gemini, ChatGPT, or Claude. Works even without Google sign-in.",
         "Знайти батька в базі": "Find father in database",
         "Знайти матір в базі": "Find mother in database",
         "Збереження в Кабінеті дослідника": "Save to Researcher Cabinet",
@@ -9923,6 +9989,17 @@ ${_shareCtx.url}`;
         "Панель адміністратора": "Panel administratora",
         "Реєстр народжень": "Rejestr urodzeń",
         "Усі записи": "Wszystkie wpisy",
+        "ШІ-помічник події": "Asystent AI aktu",
+        "Розшифровка скану метрики та пояснення латинських і польських термінів. Готові відповіді кешуються — повторний перегляд не витрачає ліміт.": "Odczyt skanu metryki i wyjaśnienie łacińskich oraz polskich terminów. Gotowe odpowiedzi są zapisywane w pamięci podręcznej — ponowne otwarcie nie zużywa limitu.",
+        "Розшифровка скану метрики": "Odczyt skanu metryki",
+        "Скан доступний на Google Диску — ШІ сам знайде потрібний рядок, виріже його та перекладе українською.": "Skan jest dostępny na Dysku Google — AI samodzielnie znajdzie właściwy wiersz, wytnie go i odczyta.",
+        "Потрібно розшифрувати інший фрагмент?": "Chcesz odczytać inny fragment?",
+        "Завантажити або вставити скріншот": "Wgraj lub wklej zrzut ekranu",
+        "Пояснення архівних термінів": "Wyjaśnienie terminów archiwalnych",
+        "Простими словами пояснює латинські й польські скорочення, соціальні стани, причини смерті та примітки цього запису.": "Prostym językiem wyjaśnia łacińskie i polskie skróty, statusy społeczne, przyczyny zgonu oraz uwagi z tego wpisu.",
+        "Натисніть «Пояснити терміни», щоб отримати зрозумілий розбір усіх архівних позначок цієї події.": "Kliknij „Wyjaśnij terminy”, aby uzyskać przejrzyste omówienie wszystkich oznaczeń archiwalnych tego aktu.",
+        "Пояснити терміни": "Wyjaśnij terminy",
+        "Копіює всі колонки цієї події, примітки та посилання на скан у готовий промпт — вставте у свій Gemini, ChatGPT або Claude. Працює навіть без входу через Google.": "Kopiuje wszystkie kolumny tego aktu, uwagi i link do skanu jako gotowy prompt — wklej go do swojego Gemini, ChatGPT lub Claude. Działa nawet bez logowania przez Google.",
         "Знайти батька в базі": "Znajdź ojca w bazie",
         "Знайти матір в базі": "Znajdź matkę w bazie",
         "Збереження в Кабінеті дослідника": "Zapis w Gabinecie Badacza",
