@@ -1874,7 +1874,7 @@
             </span>
           </div>
           <p class="ft-name">${esc(node.name || '—')} ${esc(node.surname || '')}</p>
-          ${yrText ? `<p class="ft-meta">${esc(yrText)}${node.village ? ` · ${esc(node.village)}` : ''}</p>` : ''}
+          ${yrText ? `<p class="ft-meta">${esc(yrText)}${node.village ? ` · ${esc((state.lang && state.lang !== 'ua') ? translitCyr(node.village, state.lang, 'village') : node.village)}` : ''}</p>` : ''}
           <div class="ft-actions">
             ${node.birthId
               ? `<button type="button" data-open-person="${esc(node.birthId)}" class="open-person-btn ft-btn ft-btn-open">Картка →</button>
@@ -1914,7 +1914,7 @@
               <span class="text-[9.5px] font-mono font-semibold text-sage">#${esc(node.id)}</span>
             </div>
             <p class="ft-name">${esc(node.name || '—')} ${esc(node.surname || '')}</p>
-            <p class="ft-meta">${esc(node.birthDate || node.year || '?')}${node.village ? ` · ${esc(node.village)}` : ''}</p>
+            <p class="ft-meta">${esc(node.birthDate || node.year || '?')}${node.village ? ` · ${esc((state.lang && state.lang !== 'ua') ? translitCyr(node.village, state.lang, 'village') : node.village)}` : ''}</p>
             ${node.spouse ? `<p class="text-[10px] text-ochre font-medium mt-1 truncate" title="${esc(node.spouse)}">💍 ${esc(node.spouse)}</p>` : ''}
             <div class="ft-actions">
               <button type="button" data-open-person="${esc(node.id)}" class="open-person-btn ft-btn ft-btn-open">Картка →</button>
@@ -2001,14 +2001,14 @@
                   </div>
                   <p class="ft-name text-sm">${esc(r.name || '—')} ${esc(r.surname || '')}</p>
                   <p class="ft-meta">${esc(r.birthDate || '?')}${r.deathDate ? ` — ${esc(r.deathDate)}` : ''}</p>
-                  ${r.village ? `<p class="ft-meta">${esc(r.village)}${r.house ? `, буд. №${esc(r.house)}` : ''}</p>` : ''}
+                  ${r.village ? `<p class="ft-meta">${esc((state.lang && state.lang !== 'ua') ? translitCyr(r.village, state.lang, 'village') : r.village)}${r.house ? `, ${state.lang === 'pl' ? 'dom nr ' : (state.lang === 'en' ? 'house #' : 'буд. №')}${esc(r.house)}` : ''}</p>` : ''}
                 </div>
                 ${spouses.map(sp => `
                   <div class="ft-spouse-link"><span class="ft-spouse-pill">💍 ${esc(sp.marriageYear || 'шлюб')}</span></div>
                   <div class="ft-node ft-node-spouse">
                     <span class="ft-role text-ochre">${sp.role === 'bride' ? 'Дружина' : 'Чоловік'}</span>
                     <p class="ft-name">${esc(sp.name || '—')} ${esc(sp.surname || '')}</p>
-                    <p class="ft-meta">${esc(sp.marriageDate || sp.marriageYear || '')}${sp.village ? ` · ${esc(sp.village)}` : ''}</p>
+                    <p class="ft-meta">${esc(sp.marriageDate || sp.marriageYear || '')}${sp.village ? ` · ${esc((state.lang && state.lang !== 'ua') ? translitCyr(sp.village, state.lang, 'village') : sp.village)}` : ''}</p>
                     <div class="ft-actions">
                       ${sp.birthId
                         ? `<button type="button" data-open-person="${esc(sp.birthId)}" class="open-person-btn ft-btn ft-btn-open">Картка →</button>`
@@ -2114,9 +2114,9 @@
       const trAge = (a) => {
         if (!a || pLang === 'ua') return a || '';
         return String(a)
-          .replace(/\bр\./gi, pLang === 'pl' ? 'l.' : 'yrs')
-          .replace(/\bміс\./gi, pLang === 'pl' ? 'mies.' : 'mos')
-          .replace(/\bдн\./gi, pLang === 'pl' ? 'dni' : 'days');
+          .replace(/(^|[\s\d])р\./gi, pLang === 'pl' ? '$1l.' : '$1yrs')
+          .replace(/(^|[\s\d])міс\./gi, pLang === 'pl' ? '$1mies.' : '$1mos')
+          .replace(/(^|[\s\d])дн\./gi, pLang === 'pl' ? '$1dni' : '$1days');
       };
       const trStatus = (st) => {
         if (!st || pLang === 'ua') return st || '';
@@ -2284,7 +2284,7 @@
                   ${b.father_name ? `
                     <div class="flex flex-wrap gap-1.5 pt-1">
                       ${tf?.birthId ? `<button type="button" data-open-person="${esc(tf.birthId)}" class="open-person-btn inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-sage text-white text-xs font-semibold hover:opacity-90">Відкрити картку →</button>` : ''}
-                      <button type="button" data-find-sur="${esc(toMaleSurname(b.surname || ''))}" data-find-name="${esc(b.father_name || '')}" data-find-year="${esc(tf?.estBirthYear || estFatherYr)}" class="ft-find-person-btn inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-borderwarm text-xs font-semibold text-burgundy hover:border-burgundy"><i data-lucide="search" class="w-3.5 h-3.5"></i>Знайти батька в базі${tf && !tf.birthId && tf.candidatesCount ? ` (${tf.candidatesCount})` : ''}</button>
+                      <button type="button" data-find-sur="${esc(toMaleSurname(b.surname || ''))}" data-find-name="${esc(b.father_name || '')}" data-find-year="${esc(tf?.estBirthYear || estFatherYr)}" class="ft-find-person-btn inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-borderwarm text-xs font-semibold text-burgundy hover:border-burgundy"><i data-lucide="search" class="w-3.5 h-3.5"></i>${pLang === 'pl' ? 'Znajdź ojca w bazie' : (pLang === 'en' ? 'Find father in database' : 'Знайти батька в базі')}${tf && !tf.birthId && tf.candidatesCount ? ` (${tf.candidatesCount})` : ''}</button>
                     </div>
                   ` : ''}
                 </div>
@@ -2300,7 +2300,7 @@
                   ${(b.mother_name || b.mother_maiden) ? `
                     <div class="flex flex-wrap gap-1.5 pt-1">
                       ${tm?.birthId ? `<button type="button" data-open-person="${esc(tm.birthId)}" class="open-person-btn inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-sage text-white text-xs font-semibold hover:opacity-90">Відкрити картку →</button>` : ''}
-                      <button type="button" data-find-sur="${esc(b.mother_maiden || '')}" data-find-name="${esc(b.mother_name || '')}" data-find-year="${esc(tm?.estBirthYear || estMotherYr)}" class="ft-find-person-btn inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-borderwarm text-xs font-semibold text-burgundy hover:border-burgundy"><i data-lucide="search" class="w-3.5 h-3.5"></i>Знайти матір в базі${tm && !tm.birthId && tm.candidatesCount ? ` (${tm.candidatesCount})` : ''}</button>
+                      <button type="button" data-find-sur="${esc(b.mother_maiden || '')}" data-find-name="${esc(b.mother_name || '')}" data-find-year="${esc(tm?.estBirthYear || estMotherYr)}" class="ft-find-person-btn inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-borderwarm text-xs font-semibold text-burgundy hover:border-burgundy"><i data-lucide="search" class="w-3.5 h-3.5"></i>${pLang === 'pl' ? 'Znajdź matkę w bazie' : (pLang === 'en' ? 'Find mother in database' : 'Знайти матір в базі')}${tm && !tm.birthId && tm.candidatesCount ? ` (${tm.candidatesCount})` : ''}</button>
                     </div>
                   ` : ''}
                 </div>
@@ -2331,7 +2331,7 @@
                   ${pf.fatherName ? `
                     <div class="flex flex-wrap gap-1.5 pt-1">
                       ${tf?.birthId ? `<button type="button" data-open-person="${esc(tf.birthId)}" class="open-person-btn inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-sage text-white text-xs font-semibold hover:opacity-90">Відкрити картку →</button>` : ''}
-                      <button type="button" data-find-sur="${esc(pfFatherSur)}" data-find-name="${esc(pf.fatherName)}" data-find-year="${esc(tf?.estBirthYear || pfEstF)}" class="ft-find-person-btn inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-borderwarm text-xs font-semibold text-burgundy hover:border-burgundy"><i data-lucide="search" class="w-3.5 h-3.5"></i>Знайти батька в базі${tf && !tf.birthId && tf.candidatesCount ? ` (${tf.candidatesCount})` : ''}</button>
+                      <button type="button" data-find-sur="${esc(pfFatherSur)}" data-find-name="${esc(pf.fatherName)}" data-find-year="${esc(tf?.estBirthYear || pfEstF)}" class="ft-find-person-btn inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-borderwarm text-xs font-semibold text-burgundy hover:border-burgundy"><i data-lucide="search" class="w-3.5 h-3.5"></i>${pLang === 'pl' ? 'Znajdź ojca w bazie' : (pLang === 'en' ? 'Find father in database' : 'Знайти батька в базі')}${tf && !tf.birthId && tf.candidatesCount ? ` (${tf.candidatesCount})` : ''}</button>
                     </div>
                   ` : ''}
                 </div>
@@ -2347,7 +2347,7 @@
                   </div>
                   <div class="flex flex-wrap gap-1.5 pt-1">
                     ${tm?.birthId ? `<button type="button" data-open-person="${esc(tm.birthId)}" class="open-person-btn inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-sage text-white text-xs font-semibold hover:opacity-90">Відкрити картку →</button>` : ''}
-                    <button type="button" data-find-sur="${esc(pf.motherMaiden || '')}" data-find-name="${esc(pf.motherName || '')}" data-find-year="${esc(tm?.estBirthYear || pfEstM)}" class="ft-find-person-btn inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-borderwarm text-xs font-semibold text-burgundy hover:border-burgundy"><i data-lucide="search" class="w-3.5 h-3.5"></i>Знайти матір в базі${tm && !tm.birthId && tm.candidatesCount ? ` (${tm.candidatesCount})` : ''}</button>
+                    <button type="button" data-find-sur="${esc(pf.motherMaiden || '')}" data-find-name="${esc(pf.motherName || '')}" data-find-year="${esc(tm?.estBirthYear || pfEstM)}" class="ft-find-person-btn inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-borderwarm text-xs font-semibold text-burgundy hover:border-burgundy"><i data-lucide="search" class="w-3.5 h-3.5"></i>${pLang === 'pl' ? 'Znajdź matkę w bazie' : (pLang === 'en' ? 'Find mother in database' : 'Знайти матір в базі')}${tm && !tm.birthId && tm.candidatesCount ? ` (${tm.candidatesCount})` : ''}</button>
                   </div>
                 </div>` : ''}
               </div>
@@ -2469,7 +2469,7 @@
       const trN = (v) => (v && hLang !== 'ua') ? translitCyr(v, hLang, 'name') : (v || '');
       const trS = (v) => (v && hLang !== 'ua') ? translitCyr(v, hLang, 'surname') : (v || '');
       const trV = (v) => (v && hLang !== 'ua') ? translitCyr(v, hLang, 'village') : (v || '');
-      const trAgeH = (a) => (!a || hLang === 'ua') ? (a || '') : String(a).replace(/\bр\./gi, hLang === 'pl' ? 'l.' : 'yrs').replace(/\bміс\./gi, hLang === 'pl' ? 'mies.' : 'mos').replace(/\bдн\./gi, hLang === 'pl' ? 'dni' : 'days');
+      const trAgeH = (a) => (!a || hLang === 'ua') ? (a || '') : String(a).replace(/(^|[\s\d])р\./gi, hLang === 'pl' ? '$1l.' : '$1yrs').replace(/(^|[\s\d])міс\./gi, hLang === 'pl' ? '$1mies.' : '$1mos').replace(/(^|[\s\d])дн\./gi, hLang === 'pl' ? '$1dni' : '$1days');
       const andW = hLang === 'pl' ? 'i' : (hLang === 'en' ? 'and' : 'і');
       const hPref = hLang === 'pl' ? 'dom nr ' : (hLang === 'en' ? 'house #' : 'буд. №');
       const trReason = (r) => {
@@ -4191,7 +4191,7 @@
       const trN = (v) => (v && eLang !== 'ua') ? translitCyr(v, eLang, 'name') : (v || '');
       const trS = (v) => (v && eLang !== 'ua') ? translitCyr(v, eLang, 'surname') : (v || '');
       const trV = (v) => (v && eLang !== 'ua') ? translitCyr(v, eLang, 'village') : (v || '');
-      const trAgeE = (a) => (!a || eLang === 'ua') ? (a || '') : String(a).replace(/\bр\./gi, eLang === 'pl' ? 'l.' : 'yrs').replace(/\bміс\./gi, eLang === 'pl' ? 'mies.' : 'mos').replace(/\bдн\./gi, eLang === 'pl' ? 'dni' : 'days');
+      const trAgeE = (a) => (!a || eLang === 'ua') ? (a || '') : String(a).replace(/(^|[\s\d])р\./gi, eLang === 'pl' ? '$1l.' : '$1yrs').replace(/(^|[\s\d])міс\./gi, eLang === 'pl' ? '$1mies.' : '$1mos').replace(/(^|[\s\d])дн\./gi, eLang === 'pl' ? '$1dni' : '$1days');
       const trStatE = (st) => {
         if (!st || eLang === 'ua') return st || '';
         const low = String(st).trim().toLowerCase();
@@ -4576,8 +4576,14 @@
       _reportCtx = { ...ctx, category: "Прізвище / ім'я" };
       const modal = document.getElementById('report-error-modal');
       if (!modal) return;
-      const typeMap = { birth: 'Народження', marriage: 'Шлюб', death: 'Смерть', grave: "Пам'ятник" };
-      document.getElementById('rem-context').textContent = `${ctx.personLabel} · ${typeMap[ctx.entryType] || ctx.entryType} #${ctx.entryId}`;
+      const _rl = state.lang || 'ua';
+      const typeMap = _rl === 'pl'
+        ? { birth: 'Urodzenie', marriage: 'Ślub', death: 'Zgon', grave: 'Nagrobek' }
+        : (_rl === 'en'
+          ? { birth: 'Birth', marriage: 'Marriage', death: 'Death', grave: 'Gravestone' }
+          : { birth: 'Народження', marriage: 'Шлюб', death: 'Смерть', grave: "Пам'ятник" });
+      const dispPerson = (_rl !== 'ua' && ctx.personLabel) ? translitCyr(ctx.personLabel, _rl) : (ctx.personLabel || '');
+      document.getElementById('rem-context').textContent = `${dispPerson} · ${typeMap[ctx.entryType] || ctx.entryType} #${ctx.entryId}`;
       document.getElementById('rem-msg').value = '';
       document.getElementById('rem-hp').value = '';
       document.getElementById('rem-err').classList.add('hidden');
@@ -4590,7 +4596,12 @@
         if (contactInp && !contactInp.value.trim()) contactInp.value = u.email || '';
         if (banner) {
           banner.className = 'rounded-xl px-3.5 py-2.5 text-xs leading-relaxed bg-sageLight/80 border border-sage/25 text-ink flex items-start gap-2.5';
-          banner.innerHTML = `${u.picture ? `<img src="${esc(u.picture)}" alt="" class="w-6 h-6 rounded-full object-cover border border-borderwarm shrink-0 mt-0.5" referrerpolicy="no-referrer" />` : `<i data-lucide="bell-ring" class="w-4 h-4 text-sage shrink-0 mt-0.5"></i>`}<span>Ви увійшли як <strong>${esc(u.name || 'Дослідник')}</strong>${u.email ? ` (${esc(u.email)})` : ''}. Коли адміністратор опрацює звернення, ви отримаєте сповіщення на сайті та в розділі <strong>«Мої звернення»</strong> у Кабінеті.</span>`;
+          const _bTxt = _rl === 'pl'
+            ? `Zalogowano jako <strong>${esc(u.name || 'Badacz')}</strong>${u.email ? ` (${esc(u.email)})` : ''}. Gdy administrator rozpatrzy zgłoszenie, otrzymasz powiadomienie na stronie oraz w sekcji <strong>„Moje zgłoszenia”</strong> w Panelu.`
+            : (_rl === 'en'
+              ? `Signed in as <strong>${esc(u.name || 'Researcher')}</strong>${u.email ? ` (${esc(u.email)})` : ''}. Once the administrator processes your report, you will receive a notification on the site and under <strong>"My Reports"</strong> in your Cabinet.`
+              : `Ви увійшли як <strong>${esc(u.name || 'Дослідник')}</strong>${u.email ? ` (${esc(u.email)})` : ''}. Коли адміністратор опрацює звернення, ви отримаєте сповіщення на сайті та в розділі <strong>«Мої звернення»</strong> у Кабінеті.`);
+          banner.innerHTML = `${u.picture ? `<img src="${esc(u.picture)}" alt="" class="w-6 h-6 rounded-full object-cover border border-borderwarm shrink-0 mt-0.5" referrerpolicy="no-referrer" />` : `<i data-lucide="bell-ring" class="w-4 h-4 text-sage shrink-0 mt-0.5"></i>`}<span>${_bTxt}</span>`;
         }
       } else if (banner) {
         banner.className = 'rounded-xl px-3.5 py-2.5 text-xs leading-relaxed bg-parchment border border-borderwarm text-muted flex items-start gap-2';
@@ -4980,32 +4991,47 @@
         }
         return '';
       };
+      const _l = state.lang || 'ua';
+      const _trN = v => (v && _l !== 'ua') ? translitCyr(v, _l, 'name') : (v || '');
+      const _trS = v => (v && _l !== 'ua') ? translitCyr(v, _l, 'surname') : (v || '');
+      const _trV = v => (v && _l !== 'ua') ? translitCyr(v, _l, 'village') : (v || '');
+      const _origLbl = _l === 'pl' ? 'Oryginał:' : (_l === 'en' ? 'Original:' : 'Оригінал:');
+      const _houseLbl = _l === 'pl' ? 'Dom nr ' : (_l === 'en' ? 'House #' : 'Будинок №');
+      const _hShort = _l === 'pl' ? 'dom nr ' : (_l === 'en' ? 'house #' : 'буд. №');
+      const _nee = _l === 'pl' ? 'z domu' : (_l === 'en' ? 'née' : 'з дому');
+      const _and = _l === 'pl' ? 'i' : (_l === 'en' ? 'and' : 'та');
+      const _fmtPlace = (v) => {
+        if (_l === 'ua') return formatPlaceForMyHeritage(v);
+        const vv = _trV(v);
+        if (_l === 'pl') return vv ? `${vv}, Kamionka Wołoska, powiat żółkiewski, Galicja, Ukraina` : 'Kamionka Wołoska, powiat żółkiewski, Galicja, Ukraina';
+        return vv ? `${vv}, Kamianka Voloska, Zhovkva district, Galicia, Ukraine` : 'Kamianka Voloska, Zhovkva district, Galicia, Ukraine';
+      };
       const evUrl = `https://kamiankavoloska.org/s/event/${encodeURIComponent(type)}/${encodeURIComponent(r.id)}`;
       const rows = [];
-      const noteLines = ["Джерело: Генеалогічний портал Кам'янка Волоська (kamiankavoloska.org)"];
+      const noteLines = [_l === 'pl' ? 'Źródło: Portal genealogiczny Kamionka Wołoska (kamiankavoloska.org)' : (_l === 'en' ? 'Source: Kamianka Voloska Genealogy Portal (kamiankavoloska.org)' : "Джерело: Генеалогічний портал Кам'янка Волоська (kamiankavoloska.org)")];
 
       if (type === 'birth') {
-        const fullName = `${r.name || ''} ${r.surname || ''}`.trim();
+        const fullName = `${_trN(r.name)} ${_trS(r.surname)}`.trim();
         const bGed = toGedcomDate(r.birth_date || r.year);
         const bapRaw = getEx('хрещ', 'bapt');
         const bapGed = bapRaw ? toGedcomDate(bapRaw) : '';
-        const place = formatPlaceForMyHeritage(r.village);
+        const place = _fmtPlace(r.village);
         const godparents = getEx('хресн', 'кум');
-        rows.push({ label: 'Тип події в MyHeritage', val: 'Народження (Birth)' });
-        if (bGed) rows.push({ label: 'Дата народження (формат MyHeritage)', val: bGed, hint: r.birth_date && r.birth_date !== bGed ? `Оригінал: ${r.birth_date}` : '' });
-        if (bapGed) rows.push({ label: 'Дата хрещення', val: bapGed, hint: bapRaw !== bapGed ? `Оригінал: ${bapRaw}` : '' });
-        rows.push({ label: 'Місце народження', val: place, hint: r.house ? `Будинок №${r.house}` : '' });
+        rows.push({ label: 'Тип події в MyHeritage', val: _l === 'pl' ? 'Urodzenie (Birth)' : (_l === 'en' ? 'Birth' : 'Народження (Birth)') });
+        if (bGed) rows.push({ label: 'Дата народження (формат MyHeritage)', val: bGed, hint: r.birth_date && r.birth_date !== bGed ? `${_origLbl} ${r.birth_date}` : '' });
+        if (bapGed) rows.push({ label: 'Дата хрещення', val: bapGed, hint: bapRaw !== bapGed ? `${_origLbl} ${bapRaw}` : '' });
+        rows.push({ label: 'Місце народження', val: place, hint: r.house ? `${_houseLbl}${r.house}` : '' });
         if (fullName) rows.push({ label: "Ім'я та прізвище дитини", val: fullName });
 
-        noteLines.push(`Подія: Народження — ${fullName || '#' + r.id}`);
-        if (r.birth_date || r.year) noteLines.push(`Дата народження: ${r.birth_date || r.year}`);
-        if (bapRaw) noteLines.push(`Дата хрещення: ${bapRaw}`);
-        if (r.village) noteLines.push(`Місце: ${r.village}${r.house ? `, буд. №${r.house}` : ''}`);
-        const father = [r.father_name, toMaleSurname(r.surname || '')].filter(Boolean).join(' ');
-        const mother = [r.mother_name, r.mother_maiden ? `(з дому ${r.mother_maiden})` : ''].filter(Boolean).join(' ');
-        if (father || mother) noteLines.push(`Батьки: ${father || '—'} та ${mother || '—'}`);
-        if (godparents) noteLines.push(`Хресні батьки: ${godparents}`);
-        if (r.note) noteLines.push(`Примітка: ${r.note}`);
+        noteLines.push(`${_l === 'pl' ? 'Akt: Urodzenie' : (_l === 'en' ? 'Event: Birth' : 'Подія: Народження')} — ${fullName || '#' + r.id}`);
+        if (r.birth_date || r.year) noteLines.push(`${_l === 'pl' ? 'Data urodzenia:' : (_l === 'en' ? 'Date of birth:' : 'Дата народження:')} ${r.birth_date || r.year}`);
+        if (bapRaw) noteLines.push(`${_l === 'pl' ? 'Data chrztu:' : (_l === 'en' ? 'Date of baptism:' : 'Дата хрещення:')} ${bapRaw}`);
+        if (r.village) noteLines.push(`${_l === 'pl' ? 'Miejsce:' : (_l === 'en' ? 'Place:' : 'Місце:')} ${_trV(r.village)}${r.house ? `, ${_hShort}${r.house}` : ''}`);
+        const father = [_trN(r.father_name), _trS(toMaleSurname(r.surname || ''))].filter(Boolean).join(' ');
+        const mother = [_trN(r.mother_name), r.mother_maiden ? `(${_nee} ${_trS(r.mother_maiden)})` : ''].filter(Boolean).join(' ');
+        if (father || mother) noteLines.push(`${_l === 'pl' ? 'Rodzice:' : (_l === 'en' ? 'Parents:' : 'Батьки:')} ${father || '—'} ${_and} ${mother || '—'}`);
+        if (godparents) noteLines.push(`${_l === 'pl' ? 'Rodzice chrzestni:' : (_l === 'en' ? 'Godparents:' : 'Хресні батьки:')} ${_l !== 'ua' ? translitCyr(godparents, _l) : godparents}`);
+        if (r.note) noteLines.push(`${_l === 'pl' ? 'Uwagi:' : (_l === 'en' ? 'Note:' : 'Примітка:')} ${r.note}`);
       } else if (type === 'marriage') {
         const groom = `${r.groom_name || ''} ${r.groom_surname || ''}`.trim();
         const bride = `${r.bride_name || ''} ${r.bride_surname || ''}`.trim();
@@ -5096,12 +5122,15 @@
       if (!d || !d.record) return;
       activeMhMode = 'event';
       const r = d.record;
-      const typeNames = { birth: 'Народження', marriage: 'Шлюб', death: 'Смерть' };
+      const _ml = state.lang || 'ua';
+      const _trN = v => (v && _ml !== 'ua') ? translitCyr(v, _ml, 'name') : (v || '');
+      const _trS = v => (v && _ml !== 'ua') ? translitCyr(v, _ml, 'surname') : (v || '');
+      const typeNames = _ml === 'pl' ? { birth: 'Urodzenie', marriage: 'Ślub', death: 'Zgon' } : (_ml === 'en' ? { birth: 'Birth', marriage: 'Marriage', death: 'Death' } : { birth: 'Народження', marriage: 'Шлюб', death: 'Смерть' });
       const title = d.type === 'marriage'
-        ? `${r.groom_name || ''} ${r.groom_surname || ''} + ${r.bride_name || ''} ${r.bride_surname || ''}`.trim()
-        : `${r.name || ''} ${r.surname || ''}`.trim();
+        ? `${_trN(r.groom_name)} ${_trS(r.groom_surname)} + ${_trN(r.bride_name)} ${_trS(r.bride_surname)}`.trim()
+        : `${_trN(r.name)} ${_trS(r.surname)}`.trim();
       const sub = document.getElementById('mh-person-subtitle');
-      if (sub) sub.textContent = `${typeNames[d.type] || 'Подія'} #${r.id} · ${title}`;
+      if (sub) sub.textContent = `${typeNames[d.type] || (_ml === 'pl' ? 'Akt' : (_ml === 'en' ? 'Event' : 'Подія'))} #${r.id} · ${title}`;
       document.getElementById('mh-tabs-bar')?.classList.add('hidden');
       const modal = document.getElementById('myheritage-modal');
       if (!modal) return;
@@ -5300,10 +5329,28 @@
       _shareCtx = ctx;
       const modal = document.getElementById('share-modal');
       if (!modal || !ctx) return;
-      document.getElementById('sm-subtitle-top').textContent = ctx.title;
-      document.getElementById('sm-badge').textContent = ctx.badge;
-      document.getElementById('sm-title').textContent = ctx.title;
-      document.getElementById('sm-desc').textContent = ctx.desc;
+      const _sl = state.lang || 'ua';
+      const _trShare = (txt) => {
+        if (!txt || _sl === 'ua') return txt || '';
+        let out = String(txt)
+          .replace(/^Подія:\s*Народження/i, _sl === 'pl' ? 'Akt: Urodzenie' : 'Event: Birth')
+          .replace(/^Подія:\s*Шлюб/i, _sl === 'pl' ? 'Akt: Ślub' : 'Event: Marriage')
+          .replace(/^Подія:\s*Смерть/i, _sl === 'pl' ? 'Akt: Zgon' : 'Event: Death')
+          .replace(/^Народження:/i, _sl === 'pl' ? 'Urodzenie:' : 'Birth:')
+          .replace(/^Шлюб:/i, _sl === 'pl' ? 'Ślub:' : 'Marriage:')
+          .replace(/^Смерть:/i, _sl === 'pl' ? 'Zgon:' : 'Death:')
+          .replace(/Батьки:/g, _sl === 'pl' ? 'Rodzice:' : 'Parents:')
+          .replace(/, буд\. №/g, _sl === 'pl' ? ', dom nr ' : ', house #')
+          .replace(/ та /g, _sl === 'pl' ? ' i ' : ' and ');
+        return translitCyr(out, _sl);
+      };
+      const dispTitle = _trShare(ctx.title);
+      const dispBadge = _trShare(ctx.badge);
+      const dispDesc = _trShare(ctx.desc);
+      document.getElementById('sm-subtitle-top').textContent = dispTitle;
+      document.getElementById('sm-badge').textContent = dispBadge;
+      document.getElementById('sm-title').textContent = dispTitle;
+      document.getElementById('sm-desc').textContent = dispDesc;
       document.getElementById('sm-url-input').value = ctx.url;
       document.getElementById('sm-insta-panel').classList.add('hidden');
       const natBtn = document.getElementById('sm-native-btn');
@@ -7966,7 +8013,7 @@ ${_shareCtx.url}`;
                             ${confBadge(h.confidence)}
                           </div>
                           <p class="font-serif text-base font-bold text-ink">${esc(h.name)}</p>
-                          <p class="text-[11px] text-muted">${esc(h.date || '—')} · ${esc(h.village || '—')}${h.house ? `, буд. №${esc(h.house)}` : ''} · #${esc(h.id)}</p>
+                          <p class="text-[11px] text-muted">${esc(h.date || '—')} · ${esc((h.village && state.lang !== 'ua') ? translitCyr(h.village, state.lang, 'village') : (h.village || '—'))}${h.house ? `, ${state.lang === 'pl' ? 'dom nr ' : (state.lang === 'en' ? 'house #' : 'буд. №')}${esc(h.house)}` : ''} · #${esc(h.id)}</p>
                           <p class="text-xs text-ink/90 leading-relaxed">${esc(h.explanation)}</p>
                         </div>
                         <div class="flex flex-wrap gap-2 pt-1">
@@ -7985,7 +8032,7 @@ ${_shareCtx.url}`;
                     </ul>
                   </div>
                 ` : ''}
-                <p class="text-[11px] text-muted">${ai.relCached ? 'Завантажено з кешу бази (0 запитів витрачено) · ' : ''}Перевірено реальних записів-кандидатів: ${fmtNum(ai.relatives.candidatesChecked || 0)}</p>
+                <p class="text-[11px] text-muted">${ai.relCached ? (state.lang === 'pl' ? 'Wczytano z pamięci bazy (0 wykorzystanych zapytań) · ' : (state.lang === 'en' ? 'Loaded from database cache (0 requests used) · ' : 'Завантажено з кешу бази (0 запитів витрачено) · ')) : ''}${state.lang === 'pl' ? 'Sprawdzonych rekordów kandydatów:' : (state.lang === 'en' ? 'Real candidate records checked:' : 'Перевірено реальних записів-кандидатів:')} ${fmtNum(ai.relatives.candidatesChecked || 0)}</p>
               </div>
             ` : `<p class="text-xs text-muted italic">Натисніть «Знайти можливих родичів», щоб ШІ проаналізував сусідні записи по будинку, прізвищу та роках.</p>`}
           </section>
@@ -8022,7 +8069,7 @@ ${_shareCtx.url}`;
       state.ai.bioLoading = true; state.ai.bioError = '';
       document.getElementById('app-root').innerHTML = renderPersonPage(); bindPersonEvents(); lucide.createIcons();
       try {
-        const res = await apiPost('ai/bio', { entryType: pt.type || 'birth', entryId: pt.id, role: pt.role || '', force });
+        const res = await apiPost('ai/bio', { entryType: pt.type || 'birth', entryId: pt.id, role: pt.role || '', force, lang: state.lang || 'ua' });
         state.ai.bio = res.text || '';
         state.ai.bioCached = !!res.cached;
         if (res.quota) state.ai.status = res.quota;
@@ -8045,7 +8092,7 @@ ${_shareCtx.url}`;
       state.ai.relLoading = true; state.ai.relError = '';
       document.getElementById('app-root').innerHTML = renderPersonPage(); bindPersonEvents(); lucide.createIcons();
       try {
-        const res = await apiPost('ai/relatives', { entryType: pt.type || 'birth', entryId: pt.id, role: pt.role || '', force });
+        const res = await apiPost('ai/relatives', { entryType: pt.type || 'birth', entryId: pt.id, role: pt.role || '', force, lang: state.lang || 'ua' });
         state.ai.relatives = res.data || null;
         state.ai.relCached = !!res.cached;
         if (res.quota) state.ai.status = res.quota;
@@ -8251,7 +8298,7 @@ ${_shareCtx.url}`;
       state.ai.eventOcrLoading = true; state.ai.eventOcrError = '';
       document.getElementById('app-root').innerHTML = renderEventPage(); bindEventPageEvents(); lucide.createIcons();
       try {
-        const res = await apiPost('ai/ocr-event', { type: d.type, id: String(d.record.id), force });
+        const res = await apiPost('ai/ocr-event', { type: d.type, id: String(d.record.id), force, lang: state.lang || 'ua' });
         state.ai.eventOcr = res.data || null;
         state.ai.eventOcrFileId = res.fileId || '';
         state.ai.eventOcrCached = !!res.cached;
@@ -8319,7 +8366,7 @@ ${_shareCtx.url}`;
       state.ai.eventLoading = true; state.ai.eventError = '';
       document.getElementById('app-root').innerHTML = renderEventPage(); bindEventPageEvents(); lucide.createIcons();
       try {
-        const res = await apiPost('ai/explain-event', { type: d.type, id: String(d.record.id), force });
+        const res = await apiPost('ai/explain-event', { type: d.type, id: String(d.record.id), force, lang: state.lang || 'ua' });
         state.ai.eventExplain = res.data || null;
         state.ai.eventCached = !!res.cached;
         if (res.quota) state.ai.status = res.quota;
@@ -8532,7 +8579,7 @@ ${_shareCtx.url}`;
       const stEl = document.getElementById('ai-ocr-status');
       if (stEl) stEl.innerHTML = '<div class="text-xs text-ochre bg-ochreLight/60 border border-ochre/30 rounded-xl px-3.5 py-2.5">Завантажую скан із Google Диску, шукаю потрібний запис на сторінці та розшифровую... Зазвичай це займає 5–10 секунд.</div>';
       try {
-        const res = await apiPost('ai/ocr-event', { type: evCtx.type, id: evCtx.id, force });
+        const res = await apiPost('ai/ocr-event', { type: evCtx.type, id: evCtx.id, force, lang: state.lang || 'ua' });
         o.result = res.data || null;
         if (res.quota) state.ai.status = res.quota;
         if (regenBtn) regenBtn.classList.remove('hidden');
@@ -8593,7 +8640,7 @@ ${_shareCtx.url}`;
           o.hint = (document.getElementById('ai-ocr-hint')?.value || '').trim();
           renderAiOcrStatusAndResult();
           try {
-            const res = await apiPost('ai/ocr-scan', { imageBase64: o.base64, mimeType: o.mimeType, hint: o.hint });
+            const res = await apiPost('ai/ocr-scan', { imageBase64: o.base64, mimeType: o.mimeType, hint: o.hint, lang: state.lang || 'ua' });
             o.result = res.data || null;
             if (res.quota) state.ai.status = res.quota;
           } catch (err) {
@@ -9515,6 +9562,65 @@ ${_shareCtx.url}`;
         "Простими словами пояснює латинські й польські скорочення, соціальні стани, причини смерті та примітки цього запису.": "Explains Latin and Polish abbreviations, social statuses, causes of death, and notes in plain language.",
         "Натисніть «Пояснити терміни», щоб отримати зрозумілий розбір усіх архівних позначок цієї події.": "Click \"Explain terms\" for a clear breakdown of all archival notations in this event.",
         "Пояснити терміни": "Explain terms",
+        "Пишу нарис...": "Writing sketch...",
+        "Шукаю зв’язки...": "Searching links...",
+        "Шукаю та читаю скан...": "Finding and reading scan...",
+        "Аналізую...": "Analyzing...",
+        "Оновити": "Refresh",
+        "Перечитати з кешу": "Reload from cache",
+        "Перевірити заново": "Re-check",
+        "Повторити": "Retry",
+        "Низька ймовірність": "Low confidence",
+        "Що варто перевірити далі": "What to check next",
+        "Згенеровано на основі записів kamiankavoloska.org": "Generated from kamiankavoloska.org records",
+        "Завантажено з кешу бази (0 запитів витрачено)": "Loaded from database cache (0 requests used)",
+        "Перевіряйте дати за сканами першоджерел": "Verify dates against original scans",
+        "Перенести в MyHeritage / GEDCOM": "Transfer to MyHeritage / GEDCOM",
+        "Швидке перенесення у веб-MyHeritage": "Quick transfer to web MyHeritage",
+        "Експорт GEDCOM 5.5.1 (.ged)": "Export GEDCOM 5.5.1 (.ged)",
+        "Якщо особа вже є у вашому дереві на ": "If the person is already in your tree on ",
+        ", відкрийте її картку → ": ", open their profile → ",
+        "Додати факт / подію": "Add fact / event",
+        " і скопіюйте поля нижче по одному кліку. Дати вже у форматі MyHeritage (": " and copy the fields below with one click. Dates are already in MyHeritage format (",
+        "Тип події в MyHeritage": "Event type in MyHeritage",
+        "Дата народження (формат MyHeritage)": "Birth date (MyHeritage format)",
+        "Дата шлюбу (формат MyHeritage)": "Marriage date (MyHeritage format)",
+        "Дата смерті (формат MyHeritage)": "Death date (MyHeritage format)",
+        "Дата хрещення": "Baptism date",
+        "Місце народження": "Place of birth",
+        "Місце шлюбу": "Place of marriage",
+        "Місце смерті": "Place of death",
+        "Ім'я та прізвище дитини": "Child's first and last name",
+        "Вік на момент смерті": "Age at death",
+        "Готова нотатка / Джерело для події в MyHeritage": "Ready-made note / Source for MyHeritage event",
+        "Готова нотатка / Джерело (для розділу «Біографія» або «Джерела»)": "Ready-made note / Source (for Biography or Sources)",
+        "Копіювати нотатку": "Copy note",
+        "Копіювати": "Copy",
+        "Позначити як «Додано в дерево»": "Mark as \"Added to tree\"",
+        "Повідомити про помилку": "Report an error",
+        "Що саме не так?": "What is wrong?",
+        "Прізвище / ім'я": "Surname / name",
+        "Дата / рік": "Date / year",
+        "Село / будинок": "Village / house",
+        "Батьки / родина": "Parents / family",
+        "Помилкове об'єднання": "Wrong merge",
+        "Скан / джерело": "Scan / source",
+        "Інше": "Other",
+        "Опишіть помилку та правильний варіант": "Describe the error and the correct version",
+        "Наприклад: у метриці прізвище батька не Горяча, а Горячий; рік народження 1894, а не 1896...": "Example: in the metric book, father's surname is Horyachyi, not Horyacha; birth year 1894, not 1896...",
+        "Ваше ім'я (необов'язково)": "Your name (optional)",
+        "Контакт (email / Telegram)": "Contact (email / Telegram)",
+        "Якщо потрібно уточнити": "In case clarification is needed",
+        "Скасувати": "Cancel",
+        "Надіслати повідомлення": "Send report",
+        "Поділитися знахідкою": "Share discovery",
+        "Листівка для Instagram (PNG)": "Instagram postcard (PNG)",
+        "Пост (1:1)": "Post (1:1)",
+        "Завантажити PNG": "Download PNG",
+        "Посилання з красивим прев’ю": "Link with rich preview",
+        "Скопіювати архівну цитату": "Copy archival citation",
+        "Інші додатки…": "More apps…",
+        "ШІ-розшифровка фрагмента скану": "AI scan fragment transcription",
         "Копіює всі колонки цієї події, примітки та посилання на скан у готовий промпт — вставте у свій Gemini, ChatGPT або Claude. Працює навіть без входу через Google.": "Copies all columns of this event, notes, and scan link into a ready-made prompt — paste into your Gemini, ChatGPT, or Claude. Works even without Google sign-in.",
         "Знайти батька в базі": "Find father in database",
         "Знайти матір в базі": "Find mother in database",
@@ -9999,6 +10105,65 @@ ${_shareCtx.url}`;
         "Простими словами пояснює латинські й польські скорочення, соціальні стани, причини смерті та примітки цього запису.": "Prostym językiem wyjaśnia łacińskie i polskie skróty, statusy społeczne, przyczyny zgonu oraz uwagi z tego wpisu.",
         "Натисніть «Пояснити терміни», щоб отримати зрозумілий розбір усіх архівних позначок цієї події.": "Kliknij „Wyjaśnij terminy”, aby uzyskać przejrzyste omówienie wszystkich oznaczeń archiwalnych tego aktu.",
         "Пояснити терміни": "Wyjaśnij terminy",
+        "Пишу нарис...": "Piszę szkic...",
+        "Шукаю зв’язки...": "Szukam powiązań...",
+        "Шукаю та читаю скан...": "Szukam i odczytuję skan...",
+        "Аналізую...": "Analizuję...",
+        "Оновити": "Odśwież",
+        "Перечитати з кешу": "Wczytaj z pamięci",
+        "Перевірити заново": "Sprawdź ponownie",
+        "Повторити": "Powtórz",
+        "Низька ймовірність": "Niskie prawdopodobieństwo",
+        "Що варто перевірити далі": "Co warto sprawdzić dalej",
+        "Згенеровано на основі записів kamiankavoloska.org": "Wygenerowano na podstawie aktów kamiankavoloska.org",
+        "Завантажено з кешу бази (0 запитів витрачено)": "Wczytano z pamięci bazy (0 wykorzystanych zapytań)",
+        "Перевіряйте дати за сканами першоджерел": "Weryfikuj daty ze skanami oryginałów",
+        "Перенести в MyHeritage / GEDCOM": "Przenieś do MyHeritage / GEDCOM",
+        "Швидке перенесення у веб-MyHeritage": "Szybkie przeniesienie do MyHeritage online",
+        "Експорт GEDCOM 5.5.1 (.ged)": "Eksport GEDCOM 5.5.1 (.ged)",
+        "Якщо особа вже є у вашому дереві на ": "Jeśli osoba jest już w Twoim drzewie na ",
+        ", відкрийте її картку → ": ", otwórz jej profil → ",
+        "Додати факт / подію": "Dodaj fakt / wydarzenie",
+        " і скопіюйте поля нижче по одному кліку. Дати вже у форматі MyHeritage (": " i skopiuj poniższe pola jednym kliknięciem. Daty są już w formacie MyHeritage (",
+        "Тип події в MyHeritage": "Typ wydarzenia w MyHeritage",
+        "Дата народження (формат MyHeritage)": "Data urodzenia (format MyHeritage)",
+        "Дата шлюбу (формат MyHeritage)": "Data ślubu (format MyHeritage)",
+        "Дата смерті (формат MyHeritage)": "Data zgonu (format MyHeritage)",
+        "Дата хрещення": "Data chrztu",
+        "Місце народження": "Miejsce urodzenia",
+        "Місце шлюбу": "Miejsce ślubu",
+        "Місце смерті": "Miejsce zgonu",
+        "Ім'я та прізвище дитини": "Imię i nazwisko dziecka",
+        "Вік на момент смерті": "Wiek w chwili zgonu",
+        "Готова нотатка / Джерело для події в MyHeritage": "Gotowa notatka / Źródło dla wydarzenia w MyHeritage",
+        "Готова нотатка / Джерело (для розділу «Біографія» або «Джерела»)": "Gotowa notatka / Źródło (do sekcji Biografia lub Źródła)",
+        "Копіювати нотатку": "Kopiuj notatkę",
+        "Копіювати": "Kopiuj",
+        "Позначити як «Додано в дерево»": "Oznacz jako „Dodano do drzewa”",
+        "Повідомити про помилку": "Zgłoś błąd",
+        "Що саме не так?": "Co jest nie tak?",
+        "Прізвище / ім'я": "Nazwisko / imię",
+        "Дата / рік": "Data / rok",
+        "Село / будинок": "Wieś / dom",
+        "Батьки / родина": "Rodzice / rodzina",
+        "Помилкове об'єднання": "Błędne połączenie",
+        "Скан / джерело": "Skan / źródło",
+        "Інше": "Inne",
+        "Опишіть помилку та правильний варіант": "Opisz błąd i podaj poprawną wersję",
+        "Наприклад: у метриці прізвище батька не Горяча, а Горячий; рік народження 1894, а не 1896...": "Np.: w księdze nazwisko ojca to Horiaczy, a nie Horiacza; rok urodzenia 1894, nie 1896...",
+        "Ваше ім'я (необов'язково)": "Twoje imię (opcjonalnie)",
+        "Контакт (email / Telegram)": "Kontakt (email / Telegram)",
+        "Якщо потрібно уточнити": "W razie potrzeby doprecyzowania",
+        "Скасувати": "Anuluj",
+        "Надіслати повідомлення": "Wyślij zgłoszenie",
+        "Поділитися знахідкою": "Udostępnij znalezisko",
+        "Листівка для Instagram (PNG)": "Kartka na Instagram (PNG)",
+        "Пост (1:1)": "Post (1:1)",
+        "Завантажити PNG": "Pobierz PNG",
+        "Посилання з красивим прев’ю": "Link z podglądem",
+        "Скопіювати архівну цитату": "Kopiuj cytat archiwalny",
+        "Інші додатки…": "Inne aplikacje…",
+        "ШІ-розшифровка фрагмента скану": "Odczyt fragmentu skanu przez AI",
         "Копіює всі колонки цієї події, примітки та посилання на скан у готовий промпт — вставте у свій Gemini, ChatGPT або Claude. Працює навіть без входу через Google.": "Kopiuje wszystkie kolumny tego aktu, uwagi i link do skanu jako gotowy prompt — wklej go do swojego Gemini, ChatGPT lub Claude. Działa nawet bez logowania przez Google.",
         "Знайти батька в базі": "Znajdź ojca w bazie",
         "Знайти матір в базі": "Znajdź matkę w bazie",
@@ -10468,7 +10633,17 @@ ${_shareCtx.url}`;
           if (!hsb.dataset.ukLabel) hsb.dataset.ukLabel = hsb.textContent.trim();
           hsb.textContent = tUi(hsb.dataset.ukLabel);
         }
-        const roots = container ? [container] : [document.querySelector('header'), document.getElementById('app-root'), document.getElementById('detail-modal'), document.querySelector('footer')].filter(Boolean);
+        const roots = container ? [container] : [
+          document.querySelector('header'),
+          document.getElementById('app-root'),
+          document.getElementById('detail-modal'),
+          document.getElementById('auth-modal'),
+          document.getElementById('report-error-modal'),
+          document.getElementById('share-modal'),
+          document.getElementById('myheritage-modal'),
+          document.getElementById('ai-ocr-modal'),
+          document.querySelector('footer')
+        ].filter(Boolean);
         for (const root of roots) {
           root.querySelectorAll('input[placeholder], textarea[placeholder]').forEach(el => {
             if (!el.dataset.ukPlaceholder) el.dataset.ukPlaceholder = el.placeholder;
@@ -10527,10 +10702,10 @@ ${_shareCtx.url}`;
         clearTimeout(i18nObsTimer);
         i18nObsTimer = setTimeout(() => applyStaticI18n(), 30);
       });
-      const appRoot = document.getElementById('app-root');
-      const modalRoot = document.getElementById('detail-modal');
-      if (appRoot) obs.observe(appRoot, { childList: true, subtree: true });
-      if (modalRoot) obs.observe(modalRoot, { childList: true, subtree: true });
+      ['app-root', 'detail-modal', 'auth-modal', 'report-error-modal', 'share-modal', 'myheritage-modal', 'ai-ocr-modal'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) obs.observe(el, { childList: true, subtree: true });
+      });
     }
 
     function houseHash(village, house) {
@@ -11159,6 +11334,7 @@ ${_shareCtx.url}`;
       try { localStorage.setItem('kv_lang', l); } catch (_) {}
       state.library.loaded = false;
       state.library.featured = [];
+      if (state.ai) { state.ai.bio = ''; state.ai.relatives = null; state.ai.eventExplain = null; state.ai.eventOcr = null; state.ai.bioError = ''; state.ai.relError = ''; }
       applyStaticI18n();
       renderRouteShell();
     }));

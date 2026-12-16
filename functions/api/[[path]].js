@@ -2028,9 +2028,16 @@ async function callGeminiApi(env, opts) {
         signal: ctrl.signal
       });
     } catch (fetchErr) {
+      const _l = opts?.lang === 'en' ? 'en' : (opts?.lang === 'pl' ? 'pl' : 'ua');
+      const timeoutMsg = _l === 'en'
+        ? 'Google Gemini API took too long to respond (>35 sec). Please try again.'
+        : (_l === 'pl'
+          ? 'Google Gemini API odpowiadało zbyt długo (>35 sek.). Spróbuj ponownie.'
+          : 'Google Gemini API відповідав занадто довго (>35 сек). Спробуйте натиснути ще раз.');
+      const connPrefix = _l === 'en' ? 'Gemini API connection error:' : (_l === 'pl' ? 'Błąd połączenia z Gemini API:' : 'Помилка з’єднання з Gemini API:');
       const e = new Error(fetchErr?.name === 'AbortError'
-        ? 'Google Gemini API відповідав занадто довго (>35 сек). Спробуйте натиснути ще раз.'
-        : `Помилка з’єднання з Gemini API: ${fetchErr?.message || fetchErr}`);
+        ? timeoutMsg
+        : `${connPrefix} ${fetchErr?.message || fetchErr}`);
       e.status = 422;
       throw e;
     } finally {
@@ -2825,10 +2832,11 @@ export async function onRequest(context) {
       const entryId = String(body?.entryId || '').trim();
       const role = String(body?.role || '').trim();
       const force = !!body?.force;
+      const lang = body?.lang === 'en' ? 'en' : (body?.lang === 'pl' ? 'pl' : 'ua');
       if (!entryId) return jsonNoCache({ error: 'Не вказано ID картки' }, 400);
 
       await ensureAiTables(db);
-      const cacheKey = `bio:v1:${entryType}:${entryId}:${role}`;
+      const cacheKey = lang === 'ua' ? `bio:v1:${entryType}:${entryId}:${role}` : `bio:v1:${entryType}:${entryId}:${role}:${lang}`;
       if (!force) {
         const cached = await db.prepare('SELECT content, model, created_at FROM ai_cache WHERE cache_key = ?').bind(cacheKey).first();
         if (cached && cached.content) {
@@ -2844,12 +2852,26 @@ export async function onRequest(context) {
       const ctx = await buildPersonAiContext(db, entryType, entryId, role);
       if (!ctx) return jsonNoCache({ error: 'Картку особи не знайдено в базі.' }, 404);
 
-      const systemPrompt = `Ти — український історик-генеалог проєкту «Кам'янка Волоська».
+      const systemPrompt = lang === 'en'
+        ? `You are a historical genealogist for the Kamianka Voloska parish portal (Galicia, 1784–1938).
+Write a warm, clear, strictly documentary biographical sketch (2–4 short paragraphs in natural English) about the ancestor SOLELY from the provided archival data.
+Strict rules:
+1. NO invented facts, dates, occupations, or stories. If death, marriage, or origin is unknown, state it honestly or omit it.
+2. Include exact dates, village name (transliterated into English, e.g., Kamianka Voloska, Stare Selo), house number, parents' names, mother's maiden name, spouse, children, siblings, and metric book/page numbers when present.
+3. Write in natural literary English without markdown headings (plain paragraphs only).`
+        : (lang === 'pl'
+          ? `Jesteś historykiem-genealogiem projektu „Kamionka Wołoska” (Galicja, 1784–1938).
+Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótkie akapity w języku polskim) o przodku WYŁĄCZNIE na podstawie przekazanych danych archiwalnych.
+Ścisłe zasady:
+1. ŻADNYCH zmyślonych faktów, dat, zawodów ani historii. Jeśli data zgonu, ślubu lub pochodzenie są nieznane — zaznacz to uczciwie lub pomiń.
+2. Podawaj dokładne daty, nazwę wsi (w polskiej pisowni historycznej, np. Kamionka Wołoska, Stare Sioło), numer domu, imiona rodziców, nazwisko panieńskie matki, małżonka, dzieci, rodzeństwo oraz numery ksiąg metrykalnych i stron, jeśli są w danych.
+3. Pisz naturalną polszczyzną bez nagłówków markdown (zwykłe akapity).`
+          : `Ти — український історик-генеалог проєкту «Кам'янка Волоська».
 Напиши теплий, грамотний, документально точний біографічний нарис (2–4 короткі абзаци українською мовою) про предка ВИКЛЮЧНО на основі переданих архівних даних.
 Суворі правила:
 1. ЖОДНИХ вигаданих фактів, дат, професій чи історій. Якщо дата смерті, шлюбу або походження невідомі — чесно зазнач це або не згадуй.
 2. Обов'язково вказуй точні дати, село, номер будинку, імена батьків, дівоче прізвище матері, дружини/чоловіка, дітей, братів/сестер та номери метричних книг/сторінок, якщо вони є в даних.
-3. Пиши живою, людяною літературною українською мовою без канцеляризмів і без markdown-заголовків (простими абзацами).`;
+3. Пиши живою, людяною літературною українською мовою без канцеляризмів і без markdown-заголовків (простими абзацами).`);
 
       const compactCtx = {
         person: ctx.primary,
@@ -2867,7 +2889,8 @@ export async function onRequest(context) {
           userPrompt: `Дані з архіву kamiankavoloska.org:\n${JSON.stringify(compactCtx, null, 2)}`,
           jsonMode: false,
           maxTokens: 1200,
-          temperature: 0.3
+          temperature: 0.3,
+          lang
         });
         await db.prepare(`INSERT INTO ai_cache (cache_key, kind, content, model, created_at) VALUES (?, 'bio', ?, ?, datetime('now'))
           ON CONFLICT(cache_key) DO UPDATE SET content = excluded.content, model = excluded.model, created_at = datetime('now')`)
@@ -2889,10 +2912,11 @@ export async function onRequest(context) {
       const entryId = String(body?.entryId || '').trim();
       const role = String(body?.role || '').trim();
       const force = !!body?.force;
+      const lang = body?.lang === 'en' ? 'en' : (body?.lang === 'pl' ? 'pl' : 'ua');
       if (!entryId) return jsonNoCache({ error: 'Не вказано ID картки' }, 400);
 
       await ensureAiTables(db);
-      const cacheKey = `rel:v1:${entryType}:${entryId}:${role}`;
+      const cacheKey = lang === 'ua' ? `rel:v1:${entryType}:${entryId}:${role}` : `rel:v1:${entryType}:${entryId}:${role}:${lang}`;
       if (!force) {
         const cached = await db.prepare('SELECT content, model, created_at FROM ai_cache WHERE cache_key = ?').bind(cacheKey).first();
         if (cached && cached.content) {
@@ -2912,12 +2936,17 @@ export async function onRequest(context) {
       const candidates = await fetchRelativeCandidates(db, ctx);
       const candMap = new Map(candidates.map(c => [`${c.type}:${c.id}`, c]));
 
+      const relLangNote = lang === 'en'
+        ? '\nIMPORTANT: Write ALL text values ("summary", "name" transliterated into English, "relation", "explanation", "next_steps") in natural English.'
+        : (lang === 'pl'
+          ? '\nWAŻNE: Napisz WSZYSTKIE wartości tekstowe ("summary", "name" w pisowni polskiej, "relation", "explanation", "next_steps") w naturalnym języku polskim.'
+          : '');
       const systemPrompt = `Ти — експерт-генеалог по галицьких метриках (Кам'янка Волоська, 1784–1938).
 Проаналізуй основну особу та список РЕАЛЬНИХ записів-кандидатів із бази D1, які ще НЕ прив'язані до неї.
 Знайди найімовірніших потенційних родичів (батьки, діди, брати/сестри, діти, подружжя, мешканці того ж будинку).
 Поверни ТІЛЬКИ валідний JSON:
 {
-  "summary": "короткий підсумок аналізу (1–2 речення українською)",
+  "summary": "короткий підсумок аналізу (1–2 речення)",
   "hypotheses": [
     {
       "type": "birth" | "marriage" | "death",
@@ -2930,7 +2959,7 @@ export async function onRequest(context) {
   ],
   "next_steps": ["2–4 конкретні практичні поради, що перевірити далі в архіві"]
 }
-СУВОРЕ ПРАВИЛО: у hypotheses дозволено вказувати ВИКЛЮЧНО записи (type + id), які присутні в переданому масиві candidates. Ніколи не вигадуй ID! Відбери до 7 найкращих гіпотез.`;
+СУВОРЕ ПРАВИЛО: у hypotheses дозволено вказувати ВИКЛЮЧНО записи (type + id), які присутні в переданому масиві candidates. Ніколи не вигадуй ID! Відбери до 7 найкращих гіпотез.${relLangNote}`;
 
       const userPayload = {
         target_person: ctx.primary,
@@ -2946,7 +2975,8 @@ export async function onRequest(context) {
           userPrompt: JSON.stringify(userPayload),
           jsonMode: true,
           maxTokens: 2400,
-          temperature: 0.2
+          temperature: 0.2,
+          lang
         });
         const parsed = parseAiJson(res.text);
         const safeHyps = (Array.isArray(parsed.hypotheses) ? parsed.hypotheses : [])
@@ -2991,12 +3021,13 @@ export async function onRequest(context) {
       const type = String(body?.type || '').trim();
       const id = String(body?.id || '').trim();
       const force = !!body?.force;
+      const lang = body?.lang === 'en' ? 'en' : (body?.lang === 'pl' ? 'pl' : 'ua');
       if (!['birth', 'marriage', 'death'].includes(type) || !id) {
         return jsonNoCache({ error: 'Некоректний тип або ID події' }, 400);
       }
 
       await ensureAiTables(db);
-      const cacheKey = `ev:v1:${type}:${id}`;
+      const cacheKey = lang === 'ua' ? `ev:v1:${type}:${id}` : `ev:v1:${type}:${id}:${lang}`;
       if (!force) {
         const cached = await db.prepare('SELECT content, model, created_at FROM ai_cache WHERE cache_key = ?').bind(cacheKey).first();
         if (cached && cached.content) {
@@ -3031,7 +3062,7 @@ export async function onRequest(context) {
   "historical_note": "1–2 речення про історичний чи обрядовий контекст того періоду (якщо доречно)",
   "research_tip": "1 практична порада, що варто перевірити далі за цим записом"
 }
-Не вигадуй полів, яких немає в записі. Якщо всі слова прості — поясни структуру запису та важливі генеалогічні деталі.`;
+Не вигадуй полів, яких немає в записі. Якщо всі слова прості — поясни структуру запису та важливі генеалогічні деталі.${lang === 'en' ? '\nIMPORTANT: Write ALL explanations ("summary", "meaning", "context", "historical_note", "research_tip") in clear, natural English.' : (lang === 'pl' ? '\nWAŻNE: Napisz WSZYSTKIE wyjaśnienia ("summary", "meaning", "context", "historical_note", "research_tip") w naturalnym języku polskim.' : '')}`;
 
       try {
         const res = await callGeminiApi(env, {
@@ -3039,7 +3070,8 @@ export async function onRequest(context) {
           userPrompt: `Тип події: ${type}\nОсновні поля:\n${JSON.stringify(cleanRow, null, 2)}\nДодаткові колонки з метрики:\n${JSON.stringify(extra, null, 2)}`,
           jsonMode: true,
           maxTokens: 2200,
-          temperature: 0.2
+          temperature: 0.2,
+          lang
         });
         const parsed = parseAiJson(res.text);
         const resultData = {
@@ -3174,7 +3206,8 @@ export async function onRequest(context) {
       }
 
       await ensureAiTables(db);
-      const cacheKey = `ocr_ev:v1:${type}:${id}`;
+      const lang = body?.lang === 'en' ? 'en' : (body?.lang === 'pl' ? 'pl' : 'ua');
+      const cacheKey = lang === 'ua' ? `ocr_ev:v1:${type}:${id}` : `ocr_ev:v1:${type}:${id}:${lang}`;
       if (!force) {
         const cached = await db.prepare('SELECT content, model, created_at FROM ai_cache WHERE cache_key = ?').bind(cacheKey).first();
         if (cached && cached.content) {
