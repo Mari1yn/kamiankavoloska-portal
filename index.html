@@ -3955,7 +3955,7 @@
               <div class="self-stretch sm:self-start grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
                 <button id="toggle-bookmark-btn" type="button" class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-semibold transition-colors ${state.cardCabinet.bookmark ? 'bg-ochreLight border-ochre/50 text-ochre' : 'bg-parchment border-borderwarm text-ink hover:border-ochre hover:text-ochre'}"><i data-lucide="star" class="w-3.5 h-3.5 shrink-0 ${state.cardCabinet.bookmark ? 'fill-current' : ''}"></i><span>${state.cardCabinet.bookmark ? 'В обраному' : 'В обране'}</span></button>
                 <button id="open-myheritage-btn" type="button" class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-parchment border border-borderwarm text-ink text-xs font-semibold hover:border-sage hover:text-sage transition-colors"><i data-lucide="git-branch" class="w-3.5 h-3.5 text-sage shrink-0"></i><span class="truncate">В MyHeritage</span></button>
-                <button id="open-edit-person-btn" type="button" class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-parchment border border-borderwarm text-ink text-xs font-semibold hover:border-burgundy hover:text-burgundy transition-colors"><i data-lucide="pencil" class="w-3.5 h-3.5 text-burgundy shrink-0"></i><span>${state.lang === 'en' ? 'Edit person' : (state.lang === 'pl' ? 'Edytuj osobę' : 'Редагувати особу')}</span></button>
+                <button id="open-edit-person-btn" type="button" class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-parchment border border-borderwarm text-ink text-xs font-semibold hover:border-burgundy hover:text-burgundy transition-colors"><i data-lucide="pencil" class="w-3.5 h-3.5 text-burgundy shrink-0"></i><span>${(state.auth?.user?.role === 'admin' || state.auth?.user?.role === 'moderator') ? (state.lang === 'en' ? 'Edit person' : (state.lang === 'pl' ? 'Edytuj osobę' : 'Редагувати особу')) : (state.lang === 'en' ? 'Suggest edit' : (state.lang === 'pl' ? 'Zaproponuj poprawkę' : 'Запропонувати правку'))}</span></button>
                 <button id="open-report-error-btn" type="button" class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-parchment border border-borderwarm text-ink text-xs font-semibold hover:border-burgundy hover:text-burgundy transition-colors"><i data-lucide="flag" class="w-3.5 h-3.5 text-burgundy shrink-0"></i><span>Помилка?</span></button>
                 <button id="copy-person-cite" type="button" class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy/90 transition-colors"><i data-lucide="share-2" class="w-3.5 h-3.5 shrink-0"></i><span>Поділитися</span></button>
               </div>
@@ -16684,7 +16684,7 @@ ${_shareCtx.url}`;
             <div class="px-5 py-4 border-b border-borderwarm bg-parchment/60 flex items-center justify-between gap-2">
               <div>
                 <p class="text-[10px] font-bold uppercase tracking-wider text-burgundy">${tr('КАРТКА ОСОБИ', 'PERSON CARD', 'KARTA OSOBY')} #${esc(cp.id)}</p>
-                <h2 class="font-serif text-lg sm:text-xl font-bold text-ink">${tr('Редагувати дані особи', 'Edit person details', 'Edytuj dane osoby')}</h2>
+                <h2 class="font-serif text-lg sm:text-xl font-bold text-ink">${isStaff ? tr('Редагувати дані особи', 'Edit person details', 'Edytuj dane osoby') : tr('Запропонувати правку даних особи', 'Suggest edit to person details', 'Zaproponuj poprawkę danych osoby')}</h2>
               </div>
               <button type="button" id="pe-close-btn" class="w-8 h-8 rounded-lg border border-borderwarm bg-white flex items-center justify-center text-muted hover:text-ink">&times;</button>
             </div>
@@ -16724,7 +16724,7 @@ ${_shareCtx.url}`;
               <span class="text-[11px] text-muted">${isStaff ? tr('Зміни застосовуються одразу.', 'Changes apply immediately.', 'Zmiany zostaną zapisane od razu.') : tr('Правка надійде на перевірку модератору.', 'Edit will be reviewed by a moderator.', 'Poprawka trafi do weryfikacji moderatora.')}</span>
               <div class="flex items-center gap-2">
                 <button type="button" id="pe-cancel-btn" class="px-3.5 py-2 rounded-xl border border-borderwarm bg-white text-xs font-semibold text-ink hover:bg-parchment">${tr('Скасувати', 'Cancel', 'Anuluj')}</button>
-                <button type="button" id="pe-save-btn" class="px-4 py-2 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy/90">${tr('Зберегти', 'Save', 'Zapisz')}</button>
+                <button type="button" id="pe-save-btn" class="px-4 py-2 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy/90">${isStaff ? tr('Зберегти', 'Save', 'Zapisz') : tr('Надіслати на перевірку', 'Submit for review', 'Wyślij do weryfikacji')}</button>
               </div>
             </div>
           </div>
