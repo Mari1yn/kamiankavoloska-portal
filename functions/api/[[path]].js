@@ -5895,6 +5895,66 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       return jsonNoCache({ ok: true, deleted: true });
     }
 
+    // 0a3b2d. GET /api/admin/persons & POST /api/admin/persons/merge (Крок 2D: об'єднання дублів)
+    if (path === 'admin/persons' && request.method === 'GET') {
+      const { error: _staffErr } = await requireStaff(request, env, db, 'moderator');
+      if (_staffErr) return _staffErr;
+      await ensurePersonsSchema(db);
+      const q = String(url.searchParams.get('q') || '').trim();
+      const sql = q
+        ? `SELECT p.*,
+            (SELECT COUNT(*) FROM person_sources s WHERE s.person_id = p.id) AS sources_count,
+            (SELECT COUNT(*) FROM person_events e WHERE e.person_id = p.id) AS events_count
+           FROM persons p
+           WHERE p.status != 'merged' AND (p.name LIKE ? OR p.surname LIKE ? OR p.village LIKE ? OR CAST(p.id AS TEXT) = ?)
+           ORDER BY p.updated_at DESC, p.id DESC LIMIT 100`
+        : `SELECT p.*,
+            (SELECT COUNT(*) FROM person_sources s WHERE s.person_id = p.id) AS sources_count,
+            (SELECT COUNT(*) FROM person_events e WHERE e.person_id = p.id) AS events_count
+           FROM persons p
+           WHERE p.status != 'merged'
+           ORDER BY p.updated_at DESC, p.id DESC LIMIT 100`;
+      const like = `%${q}%`;
+      const rows = q
+        ? await db.prepare(sql).bind(like, like, like, q).all()
+        : await db.prepare(sql).all();
+      return jsonNoCache({ items: rows.results || [] });
+    }
+
+    if (path === 'admin/persons/merge' && request.method === 'POST') {
+      const { actor: _staffActor, error: _staffErr } = await requireStaff(request, env, db, 'moderator');
+      if (_staffErr) return _staffErr;
+      await ensurePersonsSchema(db);
+      await ensureRelationsTable(db);
+      const body = await request.json().catch(() => null);
+      if (!body || typeof body !== 'object') return jsonNoCache({ error: 'Некоректний запит' }, 400);
+
+      const srcPid = await resolveActivePersonId(db, body.source_person_id);
+      const tgtPid = await resolveActivePersonId(db, body.target_person_id);
+      if (!srcPid || !tgtPid) return jsonNoCache({ error: 'Вкажіть обидві існуючі картки осіб' }, 400);
+      if (srcPid === tgtPid) return jsonNoCache({ error: 'Неможливо об’єднати особу саму з собою' }, 400);
+
+      const srcStr = String(srcPid);
+      const tgtStr = String(tgtPid);
+
+      await db.batch([
+        db.prepare('UPDATE OR IGNORE person_sources SET person_id = ? WHERE person_id = ?').bind(tgtPid, srcPid),
+        db.prepare('DELETE FROM person_sources WHERE person_id = ?').bind(srcPid),
+        db.prepare('UPDATE person_events SET person_id = ? WHERE person_id = ?').bind(tgtPid, srcPid),
+        db.prepare('UPDATE person_edit_suggestions SET person_id = ? WHERE person_id = ?').bind(tgtPid, srcPid),
+        db.prepare("UPDATE OR IGNORE person_relations SET from_entry_id = ? WHERE from_entry_type = 'person' AND from_entry_id = ?").bind(tgtStr, srcStr),
+        db.prepare("DELETE FROM person_relations WHERE from_entry_type = 'person' AND from_entry_id = ?").bind(srcStr),
+        db.prepare("UPDATE OR IGNORE person_relations SET to_entry_id = ? WHERE to_entry_type = 'person' AND to_entry_id = ?").bind(tgtStr, srcStr),
+        db.prepare("DELETE FROM person_relations WHERE to_entry_type = 'person' AND to_entry_id = ?").bind(srcStr),
+        db.prepare("UPDATE persons SET status = 'merged', merged_into_id = ?, updated_by_user_id = ?, updated_at = datetime('now') WHERE id = ?").bind(tgtPid, _staffActor.id || 0, srcPid),
+        db.prepare("UPDATE persons SET updated_by_user_id = ?, updated_at = datetime('now') WHERE id = ?").bind(_staffActor.id || 0, tgtPid)
+      ]);
+      try { await logAudit(db, _staffActor, 'person_merge', `#${srcPid} → #${tgtPid}`, `Об’єднано особу #${srcPid} у #${tgtPid}`); } catch (_) {}
+
+      const bundle = await loadCanonicalPersonBundle(db, tgtPid);
+      return jsonNoCache({ ok: true, mergedId: srcPid, intoId: tgtPid, ...bundle });
+    }
+
     // 0a3b3. GET /api/person/relations?type=birth&id=... (підтверджені родинні зв'язки для картки особи)
     if (path === 'person/relations' && request.method === 'GET') {
       const entryType = String(url.searchParams.get('type') || 'birth').trim();
