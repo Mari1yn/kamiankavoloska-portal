@@ -8971,29 +8971,103 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         }))
       }));
 
-      // Додаємо/позначаємо підтверджених дітей із person_relations (зокрема поза шлюбом або зі зміненим прізвищем)
-      if (rootBirthId && rootConfirmedRels.length) {
-        const confKids = rootConfirmedRels.filter(r => r.from_entry_type === 'birth' && String(r.from_entry_id) === rootBirthId && (r.relation_type === 'father_of' || r.relation_type === 'mother_of'));
-        const descById = new Map(cleanDesc.map(d => [String(d.id), d]));
+      // Додаємо/позначаємо підтверджених дітей із person_relations (усіх типів: birth, marriage, death, grave, person)
+      if (rootConfirmedRels.length) {
+        const confKids = rootConfirmedRels.filter(r =>
+          r.from_entry_type === rootEntryType && String(r.from_entry_id) === rootEntryId
+          && (r.relation_type === 'father_of' || r.relation_type === 'mother_of')
+        );
+        const descByKey = new Map(cleanDesc.map(d => [`${d.entryType || 'birth'}:${String(d.id)}`, d]));
         for (const ck of confKids) {
-          const kidId = String(ck.to_entry_id);
-          if (descById.has(kidId)) {
-            const ex = descById.get(kidId);
+          const kidType = String(ck.to_entry_type || 'birth').trim();
+          const kidId = String(ck.to_entry_id || '').trim();
+          const kidKey = `${kidType}:${kidId}`;
+          if (descByKey.has(kidKey)) {
+            const ex = descByKey.get(kidKey);
             ex.confirmedRelation = true;
             ex.relationStatus = ck.relation_status || 'biological';
-          } else {
+            continue;
+          }
+          if (kidType === 'birth') {
             const kRow = await db.prepare('SELECT id, name, surname, birth_date, year, village FROM births WHERE id = ?').bind(kidId).first();
             if (kRow) {
               const kNode = {
-                id: String(kRow.id), name: kRow.name || '', surname: kRow.surname || '',
+                id: String(kRow.id), entryType: 'birth', name: kRow.name || '', surname: kRow.surname || '',
                 birthDate: kRow.birth_date || (kRow.year ? String(kRow.year) : ''),
                 year: kRow.year || null, village: kRow.village || '',
-                spouse: '', spouseMarriageId: null,
+                spouse: null, spouseMarriageId: null,
                 confirmedRelation: true, relationStatus: ck.relation_status || 'biological',
                 children: []
               };
               cleanDesc.push(kNode);
-              descById.set(kidId, kNode);
+              descByKey.set(kidKey, kNode);
+            }
+          } else if (kidType === 'marriage') {
+            const mRow = await db.prepare('SELECT * FROM marriages WHERE id = ?').bind(kidId).first();
+            if (mRow) {
+              const lbl = String(ck.to_label || '').toLowerCase();
+              const brideMatch = mRow.bride_name && lbl.includes(String(mRow.bride_name).toLowerCase());
+              const groomMatch = mRow.groom_name && lbl.includes(String(mRow.groom_name).toLowerCase());
+              const isBrideKid = brideMatch && !groomMatch;
+              const kName = isBrideKid ? (mRow.bride_name || '') : (mRow.groom_name || '');
+              const kSur = isBrideKid ? (mRow.bride_surname || '') : (mRow.groom_surname || '');
+              const kVil = isBrideKid ? (mRow.bride_village || '') : (mRow.groom_village || '');
+              const kAge = parseAgeYears(isBrideKid ? mRow.bride_age : mRow.groom_age);
+              const estYr = (mRow.year && kAge !== null && kAge >= 14 && kAge <= 85) ? (Number(mRow.year) - kAge) : null;
+              const kNode = {
+                id: String(mRow.id), entryType: 'marriage', entryRole: isBrideKid ? 'bride' : 'groom',
+                name: kName, surname: kSur,
+                birthDate: estYr ? `ор. ~${estYr}` : (mRow.year ? `шл. ${mRow.year}` : ''),
+                year: estYr || (mRow.year ? Number(mRow.year) - 23 : null),
+                village: kVil,
+                isFemale: isBrideKid,
+                spouse: {
+                  role: isBrideKid ? 'groom' : 'bride',
+                  birthId: isBrideKid ? (mRow.groom_birth_id || null) : (mRow.bride_birth_id || null),
+                  marriageId: String(mRow.id),
+                  marriageYear: mRow.year || null,
+                  name: isBrideKid ? (mRow.groom_name || '') : (mRow.bride_name || ''),
+                  surname: isBrideKid ? (mRow.groom_surname || '') : (mRow.bride_surname || ''),
+                  village: isBrideKid ? (mRow.groom_village || '') : (mRow.bride_village || ''),
+                  relationStatus: 'married'
+                },
+                spouseMarriageId: String(mRow.id),
+                confirmedRelation: true, relationStatus: ck.relation_status || 'biological',
+                children: []
+              };
+              cleanDesc.push(kNode);
+              descByKey.set(kidKey, kNode);
+            }
+          } else if (kidType === 'death') {
+            const dRow = await db.prepare('SELECT id, name, surname, death_date, year, village, age FROM deaths WHERE id = ?').bind(kidId).first();
+            if (dRow) {
+              const dAge = parseAgeYears(dRow.age);
+              const estYr = (dRow.year && dAge !== null && dAge >= 0 && dAge <= 115) ? (Number(dRow.year) - dAge) : null;
+              const kNode = {
+                id: String(dRow.id), entryType: 'death', name: dRow.name || '', surname: dRow.surname || '',
+                birthDate: estYr ? `ор. ~${estYr}` : (dRow.year ? `† ${dRow.year}` : ''),
+                year: estYr, village: dRow.village || '',
+                spouse: null, spouseMarriageId: null,
+                confirmedRelation: true, relationStatus: ck.relation_status || 'biological',
+                children: []
+              };
+              cleanDesc.push(kNode);
+              descByKey.set(kidKey, kNode);
+            }
+          } else if (kidType === 'person') {
+            await ensurePersonsSchema(db);
+            const pRow = await db.prepare('SELECT id, name, surname, birth_date, birth_year, is_birth_approx, village FROM persons WHERE id = ?').bind(kidId).first();
+            if (pRow) {
+              const kNode = {
+                id: String(pRow.id), entryType: 'person', name: pRow.name || '', surname: pRow.surname || '',
+                birthDate: pRow.birth_date || (pRow.birth_year ? (pRow.is_birth_approx ? `ор. ~${pRow.birth_year}` : String(pRow.birth_year)) : ''),
+                year: pRow.birth_year || null, village: pRow.village || '',
+                spouse: null, spouseMarriageId: null,
+                confirmedRelation: true, relationStatus: ck.relation_status || 'biological',
+                children: []
+              };
+              cleanDesc.push(kNode);
+              descByKey.set(kidKey, kNode);
             }
           }
         }

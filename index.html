@@ -2183,7 +2183,7 @@
       const sp = (level <= 2 && node.spouseObj && (node.spouseObj.name || node.spouseObj.surname)) ? node.spouseObj : null;
 
       const mainCard = `
-        <div class="ft-node ft-node-linked ft-node-clickable ft-tree-nav-card ${sm}" data-blood="1" data-tree-nav-person="${esc(node.id)}" data-tree-dir="down" title="Натисніть, щоб перейти вниз до дерева цієї особи">
+        <div class="ft-node ft-node-linked ft-node-clickable ft-tree-nav-card ${sm}" data-blood="1" ${node.entryType === 'marriage' ? `data-tree-nav-marriage="${esc(node.id)}" data-role="${esc(node.entryRole || 'groom')}"` : `data-tree-nav-person="${esc(node.id)}" data-tree-nav-type="${esc(node.entryType || 'birth')}"`} data-tree-dir="down" title="Натисніть, щоб перейти вниз до дерева цієї особи">
           <div class="flex items-center justify-between gap-1">
             <span class="ft-role">${roleLab}</span>
             <span class="inline-flex items-center gap-1">
@@ -15728,7 +15728,7 @@ ${_shareCtx.url}`;
         const nameEl = card.querySelector('.ft-name');
         const label = nameEl ? nameEl.textContent.trim() : '';
         if (pid) {
-          switchTreePersonInPlace({ type: 'birth', id: pid, dir, label });
+          switchTreePersonInPlace({ type: card.dataset.treeNavType || 'birth', id: pid, dir, label });
         } else if (mid) {
           switchTreePersonInPlace({ type: 'marriage', id: mid, role: card.dataset.role || 'bride', dir, label });
         }
