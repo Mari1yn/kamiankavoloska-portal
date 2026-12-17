@@ -2261,6 +2261,116 @@
       if (el) el.remove();
     }
 
+    function translateEdgeText(text, lang) {
+      let s = String(text || '');
+      if (!s || lang === 'ua') return s;
+      const direct = (typeof tUi === 'function') ? tUi(s) : s;
+      if (direct !== s) return direct;
+      if (lang === 'pl') {
+        s = s
+          .replace(/^Батьківство підтверджено дослідником та схвалено модератором\./i, 'Ojcostwo/macierzyństwo potwierdzone przez badacza i zatwierdzone przez moderatora.')
+          .replace(/^Зв['’]язок підтверджено дослідником та схвалено модератором\./i, 'Powiązanie potwierdzone przez badacza i zatwierdzone przez moderatora.')
+          .replace(/^Подружній зв['’]язок підтверджено модератором/i, 'Związek małżeński potwierdzony przez moderatora')
+          .replace(/^Прямий запис у книзі шлюбів/i, 'Bezpośredni wpis w księdze ślubów')
+          .replace(/^Окремого запису про шлюб у базі немає — партнера визначено за записами народжень спільних дітей із перевіркою дідів\./i, 'Brak osobnego wpisu o ślubie w bazie — partnera ustalono na podstawie aktów urodzenia wspólnych dzieci z weryfikacją dziadków.')
+          .replace(/^Подружній зв['’]язок визначено алгоритмічно за збігом імен та дат\./i, 'Związek małżeński ustalony algorytmicznie na podstawie zgodności imion i dat.')
+          .replace(/^Збіг (\d+) б\./i, 'Zgodność $1 pkt.')
+          .replace(/^Алгоритмічний збіг (\d+) б\./i, 'Algorytmiczna zgodność $1 pkt.')
+          .replace(/ім['’]я батька/gi, 'imię ojca')
+          .replace(/дівоче прізв\. матері/gi, 'panieńskie nazw. matki')
+          .replace(/ім['’]я матері/gi, 'imię matki')
+          .replace(/село/gi, 'wieś')
+          .replace(/вік батьківства/gi, 'wiek rodzicielstwa')
+          .replace(/Імена батьків і дідів узгоджуються з метрикою\./gi, 'Imiona rodziców i dziadków zgadzają się z metryką.')
+          .replace(/Рекомендується звірити номер будинку на скані\./gi, 'Zaleca się sprawdzenie numeru domu na skanie.')
+          .replace(/Ім['’]я взято з акта народження дитини, але окрему картку народження в базі не прив['’]язано\./gi, 'Imię pobrano z aktu urodzenia dziecka, ale osobna karta urodzenia nie jest powiązana.')
+          .replace(/У записі народження дитини збігаються імена обох батьків та дівоче прізвище матері\./gi, 'W akcie urodzenia dziecka zgadzają się imiona obojga rodziców i panieńskie nazwisko matki.')
+          .replace(/У записі народження дитини збігаються обидва батьки з підтвердженої шлюбної пари\./gi, 'W akcie urodzenia dziecka zgadzają się oboje rodzice z potwierdzonego małżeństwa.')
+          .replace(/Дитину підтягнуто за збігом імен батьків і дідів у таблиці народжень — варто звірити номер будинку на скані\./gi, 'Dziecko dopasowano według zgodności imion rodziców i dziadków — warto sprawdzić numer domu na skanie.')
+          .replace(/^Батько:/i, 'Ojciec:')
+          .replace(/^Мати:/i, 'Matka:')
+          .replace(/^Подружжя:/i, 'Małżeństwo:')
+          .replace(/^Дитина:/i, 'Dziecko:')
+          .replace(/^Дід \(по батьку\):/i, 'Dziadek (ze str. ojca):')
+          .replace(/^Баба \(по батьку\):/i, 'Babka (ze str. ojca):')
+          .replace(/^Дід \(по матері\):/i, 'Dziadek (ze str. matki):')
+          .replace(/^Баба \(по матері\):/i, 'Babka (ze str. matki):')
+          .replace(/^Прадід:/i, 'Pradziadek:')
+          .replace(/^Прабаба:/i, 'Prababka:');
+      } else if (lang === 'en') {
+        s = s
+          .replace(/^Батьківство підтверджено дослідником та схвалено модератором\./i, 'Parentage confirmed by a researcher and approved by a moderator.')
+          .replace(/^Зв['’]язок підтверджено дослідником та схвалено модератором\./i, 'Connection confirmed by a researcher and approved by a moderator.')
+          .replace(/^Подружній зв['’]язок підтверджено модератором/i, 'Marriage connection confirmed by a moderator')
+          .replace(/^Прямий запис у книзі шлюбів/i, 'Direct entry in the marriage register')
+          .replace(/^Окремого запису про шлюб у базі немає — партнера визначено за записами народжень спільних дітей із перевіркою дідів\./i, 'No separate marriage record found in the database — partner inferred from birth records of shared children with grandparent verification.')
+          .replace(/^Подружній зв['’]язок визначено алгоритмічно за збігом імен та дат\./i, 'Marriage inferred algorithmically by matching names and dates.')
+          .replace(/^Збіг (\d+) б\./i, 'Match score $1 pts.')
+          .replace(/^Алгоритмічний збіг (\d+) б\./i, 'Algorithmic match $1 pts.')
+          .replace(/ім['’]я батька/gi, "father's name")
+          .replace(/дівоче прізв\. матері/gi, "mother's maiden name")
+          .replace(/ім['’]я матері/gi, "mother's name")
+          .replace(/село/gi, 'village')
+          .replace(/вік батьківства/gi, 'parental age gap')
+          .replace(/Імена батьків і дідів узгоджуються з метрикою\./gi, 'Names of parents and grandparents match the register.')
+          .replace(/Рекомендується звірити номер будинку на скані\./gi, 'Please verify the house number on the original scan.')
+          .replace(/Ім['’]я взято з акта народження дитини, але окрему картку народження в базі не прив['’]язано\./gi, 'Name taken from the child’s birth record, without a linked birth record of their own.')
+          .replace(/У записі народження дитини збігаються імена обох батьків та дівоче прізвище матері\./gi, "The child's birth record matches both parents' names and the mother's maiden surname.")
+          .replace(/У записі народження дитини збігаються обидва батьки з підтвердженої шлюбної пари\./gi, "The child's birth record matches both parents from the confirmed couple.")
+          .replace(/Дитину підтягнуто за збігом імен батьків і дідів у таблиці народжень — варто звірити номер будинку на скані\./gi, 'Child matched by parents and grandparents in the birth table — please verify the house number on the scan.')
+          .replace(/^Батько:/i, 'Father:')
+          .replace(/^Мати:/i, 'Mother:')
+          .replace(/^Подружжя:/i, 'Couple:')
+          .replace(/^Дитина:/i, 'Child:')
+          .replace(/^Дід \(по батьку\):/i, 'Paternal grandfather:')
+          .replace(/^Баба \(по батьку\):/i, 'Paternal grandmother:')
+          .replace(/^Дід \(по матері\):/i, 'Maternal grandfather:')
+          .replace(/^Баба \(по матері\):/i, 'Maternal grandmother:')
+          .replace(/^Прадід:/i, 'Great-grandfather:')
+          .replace(/^Прабаба:/i, 'Great-grandmother:');
+      }
+      return s;
+    }
+
+    function openEdgeInfoModal(prov, editCtx) {
+      closeTreeDynamicModal('ft-edge-info-modal');
+      const lang = state.lang || 'ua';
+      const lvl = prov.level || 'auto';
+      const labelTr = translateEdgeText(prov.label || 'Зв’язок', lang);
+      const subjTr = prov.subject ? translateEdgeText(prov.subject, lang) : '';
+      const detailTr = translateEdgeText(prov.detail || '', lang);
+      const div = document.createElement('div');
+      div.id = 'ft-edge-info-modal';
+      div.className = 'ft-modal-bg';
+      div.innerHTML = `
+        <div class="ft-modal-box" style="max-width:460px;">
+          <div class="flex items-center justify-between px-4 py-3 border-b border-borderwarm bg-white rounded-t-2xl">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="ft-ep-${esc(lvl)} inline-flex items-center justify-center w-6 h-6 rounded-full text-xs font-bold shrink-0">${esc(prov.code || 'i')}</span>
+              <h3 class="font-serif text-sm font-bold text-ink truncate">${esc(labelTr)}</h3>
+            </div>
+            <button type="button" id="ft-eim-close" class="w-8 h-8 rounded-lg border border-borderwarm bg-white text-muted hover:text-ink text-lg leading-none">&times;</button>
+          </div>
+          <div class="p-4 space-y-2 text-xs leading-relaxed">
+            ${subjTr ? `<div class="font-semibold text-ink">${esc(subjTr)}</div>` : ''}
+            <div class="text-muted">${esc(detailTr)}</div>
+          </div>
+          <div class="flex items-center justify-end gap-2 px-4 py-3 border-t border-borderwarm bg-parchment/60 rounded-b-2xl">
+            <button type="button" id="ft-eim-ok" class="px-3 py-1.5 rounded-lg border border-borderwarm bg-white text-xs font-semibold text-ink">${esc(tUi('Закрити'))}</button>
+            ${editCtx ? `<button type="button" id="ft-eim-edit" class="px-3.5 py-1.5 rounded-lg bg-burgundy text-white text-xs font-semibold">${esc(tUi('Уточнити зв’язок'))}</button>` : ''}
+          </div>
+        </div>
+      `;
+      document.body.appendChild(div);
+      div.addEventListener('click', e => { if (e.target === div) closeTreeDynamicModal('ft-edge-info-modal'); });
+      document.getElementById('ft-eim-close')?.addEventListener('click', () => closeTreeDynamicModal('ft-edge-info-modal'));
+      document.getElementById('ft-eim-ok')?.addEventListener('click', () => closeTreeDynamicModal('ft-edge-info-modal'));
+      document.getElementById('ft-eim-edit')?.addEventListener('click', () => {
+        closeTreeDynamicModal('ft-edge-info-modal');
+        if (editCtx && typeof openTreeEditModal === 'function') openTreeEditModal(editCtx);
+      });
+    }
+
     function openTreeHowModal() {
       closeTreeDynamicModal('ft-how-modal');
       const div = document.createElement('div');
@@ -2309,6 +2419,7 @@
       div.addEventListener('click', e => { if (e.target === div) closeTreeDynamicModal('ft-how-modal'); });
       document.getElementById('ft-how-close')?.addEventListener('click', () => closeTreeDynamicModal('ft-how-modal'));
       document.getElementById('ft-how-ok')?.addEventListener('click', () => closeTreeDynamicModal('ft-how-modal'));
+      if ((state.lang || 'ua') !== 'ua' && typeof translateDomTree === 'function') translateDomTree(div, state.lang);
     }
 
     function openTreeEditModal(ctx) {
@@ -2407,6 +2518,7 @@
         </div>
       `;
       document.body.appendChild(div);
+      if ((state.lang || 'ua') !== 'ua' && typeof translateDomTree === 'function') translateDomTree(div, state.lang);
 
       const showMsg = (txt, isErr = false) => {
         const m = document.getElementById('ft-edit-msg');
@@ -2785,7 +2897,7 @@
 
                   <div id="ft-couple-bridge" class="ft-couple-bridge ${spBadge.dashed ? 'is-dashed' : ''} ${bridgeVerCls}">
                     <span class="ft-bridge-dot ft-bridge-dot-l"></span>
-                    <button type="button" class="ft-spouse-pill ft-spouse-pill-editable ft-edit-rel-trigger ft-edge-prov-trigger inline-flex items-center gap-1 ${spBadge.ochre ? 'ft-spouse-pill-ochre' : ''}" ${bridgeEditAttrs} ${spEpAttrs} title="${esc(spEp ? `${spEp.label}: ${spEp.detail}` : 'Натисніть, щоб підтвердити або уточнити шлюб')}">
+                    <button type="button" class="ft-spouse-pill ft-spouse-pill-editable ft-edge-prov-trigger inline-flex items-center gap-1 ${spBadge.ochre ? 'ft-spouse-pill-ochre' : ''}" ${bridgeEditAttrs} ${spEpAttrs} title="${esc(spEp ? `${spEp.label}: ${spEp.detail}` : 'Натисніть, щоб підтвердити або уточнити шлюб')}">
                       <i data-lucide="${spBadge.icon}" class="w-3 h-3"></i>
                       ${esc(spBadge.text)}
                     </button>
@@ -13670,7 +13782,63 @@ ${_shareCtx.url}`;
         "напр. 1895": "e.g. 1895",
         "Тільки сама особа": "Person only",
         "Особа або батьки": "Person or parents",
-        "Повний текст (FTS5)": "Full text (FTS5)"
+        "Повний текст (FTS5)": "Full text (FTS5)",
+        "Уточнити дерево": "Refine tree",
+        "Уточнити зв’язок": "Refine link",
+        "Уточнити зв’язок у дереві": "Refine tree connection",
+        "Як будується дерево?": "How is this tree built?",
+        "Як будується родинне дерево на порталі": "How the family tree is built",
+        "Автоматична реконструкція за метричними книгами": "Automated reconstruction from parish registers",
+        "Режим уточнення:": "Refinement mode:",
+        "Готово": "Done",
+        "Підтверджено": "Confirmed",
+        "З метрики": "From register",
+        "Автозбіг": "Auto-match",
+        "За дітьми / без картки": "From children / unlinked",
+        "Підтверджено вручну": "Manually confirmed",
+        "Високий збіг по метриці": "High-confidence register match",
+        "Автозбіг алгоритму": "Algorithmic match",
+        "З метрики (без картки)": "From register (no linked card)",
+        "З метрики шлюбу": "From marriage register",
+        "Виведено за дітьми": "Inferred from children",
+        "З метрики народження": "From birth register",
+        "Автозбіг за батьками": "Matched by parents",
+        "Достовірність зв’язків на лініях дерева": "Link confidence on tree connectors",
+        "Наведіть на будь-яку мітку на лінії (✓, М, ~, ?), щоб побачити джерело зв’язку, або натисніть на неї для уточнення.": "Hover over any badge on a line (✓, M, ~, ?) to see the source of the link, or click it to refine.",
+        "Шлюб не знайдено": "Marriage not found",
+        "Зрозуміло": "Got it",
+        "Закрити": "Close",
+        "Підтвердити": "Confirm",
+        "Зв’язок вірний": "Link is correct",
+        "Замінити картку": "Replace card",
+        "Інший тезка": "Different namesake",
+        "Помилка": "Error",
+        "Відв’язати": "Unlink",
+        "Статус зв’язку": "Connection status",
+        "Офіційний шлюб (підтверджено)": "Official marriage (confirmed)",
+        "Спільні діти (шлюб не знайдено)": "Shared children (marriage not found)",
+        "Овдовіння / повторний шлюб": "Widowed / remarriage",
+        "Розлучені": "Divorced",
+        "Біологічні батьки (підтверджено)": "Biological parents (confirmed)",
+        "Поза шлюбом": "Out of wedlock",
+        "Прийомні / опікуни": "Adoptive / guardians",
+        "Рік шлюбу (необов’язково)": "Marriage year (optional)",
+        "Пошук правильної картки в базі народжень (прізвище, ім’я або #ID)": "Find the right birth record (surname, first name, or #ID)",
+        "Опишіть помилку (обов’язково)": "Describe the error (required)",
+        "Коментар або джерело / скан (необов’язково)": "Comment or source / scan (optional)",
+        "Після перевірки модератором дерево оновиться для всіх.": "Once approved by a moderator, the tree updates for everyone.",
+        "Надіслати": "Submit",
+        "Надсилаємо...": "Submitting...",
+        "Обрати": "Select",
+        "Обрано ✓": "Selected ✓",
+        "Пошук кандидатів...": "Searching candidates...",
+        "Шукаємо в базі народжень...": "Searching birth records...",
+        "Нічого не знайдено. Спробуйте лише прізвище або #ID.": "Nothing found. Try just the surname or #ID.",
+        "1. Прямі факти з одного запису": "1. Direct facts from a single record",
+        "2. Підтверджені зв’язки (модерація)": "2. Confirmed links (moderated)",
+        "3. Алгоритмічне зіставлення (потрібна перевірка)": "3. Algorithmic matching (needs verification)",
+        "Помітили неточність? Натисніть «Уточнити дерево».": "Spotted an error? Click “Refine tree”."
+
       },
       pl: {
         // Navigation & Header
@@ -14250,7 +14418,63 @@ ${_shareCtx.url}`;
         "напр. 1895": "np. 1895",
         "Тільки сама особа": "Tylko ta osoba",
         "Особа або батьки": "Osoba lub rodzice",
-        "Повний текст (FTS5)": "Pełny tekst (FTS5)"
+        "Повний текст (FTS5)": "Pełny tekst (FTS5)",
+        "Уточнити дерево": "Popraw drzewo",
+        "Уточнити зв’язок": "Popraw powiązanie",
+        "Уточнити зв’язок у дереві": "Popraw powiązanie w drzewie",
+        "Як будується дерево?": "Jak powstaje drzewo?",
+        "Як будується родинне дерево на порталі": "Jak powstaje drzewo genealogiczne na portalu",
+        "Автоматична реконструкція за метричними книгами": "Automatyczna rekonstrukcja z ksiąg metrykalnych",
+        "Режим уточнення:": "Tryb poprawek:",
+        "Готово": "Gotowe",
+        "Підтверджено": "Potwierdzono",
+        "З метрики": "Z metryki",
+        "Автозбіг": "Dopasowanie auto",
+        "За дітьми / без картки": "Z dzieci / bez karty",
+        "Підтверджено вручну": "Potwierdzone ręcznie",
+        "Високий збіг по метриці": "Wysoka zgodność z metryką",
+        "Автозбіг алгоритму": "Algorytmiczne dopasowanie",
+        "З метрики (без картки)": "Z metryki (bez karty)",
+        "З метрики шлюбу": "Z metryki ślubu",
+        "Виведено за дітьми": "Wywnioskowane z dzieci",
+        "З метрики народження": "Z metryki urodzenia",
+        "Автозбіг за батьками": "Dopasowanie po rodzicach",
+        "Достовірність зв’язків на лініях дерева": "Wiarygodność powiązań na liniach drzewa",
+        "Наведіть на будь-яку мітку на лінії (✓, М, ~, ?), щоб побачити джерело зв’язку, або натисніть на неї для уточнення.": "Najedź na dowolny znacznik na linii (✓, M, ~, ?), aby zobaczyć źródło powiązania, lub kliknij go, aby poprawić.",
+        "Шлюб не знайдено": "Nie znaleziono ślubu",
+        "Зрозуміло": "Rozumiem",
+        "Закрити": "Zamknij",
+        "Підтвердити": "Potwierdź",
+        "Зв’язок вірний": "Powiązanie poprawne",
+        "Замінити картку": "Zmień kartę",
+        "Інший тезка": "Inny imiennik",
+        "Помилка": "Błąd",
+        "Відв’язати": "Odłącz",
+        "Статус зв’язку": "Status powiązania",
+        "Офіційний шлюб (підтверджено)": "Oficjalny ślub (potwierdzony)",
+        "Спільні діти (шлюб не знайдено)": "Wspólne dzieci (nie znaleziono ślubu)",
+        "Овдовіння / повторний шлюб": "Owdowienie / ponowny ślub",
+        "Розлучені": "Rozwiedzeni",
+        "Біологічні батьки (підтверджено)": "Biologiczni rodzice (potwierdzeni)",
+        "Поза шлюбом": "Poza małżeństwem",
+        "Прийомні / опікуни": "Adopcyjni / opiekunowie",
+        "Рік шлюбу (необов’язково)": "Rok ślubu (opcjonalnie)",
+        "Пошук правильної картки в базі народжень (прізвище, ім’я або #ID)": "Wyszukaj właściwą kartę urodzenia (nazwisko, imię lub #ID)",
+        "Опишіть помилку (обов’язково)": "Opisz błąd (wymagane)",
+        "Коментар або джерело / скан (необов’язково)": "Komentarz lub źródło / skan (opcjonalnie)",
+        "Після перевірки модератором дерево оновиться для всіх.": "Po zatwierdzeniu przez moderatora drzewo zaktualizuje się dla wszystkich.",
+        "Надіслати": "Wyślij",
+        "Надсилаємо...": "Wysyłanie...",
+        "Обрати": "Wybierz",
+        "Обрано ✓": "Wybrano ✓",
+        "Пошук кандидатів...": "Wyszukiwanie kandydatów...",
+        "Шукаємо в базі народжень...": "Szukanie w bazie urodzeń...",
+        "Нічого не знайдено. Спробуйте лише прізвище або #ID.": "Nic nie znaleziono. Spróbuj samo nazwisko lub #ID.",
+        "1. Прямі факти з одного запису": "1. Bezpośrednie fakty z jednego wpisu",
+        "2. Підтверджені зв’язки (модерація)": "2. Potwierdzone powiązania (moderacja)",
+        "3. Алгоритмічне зіставлення (потрібна перевірка)": "3. Dopasowanie algorytmiczne (wymaga sprawdzenia)",
+        "Помітили неточність? Натисніть «Уточнити дерево».": "Zauważyłeś błąd? Kliknij „Popraw drzewo”."
+
       }
     };
 
@@ -14974,11 +15198,14 @@ ${_shareCtx.url}`;
         const d = document.getElementById('ft-ei-detail');
         const eb = document.getElementById('ft-ei-edit-btn');
         if (!b || !t || !d) return;
+        const lang = state.lang || 'ua';
         const lvl = el.dataset.epLevel || 'auto';
         b.className = `ft-ep-${lvl} inline-flex items-center justify-center w-5 h-5 rounded-full text-[10px] font-bold shrink-0`;
         b.textContent = el.dataset.epCode || 'i';
-        t.textContent = `${el.dataset.epLabel || 'Зв’язок'}${el.dataset.epSubject ? ' · ' + el.dataset.epSubject : ''}`;
-        d.textContent = el.dataset.epDetail || '';
+        const trLbl = translateEdgeText(el.dataset.epLabel || 'Зв’язок', lang);
+        const trSub = el.dataset.epSubject ? translateEdgeText(el.dataset.epSubject, lang) : '';
+        t.textContent = `${trLbl}${trSub ? ' · ' + trSub : ''}`;
+        d.textContent = translateEdgeText(el.dataset.epDetail || '', lang);
         if (el.dataset.editChildId && el.dataset.editRelType) {
           activeEdgeCtx = {
             relType: el.dataset.editRelType,
@@ -14995,6 +15222,7 @@ ${_shareCtx.url}`;
           eb?.classList.add('hidden');
         }
       };
+      const isTouchDevice = () => (window.matchMedia && window.matchMedia('(hover: none)').matches) || (navigator.maxTouchPoints > 0 && window.innerWidth < 1024);
       document.querySelectorAll('.ft-edge-prov-trigger').forEach(el => {
         el.addEventListener('mouseenter', () => updateEdgeInspector(el));
         el.addEventListener('focus', () => updateEdgeInspector(el));
@@ -15002,7 +15230,17 @@ ${_shareCtx.url}`;
           e.stopPropagation();
           e.preventDefault();
           updateEdgeInspector(el);
-          if (activeEdgeCtx && typeof openTreeEditModal === 'function') openTreeEditModal(activeEdgeCtx);
+          if (isTouchDevice()) {
+            openEdgeInfoModal({
+              level: el.dataset.epLevel || 'auto',
+              code: el.dataset.epCode || 'i',
+              label: el.dataset.epLabel || 'Зв’язок',
+              subject: el.dataset.epSubject || '',
+              detail: el.dataset.epDetail || ''
+            }, activeEdgeCtx);
+          } else if (activeEdgeCtx && typeof openTreeEditModal === 'function') {
+            openTreeEditModal(activeEdgeCtx);
+          }
         });
       });
       document.getElementById('ft-ei-edit-btn')?.addEventListener('click', () => {
