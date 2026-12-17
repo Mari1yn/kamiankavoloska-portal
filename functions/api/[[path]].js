@@ -5792,6 +5792,109 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       return jsonNoCache({ error: 'Невідома дія' }, 400);
     }
 
+    // 0a3b2c. POST /api/persons/:id/events*, POST /api/persons/:id/sources* (Крок 2C)
+    const personEventsMatch = path.match(/^persons\/(\d+)\/events$/);
+    if (personEventsMatch && request.method === 'POST') {
+      const user = await getAuthUser(request, env, db);
+      if (!user) return jsonNoCache({ error: 'Потрібна авторизація' }, 401);
+      if (user.is_blocked) return jsonNoCache({ error: 'Ваш обліковий запис обмежено адміністратором.' }, 403);
+      await ensurePersonsSchema(db);
+      const pid = await resolveActivePersonId(db, personEventsMatch[1]);
+      if (!pid) return jsonNoCache({ error: 'Особу не знайдено' }, 404);
+      const body = await request.json().catch(() => null);
+      if (!body || typeof body !== 'object') return jsonNoCache({ error: 'Некоректний запит' }, 400);
+
+      const allowedEvTypes = new Set(['birth', 'baptism', 'marriage', 'death', 'burial', 'migration', 'other']);
+      const evType = allowedEvTypes.has(String(body.event_type || '').toLowerCase()) ? String(body.event_type).toLowerCase() : 'other';
+      const evDate = String(body.event_date || '').trim().slice(0, 60);
+      const evYearRaw = parseInt(String(body.event_year ?? ''), 10);
+      const yrFromDate = evDate.match(/(\d{4})/);
+      const evYear = (Number.isFinite(evYearRaw) && evYearRaw > 0) ? evYearRaw : (yrFromDate ? Number(yrFromDate[1]) : null);
+      const isApprox = body.is_approx ? 1 : 0;
+      const place = String(body.place || '').trim().slice(0, 160);
+      const house = String(body.house || '').trim().slice(0, 40);
+      const description = String(body.description || '').trim().slice(0, 800);
+      const srcType = String(body.source_entry_type || '').trim().slice(0, 30);
+      const srcId = String(body.source_entry_id || '').trim().slice(0, 80);
+
+      const isStaff = user.role === 'admin' || user.role === 'moderator';
+      const status = isStaff ? 'approved' : 'pending';
+      const ins = await db.prepare(`
+        INSERT INTO person_events (person_id, event_type, event_date, event_year, is_approx, place, house, description, source_entry_type, source_entry_id, status, created_by_user_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).bind(pid, evType, evDate, evYear, isApprox, place, house, description, srcType, srcId, status, user.id).run();
+      const bundle = await loadCanonicalPersonBundle(db, pid);
+      return jsonNoCache({ ok: true, id: Number(ins.meta?.last_row_id || 0), status, ...bundle });
+    }
+
+    const personEventsDelMatch = path.match(/^persons\/(\d+)\/events\/delete$/);
+    if (personEventsDelMatch && request.method === 'POST') {
+      const user = await getAuthUser(request, env, db);
+      if (!user) return jsonNoCache({ error: 'Потрібна авторизація' }, 401);
+      await ensurePersonsSchema(db);
+      const body = await request.json().catch(() => ({}));
+      const evId = parseInt(String(body.id || ''), 10) || 0;
+      if (!evId) return jsonNoCache({ error: 'Не вказано ID події' }, 400);
+      const row = await db.prepare('SELECT id, person_id, status, created_by_user_id FROM person_events WHERE id = ?').bind(evId).first();
+      if (!row) return jsonNoCache({ error: 'Подію не знайдено' }, 404);
+      const isStaff = user.role === 'admin' || user.role === 'moderator';
+      if (!isStaff && !(row.status === 'pending' && Number(row.created_by_user_id) === Number(user.id))) {
+        return jsonNoCache({ error: 'Недостатньо прав' }, 403);
+      }
+      await db.prepare('DELETE FROM person_events WHERE id = ?').bind(evId).run();
+      return jsonNoCache({ ok: true, deleted: true });
+    }
+
+    const personSourcesMatch = path.match(/^persons\/(\d+)\/sources$/);
+    if (personSourcesMatch && request.method === 'POST') {
+      const user = await getAuthUser(request, env, db);
+      if (!user) return jsonNoCache({ error: 'Потрібна авторизація' }, 401);
+      if (user.is_blocked) return jsonNoCache({ error: 'Ваш обліковий запис обмежено адміністратором.' }, 403);
+      await ensurePersonsSchema(db);
+      const pid = await resolveActivePersonId(db, personSourcesMatch[1]);
+      if (!pid) return jsonNoCache({ error: 'Особу не знайдено' }, 404);
+      const body = await request.json().catch(() => null);
+      if (!body || typeof body !== 'object') return jsonNoCache({ error: 'Некоректний запит' }, 400);
+
+      const et = String(body.entry_type || '').trim().toLowerCase();
+      const eid = String(body.entry_id || '').trim();
+      if (!['birth', 'marriage', 'death', 'grave'].includes(et) || !eid) {
+        return jsonNoCache({ error: 'Вкажіть коректний тип і ID запису' }, 400);
+      }
+      const role = et === 'marriage'
+        ? (String(body.entry_role || '').toLowerCase() === 'bride' ? 'bride' : 'groom')
+        : 'subject';
+
+      // Перевіряємо існування запису в архівній таблиці
+      let exists = null;
+      if (et === 'birth') exists = await db.prepare('SELECT id FROM births WHERE id = ?').bind(eid).first();
+      else if (et === 'marriage') exists = await db.prepare('SELECT id FROM marriages WHERE id = ?').bind(eid).first();
+      else if (et === 'death') exists = await db.prepare('SELECT id FROM deaths WHERE id = ?').bind(eid).first();
+      else if (et === 'grave') exists = await db.prepare('SELECT row_id AS id FROM graves WHERE row_id = ? OR id = ? LIMIT 1').bind(eid, eid).first();
+      if (!exists) return jsonNoCache({ error: 'Запис із таким ID не знайдено в базі' }, 404);
+
+      const isStaff = user.role === 'admin' || user.role === 'moderator';
+      const status = isStaff ? 'approved' : 'pending';
+      await db.prepare(`
+        INSERT OR IGNORE INTO person_sources (person_id, entry_type, entry_id, entry_role, is_primary, status, source, created_by_user_id)
+        VALUES (?, ?, ?, ?, 0, ?, ?, ?)
+      `).bind(pid, et, eid, role, status, isStaff ? 'admin' : 'user', user.id).run();
+      const bundle = await loadCanonicalPersonBundle(db, pid);
+      return jsonNoCache({ ok: true, status, ...bundle });
+    }
+
+    const personSourcesDelMatch = path.match(/^persons\/(\d+)\/sources\/delete$/);
+    if (personSourcesDelMatch && request.method === 'POST') {
+      const { error: _staffErr } = await requireStaff(request, env, db, 'moderator');
+      if (_staffErr) return _staffErr;
+      await ensurePersonsSchema(db);
+      const body = await request.json().catch(() => ({}));
+      const sid = parseInt(String(body.id || ''), 10) || 0;
+      if (!sid) return jsonNoCache({ error: 'Не вказано ID джерела' }, 400);
+      await db.prepare('DELETE FROM person_sources WHERE id = ?').bind(sid).run();
+      return jsonNoCache({ ok: true, deleted: true });
+    }
+
     // 0a3b3. GET /api/person/relations?type=birth&id=... (підтверджені родинні зв'язки для картки особи)
     if (path === 'person/relations' && request.method === 'GET') {
       const entryType = String(url.searchParams.get('type') || 'birth').trim();

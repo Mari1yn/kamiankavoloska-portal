@@ -3578,6 +3578,7 @@
             `).join('')}
           </nav>
           ${body}
+          ${state.personTab === 'timeline' ? renderPersonEventsAndSourcesBlock() : ''}
           ${(state.personTab === 'timeline' || state.personTab === 'family') ? renderPersonConfirmedRelationsBlock() : ''}
           ${state.personTab === 'timeline' ? renderPersonMissingCoverageHints() : ''}
           ${state.personTab === 'timeline' ? renderPersonKumivstvoBlock() : ''}
@@ -4578,6 +4579,77 @@
       widowed: { label: 'Подружжя (удівство)', short: 'Удівство', badge: 'bg-ivory text-muted' },
       unmarried_partners: { label: 'Неодружені (спільні діти)', short: 'Неодружені (спільні діти)', badge: 'bg-ochreLight text-ochre' }
     };
+
+function renderPersonEventsAndSourcesBlock() {
+        const L = state.lang === 'en' ? 'en' : (state.lang === 'pl' ? 'pl' : 'ua');
+        const tr = (ua, en, pl) => L === 'en' ? en : (L === 'pl' ? pl : ua);
+        const cp = state.personData?.canonicalPerson;
+        const events = cp?.events || [];
+        const sources = cp?.sources || [];
+        const isStaff = state.auth?.user?.role === 'admin' || state.auth?.user?.role === 'moderator';
+        const evTypeLabel = (t) => ({
+          birth: tr('Народження', 'Birth', 'Urodzenie'),
+          baptism: tr('Хрещення', 'Baptism', 'Chrzest'),
+          marriage: tr('Шлюб', 'Marriage', 'Ślub'),
+          death: tr('Смерть', 'Death', 'Zgon'),
+          burial: tr('Поховання', 'Burial', 'Pochówek'),
+          migration: tr('Переїзд', 'Migration', 'Migracja'),
+          other: tr('Інше', 'Other', 'Inne')
+        }[t] || t);
+        const srcTypeLabel = (t) => ({
+          birth: tr('Народження', 'Birth', 'Urodzenie'),
+          marriage: tr('Шлюб', 'Marriage', 'Ślub'),
+          death: tr('Смерть', 'Death', 'Zgon'),
+          grave: tr("Пам'ятник", 'Grave', 'Grób')
+        }[t] || t);
+
+        return `
+          <section class="bg-white rounded-2xl border border-borderwarm p-4 sm:p-5 space-y-3">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+              <div>
+                <h2 class="font-serif text-lg font-bold text-ink flex items-center gap-2">
+                  <i data-lucide="calendar-clock" class="w-4 h-4 text-burgundy"></i>
+                  ${tr('Події життя та прив’язані джерела', 'Life events & linked sources', 'Wydarzenia życiowe i powiązane źródła')}
+                </h2>
+                <p class="text-xs text-muted">${tr('Ручні події (народження, хрещення, шлюб, смерть, переїзд) та додаткові архівні записи.', 'Custom life events (birth, baptism, marriage, death, migration) and linked archival records.', 'Własne wydarzenia życiowe (urodzenie, chrzest, ślub, zgon, migracja) i powiązane rekordy.')}</p>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <button type="button" id="open-add-event-btn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy/90 transition-colors"><i data-lucide="plus" class="w-3.5 h-3.5"></i>${tr('Додати подію', 'Add event', 'Dodaj wydarzenie')}</button>
+                <button type="button" id="open-link-source-btn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-parchment border border-borderwarm text-ink text-xs font-semibold hover:border-burgundy hover:text-burgundy transition-colors"><i data-lucide="link-2" class="w-3.5 h-3.5"></i>${tr('Прив’язати запис', 'Link record', 'Powiąż rekord')}</button>
+              </div>
+            </div>
+            ${sources.length ? `
+              <div class="flex flex-wrap items-center gap-1.5 pt-1">
+                <span class="text-[11px] font-semibold text-muted mr-1">${tr('Джерела:', 'Sources:', 'Źródła:')}</span>
+                ${sources.map(s => `
+                  <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-sageLight border border-sage/20 text-[11px] font-medium text-sage">
+                    <a href="#person?type=${encodeURIComponent(s.entry_type)}&id=${encodeURIComponent(s.entry_id)}${s.entry_type === 'marriage' && (s.entry_role === 'groom' || s.entry_role === 'bride') ? `&role=${encodeURIComponent(s.entry_role)}` : ''}" class="hover:underline">${esc(srcTypeLabel(s.entry_type))} #${esc(s.entry_id)}${s.entry_type === 'marriage' && s.entry_role ? ` (${s.entry_role === 'bride' ? tr('нар.', 'bride', 'panna') : tr('нар.', 'groom', 'kaw.')})` : ''}</a>
+                    ${isStaff ? `<button type="button" data-del-src="${esc(s.id)}" class="person-del-src-btn text-sage/70 hover:text-red-600 ml-0.5" title="${esc(tr('Відв’язати', 'Unlink', 'Odłącz'))}">&times;</button>` : ''}
+                  </span>
+                `).join('')}
+              </div>
+            ` : ''}
+            ${events.length ? `
+              <div class="divide-y divide-borderwarm/60 border border-borderwarm/70 rounded-xl overflow-hidden">
+                ${events.map(ev => `
+                  <div class="px-3.5 py-2.5 flex items-start justify-between gap-2 bg-parchment/25">
+                    <div class="space-y-0.5">
+                      <div class="flex flex-wrap items-center gap-1.5">
+                        <span class="px-2 py-0.5 rounded bg-burgundy/10 text-burgundy text-[10px] font-bold uppercase tracking-wide">${esc(evTypeLabel(ev.event_type))}</span>
+                        <span class="text-xs font-semibold text-ink">${esc(ev.is_approx ? '~' : '')}${esc(ev.event_date || ev.event_year || tr('Дата невідома', 'Unknown date', 'Data nieznana'))}</span>
+                        ${ev.place ? `<span class="text-xs text-muted">· ${esc(ev.place)}${ev.house ? ` (${tr('буд.', 'h.', 'dom')} №${esc(ev.house)})` : ''}</span>` : ''}
+                      </div>
+                      ${ev.description ? `<p class="text-xs text-ink/80">${esc(ev.description)}</p>` : ''}
+                    </div>
+                    ${isStaff ? `<button type="button" data-del-ev="${esc(ev.id)}" class="person-del-ev-btn text-xs text-muted hover:text-red-600 px-1.5" title="${esc(tr('Видалити', 'Delete', 'Usuń'))}">&times;</button>` : ''}
+                  </div>
+                `).join('')}
+              </div>
+            ` : `<p class="text-xs text-muted italic">${tr('Додаткових подій ще немає.', 'No custom events yet.', 'Brak dodatkowych wydarzeń.')}</p>`}
+          </section>
+        `;
+      }
+
 
     function renderPersonConfirmedRelationsBlock() {
       const pr = state.personRelations;
@@ -15635,6 +15707,223 @@ ${_shareCtx.url}`;
         } finally {
           if (btn) btn.disabled = false;
         }
+      });
+
+
+      async function ensureCanonicalPersonForUi() {
+        const L = state.lang === 'en' ? 'en' : (state.lang === 'pl' ? 'pl' : 'ua');
+        const tr = (ua, en, pl) => L === 'en' ? en : (L === 'pl' ? pl : ua);
+        if (!state.auth?.user) {
+          toast(tr('Увійдіть через Google, щоб редагувати особу.', 'Sign in with Google to edit this person.', 'Zaloguj się przez Google, aby edytować tę osobę.'), true);
+          return null;
+        }
+        const pd = state.personData;
+        if (!pd) return null;
+        if (pd.canonicalPerson?.person) return pd.canonicalPerson.person;
+        const resp = await fetch('/api/persons/ensure', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ entry_type: pd.entryType, entry_id: pd.entryId, entry_role: pd.role || '' })
+        });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok || data.error) throw new Error(data.error || tr('Не вдалося відкрити картку особи.', 'Failed to open person card.', 'Nie udało się otworzyć karty osoby.'));
+        pd.canonicalPerson = { id: data.person.id, origin: data.person.origin, status: data.person.status, bioNote: data.person.bio_note || '', sourcesCount: (data.sources || []).length, eventsCount: (data.events || []).length, person: data.person, sources: data.sources || [], events: data.events || [] };
+        return data.person;
+      }
+
+      function openAddPersonEventModal(cp) {
+        const old = document.getElementById('person-event-modal');
+        if (old) old.remove();
+        const L = state.lang === 'en' ? 'en' : (state.lang === 'pl' ? 'pl' : 'ua');
+        const tr = (ua, en, pl) => L === 'en' ? en : (L === 'pl' ? pl : ua);
+        const modal = document.createElement('div');
+        modal.id = 'person-event-modal';
+        modal.className = 'fixed inset-0 z-[120] bg-ink/50 backdrop-blur-[2px] flex items-center justify-center p-3';
+        modal.innerHTML = `
+          <div class="bg-white rounded-2xl border border-borderwarm shadow-2xl w-full max-w-md overflow-hidden">
+            <div class="px-5 py-3.5 border-b border-borderwarm bg-parchment/60 flex items-center justify-between">
+              <h3 class="font-serif text-lg font-bold text-ink">${tr('Додати подію життя', 'Add life event', 'Dodaj wydarzenie życiowe')}</h3>
+              <button type="button" id="pev-close" class="w-8 h-8 rounded-lg border border-borderwarm bg-white text-muted hover:text-ink">&times;</button>
+            </div>
+            <div class="p-5 space-y-3 text-xs">
+              <label class="block"><span class="font-semibold text-muted">${tr('Тип події', 'Event type', 'Typ wydarzenia')}</span>
+                <select id="pev-type" class="mt-1 w-full rounded-xl border border-borderwarm px-3 py-2 text-sm bg-white">
+                  <option value="birth">${tr('Народження', 'Birth', 'Urodzenie')}</option>
+                  <option value="baptism">${tr('Хрещення', 'Baptism', 'Chrzest')}</option>
+                  <option value="marriage">${tr('Шлюб', 'Marriage', 'Ślub')}</option>
+                  <option value="death">${tr('Смерть', 'Death', 'Zgon')}</option>
+                  <option value="burial">${tr('Поховання', 'Burial', 'Pochówek')}</option>
+                  <option value="migration">${tr('Переїзд', 'Migration', 'Migracja')}</option>
+                  <option value="other">${tr('Інше', 'Other', 'Inne')}</option>
+                </select>
+              </label>
+              <div class="grid grid-cols-3 gap-2">
+                <label class="block col-span-2"><span class="font-semibold text-muted">${tr('Дата', 'Date', 'Data')}</span><input id="pev-date" type="text" placeholder="${tr('дд.мм.рррр', 'dd.mm.yyyy', 'dd.mm.rrrr')}" class="mt-1 w-full rounded-xl border border-borderwarm px-3 py-2 text-sm"></label>
+                <label class="block"><span class="font-semibold text-muted">${tr('Рік', 'Year', 'Rok')}</span><input id="pev-year" type="number" class="mt-1 w-full rounded-xl border border-borderwarm px-2.5 py-2 text-sm"></label>
+              </div>
+              <label class="inline-flex items-center gap-2 cursor-pointer"><input id="pev-approx" type="checkbox" class="accent-burgundy"><span class="font-semibold text-muted">${tr('Орієнтовна дата (~)', 'Approximate date (~)', 'Przybliżona data (~)')}</span></label>
+              <div class="grid grid-cols-3 gap-2">
+                <label class="block col-span-2"><span class="font-semibold text-muted">${tr('Місце / село', 'Place / village', 'Miejsce')}</span><input id="pev-place" type="text" class="mt-1 w-full rounded-xl border border-borderwarm px-3 py-2 text-sm"></label>
+                <label class="block"><span class="font-semibold text-muted">${tr('Буд. №', 'House #', 'Dom nr')}</span><input id="pev-house" type="text" class="mt-1 w-full rounded-xl border border-borderwarm px-2.5 py-2 text-sm"></label>
+              </div>
+              <label class="block"><span class="font-semibold text-muted">${tr('Опис / джерело', 'Description / source', 'Opis / źródło')}</span><textarea id="pev-desc" rows="2" class="mt-1 w-full rounded-xl border border-borderwarm px-3 py-2 text-sm"></textarea></label>
+              <div id="pev-msg" class="hidden rounded-xl px-3 py-2 text-xs font-semibold"></div>
+            </div>
+            <div class="px-5 py-3 border-t border-borderwarm bg-parchment/40 flex justify-end gap-2">
+              <button type="button" id="pev-cancel" class="px-3.5 py-2 rounded-xl border border-borderwarm bg-white text-xs font-semibold">${tr('Скасувати', 'Cancel', 'Anuluj')}</button>
+              <button type="button" id="pev-save" class="px-4 py-2 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy/90">${tr('Зберегти', 'Save', 'Zapisz')}</button>
+            </div>
+          </div>
+        `;
+        document.body.appendChild(modal);
+        const close = () => modal.remove();
+        modal.addEventListener('click', (e) => { if (e.target === modal) close(); });
+        document.getElementById('pev-close')?.addEventListener('click', close);
+        document.getElementById('pev-cancel')?.addEventListener('click', close);
+        document.getElementById('pev-save')?.addEventListener('click', async () => {
+          const btn = document.getElementById('pev-save');
+          const msg = document.getElementById('pev-msg');
+          btn.disabled = true;
+          try {
+            const resp = await fetch(`/api/persons/${cp.id}/events`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                event_type: document.getElementById('pev-type')?.value || 'other',
+                event_date: document.getElementById('pev-date')?.value || '',
+                event_year: document.getElementById('pev-year')?.value || '',
+                is_approx: Boolean(document.getElementById('pev-approx')?.checked),
+                place: document.getElementById('pev-place')?.value || '',
+                house: document.getElementById('pev-house')?.value || '',
+                description: document.getElementById('pev-desc')?.value || ''
+              })
+            });
+            const data = await resp.json().catch(() => ({}));
+            if (!resp.ok || data.error) throw new Error(data.error || tr('Помилка збереження', 'Save error', 'Błąd zapisu'));
+            msg.className = 'rounded-xl px-3 py-2 text-xs font-semibold bg-sageLight text-sage';
+            msg.textContent = data.status === 'approved'
+              ? tr('Подію додано!', 'Event added!', 'Dodano wydarzenie!')
+              : tr('Подію надіслано на модерацію!', 'Event submitted for moderation!', 'Wydarzenie wysłane do moderacji!');
+            setTimeout(() => { close(); if (typeof loadPersonPage === 'function') loadPersonPage(state.personData.entryType, state.personData.entryId, state.personData.role || ''); }, 700);
+          } catch (err) {
+            msg.className = 'rounded-xl px-3 py-2 text-xs font-semibold bg-red-50 text-red-700';
+            msg.textContent = err.message || tr('Помилка', 'Error', 'Błąd');
+            btn.disabled = false;
+          }
+        });
+      }
+
+      function openLinkPersonSourceModal(cp) {
+        const old = document.getElementById('person-source-modal');
+        if (old) old.remove();
+        const L = state.lang === 'en' ? 'en' : (state.lang === 'pl' ? 'pl' : 'ua');
+        const tr = (ua, en, pl) => L === 'en' ? en : (L === 'pl' ? pl : ua);
+        const modal = document.createElement('div');
+        modal.id = 'person-source-modal';
+        modal.className = 'fixed inset-0 z-[120] bg-ink/50 backdrop-blur-[2px] flex items-center justify-center p-3';
+        modal.innerHTML = `
+          <div class="bg-white rounded-2xl border border-borderwarm shadow-2xl w-full max-w-md overflow-hidden">
+            <div class="px-5 py-3.5 border-b border-borderwarm bg-parchment/60 flex items-center justify-between">
+              <h3 class="font-serif text-lg font-bold text-ink">${tr('Прив’язати архівний запис', 'Link archival record', 'Powiąż rekord archiwalny')}</h3>
+              <button type="button" id="psr-close" class="w-8 h-8 rounded-lg border border-borderwarm bg-white text-muted hover:text-ink">&times;</button>
+            </div>
+            <div class="p-5 space-y-3 text-xs">
+              <label class="block"><span class="font-semibold text-muted">${tr('Тип запису', 'Record type', 'Typ rekordu')}</span>
+                <select id="psr-type" class="mt-1 w-full rounded-xl border border-borderwarm px-3 py-2 text-sm bg-white">
+                  <option value="birth">${tr('Народження', 'Birth', 'Urodzenie')}</option>
+                  <option value="marriage">${tr('Шлюб', 'Marriage', 'Ślub')}</option>
+                  <option value="death">${tr('Смерть', 'Death', 'Zgon')}</option>
+                  <option value="grave">${tr("Пам'ятник", 'Grave', 'Grób')}</option>
+                </select>
+              </label>
+              <label class="block"><span class="font-semibold text-muted">${tr('ID запису в базі', 'Record ID', 'ID rekordu')}</span><input id="psr-id" type="text" placeholder="13107" class="mt-1 w-full rounded-xl border border-borderwarm px-3 py-2 text-sm"></label>
+              <label id="psr-role-wrap" class="hidden block"><span class="font-semibold text-muted">${tr('Роль у шлюбі', 'Role in marriage', 'Rola w ślubie')}</span>
+                <select id="psr-role" class="mt-1 w-full rounded-xl border border-borderwarm px-3 py-2 text-sm bg-white">
+                  <option value="groom">${tr('Наречений', 'Groom', 'Pan młody')}</option>
+                  <option value="bride">${tr('Наречена', 'Bride', 'Panna młoda')}</option>
+                </select>
+              </label>
+              <div id="psr-msg" class="hidden rounded-xl px-3 py-2 text-xs font-semibold"></div>
+            </div>
+            <div class="px-5 py-3 border-t border-borderwarm bg-parchment/40 flex justify-end gap-2">
+              <button type="button" id="psr-cancel" class="px-3.5 py-2 rounded-xl border border-borderwarm bg-white text-xs font-semibold">${tr('Скасувати', 'Cancel', 'Anuluj')}</button>
+              <button type="button" id="psr-save" class="px-4 py-2 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy/90">${tr('Прив’язати', 'Link', 'Powiąż')}</button>
+            </div>
+          </div>
+        `;
+        document.body.appendChild(modal);
+        const close = () => modal.remove();
+        modal.addEventListener('click', (e) => { if (e.target === modal) close(); });
+        document.getElementById('psr-close')?.addEventListener('click', close);
+        document.getElementById('psr-cancel')?.addEventListener('click', close);
+        document.getElementById('psr-type')?.addEventListener('change', (e) => {
+          document.getElementById('psr-role-wrap')?.classList.toggle('hidden', e.target.value !== 'marriage');
+        });
+        document.getElementById('psr-save')?.addEventListener('click', async () => {
+          const btn = document.getElementById('psr-save');
+          const msg = document.getElementById('psr-msg');
+          btn.disabled = true;
+          try {
+            const resp = await fetch(`/api/persons/${cp.id}/sources`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                entry_type: document.getElementById('psr-type')?.value || 'birth',
+                entry_id: (document.getElementById('psr-id')?.value || '').trim(),
+                entry_role: document.getElementById('psr-role')?.value || ''
+              })
+            });
+            const data = await resp.json().catch(() => ({}));
+            if (!resp.ok || data.error) throw new Error(data.error || tr('Помилка', 'Error', 'Błąd'));
+            msg.className = 'rounded-xl px-3 py-2 text-xs font-semibold bg-sageLight text-sage';
+            msg.textContent = data.status === 'approved'
+              ? tr('Запис прив’язано!', 'Record linked!', 'Rekord powiązano!')
+              : tr('Запит надіслано на модерацію!', 'Link submitted for moderation!', 'Prośba wysłana do moderacji!');
+            setTimeout(() => { close(); if (typeof loadPersonPage === 'function') loadPersonPage(state.personData.entryType, state.personData.entryId, state.personData.role || ''); }, 700);
+          } catch (err) {
+            msg.className = 'rounded-xl px-3 py-2 text-xs font-semibold bg-red-50 text-red-700';
+            msg.textContent = err.message || tr('Помилка', 'Error', 'Błąd');
+            btn.disabled = false;
+          }
+        });
+      }
+
+      document.getElementById('open-add-event-btn')?.addEventListener('click', async () => {
+        try {
+          const cp = await ensureCanonicalPersonForUi();
+          if (cp) openAddPersonEventModal(cp);
+        } catch (err) { toast(err.message, true); }
+      });
+
+      document.getElementById('open-link-source-btn')?.addEventListener('click', async () => {
+        try {
+          const cp = await ensureCanonicalPersonForUi();
+          if (cp) openLinkPersonSourceModal(cp);
+        } catch (err) { toast(err.message, true); }
+      });
+
+      document.querySelectorAll('.person-del-ev-btn').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const cp = state.personData?.canonicalPerson?.person;
+          if (!cp) return;
+          const resp = await fetch(`/api/persons/${cp.id}/events/delete`, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id: btn.dataset.delEv })
+          });
+          if (resp.ok && typeof loadPersonPage === 'function') loadPersonPage(state.personData.entryType, state.personData.entryId, state.personData.role || '');
+        });
+      });
+
+      document.querySelectorAll('.person-del-src-btn').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const cp = state.personData?.canonicalPerson?.person;
+          if (!cp) return;
+          const resp = await fetch(`/api/persons/${cp.id}/sources/delete`, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id: btn.dataset.delSrc })
+          });
+          if (resp.ok && typeof loadPersonPage === 'function') loadPersonPage(state.personData.entryType, state.personData.entryId, state.personData.role || '');
+        });
       });
 
       function openCanonicalPersonEditModal(cp) {
