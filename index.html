@@ -2163,6 +2163,7 @@
       const formatSpouseBadge = (sp) => {
         const st = sp.relationStatus || 'married';
         const yr = sp.eventYear || (sp.marriageYear ? String(sp.marriageYear) : '');
+        if (st === 'marriage_not_found') return { icon: 'help-circle', text: 'Шлюб не знайдено', dashed: true, ochre: true };
         if (st === 'divorced') return { icon: 'heart-off', text: yr ? `Розлучені · ${yr}` : 'Розлучені', dashed: true, ochre: true };
         if (st === 'unmarried_partners' || sp.relationType === 'partner_of') return { icon: 'users', text: yr ? `Неодружені · ${yr}` : 'Неодружені', dashed: true, ochre: true };
         if (st === 'widowed') return { icon: 'heart', text: yr ? `Удівство · ${yr}` : 'Удівство', dashed: false, ochre: false };
