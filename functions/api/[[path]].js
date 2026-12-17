@@ -1034,8 +1034,36 @@ async function ensureCabinetTables(db) {
       details TEXT NOT NULL DEFAULT '',
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     )`),
-    db.prepare(`CREATE INDEX IF NOT EXISTS idx_audit_log_created ON admin_audit_log(created_at DESC)`)
+    db.prepare(`CREATE INDEX IF NOT EXISTS idx_audit_log_created ON admin_audit_log(created_at DESC)`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS user_notifications (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL,
+      kind TEXT NOT NULL DEFAULT 'site_news',
+      title TEXT NOT NULL DEFAULT '',
+      body TEXT NOT NULL DEFAULT '',
+      link_hash TEXT NOT NULL DEFAULT '',
+      is_read INTEGER NOT NULL DEFAULT 0,
+      email_sent INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )`),
+    db.prepare(`CREATE INDEX IF NOT EXISTS idx_user_notif_user ON user_notifications(user_id, is_read, id DESC)`)
   ]);
+  const v20Cols = [
+    "ALTER TABLE users ADD COLUMN display_name TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE users ADD COLUMN custom_avatar TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE users ADD COLUMN research_surnames TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE users ADD COLUMN research_villages TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE users ADD COLUMN contact_link TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE users ADD COLUMN sub_site_news INTEGER NOT NULL DEFAULT 1",
+    "ALTER TABLE users ADD COLUMN sub_tree_updates INTEGER NOT NULL DEFAULT 1",
+    "ALTER TABLE users ADD COLUMN sub_bookmarks_updates INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE users ADD COLUMN sub_surname_activity INTEGER NOT NULL DEFAULT 1",
+    "ALTER TABLE users ADD COLUMN email_enabled INTEGER NOT NULL DEFAULT 1",
+    "ALTER TABLE users ADD COLUMN unsub_token TEXT NOT NULL DEFAULT ''"
+  ];
+  for (const sql of v20Cols) {
+    try { await db.prepare(sql).run(); } catch (_) {}
+  }
   _cabinetSchemaReady = true;
 }
 
@@ -1293,11 +1321,26 @@ function normalizeUserRecord(u, env) {
   const owner = isOwnerEmail(u.email, env);
   const rawRole = String(u.role || 'user').toLowerCase();
   const role = owner ? 'owner' : (['admin', 'moderator', 'user'].includes(rawRole) ? rawRole : 'user');
+  const displayName = String(u.display_name || '').trim();
+  const customAvatar = String(u.custom_avatar || '').trim();
   return {
     id: u.id,
     email: u.email || '',
-    name: u.name || '',
-    picture: u.picture || '',
+    name: displayName || u.name || '',
+    google_name: u.name || '',
+    display_name: displayName,
+    picture: customAvatar || u.picture || '',
+    google_picture: u.picture || '',
+    custom_avatar: customAvatar,
+    research_surnames: String(u.research_surnames || ''),
+    research_villages: String(u.research_villages || ''),
+    contact_link: String(u.contact_link || ''),
+    sub_site_news: u.sub_site_news === undefined || u.sub_site_news === null ? 1 : (Number(u.sub_site_news) ? 1 : 0),
+    sub_tree_updates: u.sub_tree_updates === undefined || u.sub_tree_updates === null ? 1 : (Number(u.sub_tree_updates) ? 1 : 0),
+    sub_bookmarks_updates: Number(u.sub_bookmarks_updates || 0) ? 1 : 0,
+    sub_surname_activity: u.sub_surname_activity === undefined || u.sub_surname_activity === null ? 1 : (Number(u.sub_surname_activity) ? 1 : 0),
+    email_enabled: u.email_enabled === undefined || u.email_enabled === null ? 1 : (Number(u.email_enabled) ? 1 : 0),
+    email_service_configured: Boolean(env && env.RESEND_API_KEY),
     role,
     is_owner: owner,
     is_blocked: owner ? 0 : (Number(u.is_blocked || 0) ? 1 : 0),
@@ -1310,8 +1353,188 @@ async function getAuthUser(request, env, db) {
   const sess = await verifySessionToken(cookies.kv_session, getSessionSecret(env));
   if (!sess) return null;
   await ensureCabinetTables(db);
-  const row = await db.prepare('SELECT id, email, name, picture, role, is_blocked, ai_vip FROM users WHERE id = ?').bind(sess.uid).first();
+  const row = await db.prepare('SELECT * FROM users WHERE id = ?').bind(sess.uid).first();
   return normalizeUserRecord(row, env);
+}
+
+function escapeHtmlEmail(s) {
+  return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function splitSurnameTokens(str) {
+  return String(str || '')
+    .split(/[,;\n/|]+/)
+    .map(x => x.trim().toLowerCase())
+    .filter(x => x.length >= 2);
+}
+
+async function ensureUserUnsubToken(db, user) {
+  let tok = String(user?.unsub_token || '').trim();
+  if (!tok && user?.id) {
+    tok = (typeof crypto !== 'undefined' && crypto.randomUUID)
+      ? crypto.randomUUID().replace(/-/g, '')
+      : (Date.now().toString(36) + Math.random().toString(36).slice(2, 14));
+    try { await db.prepare('UPDATE users SET unsub_token = ? WHERE id = ?').bind(tok, user.id).run(); } catch (_) {}
+  }
+  return tok;
+}
+
+async function sendResendEmail(env, { to, subject, title, body, ctaUrl, ctaLabel, unsubUrl }) {
+  const apiKey = String((env && env.RESEND_API_KEY) || '').trim();
+  if (!apiKey || !to || !String(to).includes('@')) return false;
+  const from = String((env && env.RESEND_FROM) || 'Кам’янка Волоська <news@kamiankavoloska.org>').trim();
+  const safeTitle = escapeHtmlEmail(title || subject);
+  const safeBody = escapeHtmlEmail(body || '').replace(/\n/g, '<br>');
+  const safeCta = escapeHtmlEmail(ctaLabel || 'Переглянути на порталі');
+  const html = `<!DOCTYPE html><html lang="uk"><body style="margin:0;padding:24px;background:#FAF7F2;font-family:Inter,Arial,sans-serif;color:#1E242B;">
+    <div style="max-width:560px;margin:0 auto;background:#FFFFFF;border:1px solid #E6DDD0;border-radius:16px;overflow:hidden;">
+      <div style="height:5px;background:#8B3A3A;"></div>
+      <div style="padding:20px 24px;border-bottom:1px solid #E6DDD0;background:#FAF7F2;">
+        <div style="font-size:11px;letter-spacing:1.2px;text-transform:uppercase;color:#64707D;font-weight:600;">KAMIANKAVOLOSKA.ORG</div>
+        <div style="font-family:Georgia,serif;font-size:20px;font-weight:700;color:#1E242B;margin-top:2px;">Кам’янка Волоська</div>
+      </div>
+      <div style="padding:24px;">
+        <h2 style="font-family:Georgia,serif;font-size:19px;margin:0 0 12px;color:#1E242B;">${safeTitle}</h2>
+        <p style="font-size:14px;line-height:1.65;color:#334155;margin:0 0 20px;">${safeBody}</p>
+        ${ctaUrl ? `<a href="${escapeHtmlEmail(ctaUrl)}" style="display:inline-block;padding:11px 20px;background:#8B3A3A;color:#FFFFFF;text-decoration:none;border-radius:10px;font-size:13px;font-weight:600;">${safeCta} →</a>` : ''}
+      </div>
+      <div style="padding:14px 24px;border-top:1px solid #E6DDD0;background:#FAF7F2;font-size:11px;color:#64707D;line-height:1.5;">
+        Ви отримали цей лист, бо підписані на сповіщення порталу kamiankavoloska.org.<br>
+        ${unsubUrl ? `<a href="${escapeHtmlEmail(unsubUrl)}" style="color:#8B3A3A;">Відписатися від email-сповіщень в один клік</a>` : ''}
+      </div>
+    </div>
+  </body></html>`;
+  const text = `${title || subject}\n\n${body || ''}${ctaUrl ? `\n\n${ctaLabel || 'Переглянути'}: ${ctaUrl}` : ''}${unsubUrl ? `\n\nВідписатися: ${unsubUrl}` : ''}`;
+  const headers = {
+    'Authorization': `Bearer ${apiKey}`,
+    'Content-Type': 'application/json'
+  };
+  const payload = {
+    from,
+    to: [String(to).trim()],
+    subject: String(subject || title || 'Оновлення на kamiankavoloska.org').slice(0, 180),
+    html,
+    text
+  };
+  if (unsubUrl) {
+    payload.headers = { 'List-Unsubscribe': `<${unsubUrl}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' };
+  }
+  try {
+    const r = await fetch('https://api.resend.com/emails', { method: 'POST', headers, body: JSON.stringify(payload) });
+    return r.ok;
+  } catch (_) {
+    return false;
+  }
+}
+
+async function dispatchUserNotifications(db, env, origin, recipients, { kind, title, body, linkHash = '', ctaLabel = 'Переглянути на порталі' }) {
+  await ensureCabinetTables(db);
+  const uniq = new Map();
+  for (const r of (recipients || [])) {
+    if (!r || !r.id || Number(r.is_blocked || 0)) continue;
+    if (!uniq.has(Number(r.id))) uniq.set(Number(r.id), r);
+  }
+  const list = [...uniq.values()];
+  if (!list.length) return { notified: 0, emailsSent: 0 };
+  const safeKind = String(kind || 'site_news').slice(0, 40);
+  const safeTitle = String(title || '').trim().slice(0, 220);
+  const safeBody = String(body || '').trim().slice(0, 1000);
+  const safeHash = String(linkHash || '').trim().slice(0, 240);
+  const baseOrigin = String(origin || 'https://kamiankavoloska.org').replace(/\/+$/, '');
+  const ctaUrl = safeHash ? (safeHash.startsWith('http') ? safeHash : `${baseOrigin}/${safeHash.replace(/^\/+/, '')}`) : baseOrigin;
+  const hasResend = Boolean(env && env.RESEND_API_KEY);
+  let emailsSent = 0;
+
+  for (const u of list) {
+    let sent = 0;
+    if (hasResend && Number(u.email_enabled ?? 1) === 1 && u.email && String(u.email).includes('@')) {
+      const tok = await ensureUserUnsubToken(db, u);
+      const unsubUrl = tok ? `${baseOrigin}/api/unsubscribe?token=${encodeURIComponent(tok)}` : '';
+      const ok = await sendResendEmail(env, { to: u.email, subject: safeTitle, title: safeTitle, body: safeBody, ctaUrl, ctaLabel, unsubUrl });
+      if (ok) { sent = 1; emailsSent++; }
+    }
+    try {
+      await db.prepare(`
+        INSERT INTO user_notifications (user_id, kind, title, body, link_hash, email_sent)
+        VALUES (?, ?, ?, ?, ?, ?)
+      `).bind(u.id, safeKind, safeTitle, safeBody, safeHash, sent).run();
+    } catch (_) {}
+  }
+  return { notified: list.length, emailsSent };
+}
+
+async function notifyWatchersForCard(db, env, origin, { entryId, entryType = '', surname = '', excludeUserId = 0, kind = 'tree_memory', title, body, linkHash }) {
+  try {
+    await ensureCabinetTables(db);
+    const recips = new Map();
+    const tid = String(entryId || '').trim();
+    if (tid) {
+      const bmSql = entryType
+        ? `SELECT u.id, u.email, u.email_enabled, u.is_blocked, u.unsub_token, u.sub_tree_updates, u.sub_bookmarks_updates, b.tree_status
+           FROM user_bookmarks b JOIN users u ON u.id = b.user_id
+           WHERE b.entry_id = ? AND b.entry_type = ? AND COALESCE(u.is_blocked, 0) = 0`
+        : `SELECT u.id, u.email, u.email_enabled, u.is_blocked, u.unsub_token, u.sub_tree_updates, u.sub_bookmarks_updates, b.tree_status
+           FROM user_bookmarks b JOIN users u ON u.id = b.user_id
+           WHERE b.entry_id = ? AND COALESCE(u.is_blocked, 0) = 0`;
+      const bmRows = entryType
+        ? await db.prepare(bmSql).bind(tid, entryType).all()
+        : await db.prepare(bmSql).bind(tid).all();
+      for (const r of (bmRows.results || [])) {
+        if (excludeUserId && Number(r.id) === Number(excludeUserId)) continue;
+        const inTree = r.tree_status === 'in_tree' && Number(r.sub_tree_updates ?? 1) === 1;
+        const allBm = Number(r.sub_bookmarks_updates || 0) === 1;
+        if (inTree || allBm) recips.set(Number(r.id), r);
+      }
+    }
+    const wantSur = String(surname || '').trim().toLowerCase();
+    if (wantSur.length >= 2) {
+      const uRows = await db.prepare(`
+        SELECT id, email, email_enabled, is_blocked, unsub_token, research_surnames
+        FROM users
+        WHERE COALESCE(is_blocked, 0) = 0 AND COALESCE(sub_surname_activity, 1) = 1 AND research_surnames != ''
+      `).all();
+      for (const u of (uRows.results || [])) {
+        if (excludeUserId && Number(u.id) === Number(excludeUserId)) continue;
+        const tokens = splitSurnameTokens(u.research_surnames);
+        if (tokens.includes(wantSur)) recips.set(Number(u.id), u);
+      }
+    }
+    if (recips.size) {
+      return await dispatchUserNotifications(db, env, origin, [...recips.values()], { kind, title, body, linkHash });
+    }
+  } catch (_) {}
+  return { notified: 0, emailsSent: 0 };
+}
+
+async function notifySiteNewsSubscribers(db, env, origin, { kind = 'site_news', title, body, linkHash = '#/library', ctaLabel = 'Читати на порталі' }) {
+  try {
+    await ensureCabinetTables(db);
+    const rows = await db.prepare(`
+      SELECT id, email, email_enabled, is_blocked, unsub_token
+      FROM users
+      WHERE COALESCE(is_blocked, 0) = 0 AND COALESCE(sub_site_news, 1) = 1
+    `).all();
+    return await dispatchUserNotifications(db, env, origin, rows.results || [], { kind, title, body, linkHash, ctaLabel });
+  } catch (_) {
+    return { notified: 0, emailsSent: 0 };
+  }
+}
+
+async function notifySurnameSubscribers(db, env, origin, { surnamesStr, kind = 'surname_fb', title, body, linkHash = '', ctaLabel = 'Переглянути на порталі' }) {
+  try {
+    const targetTokens = new Set(splitSurnameTokens(surnamesStr));
+    if (!targetTokens.size) return { notified: 0, emailsSent: 0 };
+    await ensureCabinetTables(db);
+    const rows = await db.prepare(`
+      SELECT id, email, email_enabled, is_blocked, unsub_token, research_surnames
+      FROM users
+      WHERE COALESCE(is_blocked, 0) = 0 AND COALESCE(sub_surname_activity, 1) = 1 AND research_surnames != ''
+    `).all();
+    const matched = (rows.results || []).filter(u => splitSurnameTokens(u.research_surnames).some(t => targetTokens.has(t)));
+    return await dispatchUserNotifications(db, env, origin, matched, { kind, title, body, linkHash, ctaLabel });
+  } catch (_) {
+    return { notified: 0, emailsSent: 0 };
+  }
 }
 
 function jsonWithCookie(data, cookieHeader, status = 200) {
@@ -3938,6 +4161,15 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       } else {
         await db.prepare('INSERT INTO fb_topics (title, url, surnames, village, description) VALUES (?, ?, ?, ?, ?)')
           .bind(title, urlVal, surnames, village, description).run();
+        try {
+          await notifySurnameSubscribers(db, env, url.origin, {
+            surnamesStr: surnames,
+            kind: 'surname_fb',
+            title: `Нове обговорення у Facebook: ${title}`,
+            body: `Прізвища: ${surnames}${village ? ' · ' + village : ''}${description ? '. ' + description.slice(0, 140) : ''}`,
+            linkHash: urlVal
+          });
+        } catch (_) {}
       }
       const res = await db.prepare('SELECT * FROM fb_topics ORDER BY id DESC LIMIT 500').all();
       return jsonNoCache({ ok: true, items: res.results || [] });
@@ -4196,7 +4428,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
           await logAudit(db, { email, name, role: inv.role }, 'invite_claimed', email, `Активовано попередньо призначену роль: ${inv.role}`);
         }
       }
-      const userRow = await db.prepare('SELECT id, email, name, picture, role, is_blocked, ai_vip FROM users WHERE google_sub = ?').bind(sub).first();
+      const userRow = await db.prepare('SELECT * FROM users WHERE google_sub = ?').bind(sub).first();
       const user = normalizeUserRecord(userRow, env);
       const exp = Date.now() + 30 * 24 * 60 * 60 * 1000;
       const token = await signSessionToken({ uid: user.id, exp }, getSessionSecret(env));
@@ -4446,6 +4678,194 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       return jsonNoCache({ ok: true, updated });
     }
 
+    // 0a3b. GET & POST /api/cabinet/profile (профіль дослідника та підписки на сповіщення)
+    if (path === 'cabinet/profile' && request.method === 'GET') {
+      const user = await getAuthUser(request, env, db);
+      if (!user) return jsonNoCache({ error: 'Потрібна авторизація' }, 401);
+      return jsonNoCache({ user, emailServiceConfigured: Boolean(env && env.RESEND_API_KEY) });
+    }
+
+    if (path === 'cabinet/profile' && request.method === 'POST') {
+      const user = await getAuthUser(request, env, db);
+      if (!user) return jsonNoCache({ error: 'Потрібна авторизація' }, 401);
+      const body = await request.json().catch(() => ({}));
+      const displayName = String(body.display_name ?? user.display_name ?? '').trim().slice(0, 80);
+      let customAvatar = String(body.custom_avatar ?? user.custom_avatar ?? '').trim();
+      if (customAvatar) {
+        const validPreset = /^initial:#[0-9a-fA-F]{6}$/.test(customAvatar);
+        const validDataUrl = /^data:image\/(jpeg|jpg|png|webp);base64,/.test(customAvatar) && customAvatar.length <= 120000;
+        if (!validPreset && !validDataUrl) {
+          return jsonNoCache({ error: 'Непідтримуваний формат або занадто великий розмір аватара (макс. ~90 КБ).' }, 400);
+        }
+      }
+      const researchSurnames = String(body.research_surnames ?? user.research_surnames ?? '').trim().slice(0, 400);
+      const researchVillages = String(body.research_villages ?? user.research_villages ?? '').trim().slice(0, 300);
+      const contactLink = String(body.contact_link ?? user.contact_link ?? '').trim().slice(0, 200);
+      const subSiteNews = body.sub_site_news === undefined ? user.sub_site_news : (body.sub_site_news ? 1 : 0);
+      const subTreeUpdates = body.sub_tree_updates === undefined ? user.sub_tree_updates : (body.sub_tree_updates ? 1 : 0);
+      const subBookmarksUpdates = body.sub_bookmarks_updates === undefined ? user.sub_bookmarks_updates : (body.sub_bookmarks_updates ? 1 : 0);
+      const subSurnameActivity = body.sub_surname_activity === undefined ? user.sub_surname_activity : (body.sub_surname_activity ? 1 : 0);
+      const emailEnabled = body.email_enabled === undefined ? user.email_enabled : (body.email_enabled ? 1 : 0);
+
+      await db.prepare(`
+        UPDATE users SET
+          display_name = ?,
+          custom_avatar = ?,
+          research_surnames = ?,
+          research_villages = ?,
+          contact_link = ?,
+          sub_site_news = ?,
+          sub_tree_updates = ?,
+          sub_bookmarks_updates = ?,
+          sub_surname_activity = ?,
+          email_enabled = ?
+        WHERE id = ?
+      `).bind(
+        displayName, customAvatar, researchSurnames, researchVillages, contactLink,
+        subSiteNews, subTreeUpdates, subBookmarksUpdates, subSurnameActivity, emailEnabled,
+        user.id
+      ).run();
+      const updated = await db.prepare('SELECT * FROM users WHERE id = ?').bind(user.id).first();
+      return jsonNoCache({ ok: true, user: normalizeUserRecord(updated, env) });
+    }
+
+    // 0a3c. GET /api/notifications & POST /api/notifications/read (Центр сповіщень користувача)
+    if (path === 'notifications' && request.method === 'GET') {
+      const user = await getAuthUser(request, env, db);
+      if (!user) return jsonNoCache({ items: [], unreadCount: 0 });
+      await ensureCabinetTables(db);
+      const [rows, cnt] = await Promise.all([
+        db.prepare('SELECT id, kind, title, body, link_hash, is_read, email_sent, created_at FROM user_notifications WHERE user_id = ? ORDER BY id DESC LIMIT 40').bind(user.id).all(),
+        db.prepare('SELECT COUNT(*) AS c FROM user_notifications WHERE user_id = ? AND is_read = 0').bind(user.id).first()
+      ]);
+      return jsonNoCache({ items: rows.results || [], unreadCount: Number(cnt?.c || 0) });
+    }
+
+    if (path === 'notifications/read' && request.method === 'POST') {
+      const user = await getAuthUser(request, env, db);
+      if (!user) return jsonNoCache({ ok: true, updated: 0 });
+      await ensureCabinetTables(db);
+      const body = await request.json().catch(() => ({}));
+      if (body.all) {
+        const res = await db.prepare('UPDATE user_notifications SET is_read = 1 WHERE user_id = ? AND is_read = 0').bind(user.id).run();
+        return jsonNoCache({ ok: true, updated: res?.meta?.changes || 0 });
+      }
+      const ids = Array.isArray(body.ids) ? body.ids.map(x => parseInt(x, 10)).filter(x => x > 0).slice(0, 50) : [];
+      let updated = 0;
+      for (const id of ids) {
+        const res = await db.prepare('UPDATE user_notifications SET is_read = 1 WHERE id = ? AND user_id = ?').bind(id, user.id).run();
+        if (res?.meta?.changes) updated += res.meta.changes;
+      }
+      return jsonNoCache({ ok: true, updated });
+    }
+
+    // 0a3d. GET /api/unsubscribe?token=... (відписка від email-розсилки в один клік)
+    if (path === 'unsubscribe' && (request.method === 'GET' || request.method === 'POST')) {
+      const token = String(url.searchParams.get('token') || '').trim().slice(0, 80);
+      await ensureCabinetTables(db);
+      let ok = false;
+      if (token) {
+        const res = await db.prepare('UPDATE users SET email_enabled = 0 WHERE unsub_token = ?').bind(token).run();
+        ok = Boolean(res?.meta?.changes);
+      }
+      const page = `<!DOCTYPE html><html lang="uk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Відписка — kamiankavoloska.org</title></head>
+      <body style="margin:0;padding:40px 16px;background:#FAF7F2;font-family:Inter,Arial,sans-serif;color:#1E242B;">
+        <div style="max-width:460px;margin:0 auto;background:#fff;border:1px solid #E6DDD0;border-radius:16px;padding:28px;text-align:center;">
+          <h1 style="font-family:Georgia,serif;font-size:22px;margin:0 0 10px;">${ok ? 'Email-сповіщення вимкнено' : 'Посилання вже недійсне'}</h1>
+          <p style="font-size:14px;color:#64707D;line-height:1.6;margin:0 0 20px;">${ok ? 'Ви більше не отримуватимете листів від порталу kamiankavoloska.org. У будь-який момент підписку можна змінити в Кабінеті дослідника.' : 'Не вдалося знайти активну підписку за цим посиланням. Керувати сповіщеннями можна в Кабінеті дослідника.'}</p>
+          <a href="${escapeHtmlEmail(url.origin)}/#/cabinet" style="display:inline-block;padding:10px 18px;background:#8B3A3A;color:#fff;text-decoration:none;border-radius:10px;font-size:13px;font-weight:600;">Відкрити Кабінет дослідника</a>
+        </div>
+      </body></html>`;
+      return new Response(page, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
+    }
+
+    // 0a3e. GET /api/admin/broadcast/info & POST /api/admin/broadcast (розсилка новин підписникам)
+    if (path === 'admin/broadcast/info' && request.method === 'GET') {
+      const { actor: _staffActor, error: _staffErr } = await requireStaff(request, env, db, 'admin');
+      if (_staffErr) return _staffErr;
+      await ensureCabinetTables(db);
+      const [allSub, emailSub] = await Promise.all([
+        db.prepare('SELECT COUNT(*) AS c FROM users WHERE COALESCE(is_blocked, 0) = 0 AND COALESCE(sub_site_news, 1) = 1').first(),
+        db.prepare("SELECT COUNT(*) AS c FROM users WHERE COALESCE(is_blocked, 0) = 0 AND COALESCE(sub_site_news, 1) = 1 AND COALESCE(email_enabled, 1) = 1 AND email != ''").first()
+      ]);
+      return jsonNoCache({
+        subscribersCount: Number(allSub?.c || 0),
+        emailSubscribersCount: Number(emailSub?.c || 0),
+        resendConfigured: Boolean(env && env.RESEND_API_KEY)
+      });
+    }
+
+    if (path === 'admin/broadcast' && request.method === 'POST') {
+      const { actor: _staffActor, error: _staffErr } = await requireStaff(request, env, db, 'admin');
+      if (_staffErr) return _staffErr;
+      const body = await request.json().catch(() => ({}));
+      const title = String(body.title || '').trim().slice(0, 180);
+      const message = String(body.message || '').trim().slice(0, 1500);
+      const linkHash = String(body.link_hash || '#/library').trim().slice(0, 240);
+      if (!title || !message) return jsonNoCache({ error: 'Вкажіть заголовок і текст новини.' }, 400);
+      const stats = await notifySiteNewsSubscribers(db, env, url.origin, {
+        kind: 'admin_broadcast',
+        title,
+        body: message,
+        linkHash,
+        ctaLabel: 'Відкрити на порталі'
+      });
+      await logAudit(db, _staffActor, 'admin_broadcast', title, `Сповіщено: ${stats.notified}, email: ${stats.emailsSent}`);
+      return jsonNoCache({ ok: true, ...stats, resendConfigured: Boolean(env && env.RESEND_API_KEY) });
+    }
+
+    // 0a4. GET /api/admin/pending-summary (зведення очікуючих завдань на модерацію для команди)
+    if (path === 'admin/pending-summary' && request.method === 'GET') {
+      const { actor: _staffActor, error: _staffErr } = await requireStaff(request, env, db, 'moderator');
+      if (_staffErr) return _staffErr;
+      await Promise.all([
+        ensureMemoriesTable(db).catch(() => {}),
+        ensureErrorReportsTable(db).catch(() => {}),
+        ensureContactMessagesTable(db).catch(() => {})
+      ]);
+      const [memCnt, memLat, repCnt, repLat, msgCnt, msgLat] = await Promise.all([
+        db.prepare("SELECT COUNT(*) AS c FROM descendant_memories WHERE status = 'pending'").first().catch(() => ({ c: 0 })),
+        db.prepare("SELECT id, target_type, person_name, surname, author_name, photo_data != '' AS has_photo, created_at FROM descendant_memories WHERE status = 'pending' ORDER BY id DESC LIMIT 3").all().catch(() => ({ results: [] })),
+        db.prepare("SELECT COUNT(*) AS c FROM error_reports WHERE status = 'new'").first().catch(() => ({ c: 0 })),
+        db.prepare("SELECT id, person_label, category, reporter_name, created_at FROM error_reports WHERE status = 'new' ORDER BY id DESC LIMIT 3").all().catch(() => ({ results: [] })),
+        db.prepare("SELECT COUNT(*) AS c FROM contact_messages WHERE status = 'new'").first().catch(() => ({ c: 0 })),
+        db.prepare("SELECT id, topic, sender_name, created_at FROM contact_messages WHERE status = 'new' ORDER BY id DESC LIMIT 3").all().catch(() => ({ results: [] }))
+      ]);
+      const mC = Number(memCnt?.c || 0);
+      const rC = Number(repCnt?.c || 0);
+      const cC = Number(msgCnt?.c || 0);
+      const mLatest = (memLat?.results || []).map(x => ({
+        id: x.id,
+        label: x.target_type === 'surname' ? `Рід: ${x.surname || ''}` : (x.person_name || x.surname || `Спогад #${x.id}`),
+        author: x.author_name || '',
+        hasPhoto: Boolean(x.has_photo),
+        created_at: x.created_at || ''
+      }));
+      const rLatest = (repLat?.results || []).map(x => ({
+        id: x.id,
+        label: x.person_label || `Звернення #${x.id}`,
+        category: x.category || '',
+        author: x.reporter_name || '',
+        created_at: x.created_at || ''
+      }));
+      const cLatest = (msgLat?.results || []).map(x => ({
+        id: x.id,
+        label: x.topic || `Повідомлення #${x.id}`,
+        author: x.sender_name || '',
+        created_at: x.created_at || ''
+      }));
+      const total = mC + rC + cC;
+      const fingerprint = `m:${mC}:${mLatest[0]?.id || 0}|r:${rC}:${rLatest[0]?.id || 0}|c:${cC}:${cLatest[0]?.id || 0}`;
+      return jsonNoCache({
+        total,
+        fingerprint,
+        role: _staffActor.role,
+        memories: { count: mC, latest: mLatest },
+        reports: { count: rC, latest: rLatest },
+        messages: { count: cC, latest: cLatest }
+      });
+    }
+
     // 0b. GET /api/reports (адмін-список повідомлень про помилки)
     if (path === 'reports' && request.method === 'GET') {
       const { actor: _staffActor, error: _staffErr } = await requireStaff(request, env, db, 'moderator');
@@ -4551,6 +4971,23 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       } else {
         await db.prepare('UPDATE error_reports SET status = ?, admin_note = ? WHERE id = ?')
           .bind(status, nextNote, id).run();
+      }
+      if (status === 'fixed' && statusChanged) {
+        try {
+          const repRow = await db.prepare('SELECT entry_type, entry_id, person_label, user_id, admin_note FROM error_reports WHERE id = ?').bind(id).first();
+          if (repRow && repRow.entry_id) {
+            const rHash = repRow.entry_type === 'birth' ? `#/person/${encodeURIComponent(repRow.entry_id)}` : `#/profile/${encodeURIComponent(repRow.entry_type)}/${encodeURIComponent(repRow.entry_id)}`;
+            await notifyWatchersForCard(db, env, url.origin, {
+              entryId: repRow.entry_id,
+              entryType: repRow.entry_type,
+              excludeUserId: repRow.user_id || 0,
+              kind: 'tree_fix',
+              title: `Оновлено картку з вашого дерева: ${repRow.person_label || '#' + repRow.entry_id}`,
+              body: repRow.admin_note ? `Адміністратор вніс виправлення: ${String(repRow.admin_note).slice(0, 180)}` : 'Адміністратор уточнив дані в цьому архівному записі.',
+              linkHash: rHash
+            });
+          }
+        } catch (_) {}
       }
       return jsonNoCache({ ok: true, notifiedReset: shouldNotify });
     }
@@ -4819,6 +5256,16 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         urlVal, sourceType, isFeatured, isPinned
       ).run();
       await edgeCachePurgePrefix(url.origin, ['/api/library', '/api/library?limit=200']);
+      if (body.notify_subscribers !== false) {
+        try {
+          await notifySiteNewsSubscribers(db, env, url.origin, {
+            kind: 'site_news',
+            title: `Новий матеріал на порталі: ${title}`,
+            body: subtitle || description || 'На порталі Кам’янка Волоська з’явилася нова публікація в розділі «Бібліотека та новини».',
+            linkHash: '#/library'
+          });
+        } catch (_) {}
+      }
       return jsonNoCache({ ok: true, id: ins.meta?.last_row_id || null, translated: trStatus });
     }
 
@@ -6748,6 +7195,24 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         id
       ).run();
       await logAudit(db, _staffActor, 'memory_moderate', `Спогад #${id}`, `Статус: ${status}${nextReply ? ' · подяка збережена' : ''}`);
+      if (status === 'approved' && statusChanged) {
+        try {
+          const fullM = await db.prepare('SELECT * FROM descendant_memories WHERE id = ?').bind(id).first();
+          if (fullM) {
+            const mHash = await resolveMemoryProfileHash(db, fullM);
+            const label = fullM.target_type === 'surname' ? `рід ${fullM.surname}` : (fullM.person_name || fullM.surname || 'картку');
+            await notifyWatchersForCard(db, env, url.origin, {
+              entryId: fullM.target_id,
+              surname: fullM.surname,
+              excludeUserId: fullM.user_id || 0,
+              kind: 'tree_memory',
+              title: fullM.photo_data ? `Нове родинне фото: ${label}` : `Новий спогад: ${label}`,
+              body: `${fullM.author_name ? fullM.author_name + ' поділився(лася) спогадом' : 'Додано новий спогад'}${fullM.story ? ': «' + String(fullM.story).slice(0, 140) + '»' : '.'}`,
+              linkHash: mHash
+            });
+          }
+        } catch (_) {}
+      }
       return jsonNoCache({ ok: true, id, status, author_reply: nextReply });
     }
 
