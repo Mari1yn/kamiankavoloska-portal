@@ -2100,7 +2100,7 @@
       const detTr = (typeof translateEdgeText === 'function') ? translateEdgeText(prov.detail || '', lang) : (prov.detail || '');
       const title = `${lblTr}: ${detTr}`.trim();
       const editAttrs = (edgeMeta && edgeMeta.childId && edgeMeta.relType)
-        ? `data-edit-rel-type="${esc(edgeMeta.relType)}" data-edit-child-id="${esc(edgeMeta.childId)}" data-edit-current-id="${esc(edgeMeta.currentId || '')}" data-edit-label="${esc(edgeMeta.label || '')}" data-edit-role="${esc(edgeMeta.role || '')}" data-edit-query="${esc(edgeMeta.query || '')}"`
+        ? `data-edit-rel-type="${esc(edgeMeta.relType)}" data-edit-child-id="${esc(edgeMeta.childId)}" data-edit-child-type="${esc(edgeMeta.childType || 'birth')}" data-edit-current-id="${esc(edgeMeta.currentId || '')}" data-edit-current-type="${esc(edgeMeta.currentType || 'birth')}" data-edit-current-role="${esc(edgeMeta.currentRole || '')}" data-edit-label="${esc(edgeMeta.label || '')}" data-edit-role="${esc(edgeMeta.role || '')}" data-edit-query="${esc(edgeMeta.query || '')}"`
         : '';
       return `<button type="button" class="ft-edge-badge ${posClass} ${cls} ft-edge-prov-trigger" data-ep-level="${esc(lvl)}" data-ep-code="${esc(prov.code)}" data-ep-label="${esc(prov.label || '')}" data-ep-detail="${esc(prov.detail || '')}" data-ep-subject="${esc(edgeMeta?.subject || '')}" ${editAttrs} title="${esc(title)}">${esc(prov.code)}</button>`;
     }
@@ -2661,10 +2661,12 @@
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
-              from_entry_type: 'birth',
+              from_entry_type: isSpouse ? (ctx.childType || 'birth') : (activeTab === 'replace' ? 'birth' : (ctx.currentType || 'birth')),
               from_entry_id: isSpouse ? ctx.childId : targetId,
-              to_entry_type: 'birth',
+              from_role: isSpouse ? '' : (ctx.currentRole || ''),
+              to_entry_type: isSpouse ? (activeTab === 'replace' ? 'birth' : (ctx.currentType || 'birth')) : (ctx.childType || 'birth'),
               to_entry_id: isSpouse ? targetId : ctx.childId,
+              to_role: isSpouse ? (ctx.currentRole || '') : '',
               relation_type: ctx.relType,
               relation_status: relStatus,
               event_year: eventYear,
@@ -2707,7 +2709,9 @@
       const hasAncestors = !!(tree.ancestors && (tree.ancestors.father || tree.ancestors.mother));
       const hasDescendants = !!(tree.descendants && tree.descendants.length);
       const r = tree.root || {};
-      const rootBid = String(r.birthId || (((r.type || r.entryType || 'birth') === 'birth') ? (r.id || '') : '') || '');
+      const rootType = String(r.type || r.entryType || 'birth');
+      const rootId = String(r.id || '');
+      const rootBid = String(r.birthId || ((rootType === 'birth') ? rootId : '') || '');
       const spouses = r.spouses || [];
       const activeIdx = Math.min(Math.max(0, state.treeSpouseIdx || 0), Math.max(0, spouses.length - 1));
       const activeSpouse = spouses.length ? spouses[activeIdx] : null;
@@ -2877,21 +2881,27 @@
                 const maxUp = state.treeDepthUp || 2;
                 const leftHasAnc = rootIsWife ? spHasAncestors : hasAncestors;
                 const leftAnc = rootIsWife ? activeSpouse.ancestors : tree.ancestors;
-                const leftOwnerId = rootIsWife ? String(activeSpouse.birthId || '') : String(rootBid || '');
+                const leftOwnerId = rootIsWife ? String(activeSpouse.birthId || '') : String(rootId || '');
+                const leftOwnerType = rootIsWife ? 'birth' : rootType;
                 const leftCard = rootIsWife ? renderSpouseCard(activeSpouse, 'ft-left-card') : renderRootCard('ft-left-card');
                 const rightHasAnc = rootIsWife ? hasAncestors : spHasAncestors;
                 const rightAnc = rootIsWife ? tree.ancestors : activeSpouse.ancestors;
-                const rightOwnerId = rootIsWife ? String(rootBid || '') : String(activeSpouse.birthId || '');
+                const rightOwnerId = rootIsWife ? String(rootId || '') : String(activeSpouse.birthId || '');
+                const rightOwnerType = rootIsWife ? rootType : 'birth';
                 const rightCard = rootIsWife ? renderRootCard('ft-right-card') : renderSpouseCard(activeSpouse, 'ft-right-card');
-                const bridgeEditAttrs = rootBid ? `data-edit-rel-type="spouse_of" data-edit-child-id="${esc(rootBid)}" data-edit-current-id="${esc(activeSpouse.birthId || '')}" data-edit-label="${esc((activeSpouse.name || '') + ' ' + (activeSpouse.surname || ''))}" data-edit-role="Шлюб / партнерство" data-edit-query="${esc((activeSpouse.surname || '') + ' ' + (activeSpouse.name || ''))}" data-edit-year="${esc(activeSpouse.marriageYear || '')}"` : '';
-                const mkRootUpCol = (parentNode, ownerId, ownerLabel, rType) => {
+                const spTargetType = activeSpouse.birthId ? 'birth' : (activeSpouse.marriageId ? 'marriage' : 'birth');
+                const spTargetId = activeSpouse.birthId || activeSpouse.marriageId || '';
+                const bridgeEditAttrs = rootId ? `data-edit-rel-type="spouse_of" data-edit-child-id="${esc(rootId)}" data-edit-child-type="${esc(rootType)}" data-edit-current-id="${esc(spTargetId)}" data-edit-current-type="${esc(spTargetType)}" data-edit-current-role="${esc(activeSpouse.role || '')}" data-edit-label="${esc((activeSpouse.name || '') + ' ' + (activeSpouse.surname || ''))}" data-edit-role="Шлюб / партнерство" data-edit-query="${esc((activeSpouse.surname || '') + ' ' + (activeSpouse.name || ''))}" data-edit-year="${esc(activeSpouse.marriageYear || '')}"` : '';
+                const mkRootUpCol = (parentNode, ownerId, ownerType, ownerLabel, rType) => {
                   if (!parentNode) return '';
                   const ep = parentNode.edgeProvenance || null;
                   const eCls = ep && ep.level ? `ft-edge-${ep.level}` : '';
                   const badge = ep ? renderEdgeBadge(ep, 'ft-edge-badge-up', {
                     relType: rType,
                     childId: ownerId,
+                    childType: ownerType,
                     currentId: parentNode.birthId || '',
+                    currentType: 'birth',
                     label: `${parentNode.name || ''} ${parentNode.surname || ''}`.trim(),
                     role: parentNode.label || '',
                     query: `${parentNode.surname || ''} ${parentNode.name || ''}`.trim(),
@@ -2909,8 +2919,8 @@
                   <div class="ft-partner-col">
                     ${leftHasAnc ? `
                       <div class="ft-up-parents">
-                        ${mkRootUpCol(leftAnc.father, leftOwnerId, leftOwnerLabel, 'father_of')}
-                        ${mkRootUpCol(leftAnc.mother, leftOwnerId, leftOwnerLabel, 'mother_of')}
+                        ${mkRootUpCol(leftAnc.father, leftOwnerId, leftOwnerType, leftOwnerLabel, 'father_of')}
+                        ${mkRootUpCol(leftAnc.mother, leftOwnerId, leftOwnerType, leftOwnerLabel, 'mother_of')}
                       </div>
                     ` : ''}
                     ${leftCard}
@@ -2928,8 +2938,8 @@
                   <div class="ft-partner-col">
                     ${rightHasAnc ? `
                       <div class="ft-up-parents">
-                        ${mkRootUpCol(rightAnc.father, rightOwnerId, rightOwnerLabel, 'father_of')}
-                        ${mkRootUpCol(rightAnc.mother, rightOwnerId, rightOwnerLabel, 'mother_of')}
+                        ${mkRootUpCol(rightAnc.father, rightOwnerId, rightOwnerType, rightOwnerLabel, 'father_of')}
+                        ${mkRootUpCol(rightAnc.mother, rightOwnerId, rightOwnerType, rightOwnerLabel, 'mother_of')}
                       </div>
                     ` : ''}
                     ${rightCard}
@@ -2965,8 +2975,11 @@
                   const eCls = ep && ep.level ? `ft-edge-${ep.level}` : '';
                   const badge = ep ? renderEdgeBadge(ep, 'ft-edge-badge-down', {
                     relType: rootIsWife ? 'mother_of' : 'father_of',
-                    childId: rootBid ? String(ch.id || '') : '',
-                    currentId: String(rootBid || ''),
+                    childId: String(ch.id || ''),
+                    childType: 'birth',
+                    currentId: String(rootId || ''),
+                    currentType: rootType,
+                    currentRole: rootIsWife ? 'bride' : 'groom',
                     label: `${ch.name || ''} ${ch.surname || ''}`.trim(),
                     role: 'Дитина',
                     query: `${ch.surname || ''} ${ch.name || ''}`.trim(),
@@ -15305,7 +15318,10 @@ ${_shareCtx.url}`;
           activeEdgeCtx = {
             relType: el.dataset.editRelType,
             childId: el.dataset.editChildId,
+            childType: el.dataset.editChildType || 'birth',
             currentId: el.dataset.editCurrentId || '',
+            currentType: el.dataset.editCurrentType || 'birth',
+            currentRole: el.dataset.editCurrentRole || '',
             label: el.dataset.editLabel || '',
             role: el.dataset.editRole || '',
             query: el.dataset.editQuery || '',

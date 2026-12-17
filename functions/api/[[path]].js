@@ -5497,20 +5497,70 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         [fromId, toId] = [toId, fromId];
       }
 
-      const loadCard = async (id) => {
-        const row = await db.prepare('SELECT id, surname, name, birth_date, year, village, house FROM births WHERE id = ?').bind(id).first();
-        if (!row) return null;
-        return {
-          id: String(row.id),
-          label: `${row.surname || ''} ${row.name || ''}`.trim() || String(row.id),
-          year: Number(row.year || 0),
-          meta: [row.birth_date || row.year || '', row.village || '', row.house ? `буд. №${row.house}` : ''].filter(Boolean).join(' · ')
-        };
+      const allowedEntryTypes = new Set(['birth', 'marriage', 'death', 'grave']);
+      if (!allowedEntryTypes.has(fromType)) fromType = 'birth';
+      if (!allowedEntryTypes.has(toType)) toType = 'birth';
+
+      const loadCard = async (type, id, roleHint = '') => {
+        const sid = String(id || '').trim();
+        if (!sid) return null;
+        if (type === 'birth') {
+          const row = await db.prepare('SELECT id, surname, name, birth_date, year, village, house FROM births WHERE id = ?').bind(sid).first();
+          if (!row) return null;
+          return {
+            id: String(row.id),
+            label: `${row.surname || ''} ${row.name || ''}`.trim() || String(row.id),
+            year: Number(row.year || 0),
+            meta: [row.birth_date || row.year || '', row.village || '', row.house ? `буд. №${row.house}` : ''].filter(Boolean).join(' · ')
+          };
+        }
+        if (type === 'marriage') {
+          const row = await db.prepare('SELECT id, groom_name, groom_surname, groom_village, groom_age, bride_name, bride_surname, bride_village, bride_age, marriage_date, year FROM marriages WHERE id = ?').bind(sid).first();
+          if (!row) return null;
+          const isBride = String(roleHint || '').toLowerCase() === 'bride';
+          const nm = isBride ? row.bride_name : row.groom_name;
+          const sr = isBride ? row.bride_surname : row.groom_surname;
+          const vil = isBride ? row.bride_village : row.groom_village;
+          const age = parseInt(String((isBride ? row.bride_age : row.groom_age) || '').replace(/[^\d]/g, ''), 10);
+          const estYr = (row.year && age >= 14 && age <= 85) ? (Number(row.year) - age) : 0;
+          return {
+            id: String(row.id),
+            label: `${sr || ''} ${nm || ''}`.trim() || String(row.id),
+            year: estYr,
+            meta: [`шлюб #${row.id}${row.marriage_date ? ' (' + row.marriage_date + ')' : (row.year ? ' (' + row.year + ')' : '')}`, vil || ''].filter(Boolean).join(' · ')
+          };
+        }
+        if (type === 'death') {
+          const row = await db.prepare('SELECT id, name, surname, death_date, year, village, age FROM deaths WHERE id = ?').bind(sid).first();
+          if (!row) return null;
+          const age = parseInt(String(row.age || '').replace(/[^\d]/g, ''), 10);
+          const estYr = (row.year && age >= 0 && age <= 115) ? (Number(row.year) - age) : 0;
+          return {
+            id: String(row.id),
+            label: `${row.surname || ''} ${row.name || ''}`.trim() || String(row.id),
+            year: estYr,
+            meta: [`смерть #${row.id}${row.death_date ? ' (' + row.death_date + ')' : (row.year ? ' (' + row.year + ')' : '')}`, row.village || ''].filter(Boolean).join(' · ')
+          };
+        }
+        if (type === 'grave') {
+          const row = await db.prepare('SELECT row_id, id, surname, name, birth_date, death_date, cemetery FROM graves WHERE row_id = ? OR id = ? LIMIT 1').bind(sid, sid).first();
+          if (!row) return null;
+          const yrMatch = String(row.birth_date || '').match(/(\d{4})/);
+          return {
+            id: String(row.row_id || row.id),
+            label: `${row.surname || ''} ${row.name || ''}`.trim() || String(row.id || sid),
+            year: yrMatch ? Number(yrMatch[1]) : 0,
+            meta: [`пам’ятник #${row.id || sid}`, row.cemetery || ''].filter(Boolean).join(' · ')
+          };
+        }
+        return null;
       };
 
-      const [fromCard, toCard] = await Promise.all([loadCard(fromId), loadCard(toId)]);
+      const fromRoleHint = String(body.from_role || '').trim();
+      const toRoleHint = String(body.to_role || '').trim();
+      const [fromCard, toCard] = await Promise.all([loadCard(fromType, fromId, fromRoleHint), loadCard(toType, toId, toRoleHint)]);
       if (!fromCard || !toCard) {
-        return jsonNoCache({ error: 'Одну з обраних карток не знайдено в базі народжень' }, 404);
+        return jsonNoCache({ error: 'Одну з обраних карток не знайдено в базі даних' }, 404);
       }
 
       const warnings = [];
@@ -7592,20 +7642,26 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
     // 6b. GET /api/tree?type=birth|marriage|death|grave&id=...&role=groom|bride
     // Інтерактивне родинне дерево: до 3 поколінь вверх (предки) і до 3 поколінь вниз (нащадки)
 
-    async function loadApprovedRelationsForBirth(db, birthId) {
-      if (!birthId) return [];
+    async function loadApprovedRelationsForEntry(db, entryType, entryId) {
+      const et = String(entryType || 'birth').trim();
+      const eid = String(entryId || '').trim();
+      if (!eid) return [];
       try {
         await ensureRelationsTable(db);
         const r = await db.prepare(`
           SELECT * FROM person_relations
           WHERE status = 'approved'
-            AND ((from_entry_type = 'birth' AND from_entry_id = ?) OR (to_entry_type = 'birth' AND to_entry_id = ?))
+            AND ((from_entry_type = ? AND from_entry_id = ?) OR (to_entry_type = ? AND to_entry_id = ?))
           ORDER BY confirm_count DESC, id ASC
-        `).bind(String(birthId), String(birthId)).all();
+        `).bind(et, eid, et, eid).all();
         return r.results || [];
       } catch (_) {
         return [];
       }
+    }
+
+    async function loadApprovedRelationsForBirth(db, birthId) {
+      return loadApprovedRelationsForEntry(db, 'birth', birthId);
     }
 
     async function buildConfirmedAncestorNode(db, vocab, birthId, label, relationStatus, level, maxLevel, visited) {
@@ -7744,7 +7800,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       let parentFallback = null;
 
       const rootBirthId = birth ? String(birth.id) : '';
-      const rootConfirmedRels = rootBirthId ? await loadApprovedRelationsForBirth(db, rootBirthId) : [];
+      const rootConfirmedRels = await loadApprovedRelationsForEntry(db, birth ? 'birth' : entryType, birth ? String(birth.id) : entryId);
 
       // Пріоритет 0: підтверджені родинні зв'язки з person_relations (GEDCOM + модерація)
       if (rootBirthId && rootConfirmedRels.length) {
@@ -8442,6 +8498,14 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
             detail: 'Подружній зв’язок визначено алгоритмічно за збігом імен та дат.'
           };
         }
+      }
+      const rootConfChildIds = new Set(
+        (rootConfirmedRels || [])
+          .filter(rel => rel.to_entry_type === 'birth' && (rel.relation_type === 'father_of' || rel.relation_type === 'mother_of'))
+          .map(rel => String(rel.to_entry_id))
+      );
+      for (const ch of (cleanDesc || [])) {
+        if (rootConfChildIds.has(String(ch.id))) ch.confirmedRelation = true;
       }
       const markDescProv = (nodes) => {
         for (const d of (nodes || [])) {
