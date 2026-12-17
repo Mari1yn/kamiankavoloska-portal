@@ -5453,7 +5453,58 @@ function renderPersonEventsAndSourcesBlock() {
             <span class="text-muted/80">· Примітка: до ~1850 р. усі присілки записані під «Кам'янка Волоська».</span>
           </div>
 
-          <div class="overflow-x-auto pb-1">
+          <!-- Мобільна версія: картки по селах із повною 16-десятилітньою сіткою без горизонтального скролу -->
+          <div class="md:hidden space-y-2.5">
+            ${villages.map(v => {
+              let vTotal = 0;
+              let minDec = null;
+              let maxDec = null;
+              const tiles = decades.map(d => {
+                const val = getVal(v.cells?.[d]);
+                if (val > 0) {
+                  vTotal += val;
+                  if (minDec === null) minDec = d;
+                  maxDec = d;
+                }
+                const nInfo = notes[`${v.village}|${d}|${kind}`] || notes[`${v.village}|${d}|all`];
+                const st = nInfo?.status || 'auto';
+                let cls = 'bg-[#F0ECE3] text-muted/65 border-borderwarm/60';
+                if (st === 'missing') {
+                  cls = 'bg-[#EFE7E8] text-burgundy/75 border-burgundy/25 line-through';
+                } else if (st === 'complete' || (st === 'auto' && val >= 40)) {
+                  cls = 'bg-[#2F5D50] text-white border-[#2F5D50]';
+                } else if (st === 'auto' && val >= 10) {
+                  cls = 'bg-[#DCECE6] text-[#22473D] border-[#2F5D50]/30';
+                } else if (st === 'partial' || (st === 'auto' && val > 0)) {
+                  cls = 'bg-[#FBF3E2] text-[#8A5D16] border-[#B07D2B]/40';
+                }
+                const isSel = sel && sel.village === v.village && sel.decade === d;
+                return `
+                  <button type="button" data-cv="${esc(v.village)}" data-cd="${d}" title="${esc(v.village)} (${d}–${d + 9}): ${val}" class="cov-cell-btn flex flex-col items-center justify-center py-1 px-0.5 rounded-md border leading-none transition-transform active:scale-95 ${cls} ${isSel ? 'ring-2 ring-burgundy ring-offset-1' : ''}">
+                    <span class="text-[8.5px] font-mono opacity-80">${d}</span>
+                    <span class="text-[10px] font-mono font-bold mt-0.5">${val > 0 ? val : '·'}</span>
+                  </button>
+                `;
+              }).join('');
+              const spanTxt = minDec !== null ? `${minDec}–${maxDec + 9}` : '—';
+              const isVillSel = sel && sel.village === v.village;
+              return `
+                <div class="rounded-xl border border-borderwarm/80 bg-parchment/25 p-3 space-y-2">
+                  <div class="flex items-baseline justify-between gap-2">
+                    <span class="font-semibold text-sm text-ink truncate">${esc(v.village)}</span>
+                    <span class="text-[11px] font-mono text-muted shrink-0">${esc(spanTxt)}${vTotal > 0 ? ` · <strong class="text-ink">${fmtNum(vTotal)}</strong>` : ''}</span>
+                  </div>
+                  <div class="grid grid-cols-8 gap-1">
+                    ${tiles}
+                  </div>
+                  ${isVillSel ? `<div class="pt-1">${detailHtml}</div>` : ''}
+                </div>
+              `;
+            }).join('')}
+          </div>
+
+          <!-- Десктопна версія: повна матриця -->
+          <div class="hidden md:block overflow-x-auto pb-1">
             <table class="w-full border-collapse text-[11px]">
               <thead>
                 <tr>
@@ -5493,7 +5544,7 @@ function renderPersonEventsAndSourcesBlock() {
               </tbody>
             </table>
           </div>
-          ${detailHtml}
+          ${detailHtml ? `<div class="hidden md:block">${detailHtml}</div>` : ''}
         </div>
       `;
     }
