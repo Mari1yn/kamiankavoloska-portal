@@ -1526,25 +1526,47 @@
                     ${hasParents ? `<div class="text-[11px] font-normal text-muted mt-0.5">${sParentsLbl} ${esc(sN(p.father_name) || '—')} ${sAnd} ${esc(sN(p.mother_name) || '—')}${p.mother_maiden ? ` (${esc(sS(p.mother_maiden))})` : ''}</div>` : ''}
                     <span class="block text-[10.5px] font-mono text-muted font-normal mt-0.5">ID #${esc(p.id)}</span>
                   </td>
-                  <td class="px-3 py-3 text-xs font-semibold text-muted hidden sm:table-cell">${gLbl(p.gender)}</td>
+                  <td class="px-3 py-3 text-xs font-semibold text-muted">${gLbl(p.gender)}</td>
                   <td class="px-4 py-3 whitespace-nowrap text-xs font-medium text-ink">${esc(lifeStr)}</td>
                   <td class="px-4 py-3 text-xs text-muted hidden md:table-cell">${esc(sV(p.village) || '—')}${p.house ? `${sHousePref}${esc(p.house)}` : ''}</td>
                   <td class="px-4 py-3"><div class="flex flex-wrap items-center gap-1">${(p.source_types || []).map(sSrcBadge).join('') || '<span class="text-xs text-muted">—</span>'}</div></td>
                 </tr>`;
             }).join('');
+            const pMobileCards = people.map(p => {
+              const bPart = p.birth_date || (p.birth_year ? `${p.is_birth_approx ? '~' : ''}${p.birth_year}` : '');
+              const dPart = p.death_date || (p.death_year ? String(p.death_year) : '');
+              const lifeStr = (bPart || dPart) ? `${bPart || '?'} — ${dPart || '?'}` : '';
+              const maiden = (p.maiden_surname && p.maiden_surname.toLowerCase() !== (p.surname || '').toLowerCase())
+                ? ` <span class="text-xs font-normal text-muted">(${sLang === 'pl' ? 'z d.' : (sLang === 'en' ? 'née' : 'дів.')} ${esc(sS(p.maiden_surname))})</span>` : '';
+              const hasParents = !!(p.father_name || p.mother_name);
+              const placeTxt = [sV(p.village), p.house ? `${sHousePref.replace(/^,\s*/, '')}${p.house}` : ''].filter(Boolean).join(', ');
+              return `
+                <button type="button" data-open-canonical-person="${esc(p.id)}" class="open-canonical-person-btn w-full text-left px-4 py-3 hover:bg-parchment active:bg-parchment transition-colors space-y-1">
+                  <div class="flex items-start justify-between gap-2">
+                    <p class="text-[15px] font-semibold text-ink leading-snug">${esc(sS(p.surname))} ${esc(sN(p.name))}${p.patronymic ? ' ' + esc(sN(p.patronymic)) : ''}${maiden}</p>
+                    <span class="text-[11px] font-mono text-muted shrink-0 pt-0.5">#${esc(p.id)}</span>
+                  </div>
+                  <p class="text-xs text-ink/85">${esc([lifeStr, placeTxt].filter(Boolean).join(' · ') || '—')}</p>
+                  ${hasParents ? `<p class="text-[11.5px] text-muted leading-snug">${sParentsLbl} ${esc(sN(p.father_name) || '—')} ${sAnd} ${esc(sN(p.mother_name) || '—')}${p.mother_maiden ? ` (${esc(sS(p.mother_maiden))})` : ''}</p>` : ''}
+                  ${(p.source_types && p.source_types.length) ? `<div class="flex flex-wrap items-center gap-1 pt-1">${p.source_types.map(sSrcBadge).join('')}</div>` : ''}
+                </button>`;
+            }).join('');
             return `
               <div class="space-y-3">
                 <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-muted px-1">
-                  <span>${esc(sLang === 'pl' ? 'Kliknij wiersz, aby otworzyć kartę osoby (drzewo, chronologia, dokumenty)' : (sLang === 'en' ? 'Click any row to open the person card (tree, timeline, documents)' : 'Натисніть на рядок, щоб відкрити картку особи (дерево, хронологія, документи)'))}</span>
+                  <span>${esc(sLang === 'pl' ? 'Kliknij osobę, aby otworzyć kartę (drzewo, chronologia, dokumenty)' : (sLang === 'en' ? 'Tap a person to open their card (tree, timeline, documents)' : 'Натисніть на особу, щоб відкрити її картку (дерево, хронологія, документи)'))}</span>
                   <span class="font-semibold text-ink">${esc(sLang === 'pl' ? 'Strona' : (sLang === 'en' ? 'Page' : 'Сторінка'))} ${pCurPage} / ${pTotalPages}</span>
                 </div>
                 <div class="bg-white rounded-2xl border border-borderwarm shadow-sm overflow-hidden">
-                  <div class="overflow-x-auto">
+                  <div class="sm:hidden divide-y divide-borderwarm/70">
+                    ${pMobileCards || `<div class="px-4 py-10 text-center text-sm text-muted">${esc(sLang === 'pl' ? 'Nie znaleziono osób.' : (sLang === 'en' ? 'No matching persons found.' : 'Осіб за цим запитом не знайдено.'))}</div>`}
+                  </div>
+                  <div class="hidden sm:block overflow-x-auto">
                     <table class="w-full text-sm">
                       <thead class="bg-ivory/70 border-b border-borderwarm text-[11px] uppercase text-muted font-bold">
                         <tr>
                           <th class="px-4 py-3 text-left">${esc(sLang === 'pl' ? 'Osoba' : (sLang === 'en' ? 'Person' : 'Особа'))}</th>
-                          <th class="px-3 py-3 text-left hidden sm:table-cell">${esc(sLang === 'pl' ? 'Płeć' : (sLang === 'en' ? 'Sex' : 'Стать'))}</th>
+                          <th class="px-3 py-3 text-left">${esc(sLang === 'pl' ? 'Płeć' : (sLang === 'en' ? 'Sex' : 'Стать'))}</th>
                           <th class="px-4 py-3 text-left">${esc(sLang === 'pl' ? 'Lata życia' : (sLang === 'en' ? 'Lifespan' : 'Роки життя'))}</th>
                           <th class="px-4 py-3 text-left hidden md:table-cell">${esc(sLang === 'pl' ? 'Miejscowość' : (sLang === 'en' ? 'Village' : 'Село / буд.'))}</th>
                           <th class="px-4 py-3 text-left">${esc(sLang === 'pl' ? 'Powiązane zdarzenia' : (sLang === 'en' ? 'Linked events' : 'Пов’язані події'))}</th>
