@@ -1462,17 +1462,19 @@
           if (st === 'grave') return `<span class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-ochreLight text-ochre">${sLang === 'pl' ? 'Grób' : (sLang === 'en' ? 'Grave' : 'Могила')}</span>`;
           return '';
         };
-        const openEventsByDefault = (sp.scope === 'fulltext' || sp.scope === 'person_or_parents' || !people.length);
+        const showEventBlocks = (sp.scope === 'fulltext' || sp.scope === 'person_or_parents');
         const totalEvCount = (c.births || 0) + (c.marriages || 0) + (c.deaths || 0) + (c.graves || 0);
         mount.innerHTML = `
           ${renderExpandedBanner(r.expanded)}
           <div class="flex flex-wrap items-center gap-2 text-xs text-muted px-1">
-            <span>${esc(sLang === 'pl' ? 'Znaleziono:' : (sLang === 'en' ? 'Found:' : 'Знайдено:'))}</span>
-            <span class="px-2.5 py-0.5 rounded-full bg-burgundy text-white font-semibold">${sPeopleHdr}: ${fmtNum(c.people ?? people.length)}</span>
-            <span class="px-2 py-0.5 rounded-full bg-sageLight text-sage font-semibold">${sBirthsHdr}: ${fmtNum(c.births)}</span>
-            <span class="px-2 py-0.5 rounded-full bg-burgundyLight text-burgundy font-semibold">${sMarHdr}: ${fmtNum(c.marriages)}</span>
-            <span class="px-2 py-0.5 rounded-full bg-ivory text-ink font-semibold">${sDeathHdr}: ${fmtNum(c.deaths)}</span>
-            <span class="px-2 py-0.5 rounded-full bg-ochreLight text-ochre font-semibold">${sGraveHdr}: ${fmtNum(c.graves)}</span>
+            ${sp.scope !== 'fulltext'
+              ? `<span class="px-2.5 py-1 rounded-full bg-burgundy text-white font-semibold">${esc(sLang === 'pl' ? 'Znaleziono osób:' : (sLang === 'en' ? 'People found:' : 'Знайдено осіб:'))} ${fmtNum(c.people ?? people.length)}</span>`
+              : `<span>${esc(sLang === 'pl' ? 'Znaleziono w tekście:' : (sLang === 'en' ? 'Found in text:' : 'Знайдено в тексті:'))}</span>
+                 <span class="px-2 py-0.5 rounded-full bg-sageLight text-sage font-semibold">${sBirthsHdr}: ${fmtNum(c.births)}</span>
+                 <span class="px-2 py-0.5 rounded-full bg-burgundyLight text-burgundy font-semibold">${sMarHdr}: ${fmtNum(c.marriages)}</span>
+                 <span class="px-2 py-0.5 rounded-full bg-ivory text-ink font-semibold">${sDeathHdr}: ${fmtNum(c.deaths)}</span>
+                 <span class="px-2 py-0.5 rounded-full bg-ochreLight text-ochre font-semibold">${sGraveHdr}: ${fmtNum(c.graves)}</span>`
+            }
           </div>
 
           ${sp.scope !== 'fulltext' ? `
@@ -1514,7 +1516,7 @@
           </section>
           ` : ''}
 
-          <details ${openEventsByDefault ? 'open' : ''} class="group bg-white/80 rounded-2xl border border-borderwarm shadow-sm overflow-hidden">
+          ${showEventBlocks ? `<details open class="group bg-white/80 rounded-2xl border border-borderwarm shadow-sm overflow-hidden">
             <summary class="cursor-pointer select-none px-5 py-3.5 flex items-center justify-between gap-2 text-xs font-bold uppercase tracking-wider text-muted hover:text-ink hover:bg-parchment/60 transition-colors">
               <span class="flex items-center gap-2">
                 <i data-lucide="file-text" class="w-4 h-4 text-sage"></i>
@@ -1576,7 +1578,7 @@
                 </div>
               </div>
             </div>
-          </details>
+          </details>` : ''}
         `;
         bindResultClicks(mount);
         applyStaticI18n(mount);
