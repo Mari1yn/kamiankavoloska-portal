@@ -6639,7 +6639,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         cabNotesRow,
         cfCfg
       ] = await Promise.all([
-        db.prepare("SELECT COUNT(*) AS cnt FROM analytics_sessions WHERE last_seen >= datetime('now', '-5 minutes')").first(),
+        db.prepare("SELECT COUNT(DISTINCT CASE WHEN COALESCE(user_id, 0) > 0 THEN 'u:' || user_id ELSE 's:' || session_id END) AS cnt FROM analytics_sessions WHERE last_seen >= datetime('now', '-5 minutes')").first(),
         db.prepare(`
           SELECT session_id, first_seen, last_seen, device, referrer, views,
                  user_id, user_name, user_email, user_picture, last_page, last_label, country
@@ -6666,22 +6666,37 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
 
       const cloudflare = await fetchCloudflareWebAnalytics(cfCfg, days);
 
-      const onlineList = (onlineListRes.results || []).map(r => ({
-        sessionId: r.session_id,
-        shortId: String(r.session_id || '').slice(-4).toUpperCase(),
-        isAuth: Number(r.user_id || 0) > 0,
-        userName: r.user_name || '',
-        userEmail: r.user_email || '',
-        userPicture: r.user_picture || '',
-        page: r.last_page || 'home',
-        label: r.last_label || '',
-        device: r.device || 'desktop',
-        country: r.country || '',
-        referrer: r.referrer || 'Прямі переходи',
-        views: Number(r.views || 0),
-        firstSeen: r.first_seen || '',
-        lastSeen: r.last_seen || ''
-      }));
+      // Дедуплікація онлайн-сесій: для авторизованих користувачів об'єднуємо всі відкриті вкладки за user_id
+      const onlineMap = new Map();
+      for (const r of (onlineListRes.results || [])) {
+        const uid = Number(r.user_id || 0);
+        const key = uid > 0 ? `u:${uid}` : `s:${r.session_id}`;
+        if (onlineMap.has(key)) {
+          const prev = onlineMap.get(key);
+          prev.views += Number(r.views || 0);
+          prev.tabsCount = (prev.tabsCount || 1) + 1;
+          if (r.first_seen && (!prev.firstSeen || r.first_seen < prev.firstSeen)) prev.firstSeen = r.first_seen;
+          continue;
+        }
+        onlineMap.set(key, {
+          sessionId: r.session_id,
+          shortId: String(r.session_id || '').slice(-4).toUpperCase(),
+          isAuth: uid > 0,
+          userName: r.user_name || '',
+          userEmail: r.user_email || '',
+          userPicture: r.user_picture || '',
+          page: r.last_page || 'home',
+          label: r.last_label || '',
+          device: r.device || 'desktop',
+          country: r.country || '',
+          referrer: r.referrer || 'Прямі переходи',
+          views: Number(r.views || 0),
+          tabsCount: 1,
+          firstSeen: r.first_seen || '',
+          lastSeen: r.last_seen || ''
+        });
+      }
+      const onlineList = Array.from(onlineMap.values());
 
       return jsonNoCache({
         onlineNow: Number(onlineRow?.cnt || 0),
@@ -8615,6 +8630,192 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         }
       };
       markDescProv(cleanDesc);
+
+      // Універсальна звірка підтверджених зв'язків (person_relations) для ВСЬОГО видимого дерева:
+      // root, ancestors (будь-яка глибина), spouses[].ancestors та descendants.
+      try {
+        await ensureRelationsTable(db);
+        const nodeKeys = (n) => {
+          const ks = [];
+          if (!n) return ks;
+          if (n.birthId) ks.push(`birth:${String(n.birthId).trim()}`);
+          if (n.marriageId) ks.push(`marriage:${String(n.marriageId).trim()}`);
+          return ks;
+        };
+        const allKeySet = new Set();
+        const addKey = (k) => { if (k && k.includes(':') && !k.endsWith(':')) allKeySet.add(k); };
+        const collectAncKeys = (node) => {
+          if (!node) return;
+          nodeKeys(node).forEach(addKey);
+          collectAncKeys(node.father);
+          collectAncKeys(node.mother);
+        };
+        const collectDescKeys = (list) => {
+          for (const d of (list || [])) {
+            if (d.id) addKey(`birth:${String(d.id).trim()}`);
+            if (d.marriageId) addKey(`marriage:${String(d.marriageId).trim()}`);
+            if (d.spouse?.birthId) addKey(`birth:${String(d.spouse.birthId).trim()}`);
+            if (d.spouse?.marriageId) addKey(`marriage:${String(d.spouse.marriageId).trim()}`);
+            if (d.children?.length) collectDescKeys(d.children);
+          }
+        };
+
+        addKey(`${birth ? 'birth' : entryType}:${birth ? String(birth.id) : String(entryId || '')}`);
+        marriages.forEach(m => { if (m?.id) addKey(`marriage:${String(m.id)}`); });
+        collectAncKeys(ancestors.father);
+        collectAncKeys(ancestors.mother);
+        for (const sp of spouses) {
+          if (sp.birthId) addKey(`birth:${String(sp.birthId)}`);
+          if (sp.marriageId) addKey(`marriage:${String(sp.marriageId)}`);
+          collectAncKeys(sp.ancestors?.father);
+          collectAncKeys(sp.ancestors?.mother);
+        }
+        collectDescKeys(cleanDesc);
+
+        const allIdsByType = { birth: new Set(), marriage: new Set(), death: new Set(), grave: new Set() };
+        for (const k of allKeySet) {
+          const [t, id] = k.split(':');
+          if (allIdsByType[t] && id) allIdsByType[t].add(id);
+        }
+
+        const orClauses = [];
+        const orBinds = [];
+        for (const [t, idSet] of Object.entries(allIdsByType)) {
+          const ids = Array.from(idSet).slice(0, 150);
+          if (!ids.length) continue;
+          const ph = ids.map(() => '?').join(',');
+          orClauses.push(`(to_entry_type = ? AND to_entry_id IN (${ph}))`);
+          orBinds.push(t, ...ids);
+          orClauses.push(`(from_entry_type = ? AND from_entry_id IN (${ph}))`);
+          orBinds.push(t, ...ids);
+        }
+
+        if (orClauses.length) {
+          const relRes = await db.prepare(`
+            SELECT * FROM person_relations
+            WHERE status = 'approved' AND (${orClauses.join(' OR ')})
+            ORDER BY confirm_count DESC, id ASC
+          `).bind(...orBinds).all();
+          const allApprovedRels = relRes.results || [];
+
+          if (allApprovedRels.length) {
+            const byTo = new Map();
+            const pairSet = new Set();
+            for (const rel of allApprovedRels) {
+              const tk = `${rel.to_entry_type}:${rel.to_entry_id}`;
+              if (!byTo.has(tk)) byTo.set(tk, []);
+              byTo.get(tk).push(rel);
+              pairSet.add(`${rel.from_entry_type}:${rel.from_entry_id}|${rel.relation_type}|${tk}`);
+            }
+
+            const makeVerifiedProv = (status) => ({
+              level: 'verified',
+              code: '✓',
+              label: 'Підтверджено',
+              score: 100,
+              detail: status === 'out_of_wedlock'
+                ? 'Підтверджено користувачами / модератором (позашлюбний зв’язок).'
+                : (status === 'adoptive'
+                    ? 'Підтверджено користувачами / модератором (усиновлення).'
+                    : 'Підтверджено користувачами / модератором (біологічний зв’язок).')
+            });
+
+            const findParentRel = (keys, relType) => {
+              for (const k of keys) {
+                const list = byTo.get(k);
+                if (!list) continue;
+                const hit = list.find(r => r.relation_type === relType);
+                if (hit) return hit;
+              }
+              return null;
+            };
+
+            const reconcileAncNode = async (node, level, maxLevel, vis) => {
+              if (!node) return;
+              const keys = nodeKeys(node);
+              const nextVis = new Set(vis);
+              if (node.birthId) nextVis.add(String(node.birthId));
+
+              const fRel = findParentRel(keys, 'father_of');
+              if (fRel) {
+                if (node.father && fRel.from_entry_type === 'birth' && String(node.father.birthId || '') === String(fRel.from_entry_id)) {
+                  node.father.matchStatus = 'confirmed';
+                  node.father.relationStatus = fRel.relation_status || 'biological';
+                  node.father.edgeProvenance = makeVerifiedProv(fRel.relation_status);
+                } else if (fRel.from_entry_type === 'birth' && level < maxLevel) {
+                  const fLabel = level === 1 ? 'Дід (по батьку)' : 'Прадід';
+                  const cf = await buildConfirmedAncestorNode(db, vocab, fRel.from_entry_id, fLabel, fRel.relation_status, level + 1, maxLevel, nextVis);
+                  if (cf) {
+                    cf.edgeProvenance = makeVerifiedProv(fRel.relation_status);
+                    node.father = cf;
+                  }
+                }
+              }
+
+              const mRel = findParentRel(keys, 'mother_of');
+              if (mRel) {
+                if (node.mother && mRel.from_entry_type === 'birth' && String(node.mother.birthId || '') === String(mRel.from_entry_id)) {
+                  node.mother.matchStatus = 'confirmed';
+                  node.mother.relationStatus = mRel.relation_status || 'biological';
+                  node.mother.edgeProvenance = makeVerifiedProv(mRel.relation_status);
+                } else if (mRel.from_entry_type === 'birth' && level < maxLevel) {
+                  const mLabel = level === 1 ? 'Баба (по батьку)' : 'Прабаба';
+                  const cm = await buildConfirmedAncestorNode(db, vocab, mRel.from_entry_id, mLabel, mRel.relation_status, level + 1, maxLevel, nextVis);
+                  if (cm) {
+                    cm.edgeProvenance = makeVerifiedProv(mRel.relation_status);
+                    node.mother = cm;
+                  }
+                }
+              }
+
+              await Promise.all([
+                reconcileAncNode(node.father, level + 1, maxLevel, nextVis),
+                reconcileAncNode(node.mother, level + 1, maxLevel, nextVis)
+              ]);
+            };
+
+            const rootVisSet = new Set(rootBirthId ? [rootBirthId] : []);
+            await Promise.all([
+              reconcileAncNode(ancestors.father, 1, 3, rootVisSet),
+              reconcileAncNode(ancestors.mother, 1, 3, rootVisSet),
+              ...spouses.map(sp => {
+                const spVis = new Set(sp.birthId ? [String(sp.birthId)] : []);
+                return Promise.all([
+                  reconcileAncNode(sp.ancestors?.father, 1, 3, spVis),
+                  reconcileAncNode(sp.ancestors?.mother, 1, 3, spVis)
+                ]);
+              })
+            ]);
+
+            const reconcileDesc = (list, parentKeys) => {
+              for (const d of (list || [])) {
+                const dKey = d.id ? `birth:${String(d.id).trim()}` : '';
+                if (dKey && parentKeys.length) {
+                  const confirmed = parentKeys.some(pk => pairSet.has(`${pk}|father_of|${dKey}`) || pairSet.has(`${pk}|mother_of|${dKey}`));
+                  if (confirmed) {
+                    d.confirmedRelation = true;
+                    d.edgeProvenance = makeVerifiedProv('biological');
+                  }
+                }
+                const nextParentKeys = [];
+                if (d.id) nextParentKeys.push(`birth:${String(d.id).trim()}`);
+                if (d.marriageId) nextParentKeys.push(`marriage:${String(d.marriageId).trim()}`);
+                if (d.spouse?.birthId) nextParentKeys.push(`birth:${String(d.spouse.birthId).trim()}`);
+                if (d.spouse?.marriageId) nextParentKeys.push(`marriage:${String(d.spouse.marriageId).trim()}`);
+                if (d.children?.length) reconcileDesc(d.children, nextParentKeys);
+              }
+            };
+            const rootParentKeys = [];
+            rootParentKeys.push(`${birth ? 'birth' : entryType}:${birth ? String(birth.id) : String(entryId || '')}`);
+            marriages.forEach(m => { if (m?.id) rootParentKeys.push(`marriage:${String(m.id)}`); });
+            for (const sp of spouses) {
+              if (sp.birthId) rootParentKeys.push(`birth:${String(sp.birthId)}`);
+              if (sp.marriageId) rootParentKeys.push(`marriage:${String(sp.marriageId)}`);
+            }
+            reconcileDesc(cleanDesc, rootParentKeys);
+          }
+        }
+      } catch (_) {}
 
       return jsonResp({
         root: {
