@@ -674,36 +674,44 @@ async function resolveAncestorBirth(db, vocab, { name, surname, fatherName, moth
   let best = null;
   let bestScore = -1;
   let secondScore = -1;
+  let bestReasons = [];
   for (const r of rows) {
     let score = 0;
+    const reasons = [];
     if (fatherName) {
-      if (namesMatch(fatherName, r.father_name)) score += 50;
+      if (namesMatch(fatherName, r.father_name)) { score += 50; reasons.push("ім'я батька (+50)"); }
       else if (r.father_name) continue;
     }
     if (motherMaiden) {
-      if (surnamesMatch(motherMaiden, r.mother_maiden)) score += 45;
+      if (surnamesMatch(motherMaiden, r.mother_maiden)) { score += 45; reasons.push("дівоче прізв. матері (+45)"); }
       else if (r.mother_maiden) score -= 25;
     }
     if (motherName) {
-      if (namesMatch(motherName, r.mother_name)) score += 25;
+      if (namesMatch(motherName, r.mother_name)) { score += 25; reasons.push("ім'я матері (+25)"); }
       else if (r.mother_name) score -= 10;
     }
-    if (village && r.village && String(village).toLowerCase() === String(r.village).toLowerCase()) score += 12;
+    if (village && r.village && String(village).toLowerCase() === String(r.village).toLowerCase()) { score += 12; reasons.push("село (+12)"); }
     if (childYear && r.year) {
       const gap = childYear - r.year;
-      if (gap >= 18 && gap <= 42) score += 10;
+      if (gap >= 18 && gap <= 42) { score += 10; reasons.push("вік батьківства (+10)"); }
     }
     if (score > bestScore) {
       secondScore = bestScore;
       bestScore = score;
       best = r;
+      bestReasons = reasons;
     } else if (score > secondScore) {
       secondScore = score;
     }
   }
 
   const confident = best && (bestScore >= 70 || (bestScore >= 60 && bestScore - secondScore >= 15));
-  return { birth: confident ? best : null, candidatesCount: rows.length };
+  return {
+    birth: confident ? best : null,
+    candidatesCount: rows.length,
+    matchScore: confident ? bestScore : 0,
+    matchReasons: confident ? bestReasons : []
+  };
 }
 
 async function buildAncestorBranch(db, vocab, info, level, maxLevel) {
@@ -711,6 +719,8 @@ async function buildAncestorBranch(db, vocab, info, level, maxLevel) {
   const estBirthYear = info.childYear ? (info.childYear - (info.isMother ? 25 : 28)) : null;
   let matchedBirth = null;
   let candidatesCount = 0;
+  let matchScore = 0;
+  let matchReasons = [];
 
   if (level <= 2 && info.name && info.surname) {
     const resolved = await resolveAncestorBirth(db, vocab, {
@@ -724,7 +734,33 @@ async function buildAncestorBranch(db, vocab, info, level, maxLevel) {
     });
     matchedBirth = resolved.birth;
     candidatesCount = resolved.candidatesCount;
+    matchScore = resolved.matchScore || 0;
+    matchReasons = resolved.matchReasons || [];
   }
+
+  const edgeProvenance = matchedBirth
+    ? (matchScore >= 95
+        ? {
+            level: 'metric',
+            code: 'М',
+            label: 'Високий збіг по метриці',
+            score: matchScore,
+            detail: `Збіг ${matchScore} б. (${matchReasons.join(', ')}). Імена батьків і дідів узгоджуються з метрикою.`
+          }
+        : {
+            level: 'auto',
+            code: '~',
+            label: 'Автозбіг алгоритму',
+            score: matchScore,
+            detail: `Алгоритмічний збіг ${matchScore} б. (${matchReasons.join(', ')}). Рекомендується звірити номер будинку на скані.`
+          })
+    : {
+        level: 'unlinked',
+        code: '?',
+        label: 'З метрики (без картки)',
+        score: 0,
+        detail: 'Ім’я взято з акта народження дитини, але окрему картку народження в базі не прив’язано.'
+      };
 
   const node = {
     label: info.label,
@@ -732,6 +768,7 @@ async function buildAncestorBranch(db, vocab, info, level, maxLevel) {
     surname: matchedBirth?.surname || (info.isMother ? toFemaleSurname(info.surname, buildSurnameLookup(vocab)) : toMaleSurname(info.surname, buildSurnameLookup(vocab))) || '',
     birthId: matchedBirth ? String(matchedBirth.id) : null,
     matchStatus: matchedBirth ? 'auto' : 'unlinked',
+    edgeProvenance,
     candidatesCount,
     year: matchedBirth?.year || null,
     birthDate: matchedBirth?.birth_date || '',
@@ -7598,6 +7635,12 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         village: row.village || '',
         candidatesCount: 0,
         confirmedRelation: true,
+        edgeProvenance: {
+          level: 'verified',
+          code: '✓',
+          label: 'Підтверджено вручну',
+          detail: 'Зв’язок підтверджено дослідником та схвалено модератором.'
+        },
         relationStatus: relationStatus || 'biological',
         inferredSource: 'confirmed',
         inferredSourceLabel: relationStatus === 'adoptive' ? 'прийомні' : (relationStatus === 'out_of_wedlock' ? 'поза шлюбом' : 'підтверджено'),
@@ -8349,6 +8392,74 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         : 0;
       const depthUp = Math.max(measureAncestorDepth(ancestors.father), measureAncestorDepth(ancestors.mother), spMaxDepth);
       const depthDown = measureDescendantDepth(cleanDesc);
+
+      // Походження зв'язків (edgeProvenance) для подружжя та нащадків (v23.3)
+      for (const sp of spouses) {
+        if (sp.confirmedRelation) {
+          sp.edgeProvenance = {
+            level: 'verified',
+            code: '✓',
+            label: 'Підтверджено вручну',
+            detail: `Подружній зв’язок підтверджено модератором${sp.eventYear ? ` (${sp.eventYear} р.)` : ''}.`
+          };
+        } else if (sp.marriageId) {
+          sp.edgeProvenance = {
+            level: 'metric',
+            code: 'М',
+            label: 'З метрики шлюбу',
+            detail: `Прямий запис у книзі шлюбів #${sp.marriageId}${sp.marriageDate ? ` (${sp.marriageDate})` : (sp.marriageYear ? ` (${sp.marriageYear} р.)` : '')}.`
+          };
+        } else if (sp.relationStatus === 'marriage_not_found') {
+          sp.edgeProvenance = {
+            level: 'inferred',
+            code: '?',
+            label: 'Виведено за дітьми',
+            detail: 'Окремого запису про шлюб у базі немає — партнера визначено за записами народжень спільних дітей із перевіркою дідів.'
+          };
+        } else {
+          sp.edgeProvenance = {
+            level: 'auto',
+            code: '~',
+            label: 'Автозбіг',
+            detail: 'Подружній зв’язок визначено алгоритмічно за збігом імен та дат.'
+          };
+        }
+      }
+      const markDescProv = (nodes) => {
+        for (const d of (nodes || [])) {
+          if (d.confirmedRelation) {
+            d.edgeProvenance = {
+              level: 'verified',
+              code: '✓',
+              label: 'Підтверджено вручну',
+              detail: 'Батьківство підтверджено дослідником та схвалено модератором.'
+            };
+          } else if (d.spouseObj && d.spouseObj.marriageId) {
+            d.edgeProvenance = {
+              level: 'metric',
+              code: 'М',
+              label: 'З метрики народження',
+              detail: 'У записі народження дитини збігаються імена обох батьків та дівоче прізвище матері.'
+            };
+          } else if (spouses.some(s => s.marriageId)) {
+            d.edgeProvenance = {
+              level: 'metric',
+              code: 'М',
+              label: 'З метрики народження',
+              detail: 'У записі народження дитини збігаються обидва батьки з підтвердженої шлюбної пари.'
+            };
+          } else {
+            d.edgeProvenance = {
+              level: 'auto',
+              code: '~',
+              label: 'Автозбіг за батьками',
+              detail: 'Дитину підтягнуто за збігом імен батьків і дідів у таблиці народжень — варто звірити номер будинку на скані.'
+            };
+          }
+          if (d.children && d.children.length) markDescProv(d.children);
+        }
+      };
+      markDescProv(cleanDesc);
 
       return jsonResp({
         root: {
