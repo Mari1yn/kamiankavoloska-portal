@@ -1279,6 +1279,26 @@
                 `).join('')}
               </div>
             </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-borderwarm/70">
+              <div class="flex flex-wrap items-center gap-2">
+                <select id="s-gender" class="px-2.5 py-1.5 rounded-xl border border-borderwarm bg-white text-xs font-semibold text-ink">
+                  <option value="" ${!sp.gender ? 'selected' : ''}>${state.lang === 'pl' ? 'Płeć: wszystkie' : (state.lang === 'en' ? 'Gender: all' : 'Стать: усі')}</option>
+                  <option value="M" ${sp.gender === 'M' ? 'selected' : ''}>${state.lang === 'pl' ? 'Mężczyźni' : (state.lang === 'en' ? 'Male' : 'Чоловіки')}</option>
+                  <option value="F" ${sp.gender === 'F' ? 'selected' : ''}>${state.lang === 'pl' ? 'Kobiety' : (state.lang === 'en' ? 'Female' : 'Жінки')}</option>
+                </select>
+                <select id="s-sort" class="px-2.5 py-1.5 rounded-xl border border-borderwarm bg-white text-xs font-semibold text-ink">
+                  <option value="name" ${(!sp.sort || sp.sort === 'name') ? 'selected' : ''}>${state.lang === 'pl' ? 'Sortuj: A–Z' : (state.lang === 'en' ? 'Sort: A–Z' : 'Сортування: за алфавітом')}</option>
+                  <option value="events_desc" ${sp.sort === 'events_desc' ? 'selected' : ''}>${state.lang === 'pl' ? 'Najpierw z wieloma zdarzeniami' : (state.lang === 'en' ? 'Most linked events first' : 'Спочатку з кількома подіями')}</option>
+                  <option value="year_asc" ${sp.sort === 'year_asc' ? 'selected' : ''}>${state.lang === 'pl' ? 'Rok ur. rosnąco' : (state.lang === 'en' ? 'Birth year ↑' : 'Рік народження ↑')}</option>
+                  <option value="year_desc" ${sp.sort === 'year_desc' ? 'selected' : ''}>${state.lang === 'pl' ? 'Rok ur. malejąco' : (state.lang === 'en' ? 'Birth year ↓' : 'Рік народження ↓')}</option>
+                </select>
+              </div>
+              <label class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-borderwarm bg-ivory/50 text-xs font-medium cursor-pointer">
+                <input id="s-multi-only" type="checkbox" ${sp.multiOnly ? 'checked' : ''} class="accent-burgundy" />
+                <span>${state.lang === 'pl' ? 'Tylko z 2+ zdarzeniami' : (state.lang === 'en' ? '2+ linked events only' : 'Лише з 2+ подіями')}</span>
+              </label>
+            </div>
           </div>
 
           <div id="results-mount" class="space-y-5">
@@ -1290,7 +1310,8 @@
 
     function bindSearchShell() {
       const allVillages = [...new Set([...(state.vocab.filters.births || []), ...(state.vocab.filters.graves || [])])].sort();
-      const trigger = (immediate = false) => {
+      const trigger = (immediate = false, resetPage = true) => {
+        if (resetPage) state.search.page = 1;
         clearTimeout(debounceTimer);
         debounceTimer = setTimeout(() => fetchAndRenderSearchResults(), immediate ? 0 : 320);
       };
@@ -1303,6 +1324,9 @@
       document.getElementById('s-tol').addEventListener('change', e => { state.search.yearTol = e.target.value; trigger(true); });
       document.getElementById('s-ymode').addEventListener('change', e => { state.search.yearMode = e.target.value; trigger(true); });
       document.getElementById('s-q').addEventListener('input', e => { state.search.q = e.target.value; trigger(false); });
+      document.getElementById('s-gender')?.addEventListener('change', e => { state.search.gender = e.target.value; trigger(true); });
+      document.getElementById('s-sort')?.addEventListener('change', e => { state.search.sort = e.target.value; trigger(true); });
+      document.getElementById('s-multi-only')?.addEventListener('change', e => { state.search.multiOnly = e.target.checked; trigger(true); });
       document.getElementById('s-submit-btn').addEventListener('click', () => trigger(true));
       document.getElementById('goto-family-from-search').addEventListener('click', () => navigate('family'));
       const runAiSearch = async () => {
@@ -1431,7 +1455,12 @@
         yearTol: sp.yearTol || '5',
         yearMode: sp.yearMode || 'birth',
         mode: sp.mode || 'variants',
-        scope: sp.scope || 'person'
+        scope: sp.scope || 'person',
+        gender: sp.gender || '',
+        sort: sp.sort || 'name',
+        multiOnly: sp.multiOnly ? '1' : '',
+        page: String(sp.page || 1),
+        pageSize: '50'
       });
 
       try {
@@ -1477,44 +1506,66 @@
             }
           </div>
 
-          ${sp.scope !== 'fulltext' ? `
-          <section class="bg-white rounded-2xl border border-borderwarm p-5 shadow-sm">
-            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
-              <h2 class="text-sm font-bold uppercase tracking-wider text-burgundy flex items-center gap-1.5">
-                <i data-lucide="users" class="w-4 h-4"></i>
-                ${sPeopleHdr} (${fmtNum(c.people ?? people.length)}${(c.people ?? 0) > people.length ? `, ${sShown} ${people.length}` : ''})
-              </h2>
-              <span class="text-[11px] text-muted">${esc(sLang === 'pl' ? 'Kliknij osobę, aby otworzyć jej kartę, drzewo i chronologię' : (sLang === 'en' ? 'Click a person to open their card, tree & timeline' : 'Натисніть на особу, щоб відкрити її картку, дерево й хронологію'))}</span>
-            </div>
-            <div class="divide-y divide-borderwarm/70">
-              ${people.map(p => {
-                const bPart = p.birth_date || (p.birth_year ? `${p.is_birth_approx ? '~' : ''}${p.birth_year}` : '');
-                const dPart = p.death_date || (p.death_year ? String(p.death_year) : '');
-                const lifeStr = (bPart || dPart) ? `${bPart || '?'} — ${dPart || '?'}` : '';
-                const maiden = (p.maiden_surname && p.maiden_surname.toLowerCase() !== (p.surname || '').toLowerCase())
-                  ? ` <span class="text-xs font-normal text-muted">(${sLang === 'pl' ? 'z d.' : (sLang === 'en' ? 'née' : 'дів.')} ${esc(sS(p.maiden_surname))})</span>` : '';
-                const hasParents = !!(p.father_name || p.mother_name);
-                return `
-                  <button type="button" data-open-canonical-person="${esc(p.id)}" class="open-canonical-person-btn w-full text-left py-2.5 px-2.5 hover:bg-parchment rounded-xl flex flex-wrap items-center justify-between gap-2 transition-colors">
-                    <div class="min-w-0">
-                      <p class="text-sm font-semibold text-ink">
-                        ${esc(sN(p.name))} ${esc(sS(p.surname))}${p.patronymic ? ' ' + esc(sN(p.patronymic)) : ''}${maiden}
-                        ${lifeStr ? `<span class="text-xs font-normal text-muted"> · ${esc(lifeStr)}</span>` : ''}
-                      </p>
-                      <p class="text-xs text-muted">
-                        ${esc(sV(p.village) || '—')}${p.house ? `${sHousePref}${esc(p.house)}` : ''}${hasParents ? ` · ${sParentsLbl} ${esc(sN(p.father_name) || '—')} ${sAnd} ${esc(sN(p.mother_name) || '—')}${p.mother_maiden ? ` (${esc(sS(p.mother_maiden))})` : ''}` : ''}
-                      </p>
-                    </div>
-                    <div class="flex flex-wrap items-center gap-1.5 shrink-0">
-                      ${(p.source_types || []).map(sSrcBadge).join('')}
-                      <span class="text-[11px] font-mono text-muted">#${esc(p.id)}</span>
-                    </div>
-                  </button>
-                `;
-              }).join('') || `<p class="text-sm text-muted py-2">${esc(sLang === 'pl' ? 'Nie znaleziono osób.' : (sLang === 'en' ? 'No matching persons found.' : 'Осіб за цим запитом не знайдено.'))}</p>`}
-            </div>
-          </section>
-          ` : ''}
+          ${sp.scope !== 'fulltext' ? (() => {
+            const pTotal = Number(c.people ?? people.length);
+            const pCurPage = Number(r.page || sp.page || 1);
+            const pPgSize = Number(r.pageSize || 50);
+            const pTotalPages = Math.max(1, Math.ceil(pTotal / pPgSize));
+            const gLbl = (g) => g === 'M' ? (sLang === 'pl' ? 'M' : (sLang === 'en' ? 'M' : 'Ч')) : (g === 'F' ? (sLang === 'pl' ? 'K' : (sLang === 'en' ? 'F' : 'Ж')) : '—');
+            const pRows = people.map(p => {
+              const bPart = p.birth_date || (p.birth_year ? `${p.is_birth_approx ? '~' : ''}${p.birth_year}` : '');
+              const dPart = p.death_date || (p.death_year ? String(p.death_year) : '');
+              const lifeStr = (bPart || dPart) ? `${bPart || '?'} — ${dPart || '?'}` : '—';
+              const maiden = (p.maiden_surname && p.maiden_surname.toLowerCase() !== (p.surname || '').toLowerCase())
+                ? ` <span class="text-xs font-normal text-muted">(${sLang === 'pl' ? 'z d.' : (sLang === 'en' ? 'née' : 'дів.')} ${esc(sS(p.maiden_surname))})</span>` : '';
+              const hasParents = !!(p.father_name || p.mother_name);
+              return `
+                <tr data-open-canonical-person="${esc(p.id)}" class="open-canonical-person-btn cursor-pointer hover:bg-parchment transition-colors">
+                  <td class="px-4 py-3 font-semibold text-ink">
+                    <div>${esc(sS(p.surname))} ${esc(sN(p.name))}${p.patronymic ? ' ' + esc(sN(p.patronymic)) : ''}${maiden}</div>
+                    ${hasParents ? `<div class="text-[11px] font-normal text-muted mt-0.5">${sParentsLbl} ${esc(sN(p.father_name) || '—')} ${sAnd} ${esc(sN(p.mother_name) || '—')}${p.mother_maiden ? ` (${esc(sS(p.mother_maiden))})` : ''}</div>` : ''}
+                    <span class="block text-[10.5px] font-mono text-muted font-normal mt-0.5">ID #${esc(p.id)}</span>
+                  </td>
+                  <td class="px-3 py-3 text-xs font-semibold text-muted hidden sm:table-cell">${gLbl(p.gender)}</td>
+                  <td class="px-4 py-3 whitespace-nowrap text-xs font-medium text-ink">${esc(lifeStr)}</td>
+                  <td class="px-4 py-3 text-xs text-muted hidden md:table-cell">${esc(sV(p.village) || '—')}${p.house ? `${sHousePref}${esc(p.house)}` : ''}</td>
+                  <td class="px-4 py-3"><div class="flex flex-wrap items-center gap-1">${(p.source_types || []).map(sSrcBadge).join('') || '<span class="text-xs text-muted">—</span>'}</div></td>
+                </tr>`;
+            }).join('');
+            return `
+              <div class="space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-muted px-1">
+                  <span>${esc(sLang === 'pl' ? 'Kliknij wiersz, aby otworzyć kartę osoby (drzewo, chronologia, dokumenty)' : (sLang === 'en' ? 'Click any row to open the person card (tree, timeline, documents)' : 'Натисніть на рядок, щоб відкрити картку особи (дерево, хронологія, документи)'))}</span>
+                  <span class="font-semibold text-ink">${esc(sLang === 'pl' ? 'Strona' : (sLang === 'en' ? 'Page' : 'Сторінка'))} ${pCurPage} / ${pTotalPages}</span>
+                </div>
+                <div class="bg-white rounded-2xl border border-borderwarm shadow-sm overflow-hidden">
+                  <div class="overflow-x-auto">
+                    <table class="w-full text-sm">
+                      <thead class="bg-ivory/70 border-b border-borderwarm text-[11px] uppercase text-muted font-bold">
+                        <tr>
+                          <th class="px-4 py-3 text-left">${esc(sLang === 'pl' ? 'Osoba' : (sLang === 'en' ? 'Person' : 'Особа'))}</th>
+                          <th class="px-3 py-3 text-left hidden sm:table-cell">${esc(sLang === 'pl' ? 'Płeć' : (sLang === 'en' ? 'Sex' : 'Стать'))}</th>
+                          <th class="px-4 py-3 text-left">${esc(sLang === 'pl' ? 'Lata życia' : (sLang === 'en' ? 'Lifespan' : 'Роки життя'))}</th>
+                          <th class="px-4 py-3 text-left hidden md:table-cell">${esc(sLang === 'pl' ? 'Miejscowość' : (sLang === 'en' ? 'Village' : 'Село / буд.'))}</th>
+                          <th class="px-4 py-3 text-left">${esc(sLang === 'pl' ? 'Powiązane zdarzenia' : (sLang === 'en' ? 'Linked events' : 'Пов’язані події'))}</th>
+                        </tr>
+                      </thead>
+                      <tbody class="divide-y divide-borderwarm/70">
+                        ${pRows || `<tr><td colspan="5" class="px-4 py-10 text-center text-muted">${esc(sLang === 'pl' ? 'Nie znaleziono osób.' : (sLang === 'en' ? 'No matching persons found.' : 'Осіб за цим запитом не знайдено.'))}</td></tr>`}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+                ${pTotalPages > 1 ? `
+                  <div class="flex items-center justify-center gap-2 pt-1">
+                    <button type="button" id="s-ppl-prev" ${pCurPage <= 1 ? 'disabled' : ''} class="px-3.5 py-1.5 rounded-xl border border-borderwarm bg-white text-xs font-semibold text-ink hover:border-burgundy disabled:opacity-40">${esc(sLang === 'pl' ? '← Poprzednia' : (sLang === 'en' ? '← Prev' : '← Попередня'))}</button>
+                    <span class="text-xs font-semibold text-muted px-2">${pCurPage} / ${pTotalPages}</span>
+                    <button type="button" id="s-ppl-next" ${pCurPage >= pTotalPages ? 'disabled' : ''} class="px-3.5 py-1.5 rounded-xl border border-borderwarm bg-white text-xs font-semibold text-ink hover:border-burgundy disabled:opacity-40">${esc(sLang === 'pl' ? 'Następna →' : (sLang === 'en' ? 'Next →' : 'Наступна →'))}</button>
+                  </div>
+                ` : ''}
+              </div>
+            `;
+          })() : ''}
 
           ${showEventBlocks ? `<details open class="group bg-white/80 rounded-2xl border border-borderwarm shadow-sm overflow-hidden">
             <summary class="cursor-pointer select-none px-5 py-3.5 flex items-center justify-between gap-2 text-xs font-bold uppercase tracking-wider text-muted hover:text-ink hover:bg-parchment/60 transition-colors">
@@ -1581,6 +1632,15 @@
           </details>` : ''}
         `;
         bindResultClicks(mount);
+        document.getElementById('s-ppl-prev')?.addEventListener('click', () => {
+          const cur = Number(state.search.page || 1);
+          if (cur > 1) { state.search.page = cur - 1; fetchAndRenderSearchResults(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+        });
+        document.getElementById('s-ppl-next')?.addEventListener('click', () => {
+          const cur = Number(state.search.page || 1);
+          const maxP = Math.max(1, Math.ceil(Number(c.people ?? people.length) / Number(r.pageSize || 50)));
+          if (cur < maxP) { state.search.page = cur + 1; fetchAndRenderSearchResults(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+        });
         applyStaticI18n(mount);
       } catch (err) {
         if (mySeq !== reqSeq) return;

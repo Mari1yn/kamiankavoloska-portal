@@ -7718,8 +7718,22 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       if (rawVillages.length) gConds.push(buildInClause('cemetery', rawVillages, gBinds));
       const gWhere = gConds.length ? `WHERE ${gConds.join(' AND ')}` : '';
 
-      // --- 0) CANONICAL PERSONS ---
+      // --- 0) CANONICAL PERSONS (з пагінацією, сортуванням, статтю та фільтром 2+ подій) ---
       await ensurePersonsSchema(db);
+      const pPage = Math.max(1, parseInt(url.searchParams.get('page') || '1', 10) || 1);
+      const pPageSize = Math.min(100, Math.max(10, parseInt(url.searchParams.get('pageSize') || '50', 10) || 50));
+      const pOffset = (pPage - 1) * pPageSize;
+      const pGender = (url.searchParams.get('gender') || '').trim().toUpperCase();
+      const pMultiOnly = url.searchParams.get('multiOnly') === '1';
+      const pSort = (url.searchParams.get('sort') || 'name').trim();
+      const pOrderMap = {
+        name: 'surname COLLATE NOCASE ASC, name COLLATE NOCASE ASC, COALESCE(birth_year, 9999) ASC, id ASC',
+        year_asc: 'COALESCE(birth_year, 9999) ASC, surname COLLATE NOCASE ASC, name COLLATE NOCASE ASC, id ASC',
+        year_desc: 'COALESCE(birth_year, 0) DESC, surname COLLATE NOCASE ASC, name COLLATE NOCASE ASC, id ASC',
+        events_desc: "(SELECT COUNT(*) FROM person_sources ps WHERE ps.person_id = persons.id AND ps.status = 'approved') DESC, surname COLLATE NOCASE ASC, name COLLATE NOCASE ASC, COALESCE(birth_year, 9999) ASC"
+      };
+      const pOrderSql = pOrderMap[pSort] || pOrderMap.name;
+
       const pConds = ["status = 'active'", "merged_into_id IS NULL"];
       const pBinds = [];
       if (quickId) {
@@ -7738,13 +7752,17 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         if (parts.length) pConds.push(`(${parts.join(' OR ')})`);
       }
       if (rawVillages.length) pConds.push(buildInClause('village', rawVillages, pBinds));
+      if (pGender === 'M' || pGender === 'F') { pConds.push('gender = ?'); pBinds.push(pGender); }
       if (!Number.isNaN(yFrom)) { pConds.push('(birth_year >= ? OR (birth_year IS NULL AND death_year >= ?))'); pBinds.push(yFrom, yFrom); }
       if (!Number.isNaN(yTo)) { pConds.push('(birth_year <= ? OR (birth_year IS NULL AND death_year <= ?))'); pBinds.push(yTo, yTo); }
+      if (pMultiOnly) {
+        pConds.push("(SELECT COUNT(*) FROM person_sources ps WHERE ps.person_id = persons.id AND ps.status = 'approved') >= 2");
+      }
       const pWhere = `WHERE ${pConds.join(' AND ')}`;
 
       const [pCnt, pRes, bCnt, bRes, mRes, dRes, gRes] = await Promise.all([
         db.prepare(`SELECT COUNT(*) AS c FROM persons ${pWhere}`).bind(...pBinds).first(),
-        db.prepare(`SELECT id, name, surname, maiden_surname, patronymic, gender, village, house, birth_date, death_date, birth_year, death_year, is_birth_approx FROM persons ${pWhere} ORDER BY COALESCE(birth_year, 9999) ASC, surname COLLATE NOCASE ASC, name COLLATE NOCASE ASC LIMIT 60`).bind(...pBinds).all(),
+        db.prepare(`SELECT id, name, surname, maiden_surname, patronymic, gender, village, house, birth_date, death_date, birth_year, death_year, is_birth_approx FROM persons ${pWhere} ORDER BY ${pOrderSql} LIMIT ? OFFSET ?`).bind(...pBinds, pPageSize, pOffset).all(),
         db.prepare(`SELECT COUNT(*) AS c FROM births ${bWhere}`).bind(...bBinds).first(),
         db.prepare(`SELECT id, name, surname, birth_date, year, village, house, father_name, mother_name, mother_maiden, marriage_ids, death_ids, grave_ids FROM births ${bWhere} ORDER BY year ASC LIMIT 50`).bind(...bBinds).all(),
         db.prepare(`SELECT id, marriage_date, year, groom_name, groom_surname, groom_age, bride_name, bride_surname, bride_age, groom_village, bride_village, book FROM marriages ${mWhere} ORDER BY year ASC LIMIT 120`).bind(...mBinds).all(),
@@ -7781,6 +7799,8 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
 
       return jsonResp({
         people: peopleItems,
+        page: pPage,
+        pageSize: pPageSize,
         births: bRes.results || [],
         marriages: mItems.slice(0, 40),
         deaths: dItems.slice(0, 40),
