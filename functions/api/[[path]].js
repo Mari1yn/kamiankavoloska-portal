@@ -10026,7 +10026,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
             const ph = chunk.map(() => '?').join(',');
             psQueries.push(
               db.prepare(
-                `SELECT ps.entry_type, ps.entry_id, ps.entry_role, COALESCE(p.merged_into_person_id, ps.person_id) AS person_id
+                `SELECT ps.entry_type, ps.entry_id, ps.entry_role, COALESCE(p.merged_into_id, ps.person_id) AS person_id
                  FROM person_sources ps
                  LEFT JOIN persons p ON p.id = ps.person_id
                  WHERE ps.entry_type = ? AND ps.entry_id IN (${ph}) AND ps.status = 'approved'`
