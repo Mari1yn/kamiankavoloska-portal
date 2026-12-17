@@ -5376,6 +5376,140 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       return jsonNoCache({ parents, spouses, children, total: parents.length + spouses.length + children.length });
     }
 
+    // 0a3b3b. GET /api/person/relations/candidates?q=... (швидкий пошук карток народжень для уточнення дерева)
+    if (path === 'person/relations/candidates' && request.method === 'GET') {
+      const qRaw = String(url.searchParams.get('q') || '').trim().slice(0, 120);
+      if (!qRaw) return jsonNoCache({ items: [] });
+      const idMatch = qRaw.match(/^#?(\d+)$/);
+      if (idMatch) {
+        const row = await db.prepare(
+          'SELECT id, name, surname, birth_date, year, village, house, father_name, mother_name, mother_maiden FROM births WHERE id = ?'
+        ).bind(idMatch[1]).first();
+        return jsonNoCache({ items: row ? [row] : [] });
+      }
+      const tokens = qRaw.split(/\s+/).filter(Boolean).slice(0, 3);
+      if (!tokens.length) return jsonNoCache({ items: [] });
+      const conds = [];
+      const binds = [];
+      for (const t of tokens) {
+        const like = `%${t}%`;
+        conds.push('(surname LIKE ? OR name LIKE ? OR village LIKE ? OR father_name LIKE ? OR CAST(year AS TEXT) LIKE ?)');
+        binds.push(like, like, like, like, like);
+      }
+      const res = await db.prepare(
+        `SELECT id, name, surname, birth_date, year, village, house, father_name, mother_name, mother_maiden
+         FROM births
+         WHERE ${conds.join(' AND ')}
+         ORDER BY year ASC, id ASC
+         LIMIT 18`
+      ).bind(...binds).all();
+      return jsonNoCache({ items: res.results || [] });
+    }
+
+    // 0a3b3c. POST /api/person/relations/suggest (підтвердження або заміна зв'язку прямо з дерева на модерацію)
+    if (path === 'person/relations/suggest' && request.method === 'POST') {
+      const user = await getAuthUser(request, env, db);
+      if (user?.is_blocked) return jsonNoCache({ error: 'Ваш обліковий запис обмежено адміністратором.' }, 403);
+      await ensureRelationsTable(db);
+      const body = await request.json().catch(() => null);
+      if (!body || typeof body !== 'object') return jsonNoCache({ error: 'Некоректний запит' }, 400);
+      if (body.hp && String(body.hp).trim() !== '') return jsonNoCache({ ok: true, status: 'pending' });
+
+      const allowedTypes = new Set(['father_of', 'mother_of', 'spouse_of', 'partner_of']);
+      const allowedStatuses = new Set(['biological', 'out_of_wedlock', 'adoptive', 'married', 'divorced', 'widowed', 'unmarried_partners']);
+
+      let fromType = String(body.from_entry_type || 'birth').trim();
+      let fromId = String(body.from_entry_id || '').trim().slice(0, 120);
+      let toType = String(body.to_entry_type || 'birth').trim();
+      let toId = String(body.to_entry_id || '').trim().slice(0, 120);
+      const relType = String(body.relation_type || '').trim();
+      let relStatus = String(body.relation_status || '').trim();
+      const eventYear = String(body.event_year || '').trim().slice(0, 80);
+      const note = String(body.note || '').trim().slice(0, 600);
+
+      if (!fromId || !toId || !allowedTypes.has(relType)) {
+        return jsonNoCache({ error: 'Оберіть обидві картки та коректний тип зв’язку' }, 400);
+      }
+      if (fromType === toType && fromId === toId) {
+        return jsonNoCache({ error: 'Неможливо пов’язати картку саму з собою' }, 400);
+      }
+      if (!allowedStatuses.has(relStatus)) {
+        relStatus = (relType === 'spouse_of') ? 'married' : (relType === 'partner_of' ? 'unmarried_partners' : 'biological');
+      }
+
+      if ((relType === 'spouse_of' || relType === 'partner_of') && `${fromType}:${fromId}` > `${toType}:${toId}`) {
+        [fromType, toType] = [toType, fromType];
+        [fromId, toId] = [toId, fromId];
+      }
+
+      const loadCard = async (id) => {
+        const row = await db.prepare('SELECT id, surname, name, birth_date, year, village, house FROM births WHERE id = ?').bind(id).first();
+        if (!row) return null;
+        return {
+          id: String(row.id),
+          label: `${row.surname || ''} ${row.name || ''}`.trim() || String(row.id),
+          year: Number(row.year || 0),
+          meta: [row.birth_date || row.year || '', row.village || '', row.house ? `буд. №${row.house}` : ''].filter(Boolean).join(' · ')
+        };
+      };
+
+      const [fromCard, toCard] = await Promise.all([loadCard(fromId), loadCard(toId)]);
+      if (!fromCard || !toCard) {
+        return jsonNoCache({ error: 'Одну з обраних карток не знайдено в базі народжень' }, 404);
+      }
+
+      const warnings = [];
+      if (relType === 'father_of' || relType === 'mother_of') {
+        if (fromCard.year && toCard.year) {
+          const gap = toCard.year - fromCard.year;
+          if (gap < 12) warnings.push(`Батько/мати молодший або різниця менше 12 років (${gap} р.)`);
+          if (gap > 65) warnings.push(`Різниця віку між батьком/матір'ю та дитиною понад 65 років (${gap} р.)`);
+        }
+      }
+
+      const subName = user
+        ? String(user.name || 'Дослідник').slice(0, 120)
+        : (String(body.submitter_name || '').trim().slice(0, 120) || 'Відвідувач порталу');
+      const subEmail = user
+        ? String(user.email || '').slice(0, 160)
+        : String(body.submitter_email || '').trim().slice(0, 160);
+      const subUid = user ? user.id : null;
+      const voterKey = user ? String(user.id) : `guest:${subName}`;
+
+      const existing = await db.prepare(
+        'SELECT id, status, confirm_count, confirmed_by_users FROM person_relations WHERE from_entry_type = ? AND from_entry_id = ? AND to_entry_type = ? AND to_entry_id = ? AND relation_type = ?'
+      ).bind(fromType, fromId, toType, toId, relType).first();
+
+      if (existing) {
+        const usersSet = new Set(String(existing.confirmed_by_users || '').split(',').filter(Boolean));
+        if (!usersSet.has(voterKey)) {
+          usersSet.add(voterKey);
+          await db.prepare(
+            'UPDATE person_relations SET confirm_count = ?, confirmed_by_users = ?, relation_status = COALESCE(NULLIF(?, ""), relation_status), event_year = COALESCE(NULLIF(?, ""), event_year), note = COALESCE(NULLIF(?, ""), note) WHERE id = ?'
+          ).bind(usersSet.size, Array.from(usersSet).join(','), relStatus, eventYear, note, existing.id).run();
+        }
+        return jsonNoCache({ ok: true, id: existing.id, status: existing.status, duplicate: true });
+      }
+
+      const ins = await db.prepare(`
+        INSERT INTO person_relations (
+          from_entry_type, from_entry_id, from_label, from_meta,
+          to_entry_type, to_entry_id, to_label, to_meta,
+          relation_type, relation_status, event_year, note,
+          status, confirm_count, confirmed_by_users, warnings_json,
+          source, submitted_by_user_id, submitted_by_name, submitted_by_email
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 1, ?, ?, 'tree_ui', ?, ?, ?)
+      `).bind(
+        fromType, fromId, fromCard.label, fromCard.meta,
+        toType, toId, toCard.label, toCard.meta,
+        relType, relStatus, eventYear, note,
+        voterKey, JSON.stringify(warnings),
+        subUid, subName, subEmail
+      ).run();
+
+      return jsonNoCache({ ok: true, id: ins.meta?.last_row_id || 0, status: 'pending', warnings });
+    }
+
     // 0a3b4. GET /api/admin/relations & POST /api/admin/relations/moderate
     if (path === 'admin/relations' && request.method === 'GET') {
       const { error: _staffErr } = await requireStaff(request, env, db, 'moderator');
@@ -7779,9 +7913,9 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       for (const m of marriages.slice(0, 2)) {
         if (m.groom_surname && m.groom_name && m.bride_surname) {
           gpQueries.push(
-            db.prepare('SELECT id, name, surname, birth_date, year, village, father_name, mother_name, mother_maiden, marriage_ids FROM births WHERE surname = ? AND ff_name = ? AND fm_maiden = ? ORDER BY year ASC LIMIT 40')
+            db.prepare('SELECT id, name, surname, birth_date, year, village, father_name, mother_name, mother_maiden, ff_name, fm_name, fm_maiden, mf_name, mm_name, mm_maiden, marriage_ids FROM births WHERE surname = ? AND ff_name = ? AND fm_maiden = ? ORDER BY year ASC LIMIT 40')
               .bind(m.groom_surname, m.groom_name, m.bride_surname).all().then(r => ({ side: 'pat', rows: r.results || [] })),
-            db.prepare('SELECT id, name, surname, birth_date, year, village, father_name, mother_name, mother_maiden, marriage_ids FROM births WHERE mother_maiden = ? AND mf_name = ? AND mm_maiden = ? ORDER BY year ASC LIMIT 40')
+            db.prepare('SELECT id, name, surname, birth_date, year, village, father_name, mother_name, mother_maiden, ff_name, fm_name, fm_maiden, mf_name, mm_name, mm_maiden, marriage_ids FROM births WHERE mother_maiden = ? AND mf_name = ? AND mm_maiden = ? ORDER BY year ASC LIMIT 40')
               .bind(m.groom_surname, m.groom_name, m.bride_surname).all().then(r => ({ side: 'mat', rows: r.results || [] }))
           );
         }
@@ -7873,10 +8007,16 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
                 targetParent.isFemale = (res.side === 'mat');
                 targetParent.spouse = `${[cpFirst, cpLast].filter(Boolean).join(' ')} (шлюб не знайдено)`;
                 targetParent.spouseObj = {
-                  name: cpFirst, surname: cpLast, birthId: null, marriageId: null, marriageYear: null,
+                  name: cpFirst, surname: cpLast, birthId: null, birthDate: '', marriageId: null, marriageYear: null,
                   role: res.side === 'pat' ? 'bride' : 'groom',
                   village: gc.village || targetParent.village || '',
-                  relationStatus: 'marriage_not_found'
+                  relationStatus: 'marriage_not_found',
+                  _hints: {
+                    fatherName: res.side === 'pat' ? (gc.mf_name || '') : (gc.ff_name || ''),
+                    motherName: res.side === 'pat' ? (gc.mm_name || '') : (gc.fm_name || ''),
+                    motherMaiden: res.side === 'pat' ? (gc.mm_maiden || '') : (gc.fm_maiden || ''),
+                    childYear: gc.year || null
+                  }
                 };
               }
             }
@@ -7933,6 +8073,31 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
             children: []
           }));
         });
+      }
+
+      // Підтягуємо birthId і дату народження для партнерів дітей (рівень 1), якщо їхня картка є в базі births
+      const spNodesToResolve = gen1Nodes.filter(n => n.spouseObj && !n.spouseObj.birthId && n.spouseObj.name && n.spouseObj.surname).slice(0, 10);
+      if (spNodesToResolve.length) {
+        await Promise.all(spNodesToResolve.map(async (n) => {
+          const sp = n.spouseObj;
+          const h = sp._hints || {};
+          const estChildYr = h.childYear || (sp.marriageYear ? sp.marriageYear + 2 : (n.year ? n.year + 25 : null));
+          const res = await resolveAncestorBirth(db, vocab, {
+            name: sp.name,
+            surname: sp.surname,
+            fatherName: h.fatherName || '',
+            motherName: h.motherName || '',
+            motherMaiden: h.motherMaiden || '',
+            childYear: estChildYr,
+            village: sp.village || n.village || ''
+          });
+          if (res.birth) {
+            sp.birthId = String(res.birth.id);
+            sp.birthDate = res.birth.birth_date || (res.birth.year ? String(res.birth.year) : '');
+            sp.village = res.birth.village || sp.village;
+          }
+          delete sp._hints;
+        }));
       }
 
       const cleanDesc = gen1Nodes.map(n => ({
