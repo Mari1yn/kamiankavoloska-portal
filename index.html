@@ -2136,10 +2136,9 @@
           </div>
           <p class="ft-name">${esc(node.name || '—')} ${esc(node.surname || '')}</p>
           ${yrText ? `<p class="ft-meta">${esc(yrText)}${node.village ? ` · ${esc((state.lang && state.lang !== 'ua') ? translitCyr(node.village, state.lang, 'village') : node.village)}` : ''}</p>` : ''}
-          <div class="ft-actions">
+          <div class="ft-actions ${hasCard ? 'justify-end' : ''}">
             ${hasCard
-              ? `<span class="ft-btn ft-btn-open">Дерево ↑</span>
-                 <button type="button" ${dataAttrs} class="ft-find-person-btn ft-btn ft-btn-icon" title="${esc(tUi('Шукати всі записи цієї особи'))}"><i data-lucide="search" class="w-3 h-3"></i></button>${editBtn}`
+              ? `<button type="button" ${dataAttrs} class="ft-find-person-btn ft-btn ft-btn-icon" title="${esc(tUi('Шукати всі записи цієї особи'))}"><i data-lucide="search" class="w-3 h-3"></i></button>${editBtn}`
               : `<button type="button" ${dataAttrs} class="ft-find-person-btn ft-btn ft-btn-find"><i data-lucide="search" class="w-3 h-3"></i>${findLabel}</button>`
             }
           </div>
@@ -2197,9 +2196,6 @@
           </div>
           <p class="ft-name">${esc(node.name || '—')} ${esc(node.surname || '')}</p>
           <p class="ft-meta">${esc(node.birthDate || node.year || '?')}${node.village ? ` · ${esc((state.lang && state.lang !== 'ua') ? translitCyr(node.village, state.lang, 'village') : node.village)}` : ''}</p>
-          <div class="ft-actions">
-            <span class="ft-btn ft-btn-open">Дерево ↓</span>
-          </div>
         </div>
       `;
 
@@ -2219,12 +2215,7 @@
             </div>
             <p class="ft-name">${esc(sp.name || '—')} ${esc(sp.surname || '')}</p>
             <p class="ft-meta">${esc([sp.birthDate || (sp.marriageYear ? 'шл. ' + sp.marriageYear : ''), sp.village ? ((state.lang && state.lang !== 'ua') ? translitCyr(sp.village, state.lang, 'village') : sp.village) : ''].filter(Boolean).join(' · '))}</p>
-            <div class="ft-actions">
-              ${spNav
-                ? `<span class="ft-btn ft-btn-open">Дерево →</span>`
-                : `<button type="button" data-find-sur="${esc(sp.surname || '')}" data-find-name="${esc(sp.name || '')}" data-find-year="${esc(node.year || '')}" class="ft-find-person-btn ft-btn ft-btn-find"><i data-lucide="search" class="w-3 h-3"></i>Знайти</button>`
-              }
-            </div>
+            ${spNav ? '' : `<div class="ft-actions"><button type="button" data-find-sur="${esc(sp.surname || '')}" data-find-name="${esc(sp.name || '')}" data-find-year="${esc(node.year || '')}" class="ft-find-person-btn ft-btn ft-btn-find"><i data-lucide="search" class="w-3 h-3"></i>Знайти</button></div>`}
           </div>
         `;
         const isDashed = sp.relationStatus === 'marriage_not_found' || sp.relationStatus === 'divorced' || sp.relationStatus === 'unmarried_partners';
@@ -2784,8 +2775,7 @@
               <p class="ft-name text-sm mt-1 truncate" title="${esc((sp.name || '—') + ' ' + (sp.surname || ''))}">${esc(sp.name || '—')} ${esc(sp.surname || '')}</p>
               <p class="ft-meta truncate">${esc(sp.birthDate || sp.marriageDate || sp.marriageYear || '?')}${sp.village ? ` · ${esc((state.lang && state.lang !== 'ua') ? translitCyr(sp.village, state.lang, 'village') : sp.village)}` : ''}</p>
             </div>
-            <div class="ft-actions justify-between">
-              ${clickAttrs ? `<span class="ft-btn ft-btn-open">Перейти на картку →</span>` : '<span></span>'}
+            <div class="ft-actions justify-end">
               <span class="inline-flex items-center gap-1">
                 <button type="button" data-find-sur="${esc(sp.surname || '')}" data-find-name="${esc(sp.name || '')}" data-find-year="${esc(sp.year || (sp.marriageYear ? sp.marriageYear - 23 : ''))}" class="ft-find-person-btn ft-btn ft-btn-icon" title="Шукати всі записи"><i data-lucide="search" class="w-3 h-3"></i></button>
                 ${(sp.birthId || sp.marriageId) ? `<button type="button" class="ft-add-mem-btn ft-btn ft-btn-icon" data-mem-id="${esc(sp.birthId || sp.marriageId || '')}" data-mem-name="${esc((sp.name || '') + ' ' + (sp.surname || ''))}" data-mem-surname="${esc(sp.surname || '')}" data-mem-village="${esc(sp.village || '')}" title="${esc(tUi('Додати фото або спогад'))}"><i data-lucide="camera" class="w-3 h-3"></i></button>` : ''}
