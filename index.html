@@ -281,7 +281,6 @@
         <button type="button" data-route="home" class="nav-btn px-2.5 py-2 rounded-lg text-sm font-medium transition-colors">Головна</button>
         <button type="button" data-route="search" class="nav-btn px-2.5 py-2 rounded-lg text-sm font-medium transition-colors">Пошук</button>
         <button type="button" data-route="family" class="nav-btn px-2.5 py-2 rounded-lg text-sm font-medium transition-colors">Пошук сім'ї</button>
-        <button type="button" data-route="people" class="nav-btn px-2.5 py-2 rounded-lg text-sm font-medium transition-colors">Люди</button>
         <button type="button" data-route="births" class="nav-btn px-2.5 py-2 rounded-lg text-sm font-medium transition-colors">Народження</button>
         <button type="button" data-route="marriages" class="nav-btn px-2.5 py-2 rounded-lg text-sm font-medium transition-colors">Шлюби</button>
         <button type="button" data-route="deaths" class="nav-btn px-2.5 py-2 rounded-lg text-sm font-medium transition-colors">Смерті</button>
@@ -320,7 +319,6 @@
       <button type="button" data-route="home" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium">Головна</button>
       <button type="button" data-route="search" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium">Пошук особи</button>
       <button type="button" data-route="family" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium">Пошук сім'ї</button>
-      <button type="button" data-route="people" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium">Люди</button>
       <button type="button" data-route="births" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium">Народження</button>
       <button type="button" data-route="marriages" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium">Шлюби</button>
       <button type="button" data-route="deaths" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium">Смерті</button>
@@ -1441,12 +1439,14 @@
         if (qSummary) trackEvent('search', { page: 'search', queryText: qSummary });
         const r = await apiGet(`search?${qs.toString()}`);
         if (mySeq !== reqSeq) return;
-        const c = r.counts || { births: r.births.length, marriages: r.marriages.length, deaths: r.deaths.length, graves: r.graves.length };
+        const people = Array.isArray(r.people) ? r.people : [];
+        const c = r.counts || { people: people.length, births: r.births.length, marriages: r.marriages.length, deaths: r.deaths.length, graves: r.graves.length };
         const sLang = state.lang || 'ua';
         const sN = v => sLang === 'ua' ? (v || '') : translitCyr(v || '', sLang, 'name');
         const sS = v => sLang === 'ua' ? (v || '') : translitCyr(v || '', sLang, 'surname');
         const sV = v => sLang === 'ua' ? (v || '') : translitCyr(v || '', sLang, 'village');
         const sShown = sLang === 'pl' ? 'pokazano' : (sLang === 'en' ? 'showing' : 'показано');
+        const sPeopleHdr = sLang === 'pl' ? 'Osoby' : (sLang === 'en' ? 'People' : 'Особи');
         const sBirthsHdr = sLang === 'pl' ? 'Urodzenia' : (sLang === 'en' ? 'Births' : 'Народження');
         const sMarHdr = sLang === 'pl' ? 'Małżeństwa' : (sLang === 'en' ? 'Marriages' : 'Шлюби');
         const sDeathHdr = sLang === 'pl' ? 'Zgony' : (sLang === 'en' ? 'Deaths' : 'Смерті');
@@ -1455,71 +1455,128 @@
         const sParentsLbl = sLang === 'pl' ? 'rodzice:' : (sLang === 'en' ? 'parents:' : 'батьки:');
         const sAnd = sLang === 'pl' ? 'i' : (sLang === 'en' ? 'and' : 'і');
         const sAgeLbl = sLang === 'pl' ? 'wiek' : (sLang === 'en' ? 'age' : 'вік');
+        const sSrcBadge = (st) => {
+          if (st === 'birth') return `<span class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-sageLight text-sage">${sLang === 'pl' ? 'Ur.' : (sLang === 'en' ? 'Birth' : 'Народження')}</span>`;
+          if (st === 'marriage') return `<span class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-burgundyLight text-burgundy">${sLang === 'pl' ? 'Ślub' : (sLang === 'en' ? 'Marriage' : 'Шлюб')}</span>`;
+          if (st === 'death') return `<span class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-ivory text-ink">${sLang === 'pl' ? 'Zgon' : (sLang === 'en' ? 'Death' : 'Смерть')}</span>`;
+          if (st === 'grave') return `<span class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-ochreLight text-ochre">${sLang === 'pl' ? 'Grób' : (sLang === 'en' ? 'Grave' : 'Могила')}</span>`;
+          return '';
+        };
+        const openEventsByDefault = (sp.scope === 'fulltext' || sp.scope === 'person_or_parents' || !people.length);
+        const totalEvCount = (c.births || 0) + (c.marriages || 0) + (c.deaths || 0) + (c.graves || 0);
         mount.innerHTML = `
           ${renderExpandedBanner(r.expanded)}
-          <div class="flex flex-wrap gap-2 text-xs text-muted px-1">
-            <span>Знайдено:</span>
-            <span class="px-2 py-0.5 rounded-full bg-sageLight text-sage font-semibold">Народжень: ${fmtNum(c.births)}</span>
-            <span class="px-2 py-0.5 rounded-full bg-burgundyLight text-burgundy font-semibold">Шлюбів: ${fmtNum(c.marriages)}</span>
-            <span class="px-2 py-0.5 rounded-full bg-ivory text-ink font-semibold">Смертей: ${fmtNum(c.deaths)}</span>
-            <span class="px-2 py-0.5 rounded-full bg-ochreLight text-ochre font-semibold">Пам'ятників: ${fmtNum(c.graves)}</span>
+          <div class="flex flex-wrap items-center gap-2 text-xs text-muted px-1">
+            <span>${esc(sLang === 'pl' ? 'Znaleziono:' : (sLang === 'en' ? 'Found:' : 'Знайдено:'))}</span>
+            <span class="px-2.5 py-0.5 rounded-full bg-burgundy text-white font-semibold">${sPeopleHdr}: ${fmtNum(c.people ?? people.length)}</span>
+            <span class="px-2 py-0.5 rounded-full bg-sageLight text-sage font-semibold">${sBirthsHdr}: ${fmtNum(c.births)}</span>
+            <span class="px-2 py-0.5 rounded-full bg-burgundyLight text-burgundy font-semibold">${sMarHdr}: ${fmtNum(c.marriages)}</span>
+            <span class="px-2 py-0.5 rounded-full bg-ivory text-ink font-semibold">${sDeathHdr}: ${fmtNum(c.deaths)}</span>
+            <span class="px-2 py-0.5 rounded-full bg-ochreLight text-ochre font-semibold">${sGraveHdr}: ${fmtNum(c.graves)}</span>
           </div>
 
+          ${sp.scope !== 'fulltext' ? `
           <section class="bg-white rounded-2xl border border-borderwarm p-5 shadow-sm">
-            <h2 class="text-sm font-bold uppercase tracking-wider text-sage mb-3">${sBirthsHdr} (${fmtNum(c.births)}${c.births > r.births.length ? `, ${sShown} ${r.births.length}` : ''})</h2>
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <h2 class="text-sm font-bold uppercase tracking-wider text-burgundy flex items-center gap-1.5">
+                <i data-lucide="users" class="w-4 h-4"></i>
+                ${sPeopleHdr} (${fmtNum(c.people ?? people.length)}${(c.people ?? 0) > people.length ? `, ${sShown} ${people.length}` : ''})
+              </h2>
+              <span class="text-[11px] text-muted">${esc(sLang === 'pl' ? 'Kliknij osobę, aby otworzyć jej kartę, drzewo i chronologię' : (sLang === 'en' ? 'Click a person to open their card, tree & timeline' : 'Натисніть на особу, щоб відкрити її картку, дерево й хронологію'))}</span>
+            </div>
             <div class="divide-y divide-borderwarm/70">
-              ${r.births.map(b => `
-                <button type="button" data-open-person="${esc(b.id)}" class="open-person-btn w-full text-left py-2.5 px-2 hover:bg-parchment rounded-lg flex flex-wrap justify-between gap-2">
-                  <div>
-                    <p class="text-sm font-semibold text-ink">${esc(sN(b.name))} ${esc(sS(b.surname))} <span class="text-xs font-normal text-muted">· ${esc(b.birth_date || b.year || '?')}</span></p>
-                    <p class="text-xs text-muted">${esc(sV(b.village) || '—')}${b.house ? `${sHousePref}${esc(b.house)}` : ''} · ${sParentsLbl} ${esc(sN(b.father_name) || '—')} ${sAnd} ${esc(sN(b.mother_name) || '—')} ${b.mother_maiden ? `(${esc(sS(b.mother_maiden))})` : ''}</p>
-                  </div>
-                  <div class="flex items-center gap-1.5">
-                    ${b.marriage_ids ? '<span class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-burgundyLight text-burgundy">Шлюб</span>' : ''}
-                    ${b.death_ids ? '<span class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-ivory text-ink">Смерть</span>' : ''}
-                    ${b.grave_ids ? '<span class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-ochreLight text-ochre">Фото</span>' : ''}
-                    <span class="text-xs font-mono text-muted">#${esc(b.id)}</span>
-                  </div>
-                </button>
-              `).join('') || '<p class="text-sm text-muted">Збігів не знайдено.</p>'}
+              ${people.map(p => {
+                const bPart = p.birth_date || (p.birth_year ? `${p.is_birth_approx ? '~' : ''}${p.birth_year}` : '');
+                const dPart = p.death_date || (p.death_year ? String(p.death_year) : '');
+                const lifeStr = (bPart || dPart) ? `${bPart || '?'} — ${dPart || '?'}` : '';
+                const maiden = (p.maiden_surname && p.maiden_surname.toLowerCase() !== (p.surname || '').toLowerCase())
+                  ? ` <span class="text-xs font-normal text-muted">(${sLang === 'pl' ? 'z d.' : (sLang === 'en' ? 'née' : 'дів.')} ${esc(sS(p.maiden_surname))})</span>` : '';
+                const hasParents = !!(p.father_name || p.mother_name);
+                return `
+                  <button type="button" data-open-canonical-person="${esc(p.id)}" class="open-canonical-person-btn w-full text-left py-2.5 px-2.5 hover:bg-parchment rounded-xl flex flex-wrap items-center justify-between gap-2 transition-colors">
+                    <div class="min-w-0">
+                      <p class="text-sm font-semibold text-ink">
+                        ${esc(sN(p.name))} ${esc(sS(p.surname))}${p.patronymic ? ' ' + esc(sN(p.patronymic)) : ''}${maiden}
+                        ${lifeStr ? `<span class="text-xs font-normal text-muted"> · ${esc(lifeStr)}</span>` : ''}
+                      </p>
+                      <p class="text-xs text-muted">
+                        ${esc(sV(p.village) || '—')}${p.house ? `${sHousePref}${esc(p.house)}` : ''}${hasParents ? ` · ${sParentsLbl} ${esc(sN(p.father_name) || '—')} ${sAnd} ${esc(sN(p.mother_name) || '—')}${p.mother_maiden ? ` (${esc(sS(p.mother_maiden))})` : ''}` : ''}
+                      </p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+                      ${(p.source_types || []).map(sSrcBadge).join('')}
+                      <span class="text-[11px] font-mono text-muted">#${esc(p.id)}</span>
+                    </div>
+                  </button>
+                `;
+              }).join('') || `<p class="text-sm text-muted py-2">${esc(sLang === 'pl' ? 'Nie znaleziono osób.' : (sLang === 'en' ? 'No matching persons found.' : 'Осіб за цим запитом не знайдено.'))}</p>`}
             </div>
           </section>
+          ` : ''}
 
-          <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
-            <section class="bg-white rounded-2xl border border-borderwarm p-5 shadow-sm">
-              <h2 class="text-sm font-bold uppercase tracking-wider text-burgundy mb-3">${sMarHdr} (${fmtNum(c.marriages)})</h2>
-              <div class="divide-y divide-borderwarm/70">
-                ${r.marriages.map(m => `
-                  <button type="button" data-open-marriage="${esc(m.id)}" class="open-marriage-btn w-full text-left py-2 hover:bg-parchment rounded px-1">
-                    <p class="text-sm font-semibold">${esc(sN(m.groom_name))} ${esc(sS(m.groom_surname))} + ${esc(sN(m.bride_name))} ${esc(sS(m.bride_surname))}</p>
-                    <p class="text-xs text-muted">${esc(m.marriage_date || m.year)} · ${esc(sV(m.groom_village || m.bride_village) || '—')}${m.groom_age || m.bride_age ? ` · ${sAgeLbl} ${esc(m.groom_age || '?')}/${esc(m.bride_age || '?')}` : ''}</p>
-                  </button>
-                `).join('') || '<p class="text-sm text-muted">Немає збігів.</p>'}
+          <details ${openEventsByDefault ? 'open' : ''} class="group bg-white/80 rounded-2xl border border-borderwarm shadow-sm overflow-hidden">
+            <summary class="cursor-pointer select-none px-5 py-3.5 flex items-center justify-between gap-2 text-xs font-bold uppercase tracking-wider text-muted hover:text-ink hover:bg-parchment/60 transition-colors">
+              <span class="flex items-center gap-2">
+                <i data-lucide="file-text" class="w-4 h-4 text-sage"></i>
+                ${esc(sLang === 'pl' ? 'Zbieżności w poszczególnych zdarzeniach archiwalnych' : (sLang === 'en' ? 'Matches in individual archival events' : 'Збіги в окремих архівних подіях'))} (${fmtNum(totalEvCount)})
+              </span>
+              <span class="text-[11px] font-normal normal-case">${esc(sLang === 'pl' ? 'Rozwiń / zwiń' : (sLang === 'en' ? 'Expand / collapse' : 'Розгорнути / згорнути'))}</span>
+            </summary>
+            <div class="p-5 pt-2 space-y-4 border-t border-borderwarm/70">
+              ${r.births.length ? `
+                <div>
+                  <h3 class="text-xs font-bold uppercase tracking-wider text-sage mb-2">${sBirthsHdr} (${fmtNum(c.births)}${c.births > r.births.length ? `, ${sShown} ${r.births.length}` : ''})</h3>
+                  <div class="divide-y divide-borderwarm/70">
+                    ${r.births.map(b => `
+                      <button type="button" data-ev-type="birth" data-ev-id="${esc(b.id)}" class="open-event-btn w-full text-left py-2 px-2 hover:bg-parchment rounded-lg flex flex-wrap justify-between gap-2">
+                        <div>
+                          <p class="text-sm font-semibold text-ink">${esc(sN(b.name))} ${esc(sS(b.surname))} <span class="text-xs font-normal text-muted">· ${esc(b.birth_date || b.year || '?')}</span></p>
+                          <p class="text-xs text-muted">${esc(sV(b.village) || '—')}${b.house ? `${sHousePref}${esc(b.house)}` : ''} · ${sParentsLbl} ${esc(sN(b.father_name) || '—')} ${sAnd} ${esc(sN(b.mother_name) || '—')} ${b.mother_maiden ? `(${esc(sS(b.mother_maiden))})` : ''}</p>
+                        </div>
+                        <span class="text-xs font-mono text-muted">#${esc(b.id)}</span>
+                      </button>
+                    `).join('')}
+                  </div>
+                </div>
+              ` : ''}
+
+              <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                <div class="rounded-xl border border-borderwarm/80 p-3.5 bg-parchment/25">
+                  <h3 class="text-xs font-bold uppercase tracking-wider text-burgundy mb-2">${sMarHdr} (${fmtNum(c.marriages)})</h3>
+                  <div class="divide-y divide-borderwarm/70">
+                    ${r.marriages.map(m => `
+                      <button type="button" data-ev-type="marriage" data-ev-id="${esc(m.id)}" class="open-event-btn w-full text-left py-2 hover:bg-parchment rounded px-1">
+                        <p class="text-sm font-semibold">${esc(sN(m.groom_name))} ${esc(sS(m.groom_surname))} + ${esc(sN(m.bride_name))} ${esc(sS(m.bride_surname))}</p>
+                        <p class="text-xs text-muted">${esc(m.marriage_date || m.year)} · ${esc(sV(m.groom_village || m.bride_village) || '—')}${m.groom_age || m.bride_age ? ` · ${sAgeLbl} ${esc(m.groom_age || '?')}/${esc(m.bride_age || '?')}` : ''}</p>
+                      </button>
+                    `).join('') || '<p class="text-xs text-muted">Немає збігів.</p>'}
+                  </div>
+                </div>
+                <div class="rounded-xl border border-borderwarm/80 p-3.5 bg-parchment/25">
+                  <h3 class="text-xs font-bold uppercase tracking-wider text-ink mb-2">${sDeathHdr} (${fmtNum(c.deaths)})</h3>
+                  <div class="divide-y divide-borderwarm/70">
+                    ${r.deaths.map(d => `
+                      <button type="button" data-ev-type="death" data-ev-id="${esc(d.id)}" class="open-event-btn w-full text-left py-2 hover:bg-parchment rounded px-1">
+                        <p class="text-sm font-semibold">${esc(sN(d.name))} ${esc(sS(d.surname))}</p>
+                        <p class="text-xs text-muted">${esc(d.death_date || d.year)} · ${esc(sV(d.village) || '—')} ${d.age ? `· ${esc(d.age)}` : ''}</p>
+                      </button>
+                    `).join('') || '<p class="text-xs text-muted">Немає збігів.</p>'}
+                  </div>
+                </div>
+                <div class="rounded-xl border border-borderwarm/80 p-3.5 bg-parchment/25">
+                  <h3 class="text-xs font-bold uppercase tracking-wider text-ochre mb-2">${sGraveHdr} (${fmtNum(c.graves)})</h3>
+                  <div class="divide-y divide-borderwarm/70">
+                    ${r.graves.map(g => `
+                      <button type="button" data-ev-type="grave" data-ev-id="${esc(g.row_id)}" class="open-event-btn w-full text-left py-2 hover:bg-parchment rounded px-1">
+                        <p class="text-sm font-semibold">${esc(sS(g.surname))} ${esc(sN(g.name))} ${esc(sN(g.patronymic || ''))}</p>
+                        <p class="text-xs text-muted">${esc(sV(g.cemetery) || '—')} · ${esc(g.birth_date || '?')}–${esc(g.death_date || '?')}</p>
+                      </button>
+                    `).join('') || '<p class="text-xs text-muted">Немає збігів.</p>'}
+                  </div>
+                </div>
               </div>
-            </section>
-            <section class="bg-white rounded-2xl border border-borderwarm p-5 shadow-sm">
-              <h2 class="text-sm font-bold uppercase tracking-wider text-ink mb-3">${sDeathHdr} (${fmtNum(c.deaths)})</h2>
-              <div class="divide-y divide-borderwarm/70">
-                ${r.deaths.map(d => `
-                  <button type="button" data-open-death="${esc(d.id)}" class="open-death-btn w-full text-left py-2 hover:bg-parchment rounded px-1">
-                    <p class="text-sm font-semibold">${esc(sN(d.name))} ${esc(sS(d.surname))}</p>
-                    <p class="text-xs text-muted">${esc(d.death_date || d.year)} · ${esc(sV(d.village) || '—')} ${d.age ? `· ${esc(d.age)}` : ''}</p>
-                  </button>
-                `).join('') || '<p class="text-sm text-muted">Немає збігів.</p>'}
-              </div>
-            </section>
-            <section class="bg-white rounded-2xl border border-borderwarm p-5 shadow-sm">
-              <h2 class="text-sm font-bold uppercase tracking-wider text-ochre mb-3">${sGraveHdr} (${fmtNum(c.graves)})</h2>
-              <div class="divide-y divide-borderwarm/70">
-                ${r.graves.map(g => `
-                  <button type="button" data-open-grave="${esc(g.row_id)}" class="open-grave-btn w-full text-left py-2 hover:bg-parchment rounded px-1">
-                    <p class="text-sm font-semibold">${esc(sS(g.surname))} ${esc(sN(g.name))} ${esc(sN(g.patronymic || ''))}</p>
-                    <p class="text-xs text-muted">${esc(sV(g.cemetery) || '—')} · ${esc(g.birth_date || '?')}–${esc(g.death_date || '?')}</p>
-                  </button>
-                `).join('') || '<p class="text-sm text-muted">Немає збігів.</p>'}
-              </div>
-            </section>
-          </div>
+            </div>
+          </details>
         `;
         bindResultClicks(mount);
         applyStaticI18n(mount);
@@ -15743,8 +15800,9 @@ ${_shareCtx.url}`;
           root.innerHTML = renderFamilyShell();
           bindFamilyShell();
         } else if (state.route === 'people') {
-          root.innerHTML = renderPeopleShell();
-          bindPeopleShell();
+          state.route = 'search';
+          root.innerHTML = renderSearchShell();
+          bindSearchShell();
         } else if (['births', 'marriages', 'deaths', 'graves'].includes(state.route)) {
           root.innerHTML = renderRegistryShell(state.route);
           bindRegistryShell(state.route);
