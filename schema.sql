@@ -418,3 +418,36 @@ CREATE TABLE IF NOT EXISTS notes_translations (
   text_pl TEXT NOT NULL DEFAULT '',
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+
+-- 13. ПІДТВЕРДЖЕНІ РОДИННІ ЗВ'ЯЗКИ (ГРАФ ДЕРЕВА СЕЛА — НЕ ВИДАЛЯЄТЬСЯ ПРИ СИНХРОНІЗАЦІЇ!)
+CREATE TABLE IF NOT EXISTS person_relations (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  from_entry_type TEXT NOT NULL DEFAULT 'birth',
+  from_entry_id TEXT NOT NULL,
+  from_label TEXT NOT NULL DEFAULT '',
+  from_meta TEXT NOT NULL DEFAULT '',
+  to_entry_type TEXT NOT NULL DEFAULT 'birth',
+  to_entry_id TEXT NOT NULL,
+  to_label TEXT NOT NULL DEFAULT '',
+  to_meta TEXT NOT NULL DEFAULT '',
+  relation_type TEXT NOT NULL DEFAULT 'father_of',
+  relation_status TEXT NOT NULL DEFAULT 'biological',
+  event_year TEXT NOT NULL DEFAULT '',
+  note TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'pending',
+  confirm_count INTEGER NOT NULL DEFAULT 1,
+  confirmed_by_users TEXT NOT NULL DEFAULT '',
+  warnings_json TEXT NOT NULL DEFAULT '[]',
+  source TEXT NOT NULL DEFAULT 'gedcom',
+  submitted_by_user_id INTEGER NOT NULL DEFAULT 0,
+  submitted_by_name TEXT NOT NULL DEFAULT '',
+  submitted_by_email TEXT NOT NULL DEFAULT '',
+  reviewed_by TEXT NOT NULL DEFAULT '',
+  reviewed_at TEXT NOT NULL DEFAULT '',
+  admin_note TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE(from_entry_type, from_entry_id, to_entry_type, to_entry_id, relation_type)
+);
+CREATE INDEX IF NOT EXISTS idx_person_rel_from ON person_relations(from_entry_type, from_entry_id, status);
+CREATE INDEX IF NOT EXISTS idx_person_rel_to ON person_relations(to_entry_type, to_entry_id, status);
+CREATE INDEX IF NOT EXISTS idx_person_rel_status ON person_relations(status, id DESC);

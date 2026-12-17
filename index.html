@@ -146,8 +146,23 @@
     .ft-node:hover { border-color: #8B3A3A; box-shadow: 0 5px 14px rgba(139,58,58,0.10); }
     .ft-node-linked { border-top: 3px solid #2E6B52; }
     .ft-node-unlinked { background: #FAF8F4; border: 1px dashed #CBBFA9; }
-    .ft-node-root { width: 196px; padding: 10px 13px; background: #FDF6F6; border: 2px solid #8B3A3A; box-shadow: 0 6px 20px rgba(139,58,58,0.13); }
-    .ft-node-spouse { width: 172px; padding: 9px 11px; background: #FBF8F1; border: 1.5px solid #C59F59; }
+    .ft-couple-card { width: 204px; min-height: 114px; padding: 10px 12px; display: flex; flex-direction: column; justify-content: space-between; box-sizing: border-box; }
+    .ft-node-root { width: 204px; min-height: 114px; padding: 10px 12px; display: flex; flex-direction: column; justify-content: space-between; box-sizing: border-box; background: #FDF4F4; border: 2px solid #8B3A3A; box-shadow: 0 0 0 4px rgba(139,58,58,0.14), 0 8px 22px rgba(139,58,58,0.16); }
+    .ft-node-spouse { width: 204px; min-height: 114px; padding: 10px 12px; display: flex; flex-direction: column; justify-content: space-between; box-sizing: border-box; background: #FBF8F1; border: 2px solid #C59F59; }
+    .ft-node-clickable { cursor: pointer; }
+    .ft-node-clickable:hover { transform: translateY(-2px); border-color: #8B3A3A; box-shadow: 0 6px 16px rgba(139,58,58,0.14); }
+    .ft-couple-trees { display: flex; align-items: flex-end; justify-content: center; gap: 0; }
+    .ft-partner-col { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; }
+    .ft-spouse-link-bottom { display: flex; align-items: center; padding: 0 10px; position: relative; margin-bottom: 57px; align-self: flex-end; }
+    @keyframes ftSlideUpNav { from { opacity: 0.25; transform: translateY(-26px); } to { opacity: 1; transform: translateY(0); } }
+    @keyframes ftSlideDownNav { from { opacity: 0.25; transform: translateY(26px); } to { opacity: 1; transform: translateY(0); } }
+    @keyframes ftSlideSideNav { from { opacity: 0.45; } to { opacity: 1; } }
+    .ft-anim-up { animation: ftSlideUpNav 0.26s ease-out; }
+    .ft-anim-down { animation: ftSlideDownNav 0.26s ease-out; }
+    .ft-anim-side { animation: ftSlideSideNav 0.22s ease-out; }
+    .ft-spouse-link-bottom::before { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 2px; background: #C59F59; z-index: 0; }
+    .ft-spouse-link-bottom.is-dashed::before { background: none; border-top: 2px dashed #A36B1E; height: 0; }
+    .ft-spouse-pill-ochre { background: #FBF3E4 !important; border-color: #D8B474 !important; color: #8A5512 !important; }
     .ft-node-sm { width: 138px; padding: 6px 8px; }
     .ft-role { font-size: 9.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: #7C7365; line-height: 1.2; }
     .ft-name { font-size: 12.5px; font-weight: 700; color: #1E242B; line-height: 1.25; margin-top: 2px; word-break: break-word; }
@@ -556,13 +571,16 @@
       treeKey: '',
       treeZoom: 1,
       treeFullscreen: false,
+      treeSpouseIdx: 0,
+      treeShowDual: true,
+      treeAnimDir: '',
       auth: { user: null, googleClientId: '', checked: false },
       cardCabinet: { key: '', bookmark: null, notes: [], editingNoteId: null },
       cabinet: { tab: 'bookmarks', tagFilter: 'all', treeFilter: 'all', noteQuery: '', bookmarks: [], notes: [], reports: [], loaded: false },
       myUnreadReports: [],
       library: { items: [], counts: { all: 0 }, featured: [], loaded: false, cat: 'all', q: '', targetId: 0 },
       treeError: '',
-      admin: { key: sessionStorage.getItem('kv_admin_key') || '', tab: 'reports', libCat: 'all', libSort: 'newest', fbTopics: [], fbEditId: 0, fbImportWaiting: false, fbImportLoading: false, fbImportError: '', fbImportStats: null, fbImportPendingPosts: [], fbImportCandidates: [], fbShowManualPaste: false, status: 'all', items: [], counts: { all: 0, new: 0, in_progress: 0, fixed: 0, rejected: 0 }, msgStatus: 'all', messages: [], msgCounts: { all: 0, new: 0, replied: 0, archived: 0 }, memories: [], memCounts: { all: 0, pending: 0, approved: 0, rejected: 0 }, memStatus: 'all', analytics: { data: null, loading: false, error: '', days: 30, cfSaving: false, showCfSetup: false, showOnlineList: false }, users: [], invites: [], userCounts: { all: 0, owner: 0, admin: 0, moderator: 0, user: 0, blocked: 0, vip: 0 }, userFilter: 'all', userSearch: '', usersLoading: false, auditLog: [], auditLoading: false, loaded: false, error: '' },
+      admin: { key: sessionStorage.getItem('kv_admin_key') || '', tab: 'reports', libCat: 'all', libSort: 'newest', fbTopics: [], fbEditId: 0, fbImportWaiting: false, fbImportLoading: false, fbImportError: '', fbImportStats: null, fbImportPendingPosts: [], fbImportCandidates: [], fbShowManualPaste: false, status: 'all', items: [], counts: { all: 0, new: 0, in_progress: 0, fixed: 0, rejected: 0 }, msgStatus: 'all', messages: [], msgCounts: { all: 0, new: 0, replied: 0, archived: 0 }, memories: [], memCounts: { all: 0, pending: 0, approved: 0, rejected: 0 }, memStatus: 'all', relations: [], relCounts: { all: 0, pending: 0, approved: 0, rejected: 0 }, relStatus: 'pending', analytics: { data: null, loading: false, error: '', days: 30, cfSaving: false, showCfSetup: false, showOnlineList: false }, users: [], invites: [], userCounts: { all: 0, owner: 0, admin: 0, moderator: 0, user: 0, blocked: 0, vip: 0 }, userFilter: 'all', userSearch: '', usersLoading: false, auditLog: [], auditLoading: false, loaded: false, error: '' },
       houseTarget: { village: '', house: '' },
       houseData: null,
       houseFilter: 'all',
@@ -583,6 +601,7 @@
       noteTrCache: (() => { try { return JSON.parse(sessionStorage.getItem('kv_note_tr_cache') || '{"en":{},"pl":{}}'); } catch (_) { return { en: {}, pl: {} }; } })(),
       personKumivstvo: { key: '', loading: false, filter: 'all', items: [], totalFound: 0, counts: { godfather: 0, godmother: 0, witness: 0, total: 0 }, window: null },
       personMemories: { key: '', loading: false, items: [] },
+      personRelations: { key: '', loading: false, parents: [], spouses: [], children: [], total: 0 },
       surnameMemories: { key: '', loading: false, items: [] },
       villagesMap: { filter: 'all', baseLayer: 'sat', histLayer: 'wig1935', opacity: 0.85, showMarkers: true, selectedSlug: '' },
       surnameTarget: '', surnameData: null, surnamesCatalog: null, surnameCatalogQ: '', surnameCatalogLetter: '',
@@ -2022,12 +2041,13 @@
       const findLabel = node.candidatesCount > 0 ? `Знайти (${node.candidatesCount})` : 'Знайти';
       const dataAttrs = `data-find-sur="${esc(node.surname || '')}" data-find-name="${esc(node.name || '')}" data-find-year="${esc(node.estBirthYear || '')}"`;
 
+      const navAttrs = node.birthId ? `data-tree-nav-person="${esc(node.birthId)}" data-tree-dir="up"` : '';
       return `
-        <div class="ft-node ${cls} ${sm}">
+        <div class="ft-node ${cls} ${sm} ${node.birthId ? 'ft-node-clickable ft-tree-nav-card' : ''}" ${navAttrs} ${node.birthId ? 'title="Натисніть, щоб перейти вгору до дерева цієї особи"' : ''}>
           <div class="flex items-center justify-between gap-1">
             <span class="ft-role">${esc(node.label || '')}</span>
             <span class="flex items-center gap-1">
-              ${node.inferredSourceLabel ? `<span class="px-1.5 py-0.5 rounded text-[9px] font-semibold bg-ochreLight text-ochre" title="${node.patronymicRaw ? `По батькові на пам'ятнику: ${esc(node.patronymicRaw)}` : 'Джерело даних про батьків'}">${esc(node.inferredSourceLabel)}</span>` : ''}
+              ${node.inferredSourceLabel ? `<span class="px-1.5 py-0.5 rounded text-[9px] font-semibold ${node.confirmedRelation ? (node.relationStatus === 'out_of_wedlock' ? 'bg-ochreLight text-ochre' : 'bg-sageLight text-sage') : 'bg-ochreLight text-ochre'}" title="${node.patronymicRaw ? `По батькові на пам'ятнику: ${esc(node.patronymicRaw)}` : (node.confirmedRelation ? 'Підтверджений зв’язок (Дерево села)' : 'Джерело даних про батьків')}">${esc(node.inferredSourceLabel)}</span>` : ''}
               ${node.birthId ? `<span class="text-[9.5px] font-mono font-semibold text-sage">#${esc(node.birthId)}</span>` : ''}
             </span>
           </div>
@@ -2035,7 +2055,7 @@
           ${yrText ? `<p class="ft-meta">${esc(yrText)}${node.village ? ` · ${esc((state.lang && state.lang !== 'ua') ? translitCyr(node.village, state.lang, 'village') : node.village)}` : ''}</p>` : ''}
           <div class="ft-actions">
             ${node.birthId
-              ? `<button type="button" data-open-person="${esc(node.birthId)}" class="open-person-btn ft-btn ft-btn-open">Картка →</button>
+              ? `<span class="ft-btn ft-btn-open">Дерево ↑</span>
                  <button type="button" ${dataAttrs} class="ft-find-person-btn ft-btn ft-btn-icon" title="Шукати всі записи цієї особи"><i data-lucide="search" class="w-3 h-3"></i></button>`
               : `<button type="button" ${dataAttrs} class="ft-find-person-btn ft-btn ft-btn-find"><i data-lucide="search" class="w-3 h-3"></i>${findLabel}</button>`
             }
@@ -2066,16 +2086,19 @@
       const hasKids = node.children && node.children.length > 0;
       return `
         <div class="ft-down-wrap">
-          <div class="ft-node ft-node-linked ${sm}">
+          <div class="ft-node ft-node-linked ft-node-clickable ft-tree-nav-card ${sm}" data-tree-nav-person="${esc(node.id)}" data-tree-dir="down" title="Натисніть, щоб перейти вниз до дерева цієї особи">
             <div class="flex items-center justify-between gap-1">
               <span class="ft-role">${roleLab}</span>
-              <span class="text-[9.5px] font-mono font-semibold text-sage">#${esc(node.id)}</span>
+              <span class="inline-flex items-center gap-1">
+                ${node.confirmedRelation ? `<span class="px-1.5 py-0.5 rounded text-[9px] font-semibold ${node.relationStatus === 'out_of_wedlock' ? 'bg-ochreLight text-ochre' : 'bg-sageLight text-sage'}">${node.relationStatus === 'out_of_wedlock' ? 'поза шлюбом' : (node.relationStatus === 'adoptive' ? 'прийомні' : 'підтвердж.')}</span>` : ''}
+                <span class="text-[9.5px] font-mono font-semibold text-sage">#${esc(node.id)}</span>
+              </span>
             </div>
             <p class="ft-name">${esc(node.name || '—')} ${esc(node.surname || '')}</p>
             <p class="ft-meta">${esc(node.birthDate || node.year || '?')}${node.village ? ` · ${esc((state.lang && state.lang !== 'ua') ? translitCyr(node.village, state.lang, 'village') : node.village)}` : ''}</p>
-            ${node.spouse ? `<p class="text-[10px] text-ochre font-medium mt-1 truncate" title="${esc(node.spouse)}">💍 ${esc(node.spouse)}</p>` : ''}
+            ${node.spouse ? `<p class="text-[10px] text-ochre font-medium mt-1 truncate inline-flex items-center gap-1 max-w-full" title="${esc(node.spouse)}"><i data-lucide="heart" class="w-2.5 h-2.5 shrink-0"></i><span class="truncate">${esc(node.spouse)}</span></p>` : ''}
             <div class="ft-actions">
-              <button type="button" data-open-person="${esc(node.id)}" class="open-person-btn ft-btn ft-btn-open">Картка →</button>
+              <span class="ft-btn ft-btn-open">Дерево ↓</span>
             </div>
           </div>
           ${hasKids ? `
@@ -2110,6 +2133,64 @@
       const hasDescendants = !!(tree.descendants && tree.descendants.length);
       const r = tree.root || {};
       const spouses = r.spouses || [];
+      const activeIdx = Math.min(Math.max(0, state.treeSpouseIdx || 0), Math.max(0, spouses.length - 1));
+      const activeSpouse = spouses.length ? spouses[activeIdx] : null;
+      const showDual = Boolean(activeSpouse && state.treeShowDual !== false);
+      const spHasAncestors = Boolean(showDual && activeSpouse?.ancestors && (activeSpouse.ancestors.father || activeSpouse.ancestors.mother));
+
+      const formatSpouseBadge = (sp) => {
+        const st = sp.relationStatus || 'married';
+        const yr = sp.eventYear || (sp.marriageYear ? String(sp.marriageYear) : '');
+        if (st === 'divorced') return { icon: 'heart-off', text: yr ? `Розлучені · ${yr}` : 'Розлучені', dashed: true, ochre: true };
+        if (st === 'unmarried_partners' || sp.relationType === 'partner_of') return { icon: 'users', text: yr ? `Неодружені · ${yr}` : 'Неодружені', dashed: true, ochre: true };
+        if (st === 'widowed') return { icon: 'heart', text: yr ? `Удівство · ${yr}` : 'Удівство', dashed: false, ochre: false };
+        return { icon: 'heart', text: yr ? `Шлюб ${yr}` : 'Шлюб', dashed: false, ochre: false };
+      };
+
+      const rootIsWife = Boolean(activeSpouse && activeSpouse.role === 'groom');
+
+      const renderRootCard = () => `
+        <div class="ft-node ft-node-root">
+          <div>
+            <div class="flex items-center justify-between gap-1">
+              <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-burgundy text-white text-[9px] font-bold uppercase tracking-wider">Ви тут</span>
+              ${r.id ? `<span class="text-[10px] font-mono font-bold text-burgundy">#${esc(r.id)}</span>` : ''}
+            </div>
+            <p class="ft-name text-sm mt-1 truncate" title="${esc((r.name || '—') + ' ' + (r.surname || ''))}">${esc(r.name || '—')} ${esc(r.surname || '')}</p>
+            <p class="ft-meta truncate">${esc(r.birthDate || '?')}${r.deathDate ? ` — ${esc(r.deathDate)}` : ''}${r.village ? ` · ${esc((state.lang && state.lang !== 'ua') ? translitCyr(r.village, state.lang, 'village') : r.village)}` : ''}</p>
+          </div>
+          <div class="ft-actions">
+            <span class="text-[10px] font-semibold text-burgundy/80">${rootIsWife ? 'Дружина · поточна картка' : (activeSpouse ? 'Чоловік · поточна картка' : 'Поточна картка')}</span>
+          </div>
+        </div>
+      `;
+
+      const renderSpouseCard = (sp) => {
+        const roleTxt = sp.relationStatus === 'unmarried_partners' || sp.relationType === 'partner_of'
+          ? (sp.role === 'bride' ? 'Партнерка' : 'Партнер')
+          : (sp.relationStatus === 'divorced' ? (sp.role === 'bride' ? 'Колишня дружина' : 'Колишній чоловік') : (sp.role === 'bride' ? 'Дружина' : (sp.role === 'groom' ? 'Чоловік' : 'Подружжя')));
+        const clickAttrs = sp.birthId
+          ? `data-tree-nav-person="${esc(sp.birthId)}" data-tree-dir="side"`
+          : (sp.marriageId ? `data-tree-nav-marriage="${esc(sp.marriageId)}" data-role="${esc(sp.role || 'bride')}" data-tree-dir="side"` : '');
+        return `
+          <div class="ft-node ft-node-spouse ${clickAttrs ? 'ft-node-clickable ft-tree-nav-card' : ''}" ${clickAttrs} ${clickAttrs ? 'title="Натисніть, щоб перенести фокус на цю особу"' : ''}>
+            <div>
+              <div class="flex items-center justify-between gap-1">
+                <span class="ft-role text-ochre">${esc(roleTxt)}</span>
+                ${sp.confirmedRelation ? `<span class="px-1.5 py-0.5 rounded text-[9px] font-semibold bg-sageLight text-sage">підтвердж.</span>` : ''}
+              </div>
+              <p class="ft-name text-sm mt-1 truncate" title="${esc((sp.name || '—') + ' ' + (sp.surname || ''))}">${esc(sp.name || '—')} ${esc(sp.surname || '')}</p>
+              <p class="ft-meta truncate">${esc(sp.birthDate || sp.marriageDate || sp.marriageYear || '?')}${sp.village ? ` · ${esc((state.lang && state.lang !== 'ua') ? translitCyr(sp.village, state.lang, 'village') : sp.village)}` : ''}</p>
+            </div>
+            <div class="ft-actions justify-between">
+              ${clickAttrs ? `<span class="ft-btn ft-btn-open">Перейти на картку →</span>` : '<span></span>'}
+              <button type="button" data-find-sur="${esc(sp.surname || '')}" data-find-name="${esc(sp.name || '')}" data-find-year="${esc(sp.year || (sp.marriageYear ? sp.marriageYear - 23 : ''))}" class="ft-find-person-btn ft-btn ft-btn-icon" title="Шукати всі записи"><i data-lucide="search" class="w-3 h-3"></i></button>
+            </div>
+          </div>
+        `;
+      };
+
+      const spBadge = activeSpouse ? formatSpouseBadge(activeSpouse) : null;
 
       return `
         <div id="ft-wrapper" class="space-y-3 ${state.treeFullscreen ? 'ft-wrap-fullscreen' : ''}">
@@ -2117,13 +2198,19 @@
             <div class="flex flex-wrap items-center gap-2">
               <h3 class="font-serif text-lg font-bold text-ink flex items-center gap-2">
                 <i data-lucide="git-fork" class="w-4 h-4 text-burgundy"></i>
-                Візуальне родинне дерево
+                ${showDual ? 'Подвійне родинне дерево подружжя' : 'Візуальне родинне дерево'}
               </h3>
               <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-ivory border border-borderwarm text-muted">
                 ↑ ${tree.depthUp || 0} пок. предків · ↓ ${tree.depthDown || 0} пок. нащадків
               </span>
             </div>
-            <div class="flex items-center gap-1.5">
+            <div class="flex flex-wrap items-center gap-1.5">
+              ${spouses.length ? `
+                <button type="button" id="ft-dual-toggle-btn" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-xs font-semibold transition-colors ${showDual ? 'bg-burgundyLight border-burgundy/40 text-burgundy' : 'bg-white border-borderwarm text-muted hover:text-ink'}" title="Показати або приховати гілку предків подружжя">
+                  <i data-lucide="users" class="w-3.5 h-3.5"></i>
+                  <span>${showDual ? 'Обидві гілки' : 'Тільки ця особа'}</span>
+                </button>
+              ` : ''}
               <button type="button" id="ft-zoom-out" class="px-2.5 py-1 rounded-lg border border-borderwarm bg-white text-xs font-bold hover:border-burgundy" title="Зменшити">−</button>
               <span id="ft-zoom-label" class="text-xs font-mono text-muted w-11 text-center">${Math.round((state.treeZoom || 1) * 100)}%</span>
               <button type="button" id="ft-zoom-in" class="px-2.5 py-1 rounded-lg border border-borderwarm bg-white text-xs font-bold hover:border-burgundy" title="Збільшити">+</button>
@@ -2135,48 +2222,85 @@
             </div>
           </div>
 
+          ${spouses.length > 1 ? `
+            <div class="flex flex-wrap items-center gap-1.5 text-xs">
+              <span class="text-muted font-semibold mr-1">Парне дерево з:</span>
+              ${spouses.map((sp, idx) => {
+                const sb = formatSpouseBadge(sp);
+                return `
+                  <button type="button" data-ft-spouse-idx="${idx}" class="ft-spouse-pick-btn inline-flex items-center gap-1.5 px-3 py-1 rounded-xl border text-xs font-semibold transition-colors ${idx === activeIdx ? 'pill-active' : 'bg-white border-borderwarm text-ink hover:border-burgundy'}">
+                    <span>${esc(sp.name || '')} ${esc(sp.surname || '')}</span>
+                    <span class="opacity-80 text-[10.5px]">(${esc(sb.text)})</span>
+                  </button>
+                `;
+              }).join('')}
+            </div>
+          ` : ''}
+
           <div class="flex flex-wrap items-center gap-3 text-[11px] text-muted">
-            <span class="inline-flex items-center gap-1.5"><span class="w-3 h-2.5 rounded-sm bg-white border border-borderwarm border-t-2 border-t-sage inline-block"></span>Є картка в базі (клікабельно)</span>
-            <span class="inline-flex items-center gap-1.5"><span class="w-3 h-2.5 rounded-sm bg-parchment border border-dashed border-[#CBBFA9] inline-block"></span>Без прив'язаної картки — натисни «Знайти»</span>
-            <span class="inline-flex items-center gap-1.5"><span class="w-3 h-2.5 rounded-sm bg-[#FDF6F6] border-2 border-burgundy inline-block"></span>Поточна особа</span>
+            <span class="inline-flex items-center gap-1.5"><span class="w-3 h-2.5 rounded-sm bg-[#FDF4F4] border-2 border-burgundy inline-block"></span>Поточна картка («Ви тут»)</span>
+            <span class="inline-flex items-center gap-1.5"><span class="w-3 h-2.5 rounded-sm bg-[#FBF8F1] border border-[#C59F59] inline-block"></span>Подружжя / партнер</span>
+            <span class="inline-flex items-center gap-1.5"><span class="w-3 h-2.5 rounded-sm bg-white border border-borderwarm border-t-2 border-t-sage inline-block"></span>Є картка в базі</span>
+            <span class="inline-flex items-center gap-1.5"><span class="w-3 h-2.5 rounded-sm bg-parchment border border-dashed border-[#CBBFA9] inline-block"></span>Без прив’язки — «Знайти»</span>
           </div>
 
           <div id="ft-viewport" class="ft-viewport">
             <div id="ft-sizer" class="ft-sizer">
-              <div id="ft-canvas" class="ft-canvas" style="transform: scale(${state.treeZoom || 1});">
-              ${hasAncestors ? `
-                <div class="ft-up-parents">
-                  ${tree.ancestors.father ? `<div class="ft-up-col">${renderAncestorSubtree(tree.ancestors.father, 1)}</div>` : ''}
-                  ${tree.ancestors.mother ? `<div class="ft-up-col">${renderAncestorSubtree(tree.ancestors.mother, 1)}</div>` : ''}
-                </div>
-              ` : ''}
+              <div id="ft-canvas" class="ft-canvas ${state.treeAnimDir === 'up' ? 'ft-anim-up' : (state.treeAnimDir === 'down' ? 'ft-anim-down' : (state.treeAnimDir === 'side' ? 'ft-anim-side' : ''))}" style="transform: scale(${state.treeZoom || 1});">
+              ${showDual ? (() => {
+                const leftHasAnc = rootIsWife ? spHasAncestors : hasAncestors;
+                const leftAnc = rootIsWife ? activeSpouse.ancestors : tree.ancestors;
+                const leftCard = rootIsWife ? renderSpouseCard(activeSpouse) : renderRootCard();
+                const rightHasAnc = rootIsWife ? hasAncestors : spHasAncestors;
+                const rightAnc = rootIsWife ? tree.ancestors : activeSpouse.ancestors;
+                const rightCard = rootIsWife ? renderRootCard() : renderSpouseCard(activeSpouse);
+                return `
+                <div class="ft-couple-trees">
+                  <div class="ft-partner-col">
+                    ${leftHasAnc ? `
+                      <div class="ft-up-parents">
+                        ${leftAnc.father ? `<div class="ft-up-col">${renderAncestorSubtree(leftAnc.father, 1)}</div>` : ''}
+                        ${leftAnc.mother ? `<div class="ft-up-col">${renderAncestorSubtree(leftAnc.mother, 1)}</div>` : ''}
+                      </div>
+                    ` : ''}
+                    ${leftCard}
+                  </div>
 
-              <div class="ft-center-row">
-                <div class="ft-node ft-node-root">
-                  <div class="flex items-center justify-between gap-1">
-                    <span class="ft-role text-burgundy">Поточна особа</span>
-                    ${r.id ? `<span class="text-[10px] font-mono font-bold text-burgundy">#${esc(r.id)}</span>` : ''}
+                  <div class="ft-spouse-link-bottom ${spBadge.dashed ? 'is-dashed' : ''}">
+                    <span class="ft-spouse-pill inline-flex items-center gap-1 ${spBadge.ochre ? 'ft-spouse-pill-ochre' : ''}">
+                      <i data-lucide="${spBadge.icon}" class="w-3 h-3"></i>
+                      ${esc(spBadge.text)}
+                    </span>
                   </div>
-                  <p class="ft-name text-sm">${esc(r.name || '—')} ${esc(r.surname || '')}</p>
-                  <p class="ft-meta">${esc(r.birthDate || '?')}${r.deathDate ? ` — ${esc(r.deathDate)}` : ''}</p>
-                  ${r.village ? `<p class="ft-meta">${esc((state.lang && state.lang !== 'ua') ? translitCyr(r.village, state.lang, 'village') : r.village)}${r.house ? `, ${state.lang === 'pl' ? 'dom nr ' : (state.lang === 'en' ? 'house #' : 'буд. №')}${esc(r.house)}` : ''}</p>` : ''}
+
+                  <div class="ft-partner-col">
+                    ${rightHasAnc ? `
+                      <div class="ft-up-parents">
+                        ${rightAnc.father ? `<div class="ft-up-col">${renderAncestorSubtree(rightAnc.father, 1)}</div>` : ''}
+                        ${rightAnc.mother ? `<div class="ft-up-col">${renderAncestorSubtree(rightAnc.mother, 1)}</div>` : ''}
+                      </div>
+                    ` : ''}
+                    ${rightCard}
+                  </div>
+                </div>`;
+              })() : `
+                ${hasAncestors ? `
+                  <div class="ft-up-parents">
+                    ${tree.ancestors.father ? `<div class="ft-up-col">${renderAncestorSubtree(tree.ancestors.father, 1)}</div>` : ''}
+                    ${tree.ancestors.mother ? `<div class="ft-up-col">${renderAncestorSubtree(tree.ancestors.mother, 1)}</div>` : ''}
+                  </div>
+                ` : ''}
+                <div class="ft-center-row">
+                  ${renderRootCard()}
+                  ${spouses.map(sp => {
+                    const sb = formatSpouseBadge(sp);
+                    return `
+                      <div class="ft-spouse-link"><span class="ft-spouse-pill inline-flex items-center gap-1 ${sb.ochre ? 'ft-spouse-pill-ochre' : ''}"><i data-lucide="${sb.icon}" class="w-3 h-3"></i>${esc(sb.text)}</span></div>
+                      ${renderSpouseCard(sp)}
+                    `;
+                  }).join('')}
                 </div>
-                ${spouses.map(sp => `
-                  <div class="ft-spouse-link"><span class="ft-spouse-pill">💍 ${esc(sp.marriageYear || 'шлюб')}</span></div>
-                  <div class="ft-node ft-node-spouse">
-                    <span class="ft-role text-ochre">${sp.role === 'bride' ? 'Дружина' : 'Чоловік'}</span>
-                    <p class="ft-name">${esc(sp.name || '—')} ${esc(sp.surname || '')}</p>
-                    <p class="ft-meta">${esc(sp.marriageDate || sp.marriageYear || '')}${sp.village ? ` · ${esc((state.lang && state.lang !== 'ua') ? translitCyr(sp.village, state.lang, 'village') : sp.village)}` : ''}</p>
-                    <div class="ft-actions">
-                      ${sp.birthId
-                        ? `<button type="button" data-open-person="${esc(sp.birthId)}" class="open-person-btn ft-btn ft-btn-open">Картка →</button>`
-                        : `<button type="button" data-open-marriage="${esc(sp.marriageId)}" data-role="${esc(sp.role)}" class="open-marriage-btn ft-btn ft-btn-open">Картка →</button>`
-                      }
-                      <button type="button" data-find-sur="${esc(sp.surname || '')}" data-find-name="${esc(sp.name || '')}" data-find-year="${esc(sp.marriageYear ? sp.marriageYear - 23 : '')}" class="ft-find-person-btn ft-btn ft-btn-icon" title="Шукати всі записи"><i data-lucide="search" class="w-3 h-3"></i></button>
-                    </div>
-                  </div>
-                `).join('')}
-              </div>
+              `}
 
               ${hasDescendants ? `
                 <div class="ft-down-stem"></div>
@@ -2185,7 +2309,7 @@
                 </div>
               ` : ''}
 
-              ${(!hasAncestors && !hasDescendants && !spouses.length) ? `
+              ${(!hasAncestors && !spHasAncestors && !hasDescendants && !spouses.length) ? `
                 <p class="text-xs text-muted mt-4">Для цієї особи поки немає прив'язаних батьків або нащадків — скористайтеся пошуком, щоб знайти пов'язані записи.</p>
               ` : ''}
               </div>
@@ -2221,6 +2345,7 @@
       state.treeError = '';
       state.treeLoading = true;
       state.treeZoom = 1;
+      state.treeSpouseIdx = 0;
       const mount = document.getElementById('family-tree-mount');
       if (mount) { mount.innerHTML = renderFamilyTreeBlock(); lucide.createIcons(); }
       try {
@@ -2609,6 +2734,7 @@
             `).join('')}
           </nav>
           ${body}
+          ${(state.personTab === 'timeline' || state.personTab === 'family') ? renderPersonConfirmedRelationsBlock() : ''}
           ${state.personTab === 'timeline' ? renderPersonMissingCoverageHints() : ''}
           ${state.personTab === 'timeline' ? renderPersonKumivstvoBlock() : ''}
           ${state.personTab === 'timeline' ? renderPersonFbTopicsBlock() : ''}
@@ -3588,6 +3714,107 @@
         state.personMemories = { key, loading: false, items: [] };
       }
       if (state.route === 'person' && state.personTab === 'timeline') {
+        document.getElementById('app-root').innerHTML = renderPersonPage();
+        bindPersonEvents();
+        lucide.createIcons();
+      }
+    }
+
+
+    const REL_STATUS_META = {
+      biological: { label: 'Біологічні батьки', short: '', badge: 'bg-sageLight text-sage' },
+      out_of_wedlock: { label: 'Поза шлюбом (неодружені батьки)', short: 'Поза шлюбом', badge: 'bg-ochreLight text-ochre' },
+      adoptive: { label: 'Прийомні батьки', short: 'Прийомні', badge: 'bg-ivory text-ink' },
+      married: { label: 'Подружжя (у шлюбі)', short: 'У шлюбі', badge: 'bg-burgundyLight text-burgundy' },
+      divorced: { label: 'Колишнє подружжя (розлучені)', short: 'Розлучені', badge: 'bg-ochreLight text-ochre' },
+      widowed: { label: 'Подружжя (удівство)', short: 'Удівство', badge: 'bg-ivory text-muted' },
+      unmarried_partners: { label: 'Неодружені (спільні діти)', short: 'Неодружені (спільні діти)', badge: 'bg-ochreLight text-ochre' }
+    };
+
+    function renderPersonConfirmedRelationsBlock() {
+      const pr = state.personRelations;
+      if (!pr || pr.loading || !pr.total) return '';
+      const renderChip = (it, roleBadge) => {
+        const stInfo = REL_STATUS_META[it.relationStatus] || { short: '', badge: 'bg-ivory text-muted' };
+        const showStatusTag = stInfo.short && it.relationStatus !== 'biological';
+        return `
+          <a href="#/person/${encodeURIComponent(it.entryId)}" class="group flex flex-col gap-1 rounded-xl border border-borderwarm bg-parchment/35 hover:border-burgundy hover:bg-white p-3 transition-colors">
+            <div class="flex flex-wrap items-center justify-between gap-1.5">
+              <span class="font-semibold text-sm text-burgundy group-hover:underline">${esc(it.label)}</span>
+              <span class="inline-flex flex-wrap items-center gap-1">
+                ${roleBadge ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-white border border-borderwarm text-ink">${esc(roleBadge)}</span>` : ''}
+                ${showStatusTag ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${stInfo.badge}">${esc(stInfo.short)}</span>` : ''}
+              </span>
+            </div>
+            ${it.meta ? `<span class="text-[11.5px] text-muted">${esc(it.meta)}</span>` : ''}
+            <div class="flex flex-wrap items-center gap-2 text-[10.5px] text-muted">
+              ${it.eventYear ? `<span><strong class="text-ink/80">Роки:</strong> ${esc(it.eventYear)}</span>` : ''}
+              ${it.confirmCount >= 2 ? `<span class="text-sage font-semibold">Підтверджено ${it.confirmCount} деревами</span>` : ''}
+            </div>
+            ${it.note ? `<p class="text-[11px] text-ink/80 italic">${esc(it.note)}</p>` : ''}
+          </a>
+        `;
+      };
+      return `
+        <section class="bg-white rounded-2xl border border-sage/35 p-5 shadow-sm space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <div class="w-8 h-8 rounded-xl bg-sageLight text-sage flex items-center justify-center shrink-0">
+                <i data-lucide="git-branch" class="w-4 h-4"></i>
+              </div>
+              <div>
+                <h2 class="font-serif text-lg font-bold text-ink leading-tight">Підтверджені родинні зв’язки</h2>
+                <p class="text-[11.5px] text-muted">Зібрано з перевірених дерев GEDCOM та схвалено модератором (Дерево села)</p>
+              </div>
+            </div>
+            <span class="px-2.5 py-1 rounded-full bg-sageLight text-sage text-[11px] font-semibold">${pr.total} підтвердж.</span>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+            ${pr.parents.length ? `
+              <div class="space-y-2">
+                <h3 class="text-[11px] font-bold uppercase tracking-wider text-muted">Батьки (${pr.parents.length})</h3>
+                <div class="space-y-2">${pr.parents.map(p => renderChip(p, p.role === 'father' ? 'Батько' : 'Мати')).join('')}</div>
+              </div>
+            ` : ''}
+            ${pr.spouses.length ? `
+              <div class="space-y-2">
+                <h3 class="text-[11px] font-bold uppercase tracking-wider text-muted">Подружжя та партнери (${pr.spouses.length})</h3>
+                <div class="space-y-2">${pr.spouses.map(s => renderChip(s, '')).join('')}</div>
+              </div>
+            ` : ''}
+            ${pr.children.length ? `
+              <div class="space-y-2">
+                <h3 class="text-[11px] font-bold uppercase tracking-wider text-muted">Діти (${pr.children.length})</h3>
+                <div class="space-y-2">${pr.children.map(c => renderChip(c, 'Дитина')).join('')}</div>
+              </div>
+            ` : ''}
+          </div>
+        </section>
+      `;
+    }
+
+    async function ensurePersonRelations() {
+      const pt = state.profileTarget || {};
+      const entryType = pt.type || 'birth';
+      const entryId = String(pt.id || '').trim();
+      const key = `${entryType}:${entryId}`;
+      if (!entryId || state.personRelations.key === key) return;
+      state.personRelations = { key, loading: true, parents: [], spouses: [], children: [], total: 0 };
+      try {
+        const res = await apiGet(`person/relations?type=${encodeURIComponent(entryType)}&id=${encodeURIComponent(entryId)}`);
+        if (state.personRelations.key !== key) return;
+        state.personRelations = {
+          key, loading: false,
+          parents: res.parents || [],
+          spouses: res.spouses || [],
+          children: res.children || [],
+          total: Number(res.total || 0)
+        };
+      } catch {
+        if (state.personRelations.key !== key) return;
+        state.personRelations = { key, loading: false, parents: [], spouses: [], children: [], total: 0 };
+      }
+      if (state.route === 'person' && (state.personTab === 'timeline' || state.personTab === 'family')) {
         document.getElementById('app-root').innerHTML = renderPersonPage();
         bindPersonEvents();
         lucide.createIcons();
@@ -7418,6 +7645,7 @@ ${_shareCtx.url}`;
                 <button type="button" data-atab="library" class="admin-main-tab px-3 py-1.5 rounded-xl text-xs font-semibold border border-borderwarm ${a.tab === 'library' ? 'pill-active' : 'bg-parchment text-ink hover:border-burgundy'}">Бібліотека та новини (${state.library.counts.all || 0})</button>
                 <button type="button" data-atab="fbtopics" class="admin-main-tab inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border border-borderwarm transition-colors ${a.tab === 'fbtopics' ? 'pill-active' : 'bg-white text-ink hover:border-burgundy'}"><i data-lucide="messages-square" class="w-3.5 h-3.5"></i>Теми Facebook (${(a.fbTopics || []).length})</button>
                 <button type="button" data-atab="memories" class="admin-main-tab inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border border-borderwarm ${a.tab === 'memories' ? 'pill-active' : 'bg-parchment text-ink hover:border-burgundy'}"><i data-lucide="camera" class="w-3.5 h-3.5"></i>Спогади та фото (${a.memCounts?.pending || 0} очікують / ${a.memCounts?.all || 0})</button>
+                <button type="button" data-atab="relations" class="admin-main-tab inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border border-borderwarm ${a.tab === 'relations' ? 'pill-active' : 'bg-parchment text-ink hover:border-burgundy'}"><i data-lucide="git-branch" class="w-3.5 h-3.5"></i>Родинні зв’язки (${a.relCounts?.pending || 0} очікують / ${a.relCounts?.all || 0})</button>
                 ${fullAdmin ? `
                   <button type="button" data-atab="analytics" class="admin-main-tab inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border border-borderwarm ${a.tab === 'analytics' ? 'pill-active' : 'bg-parchment text-ink hover:border-burgundy'}"><span class="w-2 h-2 rounded-full ${a.analytics?.data?.onlineNow ? 'bg-sage animate-pulse' : 'bg-muted/40'}"></span>Аналітика${a.analytics?.data ? ` (${a.analytics.data.onlineNow} онлайн)` : ''}</button>
                   <button type="button" data-atab="users" class="admin-main-tab inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border border-borderwarm ${a.tab === 'users' ? 'pill-active' : 'bg-parchment text-ink hover:border-burgundy'}"><i data-lucide="users" class="w-3.5 h-3.5"></i>Користувачі та ролі${a.userCounts?.all ? ` (${a.userCounts.all})` : ''}</button>
@@ -7433,7 +7661,7 @@ ${_shareCtx.url}`;
             </div>
           </div>
 
-          ${a.tab === 'users' && fullAdmin ? renderAdminUsersHtml() : (a.tab === 'audit' && fullAdmin ? renderAdminAuditHtml() : (a.tab === 'memories' ? renderAdminMemoriesHtml() : (a.tab === 'fbtopics' ? renderAdminFbTopicsHtml() : (a.tab === 'analytics' && fullAdmin ? renderAdminAnalyticsHtml() : (a.tab === 'library' ? (() => {
+          ${a.tab === 'users' && fullAdmin ? renderAdminUsersHtml() : (a.tab === 'audit' && fullAdmin ? renderAdminAuditHtml() : (a.tab === 'relations' ? renderAdminRelationsHtml() : (a.tab === 'memories' ? renderAdminMemoriesHtml() : (a.tab === 'fbtopics' ? renderAdminFbTopicsHtml() : (a.tab === 'analytics' && fullAdmin ? renderAdminAnalyticsHtml() : (a.tab === 'library' ? (() => {
             const allLib = state.library.items || [];
             const catCur = a.libCat || 'all';
             const sortCur = a.libSort || 'newest';
@@ -7648,7 +7876,7 @@ ${_shareCtx.url}`;
               `;
             }).join('') : '<div class="bg-white rounded-2xl border border-borderwarm p-8 text-center text-sm text-muted">Повідомлень у цій категорії поки немає.</div>'}
           </div>
-          `))))))}
+          `)))))))}
         </div>
       `;
     }
@@ -7811,6 +8039,126 @@ ${_shareCtx.url}`;
         a.fbImportProgress = '';
         rerender();
       }
+    }
+
+
+    function renderAdminRelationsHtml() {
+      const a = state.admin;
+      const curSt = a.relStatus || 'all';
+      const all = a.relations || [];
+      const list = curSt === 'all' ? all : all.filter(r => r.status === curSt);
+      const cnt = a.relCounts || { all: all.length, pending: 0, approved: 0, rejected: 0 };
+      const relTypeLabels = {
+        father_of: 'Батько → Дитина',
+        mother_of: 'Мати → Дитина',
+        spouse_of: 'Подружжя',
+        partner_of: 'Неодружені партнери'
+      };
+      const stLabels = { pending: 'Очікує', approved: 'Схвалено', rejected: 'Відхилено' };
+      const stColors = { pending: 'bg-ochreLight text-ochre', approved: 'bg-sageLight text-sage', rejected: 'bg-ivory text-muted' };
+
+      return `
+        <div class="space-y-4">
+          <div class="flex flex-wrap items-center gap-2">
+            ${[
+              ['all', `Усі (${cnt.all || 0})`],
+              ['pending', `Очікують (${cnt.pending || 0})`],
+              ['approved', `Схвалені (${cnt.approved || 0})`],
+              ['rejected', `Відхилені (${cnt.rejected || 0})`]
+            ].map(([k, lbl]) => `
+              <button type="button" data-rel-st="${k}" class="admin-rel-st-btn px-3 py-1.5 rounded-xl text-xs font-semibold border border-borderwarm ${curSt === k ? 'pill-active' : 'bg-white text-ink hover:border-burgundy'}">${lbl}</button>
+            `).join('')}
+          </div>
+
+          ${list.length ? `
+            <div class="space-y-3">
+              ${list.map(r => {
+                const isCouple = r.relation_type === 'spouse_of' || r.relation_type === 'partner_of';
+                const statusOpts = isCouple
+                  ? [
+                      ['married', 'Подружжя (у шлюбі)'],
+                      ['divorced', 'Колишнє подружжя (розлучені)'],
+                      ['widowed', 'Подружжя (удівство)'],
+                      ['unmarried_partners', 'Неодружені (спільні діти)']
+                    ]
+                  : [
+                      ['biological', 'Біологічні батьки'],
+                      ['out_of_wedlock', 'Поза шлюбом (неодружені батьки)'],
+                      ['adoptive', 'Прийомні батьки']
+                    ];
+                const warns = Array.isArray(r.warnings) ? r.warnings : [];
+                return `
+                  <article class="bg-white rounded-2xl border ${warns.length ? 'border-ochre/60' : 'border-borderwarm'} p-4 sm:p-5 shadow-sm space-y-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                      <div class="flex flex-wrap items-center gap-2">
+                        <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold ${stColors[r.status] || 'bg-ivory text-muted'}">${stLabels[r.status] || r.status}</span>
+                        <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-burgundyLight text-burgundy">${esc(relTypeLabels[r.relation_type] || r.relation_type)}</span>
+                        ${r.confirm_count >= 2 ? `<span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-sageLight text-sage">Підтверджено ${r.confirm_count} деревами</span>` : ''}
+                      </div>
+                      <span class="text-[11px] text-muted font-mono">#${r.id} · ${esc(String(r.created_at || '').slice(0, 16))}</span>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-[1fr_auto_1fr] items-center gap-2.5 bg-parchment/45 rounded-xl border border-borderwarm/80 p-3">
+                      <div>
+                        <a href="#/person/${encodeURIComponent(r.from_entry_id)}" target="_blank" rel="noopener" class="font-semibold text-sm text-burgundy hover:underline inline-flex items-center gap-1">${esc(r.from_label)} <i data-lucide="external-link" class="w-3 h-3"></i></a>
+                        <p class="text-xs text-muted mt-0.5">${esc(r.from_meta || r.from_entry_id)}</p>
+                      </div>
+                      <div class="text-center">
+                        <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-borderwarm text-[11px] font-semibold text-ink">
+                          <i data-lucide="${isCouple ? 'heart' : 'arrow-right'}" class="w-3.5 h-3.5 text-burgundy"></i>
+                          ${esc((REL_STATUS_META[r.relation_status]?.short) || relTypeLabels[r.relation_type] || '')}
+                        </span>
+                      </div>
+                      <div class="md:text-right">
+                        <a href="#/person/${encodeURIComponent(r.to_entry_id)}" target="_blank" rel="noopener" class="font-semibold text-sm text-burgundy hover:underline inline-flex items-center gap-1">${esc(r.to_label)} <i data-lucide="external-link" class="w-3 h-3"></i></a>
+                        <p class="text-xs text-muted mt-0.5">${esc(r.to_meta || r.to_entry_id)}</p>
+                      </div>
+                    </div>
+
+                    ${warns.length ? `
+                      <div class="rounded-xl bg-ochreLight/60 border border-ochre/40 px-3 py-2 text-xs text-ochre font-medium flex items-start gap-2">
+                        <i data-lucide="alert-triangle" class="w-4 h-4 shrink-0 mt-0.5"></i>
+                        <div>${warns.map(w => esc(w)).join(' · ')}</div>
+                      </div>
+                    ` : ''}
+
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                      <div>
+                        <label class="block text-[10.5px] font-semibold text-muted mb-1">Статус зв’язку</label>
+                        <select data-rel-status="${r.id}" class="w-full px-2.5 py-1.5 rounded-xl border border-borderwarm bg-white text-xs font-medium text-ink">
+                          ${statusOpts.map(([k, l]) => `<option value="${k}" ${r.relation_status === k ? 'selected' : ''}>${l}</option>`).join('')}
+                        </select>
+                      </div>
+                      <div>
+                        <label class="block text-[10.5px] font-semibold text-muted mb-1">Роки / подія (напр. 1921 · розл. 1928)</label>
+                        <input type="text" data-rel-year="${r.id}" value="${esc(r.event_year || '')}" placeholder="Рік шлюбу / розлучення" class="w-full px-2.5 py-1.5 rounded-xl border border-borderwarm bg-white text-xs text-ink" />
+                      </div>
+                      <div>
+                        <label class="block text-[10.5px] font-semibold text-muted mb-1">Примітка (відображається в картці)</label>
+                        <input type="text" data-rel-note="${r.id}" value="${esc(r.note || '')}" placeholder="Коротка примітка..." class="w-full px-2.5 py-1.5 rounded-xl border border-borderwarm bg-white text-xs text-ink" />
+                      </div>
+                    </div>
+
+                    <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-borderwarm/70">
+                      <span class="text-xs text-muted">Надіслав: <strong class="text-ink">${esc(r.submitted_by_name || 'Дослідник')}</strong>${r.submitted_by_email ? ` (${esc(r.submitted_by_email)})` : ''}</span>
+                      <div class="flex flex-wrap items-center gap-1.5">
+                        ${r.status !== 'approved' ? `<button type="button" data-rel-act="approve" data-rel-id="${r.id}" class="admin-rel-act-btn inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-sage text-white text-xs font-semibold hover:bg-sage/90"><i data-lucide="check" class="w-3.5 h-3.5"></i>Схвалити</button>` : `<button type="button" data-rel-act="update" data-rel-id="${r.id}" class="admin-rel-act-btn inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundyHover"><i data-lucide="save" class="w-3.5 h-3.5"></i>Зберегти</button>`}
+                        ${r.status === 'approved' ? `<button type="button" data-rel-act="unpublish" data-rel-id="${r.id}" class="admin-rel-act-btn px-3 py-1.5 rounded-xl bg-ochreLight text-ochre text-xs font-semibold hover:opacity-90">Зняти</button>` : ''}
+                        ${r.status !== 'rejected' ? `<button type="button" data-rel-act="reject" data-rel-id="${r.id}" class="admin-rel-act-btn px-3 py-1.5 rounded-xl bg-ivory text-muted hover:text-burgundy text-xs font-semibold">Відхилити</button>` : ''}
+                        <button type="button" data-rel-act="delete" data-rel-id="${r.id}" class="admin-rel-act-btn p-1.5 rounded-xl border border-borderwarm text-muted hover:text-burgundy hover:border-burgundy" title="Видалити"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+                      </div>
+                    </div>
+                  </article>
+                `;
+              }).join('')}
+            </div>
+          ` : `
+            <div class="bg-white rounded-2xl border border-borderwarm p-10 text-center text-sm text-muted">
+              У цій категорії родинних зв’язків поки немає.
+            </div>
+          `}
+        </div>
+      `;
     }
 
     function renderAdminMemoriesHtml() {
@@ -8156,16 +8504,19 @@ ${_shareCtx.url}`;
       if (!isStaff()) return;
       a.error = '';
       try {
-        const [res, mRes, fbRes, memRes] = await Promise.all([
+        const [res, mRes, fbRes, memRes, relRes] = await Promise.all([
           apiGetAdmin(`reports?status=${encodeURIComponent(a.status || 'all')}`, a.key),
           apiGetAdmin(`messages?status=${encodeURIComponent(a.msgStatus || 'all')}`, a.key),
           apiGetAdmin('admin/fb-topics', a.key).catch(() => ({ items: [] })),
-          apiGetAdmin('admin/memories', a.key).catch(() => ({ items: [], counts: { all: 0, pending: 0, approved: 0, rejected: 0 } }))
+          apiGetAdmin('admin/memories', a.key).catch(() => ({ items: [], counts: { all: 0, pending: 0, approved: 0, rejected: 0 } })),
+          apiGetAdmin('admin/relations', a.key).catch(() => ({ items: [], counts: { all: 0, pending: 0, approved: 0, rejected: 0 } }))
         ]);
         a.items = res.items || [];
         a.fbTopics = fbRes?.items || [];
         a.memories = memRes?.items || [];
         a.memCounts = memRes?.counts || { all: 0, pending: 0, approved: 0, rejected: 0 };
+        a.relations = relRes?.items || [];
+        a.relCounts = relRes?.counts || { all: 0, pending: 0, approved: 0, rejected: 0 };
         a.counts = res.counts || { all: 0, new: 0, in_progress: 0, fixed: 0, rejected: 0 };
         a.messages = mRes.items || [];
         a.msgCounts = mRes.counts || { all: 0, new: 0, replied: 0, archived: 0 };
@@ -8173,11 +8524,13 @@ ${_shareCtx.url}`;
         const _pendM = Number(a.memCounts?.pending || 0);
         const _pendR = Number(a.counts?.new || 0);
         const _pendC = Number(a.msgCounts?.new || 0);
+        const _pendRel = Number(a.relCounts?.pending || 0);
         if (state.staffPending) {
-          state.staffPending.total = _pendM + _pendR + _pendC;
+          state.staffPending.total = _pendM + _pendR + _pendC + _pendRel;
           if (state.staffPending.memories) state.staffPending.memories.count = _pendM;
           if (state.staffPending.reports) state.staffPending.reports.count = _pendR;
           if (state.staffPending.messages) state.staffPending.messages.count = _pendC;
+          if (state.staffPending.relations) state.staffPending.relations.count = _pendRel;
         }
         renderAuthHeader();
         if (!state.library.loaded) { try { const lr = await apiGet('library?limit=200'); state.library.items = lr.items || []; state.library.counts = lr.counts || { all: state.library.items.length }; state.library.loaded = true; } catch (_) {} }
@@ -8215,6 +8568,31 @@ ${_shareCtx.url}`;
         bindAdminEvents(); lucide.createIcons();
       });
       document.getElementById('admin-refresh')?.addEventListener('click', () => loadAdminReports());
+
+      document.querySelectorAll('.admin-rel-st-btn').forEach(btn => btn.addEventListener('click', () => {
+        state.admin.relStatus = btn.dataset.relSt || 'all';
+        document.getElementById('app-root').innerHTML = renderAdminPage();
+        bindAdminEvents();
+        lucide.createIcons();
+      }));
+      document.querySelectorAll('.admin-rel-act-btn').forEach(btn => btn.addEventListener('click', async () => {
+        const id = Number(btn.dataset.relId);
+        const action = btn.dataset.relAct;
+        if (action === 'delete' && !confirm('Видалити цей родинний зв’язок назавжди?')) return;
+        const relation_status = document.querySelector(`[data-rel-status="${id}"]`)?.value;
+        const event_year = document.querySelector(`[data-rel-year="${id}"]`)?.value;
+        const note = document.querySelector(`[data-rel-note="${id}"]`)?.value;
+        btn.disabled = true; btn.classList.add('opacity-60');
+        try {
+          await apiPost('admin/relations/moderate', { id, action, relation_status, event_year, note }, adminHeaders());
+          showToast(action === 'approve' ? 'Зв’язок схвалено й додано до дерева села!' : (action === 'reject' ? 'Зв’язок відхилено' : (action === 'delete' ? 'Зв’язок видалено' : 'Зміни збережено')));
+          await loadAdminReports();
+        } catch (err) {
+          showToast('Помилка: ' + err.message);
+          btn.disabled = false; btn.classList.remove('opacity-60');
+        }
+      }));
+
       document.querySelectorAll('.admin-mem-st-btn').forEach(btn => btn.addEventListener('click', () => {
         state.admin.memStatus = btn.dataset.memSt || 'all';
         document.getElementById('app-root').innerHTML = renderAdminPage();
@@ -8998,9 +9376,10 @@ ${_shareCtx.url}`;
 
     function goToAdminModeration(tab) {
       closeStaffModerationModal(true);
-      const targetTab = tab || (state.staffPending?.memories?.count > 0 ? 'memories' : (state.staffPending?.reports?.count > 0 ? 'reports' : 'messages'));
+      const targetTab = tab || (state.staffPending?.memories?.count > 0 ? 'memories' : (state.staffPending?.relations?.count > 0 ? 'relations' : (state.staffPending?.reports?.count > 0 ? 'reports' : 'messages')));
       state.admin.tab = targetTab;
       if (targetTab === 'memories') state.admin.memStatus = 'pending';
+      if (targetTab === 'relations') state.admin.relStatus = 'pending';
       if (targetTab === 'reports') state.admin.status = 'new';
       navigate('admin');
     }
@@ -9020,6 +9399,15 @@ ${_shareCtx.url}`;
           badgeCls: 'bg-sageLight text-sage',
           latest: d.memories?.latest || [],
           fmt: x => `${x.label}${x.author ? ` · від ${x.author}` : ''}${x.hasPhoto ? ' (з фото)' : ''}`
+        },
+        {
+          tab: 'relations',
+          icon: 'git-branch',
+          title: 'Родинні зв’язки з GEDCOM',
+          count: d.relations?.count || 0,
+          badgeCls: 'bg-burgundyLight text-burgundy',
+          latest: d.relations?.latest || [],
+          fmt: x => `${x.label}${x.author ? ` · від ${x.author}` : ''}`
         },
         {
           tab: 'reports',
@@ -10339,6 +10727,7 @@ ${_shareCtx.url}`;
             <button type="button" data-ctab="notes" class="cab-tab-btn px-4 py-3 text-sm font-semibold ${c.tab === 'notes' ? 'tab-active' : 'text-muted hover:text-ink'}">Усі мої нотатки (${c.notes.length})</button>
             <button type="button" data-ctab="reports" class="cab-tab-btn inline-flex items-center gap-1.5 px-4 py-3 text-sm font-semibold ${c.tab === 'reports' ? 'tab-active' : 'text-muted hover:text-ink'}">Мої звернення (${(c.reports || []).length})${(state.myUnreadReports || []).length ? '<span class="w-2 h-2 rounded-full bg-sage"></span>' : ''}</button>
             <button type="button" data-ctab="profile" class="cab-tab-btn inline-flex items-center gap-1.5 px-4 py-3 text-sm font-semibold ${c.tab === 'profile' ? 'tab-active' : 'text-muted hover:text-ink'}"><i data-lucide="sliders-horizontal" class="w-3.5 h-3.5"></i>Профіль і підписки</button>
+            <button type="button" data-ctab="gedcom" class="cab-tab-btn inline-flex items-center gap-1.5 px-4 py-3 text-sm font-semibold ${c.tab === 'gedcom' ? 'tab-active' : 'text-muted hover:text-ink'}"><i data-lucide="git-merge" class="w-3.5 h-3.5"></i>Імпорт GEDCOM</button>
           </nav>
 
           ${c.tab === 'bookmarks' ? `
@@ -10394,7 +10783,7 @@ ${_shareCtx.url}`;
                 }).join('') : '<div class="sm:col-span-2 lg:col-span-3 bg-white rounded-2xl border border-borderwarm p-8 text-center text-sm text-muted">Обраних карток у цій категорії ще немає. Відкрийте будь-яку особу та оберіть статус для дерева або натисніть «★ В обране».</div>'}
               </div>
             </div>
-          ` : (c.tab === 'profile' ? '' : (c.tab === 'reports' ? `
+          ` : ((c.tab === 'profile' || c.tab === 'gedcom') ? '' : (c.tab === 'reports' ? `
             <div class="space-y-3">
               ${(c.reports || []).length ? (c.reports || []).map(r => {
                 const stLabels = { new: 'Нове', in_progress: 'У роботі', fixed: 'Виправлено', rejected: 'Розглянуто (без змін)' };
@@ -10561,6 +10950,591 @@ ${_shareCtx.url}`;
               </section>
             </div>
           ` : ''}
+          ${c.tab === 'gedcom' ? renderCabinetGedcomHtml() : ''}
+        </div>
+      `;
+    }
+
+    // ==================== v21.0: GEDCOM SMART MATCHER & TWO-WAY SYNC ====================
+    const GED_GIVEN_MAP = {
+      jan: 'Іван', john: 'Іван', iwan: 'Іван', ivan: 'Іван', joannes: 'Іван',
+      anna: 'Ганна', hanna: 'Ганна', anne: 'Ганна',
+      maria: 'Марія', mary: 'Марія', mariya: 'Марія', maryja: 'Марія',
+      katarzyna: 'Катерина', catherine: 'Катерина', kateryna: 'Катерина', katharina: 'Катерина',
+      michal: 'Михайло', michael: 'Михайло', mykhailo: 'Михайло', mychajlo: 'Михайло',
+      wasyl: 'Василь', basil: 'Василь', vasyl: 'Василь', bazyli: 'Василь',
+      piotr: 'Петро', peter: 'Петро', petro: 'Петро', petrus: 'Петро',
+      pawel: 'Павло', paul: 'Павло', pavlo: 'Павло', paulus: 'Павло',
+      jozef: 'Йосиф', joseph: 'Йосиф', yosyf: 'Йосиф', osyp: 'Осип',
+      andrzej: 'Андрій', andrew: 'Андрій', andrii: 'Андрій', andrij: 'Андрій',
+      mikolaj: 'Микола', nicholas: 'Микола', mykola: 'Микола', nicolaus: 'Микола',
+      grzegorz: 'Григорій', gregory: 'Григорій', hryhorii: 'Григорій', hryhorij: 'Григорій',
+      stefan: 'Стефан', stephen: 'Стефан', stepan: 'Степан', szczepan: 'Стефан',
+      dymitr: 'Дмитро', dmytro: 'Дмитро', demetrius: 'Дмитро',
+      teodor: 'Федір', fedor: 'Федір', fedir: 'Федір', theodore: 'Федір',
+      tomasz: 'Тома', thomas: 'Тома', toma: 'Тома',
+      antoni: 'Антон', anthony: 'Антон', anton: 'Антон',
+      aleksander: 'Олександр', alexander: 'Олександр', oleksandr: 'Олександр',
+      wlodzimierz: 'Володимир', volodymyr: 'Володимир', vladimir: 'Володимир',
+      anastazja: 'Анастасія', anastasia: 'Анастасія', anastasiya: 'Анастасія',
+      paraskewia: 'Параскева', paraskeva: 'Параскева', praskovia: 'Параскева',
+      eudokia: 'Євдокія', yevdokiya: 'Євдокія', awdotia: 'Євдокія',
+      tekla: 'Текля', thecla: 'Текля',
+      zofia: 'Софія', sophia: 'Софія', sofia: 'Софія',
+      helena: 'Олена', helen: 'Олена', olena: 'Олена',
+      julia: 'Юлія', yulia: 'Юлія', julianna: 'Юліанна',
+      ksenia: 'Ксенія', pelagia: 'Пелагія', tatiana: 'Тетяна', tetyana: 'Тетяна',
+      magdalena: 'Магдалина', rozalia: 'Розалія', agnieszka: 'Агнеса', ewa: 'Єва',
+      jakub: 'Яків', jacob: 'Яків', yakiv: 'Яків',
+      stanislaw: 'Станіслав', kazimierz: 'Казимир', franciszek: 'Франц',
+      szymon: 'Семен', semen: 'Семен', simon: 'Семен',
+      lukasz: 'Лука', luka: 'Лука', mateusz: 'Матвій', matwij: 'Матвій',
+      ilko: 'Ілько', ilia: 'Ілля', elias: 'Ілля', prokop: 'Прокіп', daniel: 'Данило', danylo: 'Данило'
+    };
+
+    function gedLatinToUkr(raw) {
+      const s = String(raw || '').trim();
+      if (!s) return '';
+      if (/[А-Яа-яІіЇїЄєҐґ]/.test(s)) return s;
+      const clean = s.toLowerCase()
+        .replace(/ł/g, 'l').replace(/ó/g, 'o').replace(/ą/g, 'a').replace(/ę/g, 'e')
+        .replace(/ś/g, 's').replace(/ć/g, 'c').replace(/ń/g, 'n').replace(/ź/g, 'z').replace(/ż/g, 'zh')
+        .normalize('NFD').replace(/[̀-ͯ]/g, '');
+      const firstTok = clean.split(/[\s-]+/)[0];
+      if (GED_GIVEN_MAP[firstTok]) return GED_GIVEN_MAP[firstTok];
+      let out = clean
+        .replace(/szcz/g, 'щ').replace(/shch/g, 'щ')
+        .replace(/cz/g, 'ч').replace(/ch/g, 'х').replace(/sz/g, 'ш').replace(/sh/g, 'ш')
+        .replace(/rz/g, 'ж').replace(/zh/g, 'ж').replace(/dz/g, 'дз').replace(/kh/g, 'х')
+        .replace(/ts/g, 'ц').replace(/ya/g, 'я').replace(/ja/g, 'я').replace(/yu/g, 'ю').replace(/ju/g, 'ю').replace(/ye/g, 'є').replace(/je/g, 'є')
+        .replace(/a/g, 'а').replace(/b/g, 'б').replace(/c/g, 'ц').replace(/d/g, 'д')
+        .replace(/e/g, 'е').replace(/f/g, 'ф').replace(/g/g, 'г').replace(/h/g, 'г')
+        .replace(/i/g, 'і').replace(/j/g, 'й').replace(/k/g, 'к').replace(/l/g, 'л')
+        .replace(/m/g, 'м').replace(/n/g, 'н').replace(/o/g, 'о').replace(/p/g, 'п')
+        .replace(/q/g, 'к').replace(/r/g, 'р').replace(/s/g, 'с').replace(/t/g, 'т')
+        .replace(/u/g, 'у').replace(/v/g, 'в').replace(/w/g, 'в').replace(/x/g, 'кс')
+        .replace(/y/g, 'и').replace(/z/g, 'з');
+      return out.charAt(0).toUpperCase() + out.slice(1);
+    }
+
+    function parseGedcomYear(dateStr) {
+      const m = String(dateStr || '').match(/(1[6-9]\d{2}|20[0-2]\d)/);
+      return m ? Number(m[1]) : 0;
+    }
+
+    function parseGedcomText(text) {
+      const lines = String(text || '').replace(/^\uFEFF/, '').split(/\r?\n/);
+      const indis = new Map();
+      const fams = new Map();
+      let curType = '', curObj = null, curSub = '';
+      for (const line of lines) {
+        const m = line.match(/^\s*(\d+)\s+(?:(@[^@]+@)\s+)?([A-Z0-9_]+)(?:\s+(.*))?$/);
+        if (!m) continue;
+        const lvl = Number(m[1]);
+        const xref = m[2] || '';
+        const tag = m[3];
+        const val = (m[4] || '').trim();
+        if (lvl === 0) {
+          curSub = '';
+          if (tag === 'INDI' && xref) {
+            curType = 'INDI';
+            curObj = { gedId: xref, nameRaw: '', surnameRaw: '', sex: '', birthDate: '', birthPlace: '', deathDate: '', deathPlace: '', hasDeath: false, famc: '', famcPedi: '', fams: [], note: '' };
+            indis.set(xref, curObj);
+          } else if (tag === 'FAM' && xref) {
+            curType = 'FAM';
+            curObj = { famId: xref, husb: '', wife: '', chil: [], hasMarr: false, marrDate: '', marrPlace: '', hasDiv: false, divDate: '', divPlace: '', famStatus: '' };
+            fams.set(xref, curObj);
+          } else {
+            curType = ''; curObj = null;
+          }
+          continue;
+        }
+        if (!curObj) continue;
+        if (curType === 'INDI') {
+          if (lvl === 1) {
+            curSub = tag;
+            if (tag === 'NAME' && !curObj.nameRaw) {
+              const sm = val.match(/\/([^/]*)\//);
+              curObj.surnameRaw = sm ? sm[1].trim() : '';
+              curObj.nameRaw = val.replace(/\/[^/]*\//g, '').trim();
+            } else if (tag === 'SEX') curObj.sex = val;
+            else if (tag === 'DEAT') curObj.hasDeath = true;
+            else if (tag === 'FAMC' && !curObj.famc) curObj.famc = val;
+            else if (tag === 'FAMS') curObj.fams.push(val);
+            else if (tag === 'NOTE') curObj.note = (curObj.note ? curObj.note + ' ' : '') + val;
+          } else if (lvl === 2) {
+            if (curSub === 'BIRT' && tag === 'DATE' && !curObj.birthDate) curObj.birthDate = val;
+            if (curSub === 'BIRT' && tag === 'PLAC' && !curObj.birthPlace) curObj.birthPlace = val;
+            if (curSub === 'DEAT' && tag === 'DATE' && !curObj.deathDate) curObj.deathDate = val;
+            if (curSub === 'DEAT' && tag === 'PLAC' && !curObj.deathPlace) curObj.deathPlace = val;
+            if (curSub === 'NOTE' && (tag === 'CONT' || tag === 'CONC')) curObj.note += (tag === 'CONT' ? ' ' : '') + val;
+            if (curSub === 'FAMC' && tag === 'PEDI') curObj.famcPedi = val.toLowerCase();
+          }
+        } else if (curType === 'FAM') {
+          if (lvl === 1) {
+            curSub = tag;
+            if (tag === 'HUSB') curObj.husb = val;
+            else if (tag === 'WIFE') curObj.wife = val;
+            else if (tag === 'CHIL') curObj.chil.push(val);
+            else if (tag === 'MARR') curObj.hasMarr = true;
+            else if (tag === 'DIV' || tag === 'DIVF') curObj.hasDiv = true;
+            else if (tag === '_STAT' || tag === 'STAT' || tag === '_MSTAT') curObj.famStatus = (curObj.famStatus ? curObj.famStatus + ' ' : '') + val;
+          } else if (lvl === 2 && curSub === 'MARR') {
+            if (tag === 'DATE' && !curObj.marrDate) curObj.marrDate = val;
+            if (tag === 'PLAC' && !curObj.marrPlace) curObj.marrPlace = val;
+          } else if (lvl === 2 && (curSub === 'DIV' || curSub === 'DIVF')) {
+            if (tag === 'DATE' && !curObj.divDate) curObj.divDate = val;
+            if (tag === 'PLAC' && !curObj.divPlace) curObj.divPlace = val;
+          }
+        }
+      }
+
+      const historical = [];
+      let skippedLiving = 0;
+      const knownKeys = new Set();
+      const normKey = s => String(s || '').trim().toLowerCase().replace(/[’'`"ʼ]/g, '').replace(/ї/g, 'і').replace(/є/g, 'е');
+
+      for (const ind of indis.values()) {
+        const bYear = parseGedcomYear(ind.birthDate);
+        const dYear = parseGedcomYear(ind.deathDate);
+        const isLiving = !ind.hasDeath && !dYear && bYear >= 1940;
+        if (isLiving) { skippedLiving++; continue; }
+        const surUkr = gedLatinToUkr(ind.surnameRaw);
+        const namUkr = gedLatinToUkr(ind.nameRaw.split(/\s+/)[0] || '');
+        if (!surUkr || !namUkr) continue;
+
+        let fatherName = '', motherName = '', motherMaiden = '';
+        if (ind.famc && fams.has(ind.famc)) {
+          const fm = fams.get(ind.famc);
+          if (fm.husb && indis.has(fm.husb)) fatherName = gedLatinToUkr(indis.get(fm.husb).nameRaw.split(/\s+/)[0] || '');
+          if (fm.wife && indis.has(fm.wife)) {
+            const mo = indis.get(fm.wife);
+            motherName = gedLatinToUkr(mo.nameRaw.split(/\s+/)[0] || '');
+            motherMaiden = gedLatinToUkr(mo.surnameRaw);
+          }
+        }
+        let spouseName = '', marriageDate = '', marriagePlace = '';
+        if (ind.fams.length && fams.has(ind.fams[0])) {
+          const fm = fams.get(ind.fams[0]);
+          const spId = fm.husb === ind.gedId ? fm.wife : fm.husb;
+          if (spId && indis.has(spId)) {
+            const sp = indis.get(spId);
+            spouseName = `${gedLatinToUkr(sp.nameRaw)} ${gedLatinToUkr(sp.surnameRaw)}`.trim();
+          }
+          marriageDate = fm.marrDate;
+          marriagePlace = fm.marrPlace;
+        }
+        const surnameVariants = [surUkr];
+        if (/ь/i.test(surUkr)) surnameVariants.push(surUkr.replace(/ь/gi, ''));
+        if (/и/i.test(surUkr)) surnameVariants.push(surUkr.replace(/и/i, 'і'));
+
+        const place = ind.birthPlace || ind.deathPlace || '';
+        const village = gedLatinToUkr(place.split(',')[0] || '');
+        knownKeys.add(`${normKey(surUkr)}|${normKey(namUkr)}|${bYear || ''}`);
+
+        historical.push({
+          gedId: ind.gedId,
+          nameRaw: ind.nameRaw,
+          surnameRaw: ind.surnameRaw,
+          name: namUkr,
+          surname: surUkr,
+          surnameVariants: [...new Set(surnameVariants)],
+          birthDate: ind.birthDate,
+          birthYear: bYear,
+          deathDate: ind.deathDate,
+          deathYear: dYear,
+          deathPlace: ind.deathPlace,
+          place,
+          village,
+          fatherName,
+          motherName,
+          motherMaiden,
+          spouseName,
+          marriageDate,
+          marriagePlace,
+          note: String(ind.note || '').trim().slice(0, 300)
+        });
+      }
+      const pediByGedId = {};
+      for (const ind of indis.values()) { if (ind.famcPedi) pediByGedId[ind.gedId] = ind.famcPedi; }
+      return { totalIndis: indis.size, skippedLiving, historical, families: [...fams.values()], pediByGedId, knownKeys: [...knownKeys] };
+    }
+
+
+    function extractGedcomRelations(families, matches, pediByGedId = {}) {
+      const byGedId = new Map();
+      for (const m of (matches || [])) {
+        if (!m.gedId || !m.entry_id) continue;
+        const prev = byGedId.get(m.gedId);
+        if (!prev || m.score > prev.score) byGedId.set(m.gedId, m);
+      }
+      const seen = new Set();
+      const out = [];
+      const addRel = (fromM, toM, relType, relStatus, eventYear, note) => {
+        if (!fromM || !toM || fromM.entry_id === toM.entry_id) return;
+        let f = fromM, t = toM;
+        if ((relType === 'spouse_of' || relType === 'partner_of') && String(f.entry_id) > String(t.entry_id)) {
+          [f, t] = [t, f];
+        }
+        const key = `${f.entry_id}|${t.entry_id}|${relType}`;
+        if (seen.has(key)) return;
+        seen.add(key);
+        const warnings = [];
+        if ((relType === 'father_of' || relType === 'mother_of') && Number(f.year) > 1600 && Number(t.year) > 1600) {
+          const diff = Number(t.year) - Number(f.year);
+          if (diff < 14) warnings.push(`Замала різниця у віці (${diff} р.)`);
+          if (relType === 'mother_of' && diff > 55) warnings.push(`Велика різниця у віці (${diff} р.)`);
+          if (relType === 'father_of' && diff > 72) warnings.push(`Велика різниця у віці (${diff} р.)`);
+        }
+        out.push({
+          key,
+          from_entry_type: f.entry_type || 'birth',
+          from_entry_id: f.entry_id,
+          from_label: f.person_label,
+          from_meta: [f.date || f.year, f.village, f.house ? 'буд. №' + f.house : ''].filter(Boolean).join(' · '),
+          from_hash: f.hash,
+          to_entry_type: t.entry_type || 'birth',
+          to_entry_id: t.entry_id,
+          to_label: t.person_label,
+          to_meta: [t.date || t.year, t.village, t.house ? 'буд. №' + t.house : ''].filter(Boolean).join(' · '),
+          to_hash: t.hash,
+          relation_type: relType,
+          relation_status: relStatus,
+          event_year: eventYear || '',
+          note: note || '',
+          warnings
+        });
+      };
+
+      for (const fm of (families || [])) {
+        const hM = fm.husb ? byGedId.get(fm.husb) : null;
+        const wM = fm.wife ? byGedId.get(fm.wife) : null;
+        const stRaw = String(fm.famStatus || '').toLowerCase();
+        const isDivorced = Boolean(fm.hasDiv || fm.divDate || /divorc|розлу|rozw|separat/i.test(stRaw));
+        const isUnmarried = Boolean(/not\s*married|unmarried|partner|неодруж|позашлюб|цивільн|bez\s*ślub|single/i.test(stRaw));
+        const mYear = parseGedcomYear(fm.marrDate);
+        const dYear = parseGedcomYear(fm.divDate);
+        const coupleYears = [mYear ? String(mYear) : '', dYear ? `розл. ${dYear}` : (isDivorced && !dYear ? 'розлучені' : '')].filter(Boolean).join(' · ');
+
+        if (hM && wM) {
+          if (isUnmarried) {
+            addRel(hM, wM, 'partner_of', 'unmarried_partners', coupleYears, '');
+          } else if (isDivorced) {
+            addRel(hM, wM, 'spouse_of', 'divorced', coupleYears, '');
+          } else {
+            addRel(hM, wM, 'spouse_of', 'married', coupleYears, '');
+          }
+        }
+        for (const cId of (fm.chil || [])) {
+          const cM = byGedId.get(cId);
+          if (!cM) continue;
+          const pedi = String(pediByGedId[cId] || '');
+          const childStatus = /adopt/i.test(pedi) ? 'adoptive' : (isUnmarried ? 'out_of_wedlock' : 'biological');
+          if (hM) addRel(hM, cM, 'father_of', childStatus, '', '');
+          if (wM) addRel(wM, cM, 'mother_of', childStatus, '', '');
+        }
+      }
+      return out;
+    }
+
+    function renderCabinetGedcomHtml() {
+      const g = state.gedcom || (state.gedcom = {
+        fileName: '', totalIndis: 0, skippedLiving: 0, historicalCount: 0,
+        processing: false, progress: 0, subTab: 'matches',
+        matches: [], discoveries: [], reverseSuggestions: [], proposedRelations: [],
+        selectedMatchIds: {}, selectedDiscIds: {}, selectedRevIds: {}, selectedRelKeys: {},
+        appliedDone: false, contribDone: false
+      });
+      const highCnt = g.matches.filter(m => m.confidence === 'high').length;
+      const medCnt = g.matches.filter(m => m.confidence !== 'high').length;
+      const housesMap = new Map();
+      const surSet = new Set();
+      const vilSet = new Set();
+      g.matches.forEach(m => {
+        if (m.surname) surSet.add(m.surname);
+        if (m.village) {
+          vilSet.add(m.village);
+          const hk = `${m.village}|${m.house || ''}`;
+          const prev = housesMap.get(hk) || { village: m.village, house: m.house || '', count: 0 };
+          prev.count++;
+          housesMap.set(hk, prev);
+        }
+      });
+      const housesList = [...housesMap.values()].sort((a, b) => b.count - a.count);
+
+      return `
+        <div class="space-y-5">
+          <!-- Блок завантаження файлу -->
+          <section class="bg-white rounded-2xl border border-borderwarm p-5 sm:p-6 shadow-sm space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h2 class="font-serif text-xl font-bold text-ink">Імпорт дерева GEDCOM (MyHeritage, FamilySearch, Gramps)</h2>
+                <p class="text-xs text-muted mt-1 leading-relaxed">Завантажте файл <code>.ged</code> — портал автоматично знайде ваших предків серед 71 860+ записів, прив’яже їх як «У моєму дереві», знайде нових родичів і запропонує доповнити базу фактами з вашого дерева.</p>
+              </div>
+              <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sageLight text-sage text-xs font-semibold shrink-0">
+                <i data-lucide="shield-check" class="w-4 h-4"></i>Живі особи не надсилаються
+              </span>
+            </div>
+
+            <label class="block cursor-pointer rounded-2xl border-2 border-dashed border-borderwarm hover:border-burgundy bg-parchment/40 hover:bg-parchment/70 p-6 text-center transition-colors">
+              <div class="w-11 h-11 rounded-2xl bg-burgundyLight text-burgundy mx-auto flex items-center justify-center mb-2.5">
+                <i data-lucide="file-up" class="w-5 h-5"></i>
+              </div>
+              <p class="text-sm font-semibold text-ink">${g.fileName ? `Обрано файл: ${esc(g.fileName)}` : 'Натисніть, щоб обрати файл GEDCOM (.ged)'}</p>
+              <p class="text-xs text-muted mt-1">Парсинг виконується локально у вашому браузері · підтримуються кирилиця, польська та англійська латиниця</p>
+              <input id="ged-file-input" type="file" accept=".ged,.gedcom,text/plain" class="hidden" />
+            </label>
+
+            ${g.processing ? `
+              <div class="space-y-1.5">
+                <div class="flex items-center justify-between text-xs font-semibold text-burgundy">
+                  <span>Звіряю історичних предків із базою D1...</span>
+                  <span>${g.progress}%</span>
+                </div>
+                <div class="h-2 rounded-full bg-ivory overflow-hidden">
+                  <div class="h-full bg-burgundy transition-all duration-300" style="width:${g.progress}%"></div>
+                </div>
+              </div>
+            ` : ''}
+
+            ${g.totalIndis > 0 && !g.processing ? `
+              <div class="grid grid-cols-2 sm:grid-cols-5 gap-2.5 pt-1">
+                <div class="rounded-xl bg-parchment/60 border border-borderwarm p-3">
+                  <p class="text-[10.5px] uppercase text-muted font-semibold">У файлі GEDCOM</p>
+                  <p class="font-serif text-xl font-bold text-ink mt-0.5">${g.totalIndis}</p>
+                  <p class="text-[10.5px] text-muted">Приховано живих: ${g.skippedLiving}</p>
+                </div>
+                <div class="rounded-xl bg-sageLight/50 border border-sage/30 p-3">
+                  <p class="text-[10.5px] uppercase text-sage font-semibold">Точних збігів</p>
+                  <p class="font-serif text-xl font-bold text-sage mt-0.5">${highCnt}</p>
+                  <p class="text-[10.5px] text-muted">Імовірних: ${medCnt}</p>
+                </div>
+                <div class="rounded-xl bg-ochreLight/50 border border-ochre/30 p-3">
+                  <p class="text-[10.5px] uppercase text-ochre font-semibold">Нові родичі</p>
+                  <p class="font-serif text-xl font-bold text-ochre mt-0.5">${g.discoveries.length}</p>
+                  <p class="text-[10.5px] text-muted">Немає в GEDCOM</p>
+                </div>
+                <div class="rounded-xl bg-burgundyLight/50 border border-burgundy/30 p-3">
+                  <p class="text-[10.5px] uppercase text-burgundy font-semibold">Зворотній обмін</p>
+                  <p class="font-serif text-xl font-bold text-burgundy mt-0.5">${g.reverseSuggestions.length}</p>
+                  <p class="text-[10.5px] text-muted">Доповнень у базу</p>
+                </div>
+                <div class="rounded-xl bg-parchment/60 border border-borderwarm p-3">
+                  <p class="text-[10.5px] uppercase text-muted font-semibold">Присілки / роди</p>
+                  <p class="font-serif text-xl font-bold text-ink mt-0.5">${vilSet.size} / ${surSet.size}</p>
+                  <p class="text-[10.5px] text-muted">Будинків: ${housesList.filter(x => x.house).length}</p>
+                </div>
+              </div>
+            ` : ''}
+          </section>
+
+          ${g.totalIndis > 0 && !g.processing ? `
+            <div class="flex flex-wrap items-center gap-2">
+              <button type="button" data-gsub="matches" class="ged-sub-btn px-3.5 py-2 rounded-xl text-xs font-semibold border border-borderwarm ${g.subTab === 'matches' ? 'pill-active' : 'bg-white text-ink hover:border-burgundy'}">Збіги з базою (${g.matches.length})</button>
+              <button type="button" data-gsub="discoveries" class="ged-sub-btn px-3.5 py-2 rounded-xl text-xs font-semibold border border-borderwarm ${g.subTab === 'discoveries' ? 'pill-active' : 'bg-white text-ink hover:border-burgundy'}">Нові родичі (${g.discoveries.length})</button>
+              <button type="button" data-gsub="relations" class="ged-sub-btn px-3.5 py-2 rounded-xl text-xs font-semibold border border-borderwarm ${g.subTab === 'relations' ? 'pill-active' : 'bg-white text-ink hover:border-burgundy'}">Родинні зв’язки (${(g.proposedRelations || []).length})</button>
+              <button type="button" data-gsub="reverse" class="ged-sub-btn px-3.5 py-2 rounded-xl text-xs font-semibold border border-borderwarm ${g.subTab === 'reverse' ? 'pill-active' : 'bg-white text-ink hover:border-burgundy'}">Доповнити портал (${g.reverseSuggestions.length})</button>
+              <button type="button" data-gsub="houses" class="ged-sub-btn px-3.5 py-2 rounded-xl text-xs font-semibold border border-borderwarm ${g.subTab === 'houses' ? 'pill-active' : 'bg-white text-ink hover:border-burgundy'}">Присілки, будинки та підписки</button>
+            </div>
+
+            ${g.subTab === 'matches' ? `
+              <section class="bg-white rounded-2xl border border-borderwarm p-5 shadow-sm space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h3 class="font-serif text-lg font-bold text-ink">Знайдені предки в базі порталу</h3>
+                    <p class="text-xs text-muted">Точні збіги (85–100%) готові до позначки «У моєму дереві», імовірні — до «Перевірити».</p>
+                  </div>
+                  ${g.matches.length ? `
+                    <button type="button" id="ged-apply-matches-btn" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundyHover transition-colors">
+                      <i data-lucide="check-check" class="w-4 h-4"></i>Прив’язати обрані (${Object.values(g.selectedMatchIds).filter(Boolean).length})
+                    </button>
+                  ` : ''}
+                </div>
+                ${g.matches.length ? `
+                  <div class="space-y-2.5">
+                    ${g.matches.map((m, idx) => {
+                      const stVal = g.selectedMatchIds[m.entry_id] || '';
+                      return `
+                        <div class="rounded-xl border ${m.confidence === 'high' ? 'border-sage/40 bg-sageLight/15' : 'border-borderwarm bg-parchment/25'} p-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3">
+                          <div class="space-y-1 min-w-0">
+                            <div class="flex flex-wrap items-center gap-2">
+                              <span class="px-2 py-0.5 rounded-full text-[10.5px] font-bold ${m.confidence === 'high' ? 'bg-sage text-white' : 'bg-ochreLight text-ochre'}">${m.score}%</span>
+                              <a href="${m.hash}" target="_blank" rel="noopener" class="font-semibold text-sm text-burgundy hover:underline">${esc(m.person_label)} (${m.year || '—'})</a>
+                              <span class="text-xs text-muted">← GEDCOM: ${esc(m.gedLabel)} (${esc(m.gedBirth || m.gedDeath || '—')})</span>
+                            </div>
+                            <p class="text-xs text-muted">Збіг за: ${esc(m.reasons.join(', '))}</p>
+                            ${m.enrichments.length ? `<p class="text-xs text-sage font-medium">Нове в базі: ${esc(m.enrichments.join(' · '))}</p>` : ''}
+                          </div>
+                          <div class="flex items-center gap-2 shrink-0">
+                            <select data-ged-mselect="${esc(m.entry_id)}" class="ged-mselect px-2.5 py-1.5 rounded-lg border border-borderwarm bg-white text-xs font-semibold text-ink">
+                              <option value="in_tree" ${stVal === 'in_tree' ? 'selected' : ''}>У моєму дереві</option>
+                              <option value="verify" ${stVal === 'verify' ? 'selected' : ''}>Перевірити</option>
+                              <option value="" ${!stVal ? 'selected' : ''}>Пропустити</option>
+                            </select>
+                          </div>
+                        </div>
+                      `;
+                    }).join('')}
+                  </div>
+                ` : '<p class="text-sm text-muted py-6 text-center">У цьому файлі не знайдено збігів із базою Кам’янки Волоської (1784–1938).</p>'}
+              </section>
+            ` : ''}
+
+            ${g.subTab === 'discoveries' ? `
+              <section class="bg-white rounded-2xl border border-borderwarm p-5 shadow-sm space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h3 class="font-serif text-lg font-bold text-ink">Родичі в базі, яких немає у вашому GEDCOM</h3>
+                    <p class="text-xs text-muted">Знайдено за спільними батьками та присілком для ваших підтверджених предків.</p>
+                  </div>
+                  ${g.discoveries.length ? `
+                    <button type="button" id="ged-apply-disc-btn" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-ochre text-white text-xs font-semibold hover:opacity-90 transition-opacity">
+                      <i data-lucide="user-plus" class="w-4 h-4"></i>Додати обраних як «Додати в дерево»
+                    </button>
+                  ` : ''}
+                </div>
+                ${g.discoveries.length ? `
+                  <div class="space-y-2.5">
+                    ${g.discoveries.map(d => `
+                      <label class="flex items-start gap-3 rounded-xl border border-borderwarm bg-parchment/30 p-3.5 cursor-pointer hover:border-burgundy/50">
+                        <input type="checkbox" data-ged-dchk="${esc(d.entry_id)}" ${g.selectedDiscIds[d.entry_id] ? 'checked' : ''} class="ged-dchk mt-1 w-4 h-4 accent-burgundy" />
+                        <div class="min-w-0 flex-1">
+                          <div class="flex flex-wrap items-center gap-2">
+                            <a href="${d.hash}" target="_blank" rel="noopener" class="font-semibold text-sm text-burgundy hover:underline">${esc(d.person_label)} (${d.birth_date || d.year || '—'})</a>
+                            ${d.village ? `<span class="text-xs text-muted">${esc(d.village)}${d.house ? ', буд. №' + esc(d.house) : ''}</span>` : ''}
+                          </div>
+                          <p class="text-xs text-muted mt-0.5">${esc(d.relationHint)}</p>
+                        </div>
+                      </label>
+                    `).join('')}
+                  </div>
+                ` : '<p class="text-sm text-muted py-6 text-center">Нових невідомих родичів для цього набору поки не знайдено.</p>'}
+              </section>
+            ` : ''}
+
+
+            ${g.subTab === 'relations' ? `
+              <section class="bg-white rounded-2xl border border-borderwarm p-5 shadow-sm space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h3 class="font-serif text-lg font-bold text-ink">Родинні зв’язки з вашого GEDCOM (для дерева села)</h3>
+                    <p class="text-xs text-muted mt-0.5 leading-relaxed">Автоматично витягнуті зв’язки «батько/мати → дитина» та «подружжя/партнери» між знайденими картками. Ви можете вказати розлучення, неодружених батьків чи прийомне батьківство перед надсиланням на пре-модерацію.</p>
+                  </div>
+                  ${(g.proposedRelations || []).length ? `
+                    <button type="button" id="ged-submit-rel-btn" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundyHover transition-colors">
+                      <i data-lucide="git-branch" class="w-4 h-4"></i>Надіслати обрані зв’язки (${Object.values(g.selectedRelKeys || {}).filter(Boolean).length})
+                    </button>
+                  ` : ''}
+                </div>
+                ${(g.proposedRelations || []).length ? `
+                  <div class="space-y-3">
+                    ${g.proposedRelations.map(rl => {
+                      const isCouple = rl.relation_type === 'spouse_of' || rl.relation_type === 'partner_of';
+                      const typeLbl = rl.relation_type === 'father_of' ? 'Батько → Дитина' : (rl.relation_type === 'mother_of' ? 'Мати → Дитина' : (rl.relation_type === 'partner_of' ? 'Партнери' : 'Подружжя'));
+                      const statusOpts = isCouple
+                        ? [
+                            ['married', 'Подружжя (у шлюбі)'],
+                            ['divorced', 'Колишнє подружжя (розлучені)'],
+                            ['widowed', 'Подружжя (удівство)'],
+                            ['unmarried_partners', 'Неодружені (спільні діти)']
+                          ]
+                        : [
+                            ['biological', 'Біологічні батьки'],
+                            ['out_of_wedlock', 'Поза шлюбом (неодружені батьки)'],
+                            ['adoptive', 'Прийомні батьки']
+                          ];
+                      return `
+                        <div class="rounded-xl border ${rl.warnings.length ? 'border-ochre/60 bg-ochreLight/15' : 'border-borderwarm bg-parchment/25'} p-3.5 space-y-2.5">
+                          <div class="flex flex-wrap items-center justify-between gap-2">
+                            <label class="inline-flex flex-wrap items-center gap-2 cursor-pointer">
+                              <input type="checkbox" data-ged-rel-chk="${esc(rl.key)}" ${(g.selectedRelKeys || {})[rl.key] ? 'checked' : ''} class="ged-rel-chk w-4 h-4 accent-burgundy shrink-0" />
+                              <a href="${rl.from_hash}" target="_blank" rel="noopener" class="font-semibold text-sm text-burgundy hover:underline">${esc(rl.from_label)}</a>
+                              <span class="px-2 py-0.5 rounded-full bg-white border border-borderwarm text-[10.5px] font-semibold text-ink">${esc(typeLbl)}</span>
+                              <a href="${rl.to_hash}" target="_blank" rel="noopener" class="font-semibold text-sm text-burgundy hover:underline">${esc(rl.to_label)}</a>
+                            </label>
+                            <span class="px-2 py-0.5 rounded-full bg-white border border-borderwarm text-[10.5px] font-semibold text-muted shrink-0">На пре-модерацію</span>
+                          </div>
+                          ${rl.warnings.length ? `<p class="text-xs text-ochre font-medium">Увага: ${esc(rl.warnings.join(' · '))}</p>` : ''}
+                          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                            <select data-ged-rel-st="${esc(rl.key)}" class="ged-rel-st px-2.5 py-1.5 rounded-xl border border-borderwarm bg-white text-xs font-medium text-ink">
+                              ${statusOpts.map(([k, l]) => `<option value="${k}" ${rl.relation_status === k ? 'selected' : ''}>${l}</option>`).join('')}
+                            </select>
+                            <input type="text" data-ged-rel-yr="${esc(rl.key)}" value="${esc(rl.event_year || '')}" placeholder="Роки (напр. 1921 · розл. 1928)" class="ged-rel-yr px-2.5 py-1.5 rounded-xl border border-borderwarm bg-white text-xs text-ink" />
+                            <input type="text" data-ged-rel-nt="${esc(rl.key)}" value="${esc(rl.note || '')}" placeholder="Коротка примітка (необов’язково)" class="ged-rel-nt px-2.5 py-1.5 rounded-xl border border-borderwarm bg-white text-xs text-ink" />
+                          </div>
+                        </div>
+                      `;
+                    }).join('')}
+                  </div>
+                ` : '<p class="text-sm text-muted py-6 text-center">Поки не знайдено пар карток, обидві з яких присутні в базі порталу та з’єднані родинним зв’язком у цьому GEDCOM.</p>'}
+              </section>
+            ` : ''}
+
+            ${g.subTab === 'reverse' ? `
+              <section class="bg-white rounded-2xl border border-borderwarm p-5 shadow-sm space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h3 class="font-serif text-lg font-bold text-ink">Зворотній обмін: доповнити картки порталу з вашого GEDCOM</h3>
+                    <p class="text-xs text-muted">Ці факти є у вашому дереві, але відсутні на порталі (дати смерті після 1938, еміграція, шлюби). Вони надійдуть на пре-модерацію адміністратору як родинні нотатки.</p>
+                  </div>
+                  ${g.reverseSuggestions.length ? `
+                    <button type="button" id="ged-submit-rev-btn" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sage text-white text-xs font-semibold hover:bg-sage/90 transition-colors">
+                      <i data-lucide="send" class="w-4 h-4"></i>Надіслати обрані на перевірку
+                    </button>
+                  ` : ''}
+                </div>
+                ${g.reverseSuggestions.length ? `
+                  <div class="space-y-3">
+                    ${g.reverseSuggestions.map(rv => `
+                      <div class="rounded-xl border border-sage/35 bg-sageLight/15 p-3.5 space-y-2">
+                        <label class="flex flex-wrap items-center justify-between gap-2 cursor-pointer">
+                          <span class="inline-flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                            <input type="checkbox" data-ged-rchk="${esc(rv.entry_id)}" ${g.selectedRevIds[rv.entry_id] ? 'checked' : ''} class="ged-rchk w-4 h-4 accent-sage shrink-0" />
+                            <a href="${rv.profile_hash}" target="_blank" rel="noopener" class="font-semibold text-sm text-burgundy hover:underline">${esc(rv.person_name)}</a>
+                            ${rv.village ? `<span class="text-xs text-muted">${esc(rv.village)}${rv.house ? ', буд. №' + esc(rv.house) : ''}</span>` : ''}
+                          </span>
+                          <span class="px-2 py-0.5 rounded-full bg-white border border-borderwarm text-[10.5px] font-semibold text-muted shrink-0">На пре-модерацію</span>
+                        </label>
+                        <textarea data-ged-rtxt="${esc(rv.entry_id)}" rows="5" class="ged-rtxt w-full min-h-[120px] resize-y px-3 py-2.5 rounded-xl border border-borderwarm bg-white text-xs sm:text-sm leading-relaxed text-ink focus:outline-none focus:border-sage">${esc(rv.suggestedStory)}</textarea>
+                      </div>
+                    `).join('')}
+                  </div>
+                ` : '<p class="text-sm text-muted py-6 text-center">У цьому файлі немає додаткових фактів (дат смерті, шлюбів чи приміток), яких бракує на знайдених картках.</p>'}
+              </section>
+            ` : ''}
+
+            ${g.subTab === 'houses' ? `
+              <section class="bg-white rounded-2xl border border-borderwarm p-5 shadow-sm space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h3 class="font-serif text-lg font-bold text-ink">Присілки, будинки роду та підписки</h3>
+                    <p class="text-xs text-muted">Автоматично зібрані з усіх знайдених збігів вашого дерева.</p>
+                  </div>
+                  <div class="flex flex-wrap gap-2">
+                    <button type="button" id="ged-sync-subs-btn" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundyHover"><i data-lucide="bell-plus" class="w-3.5 h-3.5"></i>Додати прізвища й села в мої підписки</button>
+                    <button type="button" id="ged-export-csv-btn" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sageLight text-sage text-xs font-semibold hover:bg-sage hover:text-white transition-colors"><i data-lucide="download" class="w-3.5 h-3.5"></i>Експорт знахідок (CSV)</button>
+                  </div>
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div class="rounded-xl border border-borderwarm bg-parchment/30 p-4 space-y-2">
+                    <h4 class="text-xs font-bold uppercase tracking-wider text-muted">Знайдені прізвища (${surSet.size})</h4>
+                    <div class="flex flex-wrap gap-1.5">
+                      ${[...surSet].map(s => `<a href="#/surname/${encodeURIComponent(s)}" target="_blank" class="px-2.5 py-1 rounded-lg bg-white border border-borderwarm text-xs font-semibold text-burgundy hover:border-burgundy">${esc(s)}</a>`).join('') || '<span class="text-xs text-muted">—</span>'}
+                    </div>
+                  </div>
+                  <div class="rounded-xl border border-borderwarm bg-parchment/30 p-4 space-y-2">
+                    <h4 class="text-xs font-bold uppercase tracking-wider text-muted">Присілки та будинки (${housesList.length})</h4>
+                    <div class="flex flex-wrap gap-1.5">
+                      ${housesList.map(h => h.house
+                        ? `<a href="#/${houseHash(h.village, h.house)}" target="_blank" class="px-2.5 py-1 rounded-lg bg-white border border-borderwarm text-xs font-medium text-ink hover:border-burgundy hover:text-burgundy">${esc(h.village)}, буд. №${esc(h.house)} <span class="text-muted">(${h.count})</span></a>`
+                        : `<span class="px-2.5 py-1 rounded-lg bg-white border border-borderwarm text-xs font-medium text-ink">${esc(h.village)} <span class="text-muted">(${h.count})</span></span>`
+                      ).join('') || '<span class="text-xs text-muted">—</span>'}
+                    </div>
+                  </div>
+                </div>
+              </section>
+            ` : ''}
+          ` : ''}
         </div>
       `;
     }
@@ -10568,6 +11542,263 @@ ${_shareCtx.url}`;
     function bindCabinetEvents() {
       document.getElementById('cab-login-btn')?.addEventListener('click', openAuthModal);
       document.getElementById('prof-open-notifs-btn')?.addEventListener('click', () => openUserNotificationsModal());
+      // GEDCOM v21.0 bindings
+      document.querySelectorAll('.ged-sub-btn').forEach(btn => btn.addEventListener('click', () => {
+        if (!state.gedcom) return;
+        state.gedcom.subTab = btn.dataset.gsub || 'matches';
+        document.getElementById('app-root').innerHTML = renderCabinetPage();
+        bindCabinetEvents(); lucide.createIcons();
+      }));
+      document.querySelectorAll('.ged-mselect').forEach(sel => sel.addEventListener('change', () => {
+        if (!state.gedcom) return;
+        state.gedcom.selectedMatchIds[sel.dataset.gedMselect] = sel.value;
+        const cnt = Object.values(state.gedcom.selectedMatchIds).filter(Boolean).length;
+        const btn = document.getElementById('ged-apply-matches-btn');
+        if (btn) btn.innerHTML = `<i data-lucide="check-check" class="w-4 h-4"></i>Прив’язати обрані (${cnt})`;
+        lucide.createIcons();
+      }));
+      document.querySelectorAll('.ged-dchk').forEach(chk => chk.addEventListener('change', () => {
+        if (state.gedcom) state.gedcom.selectedDiscIds[chk.dataset.gedDchk] = chk.checked;
+      }));
+      document.querySelectorAll('.ged-rchk').forEach(chk => chk.addEventListener('change', () => {
+        if (state.gedcom) state.gedcom.selectedRevIds[chk.dataset.gedRchk] = chk.checked;
+      }));
+
+      document.querySelectorAll('.ged-rel-chk').forEach(chk => chk.addEventListener('change', () => {
+        if (!state.gedcom) return;
+        state.gedcom.selectedRelKeys[chk.dataset.gedRelChk] = chk.checked;
+        const cnt = Object.values(state.gedcom.selectedRelKeys || {}).filter(Boolean).length;
+        const btn = document.getElementById('ged-submit-rel-btn');
+        if (btn) btn.innerHTML = `<i data-lucide="git-branch" class="w-4 h-4"></i>Надіслати обрані зв’язки (${cnt})`;
+        lucide.createIcons();
+      }));
+      document.querySelectorAll('.ged-rel-st').forEach(sel => sel.addEventListener('change', () => {
+        const rl = (state.gedcom?.proposedRelations || []).find(x => x.key === sel.dataset.gedRelSt);
+        if (!rl) return;
+        rl.relation_status = sel.value;
+        if (sel.value === 'unmarried_partners') rl.relation_type = 'partner_of';
+        else if (['married', 'divorced', 'widowed'].includes(sel.value)) rl.relation_type = 'spouse_of';
+      }));
+      document.querySelectorAll('.ged-rel-yr').forEach(inp => inp.addEventListener('input', () => {
+        const rl = (state.gedcom?.proposedRelations || []).find(x => x.key === inp.dataset.gedRelYr);
+        if (rl) rl.event_year = inp.value;
+      }));
+      document.querySelectorAll('.ged-rel-nt').forEach(inp => inp.addEventListener('input', () => {
+        const rl = (state.gedcom?.proposedRelations || []).find(x => x.key === inp.dataset.gedRelNt);
+        if (rl) rl.note = inp.value;
+      }));
+      document.getElementById('ged-submit-rel-btn')?.addEventListener('click', async (ev) => {
+        const g = state.gedcom;
+        if (!g) return;
+        const items = (g.proposedRelations || [])
+          .filter(rl => (g.selectedRelKeys || {})[rl.key])
+          .map(rl => ({
+            from_entry_type: rl.from_entry_type,
+            from_entry_id: rl.from_entry_id,
+            to_entry_type: rl.to_entry_type,
+            to_entry_id: rl.to_entry_id,
+            relation_type: rl.relation_type,
+            relation_status: rl.relation_status,
+            event_year: rl.event_year,
+            note: rl.note
+          }));
+        if (!items.length) return showToast('Оберіть хоча б один зв’язок');
+        if (!confirm(`Надіслати ${items.length} родинних зв’язків на перевірку адміністратору для дерева села?`)) return;
+        const btn = ev.currentTarget; btn.disabled = true; btn.classList.add('opacity-60');
+        try {
+          const res = await apiPost('cabinet/gedcom-relations', { items });
+          showToast(`Надіслано на модерацію: ${res.submitted || 0}${res.confirmedExisting ? `, підтверджено існуючих: ${res.confirmedExisting}` : ''}!`);
+        } catch (err) {
+          showToast('Помилка: ' + err.message);
+        } finally {
+          btn.disabled = false; btn.classList.remove('opacity-60');
+        }
+      });
+
+      document.querySelectorAll('.ged-rtxt').forEach(ta => ta.addEventListener('input', () => {
+        const rv = (state.gedcom?.reverseSuggestions || []).find(x => x.entry_id === ta.dataset.gedRtxt);
+        if (rv) rv.suggestedStory = ta.value;
+      }));
+      document.getElementById('ged-file-input')?.addEventListener('change', async (ev) => {
+        const file = ev.target.files?.[0];
+        if (!file) return;
+        const text = await file.text();
+        const parsed = parseGedcomText(text);
+        state.gedcom = {
+          fileName: file.name,
+          totalIndis: parsed.totalIndis,
+          skippedLiving: parsed.skippedLiving,
+          historicalCount: parsed.historical.length,
+          processing: true,
+          progress: 5,
+          subTab: 'matches',
+          matches: [],
+          discoveries: [],
+          reverseSuggestions: [],
+          proposedRelations: [],
+          selectedMatchIds: {},
+          selectedDiscIds: {},
+          selectedRevIds: {},
+          selectedRelKeys: {},
+          appliedDone: false,
+          contribDone: false
+        };
+        document.getElementById('app-root').innerHTML = renderCabinetPage();
+        bindCabinetEvents(); lucide.createIcons();
+        const batchSize = 35;
+        const allMatches = [];
+        const discMap = new Map();
+        const revMap = new Map();
+        try {
+          const total = Math.max(1, parsed.historical.length);
+          for (let i = 0; i < parsed.historical.length; i += batchSize) {
+            const chunk = parsed.historical.slice(i, i + batchSize);
+            const res = await apiPost('cabinet/gedcom-match', { persons: chunk, knownKeys: parsed.knownKeys });
+            (res.matches || []).forEach(m => allMatches.push(m));
+            (res.discoveries || []).forEach(d => { if (!discMap.has(d.entry_id)) discMap.set(d.entry_id, d); });
+            (res.reverseSuggestions || []).forEach(r => { if (!revMap.has(r.entry_id)) revMap.set(r.entry_id, r); });
+            state.gedcom.progress = Math.min(98, Math.round(((i + chunk.length) / total) * 100));
+            document.getElementById('app-root').innerHTML = renderCabinetPage();
+            lucide.createIcons();
+          }
+          allMatches.sort((a, b) => b.score - a.score);
+          const selM = {};
+          allMatches.forEach(m => { selM[m.entry_id] = m.confidence === 'high' ? 'in_tree' : 'verify'; });
+          const discs = [...discMap.values()];
+          const selD = {};
+          discs.forEach(d => { selD[d.entry_id] = true; });
+          const revs = [...revMap.values()];
+          const selR = {};
+          revs.forEach(r => { selR[r.entry_id] = true; });
+          state.gedcom.matches = allMatches;
+          state.gedcom.discoveries = discs;
+          const rels = extractGedcomRelations(parsed.families, allMatches, parsed.pediByGedId);
+          const selRel = {};
+          rels.forEach(rl => { selRel[rl.key] = rl.warnings.length === 0; });
+          state.gedcom.reverseSuggestions = revs;
+          state.gedcom.proposedRelations = rels;
+          state.gedcom.selectedMatchIds = selM;
+          state.gedcom.selectedDiscIds = selD;
+          state.gedcom.selectedRevIds = selR;
+          state.gedcom.selectedRelKeys = selRel;
+          showToast(`Готово! Збігів: ${allMatches.length}, зв’язків: ${rels.length}, нових родичів: ${discs.length}`);
+        } catch (err) {
+          showToast('Помилка аналізу GEDCOM: ' + err.message);
+        } finally {
+          state.gedcom.processing = false;
+          state.gedcom.progress = 100;
+          document.getElementById('app-root').innerHTML = renderCabinetPage();
+          bindCabinetEvents(); lucide.createIcons();
+        }
+      });
+      document.getElementById('ged-apply-matches-btn')?.addEventListener('click', async (ev) => {
+        const g = state.gedcom;
+        if (!g) return;
+        const items = g.matches
+          .filter(m => g.selectedMatchIds[m.entry_id])
+          .map(m => ({
+            entry_type: m.entry_type,
+            entry_id: m.entry_id,
+            person_label: m.person_label,
+            meta_text: [m.date || m.year, m.village, m.house ? 'буд. №' + m.house : ''].filter(Boolean).join(' · '),
+            tag: 'GEDCOM',
+            tree_status: g.selectedMatchIds[m.entry_id]
+          }));
+        if (!items.length) return showToast('Оберіть хоча б одну картку');
+        const btn = ev.currentTarget; btn.disabled = true; btn.classList.add('opacity-60');
+        try {
+          const res = await apiPost('cabinet/gedcom-apply', { items });
+          state.cabinet.loaded = false;
+          await loadCabinetData();
+          showToast(`Прив’язано карток у Кабінеті: ${res.saved || items.length}!`);
+        } catch (err) {
+          showToast('Помилка: ' + err.message);
+        } finally {
+          btn.disabled = false; btn.classList.remove('opacity-60');
+        }
+      });
+      document.getElementById('ged-apply-disc-btn')?.addEventListener('click', async (ev) => {
+        const g = state.gedcom;
+        if (!g) return;
+        const items = g.discoveries
+          .filter(d => g.selectedDiscIds[d.entry_id])
+          .map(d => ({
+            entry_type: d.entry_type,
+            entry_id: d.entry_id,
+            person_label: d.person_label,
+            meta_text: [d.birth_date || d.year, d.village, d.house ? 'буд. №' + d.house : ''].filter(Boolean).join(' · '),
+            tag: 'Знайдено з GEDCOM',
+            tree_status: 'to_add'
+          }));
+        if (!items.length) return showToast('Оберіть хоча б одного родича');
+        const btn = ev.currentTarget; btn.disabled = true; btn.classList.add('opacity-60');
+        try {
+          const res = await apiPost('cabinet/gedcom-apply', { items });
+          state.cabinet.loaded = false;
+          await loadCabinetData();
+          showToast(`Додано в закладки («Додати в дерево»): ${res.saved || items.length}!`);
+        } catch (err) {
+          showToast('Помилка: ' + err.message);
+        } finally {
+          btn.disabled = false; btn.classList.remove('opacity-60');
+        }
+      });
+      document.getElementById('ged-submit-rev-btn')?.addEventListener('click', async (ev) => {
+        const g = state.gedcom;
+        if (!g) return;
+        const items = g.reverseSuggestions
+          .filter(r => g.selectedRevIds[r.entry_id] && String(r.suggestedStory || '').trim())
+          .map(r => ({
+            entry_type: r.entry_type,
+            entry_id: r.entry_id,
+            person_name: r.person_name,
+            surname: r.surname,
+            village: r.village,
+            house: r.house,
+            profile_hash: r.profile_hash,
+            story: r.suggestedStory
+          }));
+        if (!items.length) return showToast('Оберіть хоча б одне доповнення');
+        if (!confirm(`Надіслати ${items.length} доповнень із вашого GEDCOM на перевірку адміністратору порталу?`)) return;
+        const btn = ev.currentTarget; btn.disabled = true; btn.classList.add('opacity-60');
+        try {
+          const res = await apiPost('cabinet/gedcom-contribute', { items });
+          try { localStorage.setItem('kv_has_reports', '1'); } catch (_) {}
+          showToast(`Надіслано на пре-модерацію: ${res.submitted || items.length}! Дякуємо за внесок.`);
+        } catch (err) {
+          showToast('Помилка: ' + err.message);
+        } finally {
+          btn.disabled = false; btn.classList.remove('opacity-60');
+        }
+      });
+      document.getElementById('ged-sync-subs-btn')?.addEventListener('click', async () => {
+        const g = state.gedcom;
+        if (!g) return;
+        const surnames = [...new Set(g.matches.map(m => m.surname).filter(Boolean))];
+        const villages = [...new Set(g.matches.map(m => m.village).filter(Boolean))];
+        try {
+          const res = await apiPost('cabinet/gedcom-apply', { items: [], syncProfile: true, surnames, villages });
+          if (res.user) state.auth.user = res.user;
+          showToast(`Підписки оновлено: ${surnames.length} прізвищ, ${villages.length} присілків!`);
+        } catch (err) {
+          showToast('Помилка: ' + err.message);
+        }
+      });
+      document.getElementById('ged-export-csv-btn')?.addEventListener('click', () => {
+        const g = state.gedcom;
+        if (!g) return;
+        const escCsv = v => `"${String(v || '').replace(/"/g, '""')}"`;
+        const rows = [['Тип', 'Особа на порталі', 'Рік/Дата', 'Присілок', 'Будинок', 'Деталі / Знахідка', 'Посилання']];
+        g.matches.forEach(m => rows.push(['Збіг (' + m.score + '%)', m.person_label, m.date || m.year, m.village, m.house, m.enrichments.join('; '), window.location.origin + '/' + m.hash]));
+        g.discoveries.forEach(d => rows.push(['Новий родич', d.person_label, d.birth_date || d.year, d.village, d.house, d.relationHint, window.location.origin + '/' + d.hash]));
+        const csv = '\uFEFF' + rows.map(r => r.map(escCsv).join(',')).join('\n');
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'kamiankavoloska_gedcom_findings.csv';
+        a.click();
+        showToast('CSV-звіт завантажено');
+      });
       document.getElementById('prof-avatar-google')?.addEventListener('click', () => {
         const inp = document.getElementById('prof-custom-avatar');
         const prev = document.getElementById('prof-avatar-preview');
@@ -12787,7 +14018,8 @@ ${_shareCtx.url}`;
     }
 
     async function navigate(route, params) {
-      if (state.treeFullscreen) { state.treeFullscreen = false; document.body.style.overflow = ''; }
+      if (state.treeFullscreen && !(params && params.keepFullscreen)) { state.treeFullscreen = false; document.body.style.overflow = ''; }
+      state.treeAnimDir = (params && params.treeDir) ? params.treeDir : '';
       if ((route === 'person' || route === 'event') && state.route !== 'person' && state.route !== 'event') state.prevRoute = state.route;
       state.route = route;
       if (route === 'event' && params && params.id) {
@@ -13039,6 +14271,32 @@ ${_shareCtx.url}`;
       };
       document.getElementById('ft-zoom-out')?.addEventListener('click', () => applyTreeZoom((state.treeZoom || 1) - 0.15));
       document.getElementById('ft-zoom-in')?.addEventListener('click', () => applyTreeZoom((state.treeZoom || 1) + 0.15));
+      
+      
+      document.querySelectorAll('.ft-tree-nav-card').forEach(card => card.addEventListener('click', (e) => {
+        if (e.target.closest('button, a')) return;
+        const pid = card.dataset.treeNavPerson;
+        const mid = card.dataset.treeNavMarriage;
+        const dir = card.dataset.treeDir || 'side';
+        if (pid) {
+          navigate('person', { type: 'birth', id: pid, tab: 'family', treeDir: dir, keepFullscreen: state.treeFullscreen });
+        } else if (mid) {
+          navigate('person', { type: 'marriage', id: mid, role: card.dataset.role || 'bride', tab: 'family', treeDir: dir, keepFullscreen: state.treeFullscreen });
+        }
+      }));
+
+      document.getElementById('ft-dual-toggle-btn')?.addEventListener('click', () => {
+        state.treeShowDual = state.treeShowDual === false ? true : false;
+        const m = document.getElementById('family-tree-mount');
+        if (m) { m.innerHTML = renderFamilyTreeBlock(); bindPersonEvents(); lucide.createIcons(); syncTreeCanvasSize(true); }
+      });
+      document.querySelectorAll('.ft-spouse-pick-btn').forEach(btn => btn.addEventListener('click', () => {
+        state.treeSpouseIdx = Number(btn.dataset.ftSpouseIdx) || 0;
+        state.treeShowDual = true;
+        const m = document.getElementById('family-tree-mount');
+        if (m) { m.innerHTML = renderFamilyTreeBlock(); bindPersonEvents(); lucide.createIcons(); syncTreeCanvasSize(true); }
+      }));
+
       document.getElementById('ft-zoom-reset')?.addEventListener('click', () => { applyTreeZoom(1); syncTreeCanvasSize(true); });
       document.getElementById('ft-fullscreen-btn')?.addEventListener('click', () => {
         state.treeFullscreen = !state.treeFullscreen;
@@ -13080,6 +14338,7 @@ ${_shareCtx.url}`;
       ensurePersonCoverage();
       ensurePersonKumivstvo();
       ensurePersonMemories();
+      ensurePersonRelations();
       document.querySelectorAll('.open-memory-submit-btn').forEach(btn => btn.addEventListener('click', () => {
         try { openMemorySubmitModal(JSON.parse(btn.dataset.memCtx || '{}')); } catch {}
       }));

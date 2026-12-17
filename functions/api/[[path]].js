@@ -975,6 +975,46 @@ async function ensureContactMessagesTable(db) {
 
 
 // ==================== КАБІНЕТ ДОСЛІДНИКА (GOOGLE OAUTH + HMAC СЕСІЇ + D1) ====================
+
+let _relationsSchemaReady = false;
+async function ensureRelationsTable(db) {
+  if (_relationsSchemaReady) return;
+  await db.batch([
+    db.prepare(`CREATE TABLE IF NOT EXISTS person_relations (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      from_entry_type TEXT NOT NULL DEFAULT 'birth',
+      from_entry_id TEXT NOT NULL,
+      from_label TEXT NOT NULL DEFAULT '',
+      from_meta TEXT NOT NULL DEFAULT '',
+      to_entry_type TEXT NOT NULL DEFAULT 'birth',
+      to_entry_id TEXT NOT NULL,
+      to_label TEXT NOT NULL DEFAULT '',
+      to_meta TEXT NOT NULL DEFAULT '',
+      relation_type TEXT NOT NULL DEFAULT 'father_of',
+      relation_status TEXT NOT NULL DEFAULT 'biological',
+      event_year TEXT NOT NULL DEFAULT '',
+      note TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'pending',
+      confirm_count INTEGER NOT NULL DEFAULT 1,
+      confirmed_by_users TEXT NOT NULL DEFAULT '',
+      warnings_json TEXT NOT NULL DEFAULT '[]',
+      source TEXT NOT NULL DEFAULT 'gedcom',
+      submitted_by_user_id INTEGER NOT NULL DEFAULT 0,
+      submitted_by_name TEXT NOT NULL DEFAULT '',
+      submitted_by_email TEXT NOT NULL DEFAULT '',
+      reviewed_by TEXT NOT NULL DEFAULT '',
+      reviewed_at TEXT NOT NULL DEFAULT '',
+      admin_note TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      UNIQUE(from_entry_type, from_entry_id, to_entry_type, to_entry_id, relation_type)
+    )`),
+    db.prepare(`CREATE INDEX IF NOT EXISTS idx_person_rel_from ON person_relations(from_entry_type, from_entry_id, status)`),
+    db.prepare(`CREATE INDEX IF NOT EXISTS idx_person_rel_to ON person_relations(to_entry_type, to_entry_id, status)`),
+    db.prepare(`CREATE INDEX IF NOT EXISTS idx_person_rel_status ON person_relations(status, id DESC)`)
+  ]);
+  _relationsSchemaReady = true;
+}
+
 let _cabinetSchemaReady = false;
 async function ensureCabinetTables(db) {
   if (_cabinetSchemaReady) return;
@@ -4729,6 +4769,592 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       return jsonNoCache({ ok: true, user: normalizeUserRecord(updated, env) });
     }
 
+    // 0a3b2. POST /api/cabinet/gedcom-match, gedcom-apply, gedcom-contribute (v21.0 GEDCOM Smart Matcher)
+    if (path === 'cabinet/gedcom-match' && request.method === 'POST') {
+      const user = await getAuthUser(request, env, db);
+      if (!user) return jsonNoCache({ error: 'Потрібна авторизація' }, 401);
+      const body = await request.json().catch(() => ({}));
+      const persons = Array.isArray(body.persons) ? body.persons.slice(0, 40) : [];
+      const knownKeys = new Set(Array.isArray(body.knownKeys) ? body.knownKeys.map(x => String(x || '').toLowerCase()) : []);
+      if (!persons.length) return jsonNoCache({ matches: [], discoveries: [], reverseSuggestions: [] });
+
+      const norm = s => String(s || '').trim().toLowerCase().replace(/[’'`"ʼ]/g, '').replace(/ї/g, 'і').replace(/є/g, 'е').replace(/ґ/g, 'г').replace(/\s+/g, ' ');
+      const firstWord = s => norm(s).split(' ')[0] || '';
+      const nameMatches = (a, b) => {
+        const na = firstWord(a), nb = firstWord(b);
+        if (!na || !nb) return 0;
+        if (na === nb) return 30;
+        if (na.length >= 3 && nb.length >= 3 && (na.startsWith(nb.slice(0, 3)) || nb.startsWith(na.slice(0, 3)))) return 22;
+        return 0;
+      };
+      const surnameMatches = (variants, dbSur) => {
+        const ds = norm(dbSur);
+        if (!ds) return 0;
+        for (const v of variants) {
+          const nv = norm(v);
+          if (!nv) continue;
+          if (ds === nv) return 40;
+          if (nv.length >= 4 && ds.length >= 4 && (ds.startsWith(nv.slice(0, 4)) || nv.startsWith(ds.slice(0, 4)))) return 30;
+        }
+        return 0;
+      };
+
+      const matches = [];
+      const discoveriesMap = new Map();
+      const reverseSuggestions = [];
+
+      for (const gp of persons) {
+        const variants = [...new Set([gp.surname, ...(Array.isArray(gp.surnameVariants) ? gp.surnameVariants : [])].map(x => String(x || '').trim()).filter(x => x.length >= 2))].slice(0, 3);
+        if (!variants.length) continue;
+        const bYear = Number(gp.birthYear || 0) || 0;
+        const dYear = Number(gp.deathYear || 0) || 0;
+        const gName = String(gp.name || '').trim();
+        const gFather = String(gp.fatherName || '').trim();
+        const gMother = String(gp.motherName || '').trim();
+        const gMotherMaiden = String(gp.motherMaiden || '').trim();
+        const gVillage = String(gp.village || '').trim();
+
+        let best = null;
+
+        // 1. Search births
+        const likeClauses = variants.map(() => 'LOWER(surname) LIKE ?').join(' OR ');
+        const likeBinds = variants.map(v => `${v.slice(0, Math.min(v.length, 5)).toLowerCase()}%`);
+        let bRows = [];
+        try {
+          if (bYear > 1700 && bYear < 1960) {
+            const r = await db.prepare(`
+              SELECT id, name, surname, birth_date, year, village, house, father_name, mother_name, mother_maiden, marriage_ids, death_ids, grave_ids
+              FROM births
+              WHERE (${likeClauses}) AND year BETWEEN ? AND ?
+              LIMIT 50
+            `).bind(...likeBinds, bYear - 4, bYear + 4).all();
+            bRows = r.results || [];
+          } else {
+            const r = await db.prepare(`
+              SELECT id, name, surname, birth_date, year, village, house, father_name, mother_name, mother_maiden, marriage_ids, death_ids, grave_ids
+              FROM births
+              WHERE (${likeClauses})
+              LIMIT 40
+            `).bind(...likeBinds).all();
+            bRows = r.results || [];
+          }
+        } catch (_) {}
+
+        for (const row of bRows) {
+          let sc = surnameMatches(variants, row.surname);
+          if (!sc) continue;
+          const nSc = nameMatches(gName, row.name);
+          if (!nSc) continue;
+          sc += nSc;
+          const reasons = ['прізвище та ім’я'];
+          if (bYear && row.year) {
+            const diff = Math.abs(Number(row.year) - bYear);
+            if (diff === 0) { sc += 20; reasons.push(`рік ${row.year}`); }
+            else if (diff === 1) { sc += 17; reasons.push(`рік ±1 (${row.year})`); }
+            else if (diff === 2) { sc += 13; reasons.push(`рік ±2 (${row.year})`); }
+            else if (diff === 3) { sc += 8; reasons.push(`рік ±3 (${row.year})`); }
+            else if (diff === 4) { sc += 4; }
+          }
+          if (gFather && row.father_name && nameMatches(gFather, row.father_name) >= 22) {
+            sc += 12; reasons.push(`батько ${row.father_name}`);
+          }
+          if ((gMother && row.mother_name && nameMatches(gMother, row.mother_name) >= 22) ||
+              (gMotherMaiden && row.mother_maiden && surnameMatches([gMotherMaiden], row.mother_maiden) >= 30)) {
+            sc += 10; reasons.push(`мати ${row.mother_name || ''} ${row.mother_maiden || ''}`.trim());
+          }
+          if (gVillage && row.village && norm(row.village).includes(norm(gVillage).slice(0, 4))) {
+            sc += 8; reasons.push(row.village);
+          }
+          sc = Math.min(100, sc);
+          if (sc >= 62 && (!best || sc > best.score)) {
+            best = { entry_type: 'birth', row, score: sc, reasons };
+          }
+        }
+
+        // 2. Fallback to deaths if no strong birth match and deathYear known
+        if ((!best || best.score < 75) && dYear > 1750 && dYear < 1960) {
+          try {
+            const dr = await db.prepare(`
+              SELECT id, name, surname, death_date, year, village, house, age, birth_ids, marriage_ids, grave_ids
+              FROM deaths
+              WHERE (${likeClauses}) AND year BETWEEN ? AND ?
+              LIMIT 30
+            `).bind(...likeBinds, dYear - 2, dYear + 2).all();
+            for (const row of (dr.results || [])) {
+              let sc = surnameMatches(variants, row.surname);
+              const nSc = nameMatches(gName, row.name);
+              if (!sc || !nSc) continue;
+              sc += nSc;
+              const diff = Math.abs(Number(row.year || 0) - dYear);
+              sc += diff === 0 ? 22 : (diff === 1 ? 16 : 10);
+              const reasons = ['прізвище та ім’я', `рік смерті ${row.year}`];
+              if (gVillage && row.village && norm(row.village).includes(norm(gVillage).slice(0, 4))) { sc += 8; reasons.push(row.village); }
+              sc = Math.min(96, sc);
+              if (sc >= 65 && (!best || sc > best.score)) {
+                best = { entry_type: 'death', row, score: sc, reasons };
+              }
+            }
+          } catch (_) {}
+        }
+
+        if (!best) continue;
+
+        const r = best.row;
+        const hash = best.entry_type === 'birth' ? `#/person/${encodeURIComponent(r.id)}` : `#/profile/${best.entry_type}/${encodeURIComponent(r.id)}`;
+        const label = `${r.surname || ''} ${r.name || ''}`.trim();
+        const enrichments = [];
+        if (best.entry_type === 'birth') {
+          if (r.birth_date && (!gp.birthDate || gp.birthDate.length <= 4)) enrichments.push(`Точна дата нар.: ${r.birth_date}`);
+          if (r.village) enrichments.push(`Село: ${r.village}${r.house ? ', буд. №' + r.house : ''}`);
+          if (r.mother_maiden && !gMotherMaiden) enrichments.push(`Дівоче прізвище матері: ${r.mother_maiden}`);
+          if (r.father_name && !gFather) enrichments.push(`Батько: ${r.father_name}`);
+          if (r.death_ids) enrichments.push('Є запис про смерть у базі');
+          if (r.grave_ids) enrichments.push('Є фото пам’ятника на цвинтарі');
+        } else {
+          if (r.death_date) enrichments.push(`Дата смерті: ${r.death_date}`);
+          if (r.village) enrichments.push(`Село: ${r.village}${r.house ? ', буд. №' + r.house : ''}`);
+          if (r.age) enrichments.push(`Вік: ${r.age}`);
+        }
+
+        matches.push({
+          gedId: gp.gedId,
+          gedLabel: `${gp.surnameRaw || gp.surname || ''} ${gp.nameRaw || gp.name || ''}`.trim(),
+          gedBirth: gp.birthDate || (bYear ? String(bYear) : ''),
+          gedDeath: gp.deathDate || (dYear ? String(dYear) : ''),
+          gedPlace: gp.place || '',
+          entry_type: best.entry_type,
+          entry_id: String(r.id),
+          person_label: label,
+          surname: r.surname || '',
+          year: r.year || null,
+          date: best.entry_type === 'birth' ? (r.birth_date || '') : (r.death_date || ''),
+          village: r.village || '',
+          house: r.house || '',
+          father_name: r.father_name || '',
+          mother_name: r.mother_name || '',
+          mother_maiden: r.mother_maiden || '',
+          hash,
+          score: best.score,
+          confidence: best.score >= 85 ? 'high' : 'medium',
+          reasons: best.reasons,
+          enrichments
+        });
+
+        // Reverse contributions (GEDCOM facts missing from D1 card)
+        if (best.score >= 72) {
+          const missingFacts = [];
+          if (best.entry_type === 'birth' && !r.death_ids && (gp.deathDate || gp.deathPlace)) {
+            missingFacts.push(`Смерть: ${[gp.deathDate, gp.deathPlace].filter(Boolean).join(', ')}`);
+          }
+          if (best.entry_type === 'birth' && !r.marriage_ids && (gp.spouseName || gp.marriageDate || gp.marriagePlace)) {
+            missingFacts.push(`Шлюб: ${[gp.spouseName ? 'подружжя ' + gp.spouseName : '', gp.marriageDate, gp.marriagePlace].filter(Boolean).join(', ')}`);
+          }
+          if (best.entry_type === 'birth' && (!r.birth_date || String(r.birth_date).length <= 4) && gp.birthDate && String(gp.birthDate).length > 4) {
+            missingFacts.push(`Точна дата народження: ${gp.birthDate}`);
+          }
+          if (gp.note && String(gp.note).trim().length >= 12) {
+            missingFacts.push(`Родинна примітка: ${String(gp.note).trim().slice(0, 260)}`);
+          }
+          if (missingFacts.length) {
+            reverseSuggestions.push({
+              gedId: gp.gedId,
+              entry_type: best.entry_type,
+              entry_id: String(r.id),
+              person_name: label,
+              surname: r.surname || '',
+              village: r.village || '',
+              house: r.house || '',
+              profile_hash: hash,
+              facts: missingFacts,
+              suggestedStory: `Із родинного дерева (GEDCOM): ${missingFacts.join('; ')}.`
+            });
+          }
+
+          // Discoveries: siblings in births not present in user's GEDCOM
+          if (best.entry_type === 'birth' && r.father_name && r.village) {
+            try {
+              const sibRes = await db.prepare(`
+                SELECT id, name, surname, birth_date, year, village, house, father_name, mother_name, mother_maiden
+                FROM births
+                WHERE LOWER(surname) = LOWER(?) AND LOWER(village) = LOWER(?) AND LOWER(father_name) = LOWER(?) AND id != ?
+                ORDER BY year ASC LIMIT 8
+              `).bind(r.surname, r.village, r.father_name, r.id).all();
+              for (const s of (sibRes.results || [])) {
+                const k = `${norm(s.surname)}|${firstWord(s.name)}|${s.year || ''}`;
+                if (knownKeys.has(k) || discoveriesMap.has(String(s.id))) continue;
+                discoveriesMap.set(String(s.id), {
+                  entry_type: 'birth',
+                  entry_id: String(s.id),
+                  person_label: `${s.surname} ${s.name}`.trim(),
+                  surname: s.surname || '',
+                  year: s.year || null,
+                  birth_date: s.birth_date || '',
+                  village: s.village || '',
+                  house: s.house || '',
+                  relationHint: `Брат/сестра для ${label} (батько: ${s.father_name}${s.mother_name ? ', мати: ' + s.mother_name : ''})`,
+                  hash: `#/person/${encodeURIComponent(s.id)}`
+                });
+              }
+            } catch (_) {}
+          }
+        }
+      }
+
+      return jsonNoCache({
+        matches,
+        discoveries: [...discoveriesMap.values()].slice(0, 40),
+        reverseSuggestions
+      });
+    }
+
+    if (path === 'cabinet/gedcom-apply' && request.method === 'POST') {
+      const user = await getAuthUser(request, env, db);
+      if (!user) return jsonNoCache({ error: 'Потрібна авторизація' }, 401);
+      await ensureCabinetTables(db);
+      const body = await request.json().catch(() => ({}));
+      const items = Array.isArray(body.items) ? body.items.slice(0, 200) : [];
+      const stmts = [];
+      for (const it of items) {
+        const eType = ['birth', 'marriage', 'death', 'grave'].includes(it.entry_type) ? it.entry_type : 'birth';
+        const eId = String(it.entry_id || '').trim().slice(0, 80);
+        if (!eId) continue;
+        const pLabel = String(it.person_label || '').trim().slice(0, 180);
+        const metaText = String(it.meta_text || '').trim().slice(0, 240);
+        const tag = String(it.tag || 'GEDCOM').trim().slice(0, 60);
+        const treeStatus = ['in_tree', 'to_add', 'verify', 'not_mine'].includes(it.tree_status) ? it.tree_status : 'in_tree';
+        stmts.push(db.prepare(`
+          INSERT INTO user_bookmarks (user_id, entry_type, entry_id, person_label, meta_text, tag, tree_status)
+          VALUES (?, ?, ?, ?, ?, ?, ?)
+          ON CONFLICT(user_id, entry_type, entry_id) DO UPDATE SET
+            tree_status = excluded.tree_status,
+            person_label = CASE WHEN person_label = '' THEN excluded.person_label ELSE person_label END,
+            meta_text = CASE WHEN meta_text = '' THEN excluded.meta_text ELSE meta_text END,
+            tag = CASE WHEN tag = '' THEN excluded.tag ELSE tag END
+        `).bind(user.id, eType, eId, pLabel, metaText, tag, treeStatus));
+      }
+      if (stmts.length) {
+        for (let i = 0; i < stmts.length; i += 40) {
+          await db.batch(stmts.slice(i, i + 40));
+        }
+      }
+      let updatedUser = user;
+      if (body.syncProfile && (Array.isArray(body.surnames) || Array.isArray(body.villages))) {
+        const curS = String(user.research_surnames || '').split(',').map(x => x.trim()).filter(Boolean);
+        const curV = String(user.research_villages || '').split(',').map(x => x.trim()).filter(Boolean);
+        const nextS = [...new Set([...curS, ...(body.surnames || []).map(x => String(x || '').trim()).filter(Boolean)])].slice(0, 40).join(', ').slice(0, 400);
+        const nextV = [...new Set([...curV, ...(body.villages || []).map(x => String(x || '').trim()).filter(Boolean)])].slice(0, 30).join(', ').slice(0, 300);
+        await db.prepare('UPDATE users SET research_surnames = ?, research_villages = ? WHERE id = ?').bind(nextS, nextV, user.id).run();
+        const fresh = await db.prepare('SELECT * FROM users WHERE id = ?').bind(user.id).first();
+        updatedUser = normalizeUserRecord(fresh, env);
+      }
+      return jsonNoCache({ ok: true, saved: stmts.length, user: updatedUser });
+    }
+
+    if (path === 'cabinet/gedcom-contribute' && request.method === 'POST') {
+      const user = await getAuthUser(request, env, db);
+      if (!user) return jsonNoCache({ error: 'Потрібна авторизація' }, 401);
+      if (user.is_blocked) return jsonNoCache({ error: 'Ваш обліковий запис обмежено адміністратором.' }, 403);
+      await ensureMemoriesTable(db);
+      const body = await request.json().catch(() => ({}));
+      const items = Array.isArray(body.items) ? body.items.slice(0, 30) : [];
+      if (!items.length) return jsonNoCache({ error: 'Не обрано жодного доповнення' }, 400);
+      const stmts = [];
+      for (const it of items) {
+        const story = String(it.story || '').trim().slice(0, 2000);
+        const targetId = String(it.entry_id || '').trim().slice(0, 120);
+        if (!story || !targetId) continue;
+        stmts.push(db.prepare(`
+          INSERT INTO descendant_memories (target_type, target_id, person_name, surname, village, house, photo_year, story, photo_data, author_name, author_contact, user_id, profile_hash, status)
+          VALUES ('person', ?, ?, ?, ?, ?, 'GEDCOM', ?, '', ?, ?, ?, ?, 'pending')
+        `).bind(
+          targetId,
+          String(it.person_name || '').trim().slice(0, 160),
+          String(it.surname || '').trim().slice(0, 80),
+          String(it.village || '').trim().slice(0, 80),
+          String(it.house || '').trim().slice(0, 40),
+          story,
+          String(user.name || 'Дослідник').slice(0, 120),
+          String(user.email || '').slice(0, 160),
+          user.id,
+          String(it.profile_hash || '').trim().slice(0, 240)
+        ));
+      }
+      if (stmts.length) await db.batch(stmts);
+      return jsonNoCache({ ok: true, submitted: stmts.length });
+    }
+
+    // 0a3b2. POST /api/cabinet/gedcom-relations (надсилання родинних зв'язків із GEDCOM на пре-модерацію)
+    if (path === 'cabinet/gedcom-relations' && request.method === 'POST') {
+      const user = await getAuthUser(request, env, db);
+      if (!user) return jsonNoCache({ error: 'Потрібна авторизація' }, 401);
+      if (user.is_blocked) return jsonNoCache({ error: 'Ваш обліковий запис обмежено адміністратором.' }, 403);
+      await ensureRelationsTable(db);
+      const body = await request.json().catch(() => ({}));
+      const items = Array.isArray(body.items) ? body.items.slice(0, 100) : [];
+      if (!items.length) return jsonNoCache({ error: 'Не обрано жодного зв’язку' }, 400);
+
+      const allowedTypes = new Set(['father_of', 'mother_of', 'spouse_of', 'partner_of']);
+      const allowedStatuses = new Set(['biological', 'out_of_wedlock', 'adoptive', 'married', 'divorced', 'widowed', 'unmarried_partners']);
+
+      const loadBirthCard = async (id) => {
+        const row = await db.prepare('SELECT id, surname, name, birth_date, year, village, house FROM births WHERE id = ?').bind(id).first();
+        if (!row) return null;
+        return {
+          id: String(row.id),
+          label: `${row.surname || ''} ${row.name || ''}`.trim() || String(row.id),
+          year: Number(row.year || 0),
+          meta: [row.birth_date || row.year || '', row.village || '', row.house ? `буд. №${row.house}` : ''].filter(Boolean).join(' · ')
+        };
+      };
+
+      const cardCache = new Map();
+      const getCard = async (type, id) => {
+        const key = `${type}:${id}`;
+        if (cardCache.has(key)) return cardCache.get(key);
+        const c = type === 'birth' ? await loadBirthCard(id) : null;
+        cardCache.set(key, c);
+        return c;
+      };
+
+      let submitted = 0;
+      let confirmedExisting = 0;
+      let skipped = 0;
+
+      for (const raw of items) {
+        let fromType = String(raw.from_entry_type || 'birth').trim();
+        let fromId = String(raw.from_entry_id || '').trim().slice(0, 120);
+        let toType = String(raw.to_entry_type || 'birth').trim();
+        let toId = String(raw.to_entry_id || '').trim().slice(0, 120);
+        const relType = String(raw.relation_type || '').trim();
+        let relStatus = String(raw.relation_status || '').trim();
+        const eventYear = String(raw.event_year || '').trim().slice(0, 80);
+        const note = String(raw.note || '').trim().slice(0, 500);
+
+        if (!fromId || !toId || !allowedTypes.has(relType)) { skipped++; continue; }
+        if (fromType === toType && fromId === toId) { skipped++; continue; }
+        if (!allowedStatuses.has(relStatus)) {
+          relStatus = (relType === 'spouse_of') ? 'married' : (relType === 'partner_of' ? 'unmarried_partners' : 'biological');
+        }
+
+        // Канонізація симетричних пар (подружжя / партнери)
+        if ((relType === 'spouse_of' || relType === 'partner_of') && `${fromType}:${fromId}` > `${toType}:${toId}`) {
+          [fromType, toType] = [toType, fromType];
+          [fromId, toId] = [toId, fromId];
+        }
+
+        const fromCard = await getCard(fromType, fromId);
+        const toCard = await getCard(toType, toId);
+        if (!fromCard || !toCard) { skipped++; continue; }
+
+        const warnings = [];
+        if (relType === 'father_of' || relType === 'mother_of') {
+          if (fromCard.year > 1600 && toCard.year > 1600) {
+            const diff = toCard.year - fromCard.year;
+            if (diff < 14) warnings.push(`Замала різниця у віці (${diff} р.)`);
+            if (relType === 'mother_of' && diff > 55) warnings.push(`Велика різниця у віці для матері (${diff} р.)`);
+            if (relType === 'father_of' && diff > 72) warnings.push(`Велика різниця у віці для батька (${diff} р.)`);
+          }
+          // Перевірка зворотнього циклу
+          const rev = await db.prepare(
+            "SELECT id FROM person_relations WHERE from_entry_type = ? AND from_entry_id = ? AND to_entry_type = ? AND to_entry_id = ? AND relation_type IN ('father_of','mother_of') AND status != 'rejected'"
+          ).bind(toType, toId, fromType, fromId).first();
+          if (rev) warnings.push('Виявлено зворотній зв’язок (можливий цикл)');
+
+          // Перевірка конфлікту з уже підтвердженим батьком/матір’ю
+          if (relStatus !== 'adoptive') {
+            const conflict = await db.prepare(
+              "SELECT from_entry_id, from_label FROM person_relations WHERE to_entry_type = ? AND to_entry_id = ? AND relation_type = ? AND status = 'approved' AND from_entry_id != ? AND relation_status != 'adoptive'"
+            ).bind(toType, toId, relType, fromId).first();
+            if (conflict) warnings.push(`Вже підтверджено іншого ${relType === 'father_of' ? 'батька' : 'матір'}: ${conflict.from_label}`);
+          }
+        }
+
+        const existing = await db.prepare(
+          'SELECT id, status, confirm_count, confirmed_by_users FROM person_relations WHERE from_entry_type = ? AND from_entry_id = ? AND to_entry_type = ? AND to_entry_id = ? AND relation_type = ?'
+        ).bind(fromType, fromId, toType, toId, relType).first();
+
+        if (existing) {
+          const usersList = String(existing.confirmed_by_users || '').split(',').filter(Boolean);
+          if (!usersList.includes(String(user.id))) {
+            usersList.push(String(user.id));
+            await db.prepare(
+              'UPDATE person_relations SET confirm_count = ?, confirmed_by_users = ? WHERE id = ?'
+            ).bind(usersList.length, usersList.join(','), existing.id).run();
+            confirmedExisting++;
+          } else if (existing.status === 'pending') {
+            await db.prepare(
+              'UPDATE person_relations SET relation_status = ?, event_year = ?, note = ?, warnings_json = ? WHERE id = ?'
+            ).bind(relStatus, eventYear, note, JSON.stringify(warnings), existing.id).run();
+            confirmedExisting++;
+          } else {
+            skipped++;
+          }
+          continue;
+        }
+
+        await db.prepare(`
+          INSERT INTO person_relations (
+            from_entry_type, from_entry_id, from_label, from_meta,
+            to_entry_type, to_entry_id, to_label, to_meta,
+            relation_type, relation_status, event_year, note,
+            status, confirm_count, confirmed_by_users, warnings_json,
+            source, submitted_by_user_id, submitted_by_name, submitted_by_email
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 1, ?, ?, 'gedcom', ?, ?, ?)
+        `).bind(
+          fromType, fromId, fromCard.label, fromCard.meta,
+          toType, toId, toCard.label, toCard.meta,
+          relType, relStatus, eventYear, note,
+          String(user.id), JSON.stringify(warnings),
+          user.id, String(user.name || 'Дослідник').slice(0, 120), String(user.email || '').slice(0, 160)
+        ).run();
+        submitted++;
+      }
+      return jsonNoCache({ ok: true, submitted, confirmedExisting, skipped });
+    }
+
+    // 0a3b3. GET /api/person/relations?type=birth&id=... (підтверджені родинні зв'язки для картки особи)
+    if (path === 'person/relations' && request.method === 'GET') {
+      const entryType = String(url.searchParams.get('type') || 'birth').trim();
+      const entryId = String(url.searchParams.get('id') || '').trim();
+      if (!entryId) return jsonNoCache({ parents: [], spouses: [], children: [], total: 0 });
+      await ensureRelationsTable(db);
+      const rows = await db.prepare(`
+        SELECT * FROM person_relations
+        WHERE status = 'approved'
+          AND ((from_entry_type = ? AND from_entry_id = ?) OR (to_entry_type = ? AND to_entry_id = ?))
+        ORDER BY id ASC
+      `).bind(entryType, entryId, entryType, entryId).all();
+
+      const parents = [];
+      const spouses = [];
+      const children = [];
+      for (const r of (rows.results || [])) {
+        const isFrom = r.from_entry_type === entryType && String(r.from_entry_id) === entryId;
+        if (r.relation_type === 'father_of' || r.relation_type === 'mother_of') {
+          if (isFrom) {
+            children.push({
+              id: r.id, entryType: r.to_entry_type, entryId: r.to_entry_id,
+              label: r.to_label, meta: r.to_meta,
+              role: r.relation_type === 'father_of' ? 'child_of_father' : 'child_of_mother',
+              relationStatus: r.relation_status, eventYear: r.event_year, note: r.note,
+              confirmCount: Number(r.confirm_count || 1)
+            });
+          } else {
+            parents.push({
+              id: r.id, entryType: r.from_entry_type, entryId: r.from_entry_id,
+              label: r.from_label, meta: r.from_meta,
+              role: r.relation_type === 'father_of' ? 'father' : 'mother',
+              relationStatus: r.relation_status, eventYear: r.event_year, note: r.note,
+              confirmCount: Number(r.confirm_count || 1)
+            });
+          }
+        } else if (r.relation_type === 'spouse_of' || r.relation_type === 'partner_of') {
+          spouses.push({
+            id: r.id,
+            entryType: isFrom ? r.to_entry_type : r.from_entry_type,
+            entryId: isFrom ? r.to_entry_id : r.from_entry_id,
+            label: isFrom ? r.to_label : r.from_label,
+            meta: isFrom ? r.to_meta : r.from_meta,
+            relationType: r.relation_type,
+            relationStatus: r.relation_status,
+            eventYear: r.event_year,
+            note: r.note,
+            confirmCount: Number(r.confirm_count || 1)
+          });
+        }
+      }
+      return jsonNoCache({ parents, spouses, children, total: parents.length + spouses.length + children.length });
+    }
+
+    // 0a3b4. GET /api/admin/relations & POST /api/admin/relations/moderate
+    if (path === 'admin/relations' && request.method === 'GET') {
+      const { error: _staffErr } = await requireStaff(request, env, db, 'moderator');
+      if (_staffErr) return _staffErr;
+      await ensureRelationsTable(db);
+      const st = String(url.searchParams.get('status') || 'all').trim();
+      const where = ['pending', 'approved', 'rejected'].includes(st) ? 'WHERE status = ?' : '';
+      const q = where
+        ? db.prepare(`SELECT * FROM person_relations ${where} ORDER BY CASE status WHEN 'pending' THEN 0 WHEN 'approved' THEN 1 ELSE 2 END, confirm_count DESC, id DESC LIMIT 200`).bind(st)
+        : db.prepare(`SELECT * FROM person_relations ORDER BY CASE status WHEN 'pending' THEN 0 WHEN 'approved' THEN 1 ELSE 2 END, confirm_count DESC, id DESC LIMIT 200`);
+      const [rows, cntRows] = await Promise.all([
+        q.all(),
+        db.prepare('SELECT status, COUNT(*) AS c FROM person_relations GROUP BY status').all()
+      ]);
+      const counts = { all: 0, pending: 0, approved: 0, rejected: 0 };
+      for (const cr of (cntRows.results || [])) {
+        const k = String(cr.status || '');
+        const c = Number(cr.c || 0);
+        counts.all += c;
+        if (k in counts) counts[k] = c;
+      }
+      const items = (rows.results || []).map(r => {
+        let warnings = [];
+        try { warnings = JSON.parse(r.warnings_json || '[]'); } catch (_) {}
+        return { ...r, warnings };
+      });
+      return jsonNoCache({ items, counts });
+    }
+
+    if (path === 'admin/relations/moderate' && request.method === 'POST') {
+      const { actor: _staffActor, error: _staffErr } = await requireStaff(request, env, db, 'moderator');
+      if (_staffErr) return _staffErr;
+      await ensureRelationsTable(db);
+      const body = await request.json().catch(() => ({}));
+      const id = parseInt(body.id, 10) || 0;
+      const action = String(body.action || '').trim();
+      if (!id) return jsonNoCache({ error: 'Не вказано ID зв’язку' }, 400);
+      const existing = await db.prepare('SELECT * FROM person_relations WHERE id = ?').bind(id).first();
+      if (!existing) return jsonNoCache({ error: 'Зв’язок не знайдено' }, 404);
+
+      if (action === 'delete') {
+        await db.prepare('DELETE FROM person_relations WHERE id = ?').bind(id).run();
+        await logAudit(db, _staffActor, 'relation_delete', `#${id}`, `${existing.from_label} → ${existing.to_label}`);
+        return jsonNoCache({ ok: true, deleted: true });
+      }
+
+      const nextStatus = action === 'approve' ? 'approved' : (action === 'reject' ? 'rejected' : (action === 'unpublish' ? 'pending' : existing.status));
+      const nextRelStatus = body.relation_status !== undefined ? String(body.relation_status).trim() : existing.relation_status;
+      const nextRelType = body.relation_type !== undefined ? String(body.relation_type).trim() : existing.relation_type;
+      const nextEventYear = body.event_year !== undefined ? String(body.event_year).trim().slice(0, 80) : existing.event_year;
+      const nextNote = body.note !== undefined ? String(body.note).trim().slice(0, 500) : existing.note;
+      const nextAdminNote = body.admin_note !== undefined ? String(body.admin_note).trim().slice(0, 300) : existing.admin_note;
+
+      await db.prepare(`
+        UPDATE person_relations
+        SET status = ?, relation_type = ?, relation_status = ?, event_year = ?, note = ?, admin_note = ?,
+            reviewed_by = ?, reviewed_at = datetime('now')
+        WHERE id = ?
+      `).bind(nextStatus, nextRelType, nextRelStatus, nextEventYear, nextNote, nextAdminNote, _staffActor.email || _staffActor.name || 'admin', id).run();
+
+      await logAudit(db, _staffActor, `relation_${action || 'update'}`, `#${id}`, `${existing.from_label} (${nextRelType}/${nextRelStatus}) → ${existing.to_label}`);
+
+      if (action === 'approve' && existing.status !== 'approved') {
+        const relHuman = nextRelType === 'father_of' ? 'батько' : (nextRelType === 'mother_of' ? 'мати' : (nextRelStatus === 'divorced' ? 'колишнє подружжя' : (nextRelStatus === 'unmarried_partners' ? 'спільні діти (неодружені)' : 'подружжя')));
+        await Promise.all([
+          notifyWatchersForCard(db, env, url.origin, {
+            entryId: existing.from_entry_id,
+            entryType: existing.from_entry_type,
+            excludeUserId: existing.submitted_by_user_id || 0,
+            kind: 'tree_relation',
+            title: `Підтверджено родинний зв’язок: ${existing.from_label}`,
+            body: `У дереві села підтверджено зв’язок (${relHuman}): ${existing.from_label} ↔ ${existing.to_label}.`,
+            linkHash: `#/person/${encodeURIComponent(existing.from_entry_id)}`
+          }),
+          notifyWatchersForCard(db, env, url.origin, {
+            entryId: existing.to_entry_id,
+            entryType: existing.to_entry_type,
+            excludeUserId: existing.submitted_by_user_id || 0,
+            kind: 'tree_relation',
+            title: `Підтверджено родинний зв’язок: ${existing.to_label}`,
+            body: `У дереві села підтверджено зв’язок (${relHuman}): ${existing.from_label} ↔ ${existing.to_label}.`,
+            linkHash: `#/person/${encodeURIComponent(existing.to_entry_id)}`
+          })
+        ]);
+      }
+      return jsonNoCache({ ok: true, status: nextStatus });
+    }
+
+
     // 0a3c. GET /api/notifications & POST /api/notifications/read (Центр сповіщень користувача)
     if (path === 'notifications' && request.method === 'GET') {
       const user = await getAuthUser(request, env, db);
@@ -4821,19 +5447,23 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       await Promise.all([
         ensureMemoriesTable(db).catch(() => {}),
         ensureErrorReportsTable(db).catch(() => {}),
-        ensureContactMessagesTable(db).catch(() => {})
+        ensureContactMessagesTable(db).catch(() => {}),
+        ensureRelationsTable(db).catch(() => {})
       ]);
-      const [memCnt, memLat, repCnt, repLat, msgCnt, msgLat] = await Promise.all([
+      const [memCnt, memLat, repCnt, repLat, msgCnt, msgLat, relCnt, relLat] = await Promise.all([
         db.prepare("SELECT COUNT(*) AS c FROM descendant_memories WHERE status = 'pending'").first().catch(() => ({ c: 0 })),
         db.prepare("SELECT id, target_type, person_name, surname, author_name, photo_data != '' AS has_photo, created_at FROM descendant_memories WHERE status = 'pending' ORDER BY id DESC LIMIT 3").all().catch(() => ({ results: [] })),
         db.prepare("SELECT COUNT(*) AS c FROM error_reports WHERE status = 'new'").first().catch(() => ({ c: 0 })),
         db.prepare("SELECT id, person_label, category, reporter_name, created_at FROM error_reports WHERE status = 'new' ORDER BY id DESC LIMIT 3").all().catch(() => ({ results: [] })),
         db.prepare("SELECT COUNT(*) AS c FROM contact_messages WHERE status = 'new'").first().catch(() => ({ c: 0 })),
-        db.prepare("SELECT id, topic, sender_name, created_at FROM contact_messages WHERE status = 'new' ORDER BY id DESC LIMIT 3").all().catch(() => ({ results: [] }))
+        db.prepare("SELECT id, topic, sender_name, created_at FROM contact_messages WHERE status = 'new' ORDER BY id DESC LIMIT 3").all().catch(() => ({ results: [] })),
+        db.prepare("SELECT COUNT(*) AS c FROM person_relations WHERE status = 'pending'").first().catch(() => ({ c: 0 })),
+        db.prepare("SELECT id, from_label, to_label, relation_type, relation_status, submitted_by_name, created_at FROM person_relations WHERE status = 'pending' ORDER BY id DESC LIMIT 3").all().catch(() => ({ results: [] }))
       ]);
       const mC = Number(memCnt?.c || 0);
       const rC = Number(repCnt?.c || 0);
       const cC = Number(msgCnt?.c || 0);
+      const relC = Number(relCnt?.c || 0);
       const mLatest = (memLat?.results || []).map(x => ({
         id: x.id,
         label: x.target_type === 'surname' ? `Рід: ${x.surname || ''}` : (x.person_name || x.surname || `Спогад #${x.id}`),
@@ -4854,15 +5484,24 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         author: x.sender_name || '',
         created_at: x.created_at || ''
       }));
-      const total = mC + rC + cC;
-      const fingerprint = `m:${mC}:${mLatest[0]?.id || 0}|r:${rC}:${rLatest[0]?.id || 0}|c:${cC}:${cLatest[0]?.id || 0}`;
+      const relLatest = (relLat?.results || []).map(x => ({
+        id: x.id,
+        label: `${x.from_label || ''} → ${x.to_label || ''}`,
+        relation_type: x.relation_type || '',
+        relation_status: x.relation_status || '',
+        author: x.submitted_by_name || '',
+        created_at: x.created_at || ''
+      }));
+      const total = mC + rC + cC + relC;
+      const fingerprint = `m:${mC}:${mLatest[0]?.id || 0}|r:${rC}:${rLatest[0]?.id || 0}|c:${cC}:${cLatest[0]?.id || 0}|rel:${relC}:${relLatest[0]?.id || 0}`;
       return jsonNoCache({
         total,
         fingerprint,
         role: _staffActor.role,
         memories: { count: mC, latest: mLatest },
         reports: { count: rC, latest: rLatest },
-        messages: { count: cC, latest: cLatest }
+        messages: { count: cC, latest: cLatest },
+        relations: { count: relC, latest: relLatest }
       });
     }
 
@@ -6653,6 +7292,76 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
 
     // 6b. GET /api/tree?type=birth|marriage|death|grave&id=...&role=groom|bride
     // Інтерактивне родинне дерево: до 3 поколінь вверх (предки) і до 3 поколінь вниз (нащадки)
+
+    async function loadApprovedRelationsForBirth(db, birthId) {
+      if (!birthId) return [];
+      try {
+        await ensureRelationsTable(db);
+        const r = await db.prepare(`
+          SELECT * FROM person_relations
+          WHERE status = 'approved'
+            AND ((from_entry_type = 'birth' AND from_entry_id = ?) OR (to_entry_type = 'birth' AND to_entry_id = ?))
+          ORDER BY confirm_count DESC, id ASC
+        `).bind(String(birthId), String(birthId)).all();
+        return r.results || [];
+      } catch (_) {
+        return [];
+      }
+    }
+
+    async function buildConfirmedAncestorNode(db, vocab, birthId, label, relationStatus, level, maxLevel, visited) {
+      const bid = String(birthId || '').trim();
+      if (!bid || visited.has(bid)) return null;
+      const row = await db.prepare('SELECT * FROM births WHERE id = ?').bind(bid).first();
+      if (!row) return null;
+      const nextVisited = new Set(visited);
+      nextVisited.add(bid);
+
+      let father = null, mother = null;
+      if (level < maxLevel) {
+        const rels = await loadApprovedRelationsForBirth(db, bid);
+        const confF = rels.find(r => r.to_entry_type === 'birth' && String(r.to_entry_id) === bid && r.relation_type === 'father_of');
+        const confM = rels.find(r => r.to_entry_type === 'birth' && String(r.to_entry_id) === bid && r.relation_type === 'mother_of');
+        const fLabel = level === 1 ? 'Дід' : 'Прадід';
+        const mLabel = level === 1 ? 'Баба' : 'Прабаба';
+        const [fNode, mNode] = await Promise.all([
+          confF
+            ? buildConfirmedAncestorNode(db, vocab, confF.from_entry_id, fLabel, confF.relation_status, level + 1, maxLevel, nextVisited)
+            : (row.father_name ? buildAncestorBranch(db, vocab, {
+                label: fLabel, name: row.father_name, surname: row.surname,
+                fatherName: row.ff_name || '', motherName: row.fm_name || '', motherMaiden: row.fm_maiden || '',
+                childYear: row.year || null, village: row.village || '', isMother: false
+              }, level + 1, maxLevel) : Promise.resolve(null)),
+          confM
+            ? buildConfirmedAncestorNode(db, vocab, confM.from_entry_id, mLabel, confM.relation_status, level + 1, maxLevel, nextVisited)
+            : ((row.mother_name || row.mother_maiden) ? buildAncestorBranch(db, vocab, {
+                label: mLabel, name: row.mother_name, surname: row.mother_maiden,
+                fatherName: row.mf_name || '', motherName: row.mm_name || '', motherMaiden: row.mm_maiden || '',
+                childYear: row.year || null, village: row.village || '', isMother: true
+              }, level + 1, maxLevel) : Promise.resolve(null))
+        ]);
+        father = fNode;
+        mother = mNode;
+      }
+
+      return {
+        label,
+        birthId: bid,
+        name: row.name || '',
+        surname: row.surname || '',
+        birthDate: row.birth_date || (row.year ? String(row.year) : ''),
+        year: row.year || null,
+        village: row.village || '',
+        candidatesCount: 0,
+        confirmedRelation: true,
+        relationStatus: relationStatus || 'biological',
+        inferredSource: 'confirmed',
+        inferredSourceLabel: relationStatus === 'adoptive' ? 'прийомні' : (relationStatus === 'out_of_wedlock' ? 'поза шлюбом' : 'підтверджено'),
+        father,
+        mother
+      };
+    }
+
     if (path === 'tree') {
       const { vocab } = await getVocabAndFilters(db);
       const entryType = (url.searchParams.get('type') || 'birth').toLowerCase();
@@ -6729,9 +7438,25 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       let ancestors = { father: null, mother: null };
       let parentFallback = null;
 
-      if (birth && (birth.father_name || birth.mother_name || birth.mother_maiden)) {
+      const rootBirthId = birth ? String(birth.id) : '';
+      const rootConfirmedRels = rootBirthId ? await loadApprovedRelationsForBirth(db, rootBirthId) : [];
+
+      // Пріоритет 0: підтверджені родинні зв'язки з person_relations (GEDCOM + модерація)
+      if (rootBirthId && rootConfirmedRels.length) {
+        const confFather = rootConfirmedRels.find(r => r.to_entry_type === 'birth' && String(r.to_entry_id) === rootBirthId && r.relation_type === 'father_of');
+        const confMother = rootConfirmedRels.find(r => r.to_entry_type === 'birth' && String(r.to_entry_id) === rootBirthId && r.relation_type === 'mother_of');
+        const vis = new Set([rootBirthId]);
+        const [cfBranch, cmBranch] = await Promise.all([
+          confFather ? buildConfirmedAncestorNode(db, vocab, confFather.from_entry_id, 'Батько', confFather.relation_status, 1, 3, vis) : Promise.resolve(null),
+          confMother ? buildConfirmedAncestorNode(db, vocab, confMother.from_entry_id, 'Мати', confMother.relation_status, 1, 3, vis) : Promise.resolve(null)
+        ]);
+        if (cfBranch) ancestors.father = cfBranch;
+        if (cmBranch) ancestors.mother = cmBranch;
+      }
+
+      if (birth && (!ancestors.father || !ancestors.mother) && (birth.father_name || birth.mother_name || birth.mother_maiden)) {
         const [fatherBranch, motherBranch] = await Promise.all([
-          birth.father_name ? buildAncestorBranch(db, vocab, {
+          (!ancestors.father && birth.father_name) ? buildAncestorBranch(db, vocab, {
             label: 'Батько',
             name: birth.father_name,
             surname: birth.surname,
@@ -6742,7 +7467,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
             village: birth.village || '',
             isMother: false
           }, 1, 3) : Promise.resolve(null),
-          (birth.mother_name || birth.mother_maiden) ? buildAncestorBranch(db, vocab, {
+          (!ancestors.mother && (birth.mother_name || birth.mother_maiden)) ? buildAncestorBranch(db, vocab, {
             label: 'Мати',
             name: birth.mother_name,
             surname: birth.mother_maiden,
@@ -6754,7 +7479,8 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
             isMother: true
           }, 1, 3) : Promise.resolve(null)
         ]);
-        ancestors = { father: fatherBranch, mother: motherBranch };
+        if (fatherBranch && !ancestors.father) ancestors.father = fatherBranch;
+        if (motherBranch && !ancestors.mother) ancestors.mother = motherBranch;
       }
 
       // Пріоритет 2: якщо батьків немає (або частково відсутні) — беремо із запису про шлюб
@@ -7013,12 +7739,42 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       const cleanDesc = gen1Nodes.map(n => ({
         id: n.id, name: n.name, surname: n.surname, birthDate: n.birthDate, year: n.year, village: n.village,
         spouse: n.spouse, spouseMarriageId: n.spouseMarriageId,
+        confirmedRelation: false, relationStatus: '',
         children: n.children.sort((a, b) => (a.year || 9999) - (b.year || 9999)).map(gc => ({
           id: gc.id, name: gc.name, surname: gc.surname, birthDate: gc.birthDate, year: gc.year, village: gc.village,
           spouse: gc.spouse, spouseMarriageId: gc.spouseMarriageId,
           children: gc.children || []
         }))
       }));
+
+      // Додаємо/позначаємо підтверджених дітей із person_relations (зокрема поза шлюбом або зі зміненим прізвищем)
+      if (rootBirthId && rootConfirmedRels.length) {
+        const confKids = rootConfirmedRels.filter(r => r.from_entry_type === 'birth' && String(r.from_entry_id) === rootBirthId && (r.relation_type === 'father_of' || r.relation_type === 'mother_of'));
+        const descById = new Map(cleanDesc.map(d => [String(d.id), d]));
+        for (const ck of confKids) {
+          const kidId = String(ck.to_entry_id);
+          if (descById.has(kidId)) {
+            const ex = descById.get(kidId);
+            ex.confirmedRelation = true;
+            ex.relationStatus = ck.relation_status || 'biological';
+          } else {
+            const kRow = await db.prepare('SELECT id, name, surname, birth_date, year, village FROM births WHERE id = ?').bind(kidId).first();
+            if (kRow) {
+              const kNode = {
+                id: String(kRow.id), name: kRow.name || '', surname: kRow.surname || '',
+                birthDate: kRow.birth_date || (kRow.year ? String(kRow.year) : ''),
+                year: kRow.year || null, village: kRow.village || '',
+                spouse: '', spouseMarriageId: null,
+                confirmedRelation: true, relationStatus: ck.relation_status || 'biological',
+                children: []
+              };
+              cleanDesc.push(kNode);
+              descById.set(kidId, kNode);
+            }
+          }
+        }
+        cleanDesc.sort((a, b) => (a.year || 9999) - (b.year || 9999));
+      }
 
       const spouses = marriages.map(m => {
         const rootIsGroom = (birth && String(m.groom_birth_id) === String(birth.id))
@@ -7032,11 +7788,129 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
           birthId: rootIsGroom ? (m.bride_birth_id || null) : (m.groom_birth_id || null),
           name: rootIsGroom ? m.bride_name : m.groom_name,
           surname: rootIsGroom ? m.bride_surname : m.groom_surname,
-          village: rootIsGroom ? m.bride_village : m.groom_village
+          village: rootIsGroom ? m.bride_village : m.groom_village,
+          relationType: 'spouse_of',
+          relationStatus: 'married',
+          eventYear: m.year ? String(m.year) : '',
+          confirmedRelation: false,
+          note: '',
+          _marriage: m,
+          _isBride: rootIsGroom
         };
       });
 
-      const depthUp = Math.max(measureAncestorDepth(ancestors.father), measureAncestorDepth(ancestors.mother));
+      // Додаємо/збагачуємо підтверджених подружжів та партнерів (включно з розлученими та неодруженими)
+      if (rootBirthId && rootConfirmedRels.length) {
+        const confSpouses = rootConfirmedRels.filter(r => r.relation_type === 'spouse_of' || r.relation_type === 'partner_of');
+        for (const cs of confSpouses) {
+          const isFrom = cs.from_entry_type === 'birth' && String(cs.from_entry_id) === rootBirthId;
+          const spId = String(isFrom ? cs.to_entry_id : cs.from_entry_id);
+          const existing = spouses.find(s => s.birthId && String(s.birthId) === spId);
+          if (existing) {
+            existing.confirmedRelation = true;
+            existing.relationType = cs.relation_type;
+            existing.relationStatus = cs.relation_status || existing.relationStatus;
+            if (cs.event_year) existing.eventYear = cs.event_year;
+            if (cs.note) existing.note = cs.note;
+          } else {
+            const spRow = await db.prepare('SELECT id, name, surname, birth_date, year, village, house FROM births WHERE id = ?').bind(spId).first();
+            if (spRow) {
+              spouses.push({
+                marriageId: null,
+                marriageDate: cs.event_year || '',
+                marriageYear: extractYearSimple(cs.event_year) || null,
+                role: (() => {
+                  const nm = String(spRow.name || '').trim().toLowerCase();
+                  const isMaleException = /^(микола|ілля|ілько|лука|сава|кузьма|хома|никита|микита|єрема|олекса|данило|гаврило|михайло|павло|петро|іван|василь|григорій|степан|дмитро|осип|йосип|федір|андрій|теодозій|теодор|матвій|семен|яків|юрій|роман|богдан|володимир|олександр|антон|тарас|ігнатій|гнатій|леон|марко|назар|орест|сильвестр|тимофій|філіп|пилип|ярослав)$/.test(nm);
+                  const looksFemale = !isMaleException && /[ая]$/.test(nm);
+                  return looksFemale ? 'bride' : 'groom';
+                })(),
+                birthId: String(spRow.id),
+                name: spRow.name || '',
+                surname: spRow.surname || '',
+                birthDate: spRow.birth_date || (spRow.year ? String(spRow.year) : ''),
+                year: spRow.year || null,
+                village: spRow.village || '',
+                house: spRow.house || '',
+                relationType: cs.relation_type,
+                relationStatus: cs.relation_status || (cs.relation_type === 'partner_of' ? 'unmarried_partners' : 'married'),
+                eventYear: cs.event_year || '',
+                confirmedRelation: true,
+                note: cs.note || '',
+                _marriage: null,
+                _isBride: false
+              });
+            }
+          }
+        }
+      }
+
+      // Будуємо власне дерево предків для кожного чоловіка/дружини/партнера (до 3 поколінь вверх!)
+      await Promise.all(spouses.slice(0, 4).map(async (sp) => {
+        let spAnc = { father: null, mother: null };
+        let spBirth = null;
+        if (sp.birthId) {
+          spBirth = await db.prepare('SELECT * FROM births WHERE id = ?').bind(String(sp.birthId)).first();
+          if (spBirth) {
+            sp.birthDate = sp.birthDate || spBirth.birth_date || (spBirth.year ? String(spBirth.year) : '');
+            sp.year = sp.year || spBirth.year || null;
+            sp.village = sp.village || spBirth.village || '';
+            sp.house = sp.house || spBirth.house || '';
+          }
+          const spRels = await loadApprovedRelationsForBirth(db, String(sp.birthId));
+          const spConfF = spRels.find(r => r.to_entry_type === 'birth' && String(r.to_entry_id) === String(sp.birthId) && r.relation_type === 'father_of');
+          const spConfM = spRels.find(r => r.to_entry_type === 'birth' && String(r.to_entry_id) === String(sp.birthId) && r.relation_type === 'mother_of');
+          const spVis = new Set([String(sp.birthId)]);
+          const [cf, cm] = await Promise.all([
+            spConfF ? buildConfirmedAncestorNode(db, vocab, spConfF.from_entry_id, 'Батько', spConfF.relation_status, 1, 3, spVis) : Promise.resolve(null),
+            spConfM ? buildConfirmedAncestorNode(db, vocab, spConfM.from_entry_id, 'Мати', spConfM.relation_status, 1, 3, spVis) : Promise.resolve(null)
+          ]);
+          if (cf) spAnc.father = cf;
+          if (cm) spAnc.mother = cm;
+        }
+        if (spBirth && (!spAnc.father || !spAnc.mother) && (spBirth.father_name || spBirth.mother_name || spBirth.mother_maiden)) {
+          const [fb, mb] = await Promise.all([
+            (!spAnc.father && spBirth.father_name) ? buildAncestorBranch(db, vocab, {
+              label: 'Батько', name: spBirth.father_name, surname: spBirth.surname,
+              fatherName: spBirth.ff_name || '', motherName: spBirth.fm_name || '', motherMaiden: spBirth.fm_maiden || '',
+              childYear: spBirth.year || null, village: spBirth.village || '', isMother: false
+            }, 1, 3) : Promise.resolve(null),
+            (!spAnc.mother && (spBirth.mother_name || spBirth.mother_maiden)) ? buildAncestorBranch(db, vocab, {
+              label: 'Мати', name: spBirth.mother_name, surname: spBirth.mother_maiden,
+              fatherName: spBirth.mf_name || '', motherName: spBirth.mm_name || '', motherMaiden: spBirth.mm_maiden || '',
+              childYear: spBirth.year || null, village: spBirth.village || '', isMother: true
+            }, 1, 3) : Promise.resolve(null)
+          ]);
+          if (fb && !spAnc.father) spAnc.father = fb;
+          if (mb && !spAnc.mother) spAnc.mother = mb;
+        }
+        if ((!spAnc.father || !spAnc.mother) && sp._marriage) {
+          const m = sp._marriage;
+          const isSpBride = sp._isBride;
+          const sf = String(isSpBride ? (m.bride_father_name || '') : (m.groom_father_name || '')).trim();
+          const sm = String(isSpBride ? (m.bride_mother_name || '') : (m.groom_mother_name || '')).trim();
+          const smm = String(isSpBride ? (m.bride_mother_maiden || '') : (m.groom_mother_maiden || '')).trim();
+          const estYr = sp.year || (m.year ? m.year - 23 : null);
+          const [fb, mb] = await Promise.all([
+            (!spAnc.father && sf) ? buildAncestorBranch(db, vocab, {
+              label: 'Батько', name: sf, surname: sp.surname || '', childYear: estYr, village: sp.village || '', isMother: false
+            }, 1, 2) : Promise.resolve(null),
+            (!spAnc.mother && (sm || smm)) ? buildAncestorBranch(db, vocab, {
+              label: 'Мати', name: sm, surname: smm, childYear: estYr, village: sp.village || '', isMother: true
+            }, 1, 2) : Promise.resolve(null)
+          ]);
+          if (fb && !spAnc.father) { fb.inferredSource = 'marriage'; fb.inferredSourceLabel = 'зі шлюбу'; spAnc.father = fb; }
+          if (mb && !spAnc.mother) { mb.inferredSource = 'marriage'; mb.inferredSourceLabel = 'зі шлюбу'; spAnc.mother = mb; }
+        }
+        sp.ancestors = spAnc;
+        delete sp._marriage;
+        delete sp._isBride;
+      }));
+
+      const spMaxDepth = spouses.length && spouses[0].ancestors
+        ? Math.max(measureAncestorDepth(spouses[0].ancestors.father), measureAncestorDepth(spouses[0].ancestors.mother))
+        : 0;
+      const depthUp = Math.max(measureAncestorDepth(ancestors.father), measureAncestorDepth(ancestors.mother), spMaxDepth);
       const depthDown = measureDescendantDepth(cleanDesc);
 
       return jsonResp({
