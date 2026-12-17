@@ -7813,6 +7813,118 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       });
     }
 
+    // 4b. GET /api/people — пошук і каталог канонічних осіб (persons + агреговані person_sources)
+    if (path === 'people' && request.method === 'GET') {
+      await ensurePersonsSchema(db);
+      const { vocab, filters } = await getVocabAndFilters(db);
+      const q = (url.searchParams.get('q') || '').trim();
+      const mode = ['exact', 'variants', 'fuzzy'].includes(url.searchParams.get('mode'))
+        ? url.searchParams.get('mode') : 'variants';
+      const surnamesRaw = splitCsv(url.searchParams.get('surnames'));
+      const namesRaw = splitCsv(url.searchParams.get('names'));
+      const villagesRaw = splitCsv(url.searchParams.get('villages') || url.searchParams.get('village'));
+      const gender = (url.searchParams.get('gender') || '').trim().toUpperCase();
+      const multiOnly = url.searchParams.get('multiOnly') === '1';
+      const yearExact = parseInt(url.searchParams.get('yearExact') || '', 10);
+      const yearTol = Math.max(0, Math.min(50, parseInt(url.searchParams.get('yearTol') || '5', 10) || 0));
+      let yFrom = parseInt(url.searchParams.get('yFrom') || '', 10);
+      let yTo = parseInt(url.searchParams.get('yTo') || '', 10);
+      if (!Number.isNaN(yearExact)) {
+        yFrom = yearExact - yearTol;
+        yTo = yearExact + yearTol;
+      }
+      const page = Math.max(1, parseInt(url.searchParams.get('page') || '1', 10) || 1);
+      const pageSize = Math.min(100, Math.max(10, parseInt(url.searchParams.get('pageSize') || '50', 10) || 50));
+      const offset = (page - 1) * pageSize;
+
+      const conds = ["p.status = 'active'", "p.merged_into_id IS NULL"];
+      const binds = [];
+      const expandedNote = { surnames: [], names: [] };
+
+      if (surnamesRaw.length) {
+        const exp = expandTerms(surnamesRaw, 'surname', mode, vocab, 16);
+        expandedNote.surnames = exp.matched;
+        const c1 = buildInClause('p.surname', exp.values, binds);
+        const c2 = buildInClause('p.maiden_surname', exp.values, binds);
+        conds.push(`(${c1} OR ${c2})`);
+      }
+      if (namesRaw.length) {
+        const exp = expandTerms(namesRaw, 'name', mode, vocab, 16);
+        expandedNote.names = exp.matched;
+        conds.push(buildInClause('p.name', exp.values, binds));
+      }
+      if (villagesRaw.length) {
+        const vPh = villagesRaw.map(() => '?').join(',');
+        conds.push(`p.village IN (${vPh})`);
+        binds.push(...villagesRaw);
+      }
+      if (gender === 'M' || gender === 'F') {
+        conds.push('p.gender = ?');
+        binds.push(gender);
+      }
+      if (!Number.isNaN(yFrom)) { conds.push('p.birth_year >= ?'); binds.push(yFrom); }
+      if (!Number.isNaN(yTo)) { conds.push('p.birth_year <= ?'); binds.push(yTo); }
+      if (multiOnly) {
+        conds.push(`(SELECT COUNT(*) FROM person_sources ps WHERE ps.person_id = p.id AND ps.status = 'approved') >= 2`);
+      }
+      if (q) {
+        const cleanId = q.replace(/^#/, '');
+        if (/^\d+$/.test(cleanId)) {
+          conds.push('(p.id = ? OR p.house = ?)');
+          binds.push(Number(cleanId), cleanId);
+        } else {
+          const like = `%${q}%`;
+          conds.push('(p.surname LIKE ? OR p.name LIKE ? OR p.maiden_surname LIKE ? OR p.patronymic LIKE ? OR p.village LIKE ? OR p.bio_note LIKE ?)');
+          binds.push(like, like, like, like, like, like);
+        }
+      }
+
+      const whereSql = conds.length ? `WHERE ${conds.join(' AND ')}` : '';
+      const countRow = await db.prepare(`SELECT COUNT(*) AS cnt FROM persons p ${whereSql}`).bind(...binds).first();
+      const total = Number(countRow?.cnt || 0);
+
+      const listRes = await db.prepare(`
+        SELECT p.id, p.name, p.surname, p.maiden_surname, p.patronymic, p.gender,
+               p.village, p.house, p.birth_date, p.death_date, p.birth_year, p.death_year, p.is_birth_approx
+        FROM persons p
+        ${whereSql}
+        ORDER BY p.surname COLLATE NOCASE ASC, p.name COLLATE NOCASE ASC, COALESCE(p.birth_year, 9999) ASC, p.id ASC
+        LIMIT ? OFFSET ?
+      `).bind(...binds, pageSize, offset).all();
+
+      const items = listRes.results || [];
+      if (items.length) {
+        const pids = items.map(x => x.id);
+        const ph = pids.map(() => '?').join(',');
+        const sRes = await db.prepare(
+          `SELECT person_id, entry_type FROM person_sources WHERE person_id IN (${ph}) AND status = 'approved'`
+        ).bind(...pids).all();
+        const sMap = new Map();
+        for (const sr of (sRes.results || [])) {
+          const pid = Number(sr.person_id);
+          if (!sMap.has(pid)) sMap.set(pid, []);
+          sMap.get(pid).push(sr.entry_type);
+        }
+        for (const it of items) {
+          const list = sMap.get(Number(it.id)) || [];
+          it.source_count = list.length;
+          it.source_types = [...new Set(list)];
+        }
+      }
+
+      return jsonResp({
+        total,
+        page,
+        pageSize,
+        items,
+        villages: filters.births || [],
+        expanded: {
+          surnames: [...new Set(expandedNote.surnames)].slice(0, 15),
+          names: [...new Set(expandedNote.names)].slice(0, 15)
+        }
+      });
+    }
+
     // 5. GET /api/births | /api/marriages | /api/deaths | /api/graves (повний розширений пошук по полях + мультивибір)
     if (['births', 'marriages', 'deaths', 'graves'].includes(path)) {
       const { vocab, filters } = await getVocabAndFilters(db);

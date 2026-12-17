@@ -281,6 +281,7 @@
         <button type="button" data-route="home" class="nav-btn px-2.5 py-2 rounded-lg text-sm font-medium transition-colors">Головна</button>
         <button type="button" data-route="search" class="nav-btn px-2.5 py-2 rounded-lg text-sm font-medium transition-colors">Пошук</button>
         <button type="button" data-route="family" class="nav-btn px-2.5 py-2 rounded-lg text-sm font-medium transition-colors">Пошук сім'ї</button>
+        <button type="button" data-route="people" class="nav-btn px-2.5 py-2 rounded-lg text-sm font-medium transition-colors">Люди</button>
         <button type="button" data-route="births" class="nav-btn px-2.5 py-2 rounded-lg text-sm font-medium transition-colors">Народження</button>
         <button type="button" data-route="marriages" class="nav-btn px-2.5 py-2 rounded-lg text-sm font-medium transition-colors">Шлюби</button>
         <button type="button" data-route="deaths" class="nav-btn px-2.5 py-2 rounded-lg text-sm font-medium transition-colors">Смерті</button>
@@ -319,6 +320,7 @@
       <button type="button" data-route="home" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium">Головна</button>
       <button type="button" data-route="search" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium">Пошук особи</button>
       <button type="button" data-route="family" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium">Пошук сім'ї</button>
+      <button type="button" data-route="people" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium">Люди</button>
       <button type="button" data-route="births" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium">Народження</button>
       <button type="button" data-route="marriages" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium">Шлюби</button>
       <button type="button" data-route="deaths" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium">Смерті</button>
@@ -621,6 +623,7 @@
       featured: [],
       vocab: { surnames: [], names: [], filters: { births: [], marriages: [], deaths: [], graves: [], books: [] } },
       prevRoute: 'births',
+      people: { surnames: [], names: [], villages: [], q: '', gender: '', yearExact: '', yearTol: '5', yFrom: '', yTo: '', mode: 'variants', multiOnly: false, page: 1 },
       profileTarget: { type: 'birth', id: null, role: '' },
       personData: null,
       eventTarget: null,
@@ -1729,6 +1732,238 @@
     }
 
     // ==================== РЕЄСТРИ З РОЗШИРЕНИМ ПОШУКОМ ====================
+    // ==================== СТОРІНКА «ЛЮДИ» (КАНОНІЧНІ ОСОБИ) ====================
+    function makeDefaultPeopleFilter() {
+      return { surnames: [], names: [], villages: [], q: '', gender: '', yearExact: '', yearTol: '5', yFrom: '', yTo: '', mode: 'variants', multiOnly: false, page: 1 };
+    }
+
+    function renderPeopleShell() {
+      const f = state.people || (state.people = makeDefaultPeopleFilter());
+      const lang = state.lang || 'ua';
+      const titleTxt = lang === 'pl' ? 'Osoby (karty kanoniczne)' : (lang === 'en' ? 'People (Canonical Persons)' : 'Люди (каталог осіб)');
+      const subTxt = lang === 'pl'
+        ? 'Każdy wiersz to jedna osoba łącząca jej akty urodzenia, ślubu, zgonu i nagrobka. Kliknij wiersz, aby otworzyć kartę osoby z drzewem i chronologią.'
+        : (lang === 'en'
+            ? 'Each row is a canonical person uniting their birth, marriage, death, and gravestone records. Click any row to open the person card with timeline & family tree.'
+            : 'Кожен рядок — окрема особа, яка об’єднує її народження, шлюби, смерть і могилу. Клікніть по рядку, щоб одразу відкрити картку особи з деревом і хронологією.');
+      return `
+        <div class="space-y-5">
+          <div class="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h1 class="font-serif text-2xl sm:text-3xl font-bold text-ink flex items-center gap-2.5">
+                <span class="w-9 h-9 rounded-xl bg-burgundyLight text-burgundy inline-flex items-center justify-center"><i data-lucide="users" class="w-5 h-5"></i></span>
+                ${esc(titleTxt)}
+              </h1>
+              <p class="text-sm text-muted mt-1 max-w-3xl">${esc(subTxt)}</p>
+            </div>
+            <button type="button" id="ppl-reset-btn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-borderwarm text-xs font-semibold text-muted hover:text-burgundy hover:border-burgundy transition-colors">
+              <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>${esc(lang === 'pl' ? 'Wyczyść filtry' : (lang === 'en' ? 'Reset filters' : 'Скинути фільтри'))}
+            </button>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-borderwarm p-4 sm:p-5 shadow-sm space-y-3">
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-3">
+              <div>
+                <label class="block text-[11px] font-bold uppercase tracking-wider text-muted mb-1">${esc(lang === 'pl' ? 'Nazwisko (lub panieńskie)' : (lang === 'en' ? 'Surname (incl. maiden)' : 'Прізвище (та дівоче)'))}</label>
+                <div id="ppl-surnames-host"></div>
+              </div>
+              <div>
+                <label class="block text-[11px] font-bold uppercase tracking-wider text-muted mb-1">${esc(lang === 'pl' ? 'Imię' : (lang === 'en' ? 'Given name' : "Ім'я"))}</label>
+                <div id="ppl-names-host"></div>
+              </div>
+              <div>
+                <label class="block text-[11px] font-bold uppercase tracking-wider text-muted mb-1">${esc(lang === 'pl' ? 'Miejscowość' : (lang === 'en' ? 'Village' : 'Населений пункт'))}</label>
+                <div id="ppl-villages-host"></div>
+              </div>
+              <div>
+                <label class="block text-[11px] font-bold uppercase tracking-wider text-muted mb-1">${esc(lang === 'pl' ? 'Szybki filtr (ID, imię ojca)' : (lang === 'en' ? 'Quick filter (ID, patronymic)' : 'Пошук (ID, по батькові)'))}</label>
+                <input id="ppl-q-inp" type="text" value="${esc(f.q)}" placeholder="${esc(lang === 'pl' ? 'np. #1 або Іванович...' : (lang === 'en' ? 'e.g. #1 or patronymic...' : 'напр. #1 або по батькові...'))}" class="w-full px-3 py-2 rounded-xl border border-borderwarm bg-parchment/40 text-sm focus:outline-none focus:border-burgundy" />
+              </div>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-borderwarm/70">
+              <div class="flex flex-wrap items-center gap-1.5">
+                ${[
+                  ['variants', lang === 'pl' ? 'Warianty' : (lang === 'en' ? 'Variants' : 'Варіанти')],
+                  ['exact', lang === 'pl' ? 'Dokładnie' : (lang === 'en' ? 'Exact' : 'Точно')],
+                  ['fuzzy', lang === 'pl' ? 'Fonetyka' : (lang === 'en' ? 'Phonetic' : 'Фонетика')]
+                ].map(([m, lab]) => `<button type="button" data-pmode="${m}" class="ppl-mode-btn px-2.5 py-1 rounded-lg text-xs font-semibold border border-borderwarm transition-colors ${f.mode === m ? 'pill-active' : 'bg-white text-ink hover:border-burgundy'}">${esc(lab)}</button>`).join('')}
+
+                <select id="ppl-gender" class="ml-1 px-2.5 py-1 rounded-lg border border-borderwarm bg-white text-xs font-semibold text-ink">
+                  <option value="" ${!f.gender ? 'selected' : ''}>${esc(lang === 'pl' ? 'Płeć: wszystkie' : (lang === 'en' ? 'Gender: all' : 'Стать: усі'))}</option>
+                  <option value="M" ${f.gender === 'M' ? 'selected' : ''}>${esc(lang === 'pl' ? 'Mężczyźni' : (lang === 'en' ? 'Male' : 'Чоловіки'))}</option>
+                  <option value="F" ${f.gender === 'F' ? 'selected' : ''}>${esc(lang === 'pl' ? 'Kobiety' : (lang === 'en' ? 'Female' : 'Жінки'))}</option>
+                </select>
+              </div>
+
+              <div class="flex flex-wrap items-center gap-2">
+                <div class="inline-flex items-center gap-1 text-xs">
+                  <span class="text-muted">${esc(lang === 'pl' ? 'Rok ur.' : (lang === 'en' ? 'Birth yr' : 'Рік нар.'))}</span>
+                  <input id="ppl-yexact" type="number" value="${esc(f.yearExact)}" placeholder="1846" class="w-16 px-2 py-1 rounded-lg border border-borderwarm text-xs" />
+                  <select id="ppl-ytol" class="px-1.5 py-1 rounded-lg border border-borderwarm text-xs bg-white">
+                    <option value="0" ${String(f.yearTol) === '0' ? 'selected' : ''}>±0</option>
+                    <option value="2" ${String(f.yearTol) === '2' ? 'selected' : ''}>±2</option>
+                    <option value="5" ${String(f.yearTol) === '5' ? 'selected' : ''}>±5</option>
+                    <option value="10" ${String(f.yearTol) === '10' ? 'selected' : ''}>±10</option>
+                  </select>
+                </div>
+                <div class="inline-flex items-center gap-1 text-xs">
+                  <span class="text-muted">${esc(lang === 'pl' ? 'lub' : (lang === 'en' ? 'or' : 'або'))}</span>
+                  <input id="ppl-yfrom" type="number" value="${esc(f.yFrom)}" placeholder="${esc(lang === 'pl' ? 'Od' : (lang === 'en' ? 'From' : 'Від'))}" class="w-16 px-2 py-1 rounded-lg border border-borderwarm text-xs" />
+                  <span>–</span>
+                  <input id="ppl-yto" type="number" value="${esc(f.yTo)}" placeholder="${esc(lang === 'pl' ? 'Do' : (lang === 'en' ? 'To' : 'До'))}" class="w-16 px-2 py-1 rounded-lg border border-borderwarm text-xs" />
+                </div>
+                <label class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-borderwarm bg-ivory/50 text-xs font-medium cursor-pointer">
+                  <input id="ppl-multi" type="checkbox" ${f.multiOnly ? 'checked' : ''} class="accent-burgundy" />
+                  <span>${esc(lang === 'pl' ? 'Tylko z 2+ zdarzeniami' : (lang === 'en' ? '2+ linked events only' : 'Лише з 2+ подіями'))}</span>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div id="people-results-mount" class="space-y-3">
+            <div class="bg-white rounded-2xl border border-borderwarm p-10 text-center text-sm text-muted">Завантаження каталогу осіб...</div>
+          </div>
+        </div>
+      `;
+    }
+
+    function bindPeopleShell() {
+      const f = state.people || (state.people = makeDefaultPeopleFilter());
+      const trigger = (imm = false, resetPage = true) => {
+        if (resetPage) f.page = 1;
+        clearTimeout(debounceTimer);
+        debounceTimer = setTimeout(() => fetchAndRenderPeopleResults(), imm ? 0 : 280);
+      };
+
+      mountTagInput('ppl-surnames-host', 'p_sur', f.surnames, 'Прізвище...', () => state.vocab.surnames, (v, i) => { f.surnames = v; trigger(i); });
+      mountTagInput('ppl-names-host', 'p_nam', f.names, "Ім'я...", () => state.vocab.names, (v, i) => { f.names = v; trigger(i); });
+      mountTagInput('ppl-villages-host', 'p_vil', f.villages, 'Село...', () => state.vocab.filters.births || [], (v, i) => { f.villages = v; trigger(i); });
+
+      document.getElementById('ppl-q-inp')?.addEventListener('input', e => { f.q = e.target.value; trigger(false); });
+      document.getElementById('ppl-gender')?.addEventListener('change', e => { f.gender = e.target.value; trigger(true); });
+      document.getElementById('ppl-yexact')?.addEventListener('input', e => { f.yearExact = e.target.value; trigger(false); });
+      document.getElementById('ppl-ytol')?.addEventListener('change', e => { f.yearTol = e.target.value; trigger(true); });
+      document.getElementById('ppl-yfrom')?.addEventListener('input', e => { f.yFrom = e.target.value; trigger(false); });
+      document.getElementById('ppl-yto')?.addEventListener('input', e => { f.yTo = e.target.value; trigger(false); });
+      document.getElementById('ppl-multi')?.addEventListener('change', e => { f.multiOnly = e.target.checked; trigger(true); });
+
+      document.querySelectorAll('.ppl-mode-btn').forEach(btn => btn.addEventListener('click', () => {
+        f.mode = btn.dataset.pmode;
+        document.querySelectorAll('.ppl-mode-btn').forEach(b => {
+          const on = b.dataset.pmode === f.mode;
+          b.classList.toggle('pill-active', on);
+          b.classList.toggle('bg-white', !on);
+          b.classList.toggle('text-ink', !on);
+        });
+        trigger(true);
+      }));
+
+      document.getElementById('ppl-reset-btn')?.addEventListener('click', () => {
+        state.people = makeDefaultPeopleFilter();
+        renderRouteShell();
+      });
+
+      fetchAndRenderPeopleResults();
+    }
+
+    async function fetchAndRenderPeopleResults() {
+      const mount = document.getElementById('people-results-mount');
+      if (!mount) return;
+      const mySeq = ++reqSeq;
+      const f = state.people || (state.people = makeDefaultPeopleFilter());
+      const qs = new URLSearchParams({
+        surnames: (f.surnames || []).join(','),
+        names: (f.names || []).join(','),
+        villages: (f.villages || []).join(','),
+        q: f.q || '',
+        gender: f.gender || '',
+        yearExact: f.yearExact || '',
+        yearTol: f.yearTol || '5',
+        yFrom: f.yFrom || '',
+        yTo: f.yTo || '',
+        mode: f.mode || 'variants',
+        multiOnly: f.multiOnly ? '1' : '',
+        page: String(f.page || 1),
+        pageSize: '50'
+      });
+      try {
+        const data = await apiGet(`people?${qs.toString()}`);
+        if (mySeq !== reqSeq) return;
+        const lang = state.lang || 'ua';
+        const rN = v => lang === 'ua' ? (v || '') : translitCyr(v || '', lang, 'name');
+        const rS = v => lang === 'ua' ? (v || '') : translitCyr(v || '', lang, 'surname');
+        const rV = v => lang === 'ua' ? (v || '') : translitCyr(v || '', lang, 'village');
+        const hNo = lang === 'pl' ? ', nr ' : (lang === 'en' ? ', #' : ', №');
+        const srcBadge = (st) => {
+          if (st === 'birth') return `<span class="px-2 py-0.5 rounded text-[11px] font-semibold bg-sageLight text-sage">${lang === 'pl' ? 'Urodzenie' : (lang === 'en' ? 'Birth' : 'Народження')}</span>`;
+          if (st === 'marriage') return `<span class="px-2 py-0.5 rounded text-[11px] font-semibold bg-burgundyLight text-burgundy">${lang === 'pl' ? 'Ślub' : (lang === 'en' ? 'Marriage' : 'Шлюб')}</span>`;
+          if (st === 'death') return `<span class="px-2 py-0.5 rounded text-[11px] font-semibold bg-ivory text-ink">${lang === 'pl' ? 'Zgon' : (lang === 'en' ? 'Death' : 'Смерть')}</span>`;
+          if (st === 'grave') return `<span class="px-2 py-0.5 rounded text-[11px] font-semibold bg-ochreLight text-ochre">${lang === 'pl' ? 'Grób' : (lang === 'en' ? 'Grave' : 'Могила')}</span>`;
+          return '';
+        };
+        const gLbl = (g) => g === 'M' ? (lang === 'pl' ? 'M' : (lang === 'en' ? 'M' : 'Ч')) : (g === 'F' ? (lang === 'pl' ? 'K' : (lang === 'en' ? 'F' : 'Ж')) : '—');
+        const totalPages = Math.max(1, Math.ceil((data.total || 0) / (data.pageSize || 50)));
+        const rows = (data.items || []).map(p => {
+          const bTxt = p.birth_date || (p.birth_year ? `${p.is_birth_approx ? '~' : ''}${p.birth_year}` : '');
+          const dTxt = p.death_date || (p.death_year ? String(p.death_year) : '');
+          const life = (bTxt || dTxt) ? `${bTxt || '?'} — ${dTxt || '?'}` : '—';
+          const maiden = (p.maiden_surname && p.maiden_surname.toLowerCase() !== (p.surname || '').toLowerCase())
+            ? ` <span class="text-xs font-normal text-muted">(${lang === 'pl' ? 'z d.' : (lang === 'en' ? 'née' : 'дів.')} ${esc(rS(p.maiden_surname))})</span>` : '';
+          return `
+            <tr data-open-canonical-person="${esc(p.id)}" class="open-canonical-person-btn cursor-pointer hover:bg-parchment transition-colors">
+              <td class="px-4 py-3 font-semibold text-ink">
+                ${esc(rS(p.surname))} ${esc(rN(p.name))}${p.patronymic ? ' ' + esc(rN(p.patronymic)) : ''}${maiden}
+                <span class="block text-[11px] font-mono text-muted font-normal">ID #${esc(p.id)}</span>
+              </td>
+              <td class="px-4 py-3 text-xs font-semibold text-muted">${gLbl(p.gender)}</td>
+              <td class="px-4 py-3 whitespace-nowrap text-xs font-medium text-ink">${esc(life)}</td>
+              <td class="px-4 py-3 text-xs text-muted">${esc(rV(p.village) || '—')}${p.house ? `${hNo}${esc(p.house)}` : ''}</td>
+              <td class="px-4 py-3"><div class="flex flex-wrap items-center gap-1">${(p.source_types || []).map(srcBadge).join('') || '<span class="text-xs text-muted">—</span>'}</div></td>
+            </tr>`;
+        }).join('');
+
+        mount.innerHTML = `
+          ${renderExpandedBanner(data.expanded)}
+          <div class="flex items-center justify-between text-xs text-muted px-1">
+            <span>${esc(lang === 'pl' ? 'Znaleziono osób' : (lang === 'en' ? 'Persons found' : 'Знайдено осіб'))}: <strong class="text-ink">${Number(data.total || 0).toLocaleString('uk-UA')}</strong></span>
+            <span>${esc(lang === 'pl' ? 'Strona' : (lang === 'en' ? 'Page' : 'Сторінка'))} ${data.page} / ${totalPages}</span>
+          </div>
+          <div class="bg-white rounded-2xl border border-borderwarm shadow-sm overflow-hidden">
+            <div class="overflow-x-auto">
+              <table class="w-full text-sm">
+                <thead class="bg-ivory/70 border-b border-borderwarm text-[11px] uppercase text-muted font-bold">
+                  <tr>
+                    <th class="px-4 py-3 text-left">${esc(lang === 'pl' ? 'Osoba' : (lang === 'en' ? 'Person' : 'Особа'))}</th>
+                    <th class="px-4 py-3 text-left">${esc(lang === 'pl' ? 'Płeć' : (lang === 'en' ? 'Sex' : 'Стать'))}</th>
+                    <th class="px-4 py-3 text-left">${esc(lang === 'pl' ? 'Lata życia' : (lang === 'en' ? 'Lifespan' : 'Роки життя'))}</th>
+                    <th class="px-4 py-3 text-left">${esc(lang === 'pl' ? 'Miejscowość' : (lang === 'en' ? 'Village' : 'Село / буд.'))}</th>
+                    <th class="px-4 py-3 text-left">${esc(lang === 'pl' ? 'Powiązane zdarzenia' : (lang === 'en' ? 'Linked events' : 'Пов’язані події'))}</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-borderwarm/70">
+                  ${rows || `<tr><td colspan="5" class="px-4 py-10 text-center text-muted">${esc(lang === 'pl' ? 'Nic nie znaleziono.' : (lang === 'en' ? 'No persons found.' : 'Нічого не знайдено.'))}</td></tr>`}
+                </tbody>
+              </table>
+            </div>
+          </div>
+          ${totalPages > 1 ? `
+            <div class="flex items-center justify-center gap-2 pt-1">
+              <button type="button" id="ppl-prev-btn" ${data.page <= 1 ? 'disabled' : ''} class="px-3.5 py-1.5 rounded-xl border border-borderwarm bg-white text-xs font-semibold text-ink hover:border-burgundy disabled:opacity-40">${esc(lang === 'pl' ? '← Poprzednia' : (lang === 'en' ? '← Prev' : '← Попередня'))}</button>
+              <span class="text-xs font-semibold text-muted px-2">${data.page} / ${totalPages}</span>
+              <button type="button" id="ppl-next-btn" ${data.page >= totalPages ? 'disabled' : ''} class="px-3.5 py-1.5 rounded-xl border border-borderwarm bg-white text-xs font-semibold text-ink hover:border-burgundy disabled:opacity-40">${esc(lang === 'pl' ? 'Następna →' : (lang === 'en' ? 'Next →' : 'Наступна →'))}</button>
+            </div>
+          ` : ''}
+        `;
+        bindResultClicks(mount);
+        document.getElementById('ppl-prev-btn')?.addEventListener('click', () => { if (f.page > 1) { f.page--; fetchAndRenderPeopleResults(); window.scrollTo({ top: 0, behavior: 'smooth' }); } });
+        document.getElementById('ppl-next-btn')?.addEventListener('click', () => { if (f.page < totalPages) { f.page++; fetchAndRenderPeopleResults(); window.scrollTo({ top: 0, behavior: 'smooth' }); } });
+        lucide.createIcons();
+      } catch (err) {
+        mount.innerHTML = `<div class="bg-white rounded-2xl border border-borderwarm p-8 text-center text-sm text-burgundy">${esc(err.message || 'Помилка завантаження')}</div>`;
+      }
+    }
+
     function renderRegistryShell(type) {
       const f = state.filters[type];
       const titles = { births: 'Реєстр народжень', marriages: 'Реєстр шлюбів', deaths: 'Реєстр смертей', graves: 'Фото пам\'ятників' };
@@ -15507,6 +15742,9 @@ ${_shareCtx.url}`;
         } else if (state.route === 'family') {
           root.innerHTML = renderFamilyShell();
           bindFamilyShell();
+        } else if (state.route === 'people') {
+          root.innerHTML = renderPeopleShell();
+          bindPeopleShell();
         } else if (['births', 'marriages', 'deaths', 'graves'].includes(state.route)) {
           root.innerHTML = renderRegistryShell(state.route);
           bindRegistryShell(state.route);
@@ -16662,7 +16900,7 @@ ${_shareCtx.url}`;
         state.route = 'search';
         state.search.q = (new URLSearchParams(window.location.search).get('q') || '').trim();
       }
-      else if (['home', 'search', 'family', 'births', 'marriages', 'deaths', 'graves', 'villages', 'library', 'about', 'admin', 'cabinet'].includes(h)) {
+      else if (['home', 'search', 'family', 'people', 'births', 'marriages', 'deaths', 'graves', 'villages', 'library', 'about', 'admin', 'cabinet'].includes(h)) {
         state.route = h;
         if (h === 'library') state.library.targetId = 0;
       }
