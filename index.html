@@ -2719,6 +2719,9 @@
       const activeIdx = Math.min(Math.max(0, state.treeSpouseIdx || 0), Math.max(0, spouses.length - 1));
       const activeSpouse = spouses.length ? spouses[activeIdx] : null;
       const showDual = Boolean(activeSpouse);
+      const visibleDesc = showDual
+        ? (tree.descendants || []).filter(d => (d.spouseIdx === undefined || d.spouseIdx === null) ? spouses.length <= 1 : Number(d.spouseIdx) === activeIdx)
+        : (tree.descendants || []);
       const spHasAncestors = Boolean(showDual && activeSpouse?.ancestors && (activeSpouse.ancestors.father || activeSpouse.ancestors.mother));
 
       const formatSpouseBadge = (sp) => {
@@ -2851,7 +2854,7 @@
                 return `
                   <button type="button" data-ft-spouse-idx="${idx}" class="ft-spouse-pick-btn inline-flex items-center gap-1.5 px-3 py-1 rounded-xl border text-xs font-semibold transition-colors ${idx === activeIdx ? 'pill-active' : 'bg-white border-borderwarm text-ink hover:border-burgundy'}">
                     <span>${esc(sp.name || '')} ${esc(sp.surname || '')}</span>
-                    <span class="opacity-80 text-[10.5px]">(${esc(sb.text)})</span>
+                    <span class="opacity-80 text-[10.5px]">(${esc(sb.text)}${Number(sp.childrenCount || 0) > 0 ? ` · ${sp.childrenCount} ${state.lang === 'en' ? 'ch.' : (state.lang === 'pl' ? 'dz.' : 'діт.')}` : ''})</span>
                   </button>
                 `;
               }).join('')}
@@ -2977,19 +2980,19 @@
                 </div>
               `}
 
-              ${hasDescendants ? (() => {
+              ${visibleDesc.length > 0 ? (() => {
                 const unionDashed = showDual && activeSpouse ? !!formatSpouseBadge(activeSpouse).dashed : false;
                 return `
                 <div id="ft-descendants-anchor" class="ft-descendants-anchor">
                   <div id="ft-down-stem" class="ft-down-stem ${unionDashed ? 'is-dashed' : ''}"></div>
                   <div class="ft-down-children">
-                    ${tree.descendants.map(ch => {
+                    ${visibleDesc.map(ch => {
                   const ep = ch.edgeProvenance || null;
                   const eCls = ep && ep.level ? `ft-edge-${ep.level}` : '';
                   const badge = ep ? renderEdgeBadge(ep, 'ft-edge-badge-down', {
                     relType: rootIsWife ? 'mother_of' : 'father_of',
                     childId: String(ch.id || ''),
-                    childType: 'birth',
+                    childType: ch.entryType || 'birth',
                     currentId: String(rootId || ''),
                     currentType: rootType,
                     currentRole: rootIsWife ? 'bride' : 'groom',

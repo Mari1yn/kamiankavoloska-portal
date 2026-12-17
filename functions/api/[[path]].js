@@ -9016,6 +9016,13 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
               const estYr = (mRow.year && kAge !== null && kAge >= 14 && kAge <= 85) ? (Number(mRow.year) - kAge) : null;
               const kNode = {
                 id: String(mRow.id), entryType: 'marriage', entryRole: isBrideKid ? 'bride' : 'groom',
+                _coParentName: ck.relation_type === 'father_of'
+                  ? (isBrideKid ? (mRow.bride_mother_name || '') : (mRow.groom_mother_name || ''))
+                  : (isBrideKid ? (mRow.bride_father_name || '') : (mRow.groom_father_name || '')),
+                _coParentSurname: ck.relation_type === 'father_of'
+                  ? (isBrideKid ? (mRow.bride_mother_maiden || '') : (mRow.groom_mother_maiden || ''))
+                  : (isBrideKid ? (mRow.bride_surname || '') : (mRow.groom_surname || '')),
+                _coParentRole: ck.relation_type === 'father_of' ? 'bride' : 'groom',
                 name: kName, surname: kSur,
                 birthDate: estYr ? `ор. ~${estYr}` : (mRow.year ? `шл. ${mRow.year}` : ''),
                 year: estYr || (mRow.year ? Number(mRow.year) - 23 : null),
@@ -9143,66 +9150,168 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         }
       }
 
-      // Якщо шлюб у базі не знайдено, але є діти — визначаємо другого з батьків із записів про народження дітей
-      if (spouses.length === 0 && gen1Raw.length > 0 && inferredChildrenRole) {
-        const coGroups = new Map();
-        for (const ch of gen1Raw) {
-          const cName = inferredChildrenRole === 'father' ? String(ch.mother_name || '').trim() : String(ch.father_name || '').trim();
-          const cSur = inferredChildrenRole === 'father' ? String(ch.mother_maiden || '').trim() : String(ch.surname || '').trim();
-          if (!cName && !cSur) continue;
-          const gKey = `${normPhonetic(cName)}|${surnameStem(cSur)}`;
-          if (!coGroups.has(gKey)) {
-            coGroups.set(gKey, {
-              name: cName, surname: cSur, count: 0,
-              fatherName: inferredChildrenRole === 'father' ? (ch.mf_name || '') : (ch.ff_name || ''),
-              motherName: inferredChildrenRole === 'father' ? (ch.mm_name || '') : (ch.fm_name || ''),
-              motherMaiden: inferredChildrenRole === 'father' ? (ch.mm_maiden || '') : (ch.fm_maiden || ''),
-              childYear: ch.year || null,
-              village: ch.village || rootVillage || ''
-            });
+      // Зіставлення кожної дитини з її справжнім другим із батьків (навіть якщо у root було кілька шлюбів!)
+      // Якщо другий із батьків відсутній у spouses (шлюб не зберігся в marriages) — додаємо його як окреме подружжя.
+      const gen1RawById = new Map((gen1Raw || []).map(ch => [String(ch.id), ch]));
+      const rootLooksFemale = (() => {
+        if (entryType === 'marriage' && role === 'bride') return true;
+        if (entryType === 'marriage' && role === 'groom') return false;
+        if (inferredChildrenRole === 'mother') return true;
+        if (inferredChildrenRole === 'father') return false;
+        if (spouses.some(s => s.role === 'groom')) return true;
+        if (spouses.some(s => s.role === 'bride')) return false;
+        const nm = String(rootName || '').trim().toLowerCase();
+        const isMaleExc = /^(микола|ілля|ілько|лука|сава|кузьма|хома|никита|микита|єрема|олекса|данило|гаврило|михайло|павло|петро|іван|василь|григорій|степан|дмитро|осип|йосип|федір|андрій|теодозій|теодор|матвій|семен|яків|юрій|роман|богдан|володимир|олександр|антон|тарас|ігнатій|гнатій|леон|марко|назар|орест|сильвестр|тимофій|філіп|пилип|ярослав)$/.test(nm);
+        return !isMaleExc && /[ая]$/.test(nm);
+      })();
+
+      // Підтягуємо підтвердженого другого з батьків із person_relations для кожної дитини 1-го рівня
+      const kidOtherParentRel = new Map();
+      if (cleanDesc.length) {
+        try {
+          await ensureRelationsTable(db);
+          const oppRelType = rootLooksFemale ? 'father_of' : 'mother_of';
+          const kidIdsByType = { birth: [], marriage: [], death: [], person: [] };
+          for (const d of cleanDesc) {
+            const kt = d.entryType || 'birth';
+            if (kidIdsByType[kt]) kidIdsByType[kt].push(String(d.id));
           }
-          const grp = coGroups.get(gKey);
-          grp.count += 1;
-          if (!grp.fatherName) grp.fatherName = inferredChildrenRole === 'father' ? (ch.mf_name || '') : (ch.ff_name || '');
-          if (!grp.motherName) grp.motherName = inferredChildrenRole === 'father' ? (ch.mm_name || '') : (ch.fm_name || '');
-          if (!grp.motherMaiden) grp.motherMaiden = inferredChildrenRole === 'father' ? (ch.mm_maiden || '') : (ch.fm_maiden || '');
-          if (ch.year && (!grp.childYear || ch.year < grp.childYear)) grp.childYear = ch.year;
+          const kClauses = [];
+          const kBinds = [];
+          for (const [kt, ids] of Object.entries(kidIdsByType)) {
+            if (!ids.length) continue;
+            kClauses.push(`(to_entry_type = ? AND to_entry_id IN (${ids.map(() => '?').join(',')}))`);
+            kBinds.push(kt, ...ids);
+          }
+          if (kClauses.length) {
+            const oppRes = await db.prepare(`
+              SELECT from_entry_type, from_entry_id, from_label, to_entry_type, to_entry_id
+              FROM person_relations
+              WHERE status = 'approved' AND relation_type = ? AND (${kClauses.join(' OR ')})
+              ORDER BY confirm_count DESC, id ASC
+            `).bind(oppRelType, ...kBinds).all();
+            for (const r of (oppRes.results || [])) {
+              const kk = `${r.to_entry_type}:${r.to_entry_id}`;
+              if (!kidOtherParentRel.has(kk)) kidOtherParentRel.set(kk, r);
+            }
+          }
+        } catch (_) {}
+      }
+
+      const coGroups = new Map();
+      const kidCoInfo = new Map();
+      for (const d of cleanDesc) {
+        const kt = d.entryType || 'birth';
+        const kk = `${kt}:${String(d.id)}`;
+        const raw = kt === 'birth' ? gen1RawById.get(String(d.id)) : null;
+        let cName = d._coParentName || (raw ? (rootLooksFemale ? String(raw.father_name || '').trim() : String(raw.mother_name || '').trim()) : '');
+        let cSur = d._coParentSurname || (raw ? (rootLooksFemale ? String(raw.surname || '').trim() : String(raw.mother_maiden || '').trim()) : '');
+        let cBirthId = null;
+        const opp = kidOtherParentRel.get(kk);
+        if (opp && opp.from_entry_type === 'birth' && opp.from_entry_id) {
+          cBirthId = String(opp.from_entry_id);
         }
-        const sortedGroups = [...coGroups.values()].sort((a, b) => b.count - a.count).slice(0, 3);
-        for (const grp of sortedGroups) {
-          const resolved = (grp.name && grp.surname)
-            ? await resolveAncestorBirth(db, vocab, {
-                name: grp.name, surname: grp.surname,
-                fatherName: grp.fatherName, motherName: grp.motherName, motherMaiden: grp.motherMaiden,
-                childYear: grp.childYear, village: grp.village
-              })
-            : { birth: null, candidatesCount: 0 };
-          const sb = resolved.birth;
-          spouses.push({
-            marriageId: null,
-            marriageDate: '',
-            marriageYear: null,
-            role: inferredChildrenRole === 'father' ? 'bride' : 'groom',
-            birthId: sb ? String(sb.id) : null,
-            name: sb?.name || grp.name,
-            surname: sb?.surname || grp.surname,
-            birthDate: sb?.birth_date || (sb?.year ? String(sb.year) : ''),
-            year: sb?.year || null,
-            village: sb?.village || grp.village || '',
-            house: sb?.house || '',
-            relationType: 'spouse_of',
-            relationStatus: 'marriage_not_found',
-            eventYear: '',
-            confirmedRelation: false,
-            note: 'Визначено за записами про народження дітей (запис про шлюб у базі відсутній)',
-            _marriage: null,
-            _isBride: inferredChildrenRole === 'father',
-            _inferredParents: (grp.fatherName || grp.motherName || grp.motherMaiden)
-              ? { fatherName: grp.fatherName, motherName: grp.motherName, motherMaiden: grp.motherMaiden, childYear: sb?.year || (grp.childYear ? grp.childYear - 25 : null), village: sb?.village || grp.village || '' }
-              : null
-          });
+        if (cBirthId || cName || cSur) {
+          kidCoInfo.set(kk, { birthId: cBirthId, name: cName, surname: cSur });
+          // Перевіряємо, чи вже є таке подружжя в spouses
+          const matchedExisting = spouses.find(s =>
+            (cBirthId && s.birthId && String(s.birthId) === cBirthId) ||
+            (cName && cSur && namesMatch(s.name, cName) && surnamesMatch(s.surname, cSur))
+          );
+          if (!matchedExisting) {
+            const gKey = cBirthId ? `bid:${cBirthId}` : `${normPhonetic(cName)}|${surnameStem(cSur)}`;
+            if (!coGroups.has(gKey)) {
+              coGroups.set(gKey, {
+                birthId: cBirthId,
+                name: cName,
+                surname: cSur,
+                count: 0,
+                fatherName: raw ? (rootLooksFemale ? (raw.ff_name || '') : (raw.mf_name || '')) : '',
+                motherName: raw ? (rootLooksFemale ? (raw.fm_name || '') : (raw.mm_name || '')) : '',
+                motherMaiden: raw ? (rootLooksFemale ? (raw.fm_maiden || '') : (raw.mm_maiden || '')) : '',
+                childYear: d.year || null,
+                village: d.village || rootVillage || ''
+              });
+            }
+            const grp = coGroups.get(gKey);
+            grp.count += 1;
+            if (!grp.birthId && cBirthId) grp.birthId = cBirthId;
+            if (d.year && (!grp.childYear || d.year < grp.childYear)) grp.childYear = d.year;
+          }
         }
       }
+
+      // Додаємо виявлених других батьків (напр. першу дружину без запису шлюбу в базі) до spouses
+      const sortedGroups = [...coGroups.values()].sort((a, b) => (a.childYear || 9999) - (b.childYear || 9999)).slice(0, 3);
+      for (const grp of sortedGroups) {
+        let sb = null;
+        if (grp.birthId) {
+          sb = await db.prepare('SELECT * FROM births WHERE id = ?').bind(String(grp.birthId)).first();
+        }
+        if (!sb && grp.name && grp.surname) {
+          const resolved = await resolveAncestorBirth(db, vocab, {
+            name: grp.name, surname: grp.surname,
+            fatherName: grp.fatherName, motherName: grp.motherName, motherMaiden: grp.motherMaiden,
+            childYear: grp.childYear, village: grp.village
+          });
+          sb = resolved.birth || null;
+        }
+        // Повторна перевірка, чи не збігається знайдений birthId із вже наявним у spouses
+        if (sb && spouses.some(s => s.birthId && String(s.birthId) === String(sb.id))) continue;
+        spouses.push({
+          marriageId: null,
+          marriageDate: '',
+          marriageYear: null,
+          role: rootLooksFemale ? 'groom' : 'bride',
+          birthId: sb ? String(sb.id) : null,
+          name: sb?.name || grp.name,
+          surname: sb?.surname || grp.surname,
+          birthDate: sb?.birth_date || (sb?.year ? String(sb.year) : ''),
+          year: sb?.year || null,
+          village: sb?.village || grp.village || '',
+          house: sb?.house || '',
+          relationType: 'spouse_of',
+          relationStatus: 'marriage_not_found',
+          eventYear: '',
+          confirmedRelation: Boolean(grp.birthId),
+          note: 'Визначено за записами про народження дітей (запис про шлюб у базі відсутній)',
+          _marriage: null,
+          _isBride: !rootLooksFemale,
+          _sortYear: grp.childYear ? (grp.childYear - 1) : 9999,
+          _inferredParents: (grp.fatherName || grp.motherName || grp.motherMaiden)
+            ? { fatherName: grp.fatherName, motherName: grp.motherName, motherMaiden: grp.motherMaiden, childYear: sb?.year || (grp.childYear ? grp.childYear - 25 : null), village: sb?.village || grp.village || '' }
+            : null
+        });
+      }
+
+      // Сортуємо подружжів хронологічно (перший шлюб / найраніші діти — першими)
+      if (spouses.length > 1) {
+        spouses.sort((a, b) => (a.marriageYear || a._sortYear || 9999) - (b.marriageYear || b._sortYear || 9999));
+      }
+
+      // Прив'язуємо кожну дитину 1-го рівня до точного індексу її другого з батьків (spouseIdx)
+      for (const d of cleanDesc) {
+        const kk = `${d.entryType || 'birth'}:${String(d.id)}`;
+        const info = kidCoInfo.get(kk);
+        if (info && spouses.length) {
+          const idx = spouses.findIndex(s =>
+            (info.birthId && s.birthId && String(s.birthId) === info.birthId) ||
+            (info.name && info.surname && namesMatch(s.name, info.name) && surnamesMatch(s.surname, info.surname))
+          );
+          d.spouseIdx = idx;
+        } else if (spouses.length === 1) {
+          d.spouseIdx = 0;
+        }
+        delete d._coParentName;
+        delete d._coParentSurname;
+        delete d._coParentRole;
+      }
+
+      // Записуємо кількість дітей для кожного подружжя (для зручного бейджа в перемикачі)
+      spouses.forEach((sp, idx) => {
+        sp.childrenCount = cleanDesc.filter(d => d.spouseIdx === idx).length;
+        delete sp._sortYear;
+      });
 
       // Будуємо власне дерево предків для кожного чоловіка/дружини/партнера (до 3 поколінь вверх!)
       await Promise.all(spouses.slice(0, 4).map(async (sp) => {
