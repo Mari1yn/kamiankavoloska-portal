@@ -913,8 +913,8 @@ async function enrichAncestorCoupleViaMarriage(db, vocab, fatherNode, motherNode
           const fmd = fb?.mother_maiden || matchedM.groom_mother_maiden || '';
           if (ff || fm || fmd) {
             const nextChildYear = fatherNode.year || fatherNode.estBirthYear || null;
-            const fLabel = level === 1 ? 'Дід (по батьку)' : 'Прадід';
-            const mLabel = level === 1 ? 'Баба (по батьку)' : 'Прабаба';
+            const fLabel = node.father?.label || (level === 0 ? 'Батько' : (level === 1 ? 'Дід (по батьку)' : 'Прадід'));
+            const mLabel = node.mother?.label || (level === 0 ? 'Мати' : (level === 1 ? 'Баба (по батьку)' : 'Прабаба'));
             const [fn, mn] = await Promise.all([
               ff ? buildAncestorBranch(db, vocab, { label: fLabel, name: ff, surname: fatherNode.surname, fatherName: fb?.ff_name || '', motherName: fb?.fm_name || '', motherMaiden: fb?.fm_maiden || '', childYear: nextChildYear, village: fatherNode.village, isMother: false }, level + 1, maxLevel) : Promise.resolve(null),
               (fm || fmd) ? buildAncestorBranch(db, vocab, { label: mLabel, name: fm, surname: fmd, fatherName: fb?.mf_name || '', motherName: fb?.mm_name || '', motherMaiden: fb?.mm_maiden || '', childYear: nextChildYear, village: fatherNode.village, isMother: true }, level + 1, maxLevel) : Promise.resolve(null)
@@ -8778,12 +8778,18 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
             await Promise.all([
               reconcileAncNode(ancestors.father, 1, 3, rootVisSet),
               reconcileAncNode(ancestors.mother, 1, 3, rootVisSet),
-              ...spouses.map(sp => {
+              ...spouses.map(async (sp) => {
+                if (!sp.ancestors) sp.ancestors = { father: null, mother: null };
                 const spVis = new Set(sp.birthId ? [String(sp.birthId)] : []);
-                return Promise.all([
-                  reconcileAncNode(sp.ancestors?.father, 1, 3, spVis),
-                  reconcileAncNode(sp.ancestors?.mother, 1, 3, spVis)
-                ]);
+                const spWrapper = {
+                  birthId: sp.birthId || null,
+                  marriageId: sp.marriageId || null,
+                  father: sp.ancestors.father || null,
+                  mother: sp.ancestors.mother || null
+                };
+                await reconcileAncNode(spWrapper, 0, 3, spVis);
+                sp.ancestors.father = spWrapper.father;
+                sp.ancestors.mother = spWrapper.mother;
               })
             ]);
 
