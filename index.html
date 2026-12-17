@@ -161,12 +161,19 @@
     .ft-couple-bridge .ft-bridge-dot-l { left: -3.5px; }
     .ft-couple-bridge .ft-bridge-dot-r { right: -3.5px; }
     .ft-depth-range { accent-color: #8B3A3A; width: 58px; height: 4px; cursor: pointer; }
-    @keyframes ftSlideUpNav { from { opacity: 0.25; transform: translateY(-26px); } to { opacity: 1; transform: translateY(0); } }
-    @keyframes ftSlideDownNav { from { opacity: 0.25; transform: translateY(26px); } to { opacity: 1; transform: translateY(0); } }
-    @keyframes ftSlideSideNav { from { opacity: 0.45; } to { opacity: 1; } }
-    .ft-anim-up { animation: ftSlideUpNav 0.26s ease-out; }
-    .ft-anim-down { animation: ftSlideDownNav 0.26s ease-out; }
-    .ft-anim-side { animation: ftSlideSideNav 0.22s ease-out; }
+    .ft-canvas-inner { display: flex; flex-direction: column; align-items: center; transition: opacity 0.18s ease, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1); }
+    .ft-canvas-inner.ft-exit-up { opacity: 0.38; transform: translateY(18px); }
+    .ft-canvas-inner.ft-exit-down { opacity: 0.38; transform: translateY(-18px); }
+    .ft-canvas-inner.ft-exit-side { opacity: 0.45; }
+    @keyframes ftSlideUpNav { from { opacity: 0.18; transform: translateY(-30px); } to { opacity: 1; transform: translateY(0); } }
+    @keyframes ftSlideDownNav { from { opacity: 0.18; transform: translateY(30px); } to { opacity: 1; transform: translateY(0); } }
+    @keyframes ftSlideSideNav { from { opacity: 0.42; } to { opacity: 1; } }
+    @keyframes ftFocusPulse { 0% { box-shadow: 0 0 0 0 rgba(139,58,58,0.42), 0 8px 22px rgba(139,58,58,0.18); } 65% { box-shadow: 0 0 0 11px rgba(139,58,58,0), 0 8px 22px rgba(139,58,58,0.16); } 100% { box-shadow: 0 0 0 4px rgba(139,58,58,0.14), 0 8px 22px rgba(139,58,58,0.16); } }
+    .ft-anim-up { animation: ftSlideUpNav 0.34s cubic-bezier(0.22, 1, 0.36, 1); }
+    .ft-anim-down { animation: ftSlideDownNav 0.34s cubic-bezier(0.22, 1, 0.36, 1); }
+    .ft-anim-side { animation: ftSlideSideNav 0.28s cubic-bezier(0.22, 1, 0.36, 1); }
+    .ft-focus-pulse { animation: ftFocusPulse 0.65s ease-out; }
+    .ft-tree-toast { position: sticky; top: 8px; left: 50%; z-index: 20; width: max-content; margin: 0 auto -32px; padding: 5px 12px; border-radius: 999px; background: rgba(30,36,43,0.86); color: #fff; font-size: 11px; font-weight: 600; display: inline-flex; align-items: center; gap: 6px; backdrop-filter: blur(4px); pointer-events: none; box-shadow: 0 6px 18px rgba(0,0,0,0.16); }
     .ft-spouse-link-bottom::before { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 2px; background: #C59F59; z-index: 0; }
     .ft-spouse-link-bottom.is-dashed::before { background: none; border-top: 2px dashed #A36B1E; height: 0; }
     .ft-spouse-pill-ochre { background: #FBF3E4 !important; border-color: #D8B474 !important; color: #8A5512 !important; }
@@ -197,7 +204,8 @@
     /* Вниз: дерево нащадків (діти -> онуки -> правнуки) */
     .ft-down-wrap { display: flex; flex-direction: column; align-items: center; }
     .ft-descendants-anchor { display: flex; flex-direction: column; align-items: center; position: relative; z-index: 1; }
-    .ft-down-stem { width: 2px; height: 20px; background: #B58A3D; position: relative; z-index: 1; flex-shrink: 0; }
+    .ft-down-stem { width: 2px; height: 18px; background: #C8BDA9; position: relative; z-index: 1; flex-shrink: 0; }
+    #ft-down-stem { background: #B58A3D; }
     .ft-down-stem.is-dashed { width: 0; background: none; border-left: 2.5px dashed #A36B1E; }
     .ft-down-children { display: flex; justify-content: center; align-items: flex-start; position: relative; }
     .ft-down-col { display: flex; flex-direction: column; align-items: center; position: relative; padding: 14px 6px 0; }
@@ -581,7 +589,6 @@
       treeZoom: 1,
       treeFullscreen: false,
       treeSpouseIdx: 0,
-      treeShowDual: true,
       treeAnimDir: '',
       treeDepthUp: (() => { try { const v = parseInt(localStorage.getItem('kv_tree_depth_up'), 10); return (v >= 1 && v <= 3) ? v : 2; } catch (_) { return 2; } })(),
       treeDepthDown: (() => { try { const v = parseInt(localStorage.getItem('kv_tree_depth_down'), 10); return (v >= 1 && v <= 3) ? v : 2; } catch (_) { return 2; } })(),
@@ -2147,7 +2154,7 @@
       const spouses = r.spouses || [];
       const activeIdx = Math.min(Math.max(0, state.treeSpouseIdx || 0), Math.max(0, spouses.length - 1));
       const activeSpouse = spouses.length ? spouses[activeIdx] : null;
-      const showDual = Boolean(activeSpouse && state.treeShowDual !== false);
+      const showDual = Boolean(activeSpouse);
       const spHasAncestors = Boolean(showDual && activeSpouse?.ancestors && (activeSpouse.ancestors.father || activeSpouse.ancestors.mother));
 
       const formatSpouseBadge = (sp) => {
@@ -2162,7 +2169,7 @@
       const rootIsWife = Boolean(activeSpouse && activeSpouse.role === 'groom');
 
       const renderRootCard = (cardId = '') => `
-        <div ${cardId ? `id="${cardId}"` : ''} class="ft-node ft-node-root">
+        <div ${cardId ? `id="${cardId}"` : ''} class="ft-node ft-node-root ${state.treeAnimDir ? 'ft-focus-pulse' : ''}">
           <div>
             <div class="flex items-center justify-between gap-1">
               <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-burgundy text-white text-[9px] font-bold uppercase tracking-wider">Ви тут</span>
@@ -2210,19 +2217,14 @@
             <div class="flex flex-wrap items-center gap-2">
               <h3 class="font-serif text-lg font-bold text-ink flex items-center gap-2">
                 <i data-lucide="git-fork" class="w-4 h-4 text-burgundy"></i>
-                ${showDual ? 'Подвійне родинне дерево подружжя' : 'Візуальне родинне дерево'}
+                Родинне дерево
               </h3>
               <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-ivory border border-borderwarm text-muted">
                 ↑ ${tree.depthUp || 0} пок. предків · ↓ ${tree.depthDown || 0} пок. нащадків
               </span>
             </div>
             <div class="flex flex-wrap items-center gap-1.5">
-              ${spouses.length ? `
-                <button type="button" id="ft-dual-toggle-btn" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-xs font-semibold transition-colors ${showDual ? 'bg-burgundyLight border-burgundy/40 text-burgundy' : 'bg-white border-borderwarm text-muted hover:text-ink'}" title="Показати або приховати гілку предків подружжя">
-                  <i data-lucide="users" class="w-3.5 h-3.5"></i>
-                  <span>${showDual ? 'Обидві гілки' : 'Тільки ця особа'}</span>
-                </button>
-              ` : ''}
+
               <div class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-lg border border-borderwarm bg-white">
                 <button type="button" id="ft-zoom-out" class="w-6 h-6 inline-flex items-center justify-center rounded-md text-xs font-bold text-ink hover:bg-parchment hover:text-burgundy" title="Зменшити (Ctrl + колесо миші)">−</button>
                 <input id="ft-zoom-range" type="range" min="35" max="200" step="5" value="${Math.round((state.treeZoom || 1) * 100)}" class="ft-depth-range" title="Масштаб дерева" />
@@ -2243,7 +2245,7 @@
 
           ${spouses.length > 1 ? `
             <div class="flex flex-wrap items-center gap-1.5 text-xs">
-              <span class="text-muted font-semibold mr-1">Парне дерево з:</span>
+              <span class="text-muted font-semibold mr-1">Шлюб / партнер:</span>
               ${spouses.map((sp, idx) => {
                 const sb = formatSpouseBadge(sp);
                 return `
@@ -2284,7 +2286,8 @@
 
           <div id="ft-viewport" class="ft-viewport">
             <div id="ft-sizer" class="ft-sizer">
-              <div id="ft-canvas" class="ft-canvas ${state.treeAnimDir === 'up' ? 'ft-anim-up' : (state.treeAnimDir === 'down' ? 'ft-anim-down' : (state.treeAnimDir === 'side' ? 'ft-anim-side' : ''))}" style="transform: scale(${state.treeZoom || 1});">
+              <div id="ft-canvas" class="ft-canvas" style="transform: scale(${state.treeZoom || 1});">
+                <div id="ft-canvas-inner" class="ft-canvas-inner ${state.treeAnimDir === 'up' ? 'ft-anim-up' : (state.treeAnimDir === 'down' ? 'ft-anim-down' : (state.treeAnimDir === 'side' ? 'ft-anim-side' : ''))}">
               ${showDual ? (() => {
                 const maxUp = state.treeDepthUp || 2;
                 const leftHasAnc = rootIsWife ? spHasAncestors : hasAncestors;
@@ -2344,7 +2347,7 @@
               `}
 
               ${hasDescendants ? (() => {
-                const unionDashed = useDualTree && activeSpouse ? !!formatSpouseBadge(activeSpouse).dashed : false;
+                const unionDashed = showDual && activeSpouse ? !!formatSpouseBadge(activeSpouse).dashed : false;
                 return `
                 <div id="ft-descendants-anchor" class="ft-descendants-anchor">
                   <div id="ft-down-stem" class="ft-down-stem ${unionDashed ? 'is-dashed' : ''}"></div>
@@ -2357,6 +2360,7 @@
               ${(!hasAncestors && !spHasAncestors && !hasDescendants && !spouses.length) ? `
                 <p class="text-xs text-muted mt-4">Для цієї особи поки немає прив'язаних батьків або нащадків — скористайтеся пошуком, щоб знайти пов'язані записи.</p>
               ` : ''}
+                </div>
               </div>
             </div>
           </div>
@@ -2474,6 +2478,66 @@
           lucide.createIcons();
           syncTreeCanvasSize(true);
         }
+      }
+    }
+
+    async function switchTreePersonInPlace({ type = 'birth', id, role = '', dir = 'side', label = '' }) {
+      if (!id || state._treeSwitching) return;
+      state._treeSwitching = true;
+      const vp = document.getElementById('ft-viewport');
+      const inner = document.getElementById('ft-canvas-inner');
+      let toast = null;
+      if (inner) {
+        inner.classList.remove('ft-anim-up', 'ft-anim-down', 'ft-anim-side');
+        inner.classList.add(dir === 'up' ? 'ft-exit-up' : (dir === 'down' ? 'ft-exit-down' : 'ft-exit-side'));
+      }
+      if (vp) {
+        toast = document.createElement('div');
+        toast.className = 'ft-tree-toast';
+        toast.innerHTML = `<span class="inline-block w-2 h-2 rounded-full bg-white animate-pulse"></span><span>${esc(label ? 'Переходимо: ' + label : 'Оновлюємо дерево…')}</span>`;
+        vp.prepend(toast);
+      }
+      const savedScrollY = window.scrollY;
+      try {
+        const qs = new URLSearchParams({ type: type || 'birth', id: String(id), role: role || '' });
+        const [newProfile, newTree] = await Promise.all([
+          apiGet(`profile?${qs.toString()}`),
+          apiGet(`tree?${qs.toString()}`)
+        ]);
+        state.route = 'person';
+        state.personTab = 'family';
+        state.profileTarget = { type: type || 'birth', id: String(id), role: role || '' };
+        state.personData = newProfile;
+        state.treeData = newTree;
+        state.treeKey = `${type || 'birth'}:${id}:${role || ''}`;
+        state.treeError = '';
+        state.treeLoading = false;
+        state.treeSpouseIdx = 0;
+        state.treeAnimDir = dir || 'side';
+        const newHash = type === 'birth'
+          ? `#/person/${encodeURIComponent(id)}`
+          : `#/profile/${type}/${encodeURIComponent(id)}${role ? '/' + role : ''}`;
+        try { history.pushState(null, '', newHash); } catch (_) {
+          state._skipNextHash = true;
+          window.location.hash = newHash;
+        }
+        try { await loadCardCabinet(); } catch (_) {}
+        const root = document.getElementById('app-root');
+        if (root) {
+          root.innerHTML = renderPersonPage();
+          bindPersonEvents();
+          lucide.createIcons();
+          requestAnimationFrame(() => {
+            syncTreeCanvasSize(true);
+            if (!state.treeFullscreen) window.scrollTo(0, savedScrollY);
+          });
+        }
+      } catch (e) {
+        if (toast) toast.remove();
+        if (inner) inner.classList.remove('ft-exit-up', 'ft-exit-down', 'ft-exit-side');
+        console.error('switchTreePersonInPlace error:', e);
+      } finally {
+        state._treeSwitching = false;
       }
     }
 
@@ -14142,6 +14206,7 @@ ${_shareCtx.url}`;
         state.profileTarget = { type: pType, id: String(params.id), role: pRole };
         state.treeData = null; state.treeKey = ''; state.treeError = '';
         state.personTab = params.tab || 'timeline';
+        state._skipNextHash = true;
         window.location.hash = pType === 'birth'
           ? `#/person/${encodeURIComponent(params.id)}`
           : `#/profile/${pType}/${encodeURIComponent(params.id)}${pRole ? '/' + pRole : ''}`;
@@ -14426,10 +14491,12 @@ ${_shareCtx.url}`;
         const pid = card.dataset.treeNavPerson;
         const mid = card.dataset.treeNavMarriage;
         const dir = card.dataset.treeDir || 'side';
+        const nameEl = card.querySelector('.ft-name');
+        const label = nameEl ? nameEl.textContent.trim() : '';
         if (pid) {
-          navigate('person', { type: 'birth', id: pid, tab: 'family', treeDir: dir, keepFullscreen: state.treeFullscreen });
+          switchTreePersonInPlace({ type: 'birth', id: pid, dir, label });
         } else if (mid) {
-          navigate('person', { type: 'marriage', id: mid, role: card.dataset.role || 'bride', tab: 'family', treeDir: dir, keepFullscreen: state.treeFullscreen });
+          switchTreePersonInPlace({ type: 'marriage', id: mid, role: card.dataset.role || 'bride', dir, label });
         }
       }));
 
@@ -14449,14 +14516,9 @@ ${_shareCtx.url}`;
         if (m) { m.innerHTML = renderFamilyTreeBlock(); bindPersonEvents(); lucide.createIcons(); syncTreeCanvasSize(true); }
       });
 
-      document.getElementById('ft-dual-toggle-btn')?.addEventListener('click', () => {
-        state.treeShowDual = state.treeShowDual === false ? true : false;
-        const m = document.getElementById('family-tree-mount');
-        if (m) { m.innerHTML = renderFamilyTreeBlock(); bindPersonEvents(); lucide.createIcons(); syncTreeCanvasSize(true); }
-      });
       document.querySelectorAll('.ft-spouse-pick-btn').forEach(btn => btn.addEventListener('click', () => {
         state.treeSpouseIdx = Number(btn.dataset.ftSpouseIdx) || 0;
-        state.treeShowDual = true;
+        state.treeAnimDir = 'side';
         const m = document.getElementById('family-tree-mount');
         if (m) { m.innerHTML = renderFamilyTreeBlock(); bindPersonEvents(); lucide.createIcons(); syncTreeCanvasSize(true); }
       }));
@@ -14905,7 +14967,7 @@ ${_shareCtx.url}`;
         if (h === 'library') state.library.targetId = 0;
       }
     }
-    window.addEventListener('hashchange', () => { parseHash(); renderRouteShell(); });
+    window.addEventListener('hashchange', () => { if (state._skipNextHash) { state._skipNextHash = false; return; } parseHash(); renderRouteShell(); });
     document.querySelectorAll('.lang-btn').forEach(btn => btn.addEventListener('click', () => {
       const l = btn.dataset.setLang || 'ua';
       state.lang = l;
