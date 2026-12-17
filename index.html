@@ -151,7 +151,7 @@
     .ft-node-spouse { width: 204px; height: 114px; min-height: 114px; max-height: 114px; padding: 10px 12px; display: flex; flex-direction: column; justify-content: space-between; box-sizing: border-box; background: #FBF8F1; border: 2px solid #C59F59; }
     .ft-node-clickable { cursor: pointer; }
     .ft-node-clickable:hover { transform: translateY(-2px); border-color: #8B3A3A; box-shadow: 0 6px 16px rgba(139,58,58,0.14); }
-    .ft-couple-trees { position: relative; display: flex; align-items: flex-end; justify-content: center; gap: 44px; }
+    .ft-couple-trees { position: relative; display: flex; align-items: flex-end; justify-content: center; gap: 172px; }
     .ft-partner-col { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; }
     .ft-couple-bridge { position: absolute; z-index: 2; display: flex; align-items: center; justify-content: center; transform: translateY(-50%); pointer-events: none; opacity: 0; transition: opacity 0.12s ease; }
     .ft-couple-bridge::before { content: ''; position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); border-top: 2.5px solid #B58A3D; z-index: 0; }
@@ -160,6 +160,7 @@
     .ft-couple-bridge.is-dashed .ft-bridge-dot { background: #A36B1E; }
     .ft-couple-bridge .ft-bridge-dot-l { left: -3.5px; }
     .ft-couple-bridge .ft-bridge-dot-r { right: -3.5px; }
+    .ft-couple-bridge .ft-spouse-pill { position: relative; z-index: 2; white-space: nowrap; }
     .ft-depth-range { accent-color: #8B3A3A; width: 58px; height: 4px; cursor: pointer; }
     .ft-canvas-inner { display: flex; flex-direction: column; align-items: center; transition: opacity 0.18s ease, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1); }
     .ft-canvas-inner.ft-exit-up { opacity: 0.38; transform: translateY(18px); }
