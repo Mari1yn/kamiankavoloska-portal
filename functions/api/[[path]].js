@@ -584,7 +584,7 @@ function buildSurnameLookup(vocab) {
 function toMaleSurname(s, surMap) {
   if (!s || s.length < 4) return s || '';
   const low = s.toLowerCase();
-  if (low.endsWith('ська') || low.endsWith('цька') || low.endsWith('зька')) {
+  if (low.endsWith('ська') || low.endsWith('цька') || low.endsWith('зька') || /(?:рна|нна|жна|шна|чна|льна|вна|бна|дна|тна|зна|сна)$/.test(low)) {
     const cand = s.slice(0, -1) + 'ий';
     return surMap?.get(cand.toLowerCase()) || cand;
   }
@@ -611,7 +611,7 @@ function toMaleSurname(s, surMap) {
 function toFemaleSurname(s, surMap) {
   if (!s || s.length < 4) return s || '';
   const low = s.toLowerCase();
-  if (low.endsWith('ський') || low.endsWith('цький') || low.endsWith('зький')) {
+  if (low.endsWith('ський') || low.endsWith('цький') || low.endsWith('зький') || /(?:рний|нний|жний|шний|чний|льний|вний|бний|дний|тний|зний|сний)$/.test(low)) {
     const cand = s.slice(0, -2) + 'а';
     return surMap?.get(cand.toLowerCase()) || cand;
   }

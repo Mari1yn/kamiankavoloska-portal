@@ -2047,7 +2047,7 @@
       if (!s || s.length < 4) return s || '';
       const surMap = getSurnameLookup();
       const low = s.toLowerCase();
-      if (low.endsWith('ська') || low.endsWith('цька') || low.endsWith('зька')) {
+      if (low.endsWith('ська') || low.endsWith('цька') || low.endsWith('зька') || /(?:рна|нна|жна|шна|чна|льна|вна|бна|дна|тна|зна|сна)$/.test(low)) {
         const cand = s.slice(0, -1) + 'ий';
         return surMap.get(cand.toLowerCase()) || cand;
       }
