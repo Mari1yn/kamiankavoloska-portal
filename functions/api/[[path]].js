@@ -779,10 +779,120 @@ async function buildAncestorBranch(db, vocab, info, level, maxLevel) {
     ]);
     node.father = fNode;
     node.mother = mNode;
+    if (fNode && mNode) {
+      await enrichAncestorCoupleViaMarriage(db, vocab, fNode, mNode, level + 1, maxLevel);
+    }
   }
 
   return node;
 }
+
+async function enrichAncestorCoupleViaMarriage(db, vocab, fatherNode, motherNode, level, maxLevel) {
+  if (!fatherNode || !motherNode) return;
+  try {
+    // Case A: father has birthId, mother is unlinked -> look up father's marriage to link mother
+    if (fatherNode.birthId && !motherNode.birthId && !motherNode.marriageId) {
+      const mRes = await db.prepare('SELECT * FROM marriages WHERE groom_birth_id = ? ORDER BY year ASC LIMIT 6').bind(String(fatherNode.birthId)).all();
+      const mList = mRes.results || [];
+      const matchedM = mList.find(m =>
+        (!motherNode.name || namesMatch(m.bride_name, motherNode.name)) &&
+        (!motherNode.surname || surnamesMatch(m.bride_surname, motherNode.surname))
+      ) || (mList.length === 1 && (!motherNode.name || namesMatch(mList[0].bride_name, motherNode.name)) ? mList[0] : null);
+      if (matchedM) {
+        motherNode.marriageId = String(matchedM.id);
+        motherNode.marriageRole = 'bride';
+        let mb = null;
+        if (matchedM.bride_birth_id) {
+          mb = await db.prepare('SELECT * FROM births WHERE id = ?').bind(String(matchedM.bride_birth_id).trim()).first();
+        }
+        if (mb) {
+          motherNode.birthId = String(mb.id);
+          motherNode.name = mb.name || motherNode.name;
+          motherNode.surname = mb.surname || motherNode.surname;
+          motherNode.birthDate = mb.birth_date || motherNode.birthDate;
+          motherNode.year = mb.year || motherNode.year;
+          motherNode.estBirthYear = mb.year || motherNode.estBirthYear;
+          motherNode.village = mb.village || motherNode.village;
+          motherNode.matchStatus = 'marriage_link';
+        } else {
+          if (matchedM.bride_village && !motherNode.village) motherNode.village = matchedM.bride_village;
+          const ageNum = parseInt(String(matchedM.bride_age || '').replace(/[^\d]/g, ''), 10);
+          if (matchedM.year && ageNum >= 14 && ageNum <= 70) motherNode.estBirthYear = matchedM.year - ageNum;
+          motherNode.matchStatus = 'marriage_link';
+        }
+        // Populate mother's parents if missing and within depth
+        if (level < maxLevel && !motherNode.father && !motherNode.mother) {
+          const mf = mb?.father_name || matchedM.bride_father_name || '';
+          const mm = mb?.mother_name || matchedM.bride_mother_name || '';
+          const mmd = mb?.mother_maiden || matchedM.bride_mother_maiden || '';
+          if (mf || mm || mmd) {
+            const nextChildYear = motherNode.year || motherNode.estBirthYear || null;
+            const fLabel = level === 1 ? 'Дід (по матері)' : 'Прадід';
+            const mLabel = level === 1 ? 'Баба (по матері)' : 'Прабаба';
+            const [fn, mn] = await Promise.all([
+              mf ? buildAncestorBranch(db, vocab, { label: fLabel, name: mf, surname: motherNode.surname, fatherName: mb?.ff_name || '', motherName: mb?.fm_name || '', motherMaiden: mb?.fm_maiden || '', childYear: nextChildYear, village: motherNode.village, isMother: false }, level + 1, maxLevel) : Promise.resolve(null),
+              (mm || mmd) ? buildAncestorBranch(db, vocab, { label: mLabel, name: mm, surname: mmd, fatherName: mb?.mf_name || '', motherName: mb?.mm_name || '', motherMaiden: mb?.mm_maiden || '', childYear: nextChildYear, village: motherNode.village, isMother: true }, level + 1, maxLevel) : Promise.resolve(null)
+            ]);
+            motherNode.father = fn;
+            motherNode.mother = mn;
+            if (fn && mn) await enrichAncestorCoupleViaMarriage(db, vocab, fn, mn, level + 1, maxLevel);
+          }
+        }
+      }
+    }
+    // Case B: mother has birthId, father is unlinked -> look up mother's marriage to link father
+    if (motherNode.birthId && !fatherNode.birthId && !fatherNode.marriageId) {
+      const mRes = await db.prepare('SELECT * FROM marriages WHERE bride_birth_id = ? ORDER BY year ASC LIMIT 6').bind(String(motherNode.birthId)).all();
+      const mList = mRes.results || [];
+      const matchedM = mList.find(m =>
+        (!fatherNode.name || namesMatch(m.groom_name, fatherNode.name)) &&
+        (!fatherNode.surname || surnamesMatch(m.groom_surname, fatherNode.surname))
+      ) || (mList.length === 1 && (!fatherNode.name || namesMatch(mList[0].groom_name, fatherNode.name)) ? mList[0] : null);
+      if (matchedM) {
+        fatherNode.marriageId = String(matchedM.id);
+        fatherNode.marriageRole = 'groom';
+        let fb = null;
+        if (matchedM.groom_birth_id) {
+          fb = await db.prepare('SELECT * FROM births WHERE id = ?').bind(String(matchedM.groom_birth_id).trim()).first();
+        }
+        if (fb) {
+          fatherNode.birthId = String(fb.id);
+          fatherNode.name = fb.name || fatherNode.name;
+          fatherNode.surname = fb.surname || fatherNode.surname;
+          fatherNode.birthDate = fb.birth_date || fatherNode.birthDate;
+          fatherNode.year = fb.year || fatherNode.year;
+          fatherNode.estBirthYear = fb.year || fatherNode.estBirthYear;
+          fatherNode.village = fb.village || fatherNode.village;
+          fatherNode.matchStatus = 'marriage_link';
+        } else {
+          if (matchedM.groom_village && !fatherNode.village) fatherNode.village = matchedM.groom_village;
+          const ageNum = parseInt(String(matchedM.groom_age || '').replace(/[^\d]/g, ''), 10);
+          if (matchedM.year && ageNum >= 14 && ageNum <= 70) fatherNode.estBirthYear = matchedM.year - ageNum;
+          fatherNode.matchStatus = 'marriage_link';
+        }
+        if (level < maxLevel && !fatherNode.father && !fatherNode.mother) {
+          const ff = fb?.father_name || matchedM.groom_father_name || '';
+          const fm = fb?.mother_name || matchedM.groom_mother_name || '';
+          const fmd = fb?.mother_maiden || matchedM.groom_mother_maiden || '';
+          if (ff || fm || fmd) {
+            const nextChildYear = fatherNode.year || fatherNode.estBirthYear || null;
+            const fLabel = level === 1 ? 'Дід (по батьку)' : 'Прадід';
+            const mLabel = level === 1 ? 'Баба (по батьку)' : 'Прабаба';
+            const [fn, mn] = await Promise.all([
+              ff ? buildAncestorBranch(db, vocab, { label: fLabel, name: ff, surname: fatherNode.surname, fatherName: fb?.ff_name || '', motherName: fb?.fm_name || '', motherMaiden: fb?.fm_maiden || '', childYear: nextChildYear, village: fatherNode.village, isMother: false }, level + 1, maxLevel) : Promise.resolve(null),
+              (fm || fmd) ? buildAncestorBranch(db, vocab, { label: mLabel, name: fm, surname: fmd, fatherName: fb?.mf_name || '', motherName: fb?.mm_name || '', motherMaiden: fb?.mm_maiden || '', childYear: nextChildYear, village: fatherNode.village, isMother: true }, level + 1, maxLevel) : Promise.resolve(null)
+            ]);
+            fatherNode.father = fn;
+            fatherNode.mother = mn;
+            if (fn && mn) await enrichAncestorCoupleViaMarriage(db, vocab, fn, mn, level + 1, maxLevel);
+          }
+        }
+      }
+    }
+  } catch (_) {}
+}
+
+
 
 
 const PATRONYMIC_TO_FATHER = {
@@ -7481,6 +7591,9 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         ]);
         if (fatherBranch && !ancestors.father) ancestors.father = fatherBranch;
         if (motherBranch && !ancestors.mother) ancestors.mother = motherBranch;
+      }
+      if (ancestors.father && ancestors.mother) {
+        await enrichAncestorCoupleViaMarriage(db, vocab, ancestors.father, ancestors.mother, 1, 3);
       }
 
       // Пріоритет 2: якщо батьків немає (або частково відсутні) — беремо із запису про шлюб
