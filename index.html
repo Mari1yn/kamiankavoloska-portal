@@ -639,7 +639,7 @@
       myUnreadReports: [],
       library: { items: [], counts: { all: 0 }, featured: [], loaded: false, cat: 'all', q: '', targetId: 0 },
       treeError: '',
-      admin: { key: sessionStorage.getItem('kv_admin_key') || '', tab: 'reports', libCat: 'all', libSort: 'newest', fbTopics: [], fbEditId: 0, fbImportWaiting: false, fbImportLoading: false, fbImportError: '', fbImportStats: null, fbImportPendingPosts: [], fbImportCandidates: [], fbShowManualPaste: false, status: 'all', items: [], counts: { all: 0, new: 0, in_progress: 0, fixed: 0, rejected: 0 }, msgStatus: 'all', messages: [], msgCounts: { all: 0, new: 0, replied: 0, archived: 0 }, memories: [], memCounts: { all: 0, pending: 0, approved: 0, rejected: 0 }, memStatus: 'all', relations: [], relCounts: { all: 0, pending: 0, approved: 0, rejected: 0 }, relStatus: 'pending', analytics: { data: null, loading: false, error: '', days: 30, cfSaving: false, showCfSetup: false, showOnlineList: false }, users: [], invites: [], userCounts: { all: 0, owner: 0, admin: 0, moderator: 0, user: 0, blocked: 0, vip: 0 }, userFilter: 'all', userSearch: '', usersLoading: false, auditLog: [], auditLoading: false, loaded: false, error: '' },
+      admin: { key: sessionStorage.getItem('kv_admin_key') || '', tab: 'reports', libCat: 'all', libSort: 'newest', fbTopics: [], fbEditId: 0, fbImportWaiting: false, fbImportLoading: false, fbImportError: '', fbImportStats: null, fbImportPendingPosts: [], fbImportCandidates: [], fbShowManualPaste: false, status: 'all', items: [], counts: { all: 0, new: 0, in_progress: 0, fixed: 0, rejected: 0 }, msgStatus: 'all', messages: [], msgCounts: { all: 0, new: 0, replied: 0, archived: 0 }, memories: [], memCounts: { all: 0, pending: 0, approved: 0, rejected: 0 }, memStatus: 'all', relations: [], relCounts: { all: 0, pending: 0, approved: 0, rejected: 0 }, relStatus: 'pending', personEdits: [], personEditCounts: { all: 0, pending: 0, approved: 0, rejected: 0 }, personEditStatus: 'pending', personsList: [], personsQuery: '', analytics: { data: null, loading: false, error: '', days: 30, cfSaving: false, showCfSetup: false, showOnlineList: false }, users: [], invites: [], userCounts: { all: 0, owner: 0, admin: 0, moderator: 0, user: 0, blocked: 0, vip: 0 }, userFilter: 'all', userSearch: '', usersLoading: false, auditLog: [], auditLoading: false, loaded: false, error: '' },
       houseTarget: { village: '', house: '' },
       houseData: null,
       houseFilter: 'all',
@@ -8566,6 +8566,7 @@ ${_shareCtx.url}`;
                 <button type="button" data-atab="fbtopics" class="admin-main-tab inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border border-borderwarm transition-colors ${a.tab === 'fbtopics' ? 'pill-active' : 'bg-white text-ink hover:border-burgundy'}"><i data-lucide="messages-square" class="w-3.5 h-3.5"></i>Теми Facebook (${(a.fbTopics || []).length})</button>
                 <button type="button" data-atab="memories" class="admin-main-tab inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border border-borderwarm ${a.tab === 'memories' ? 'pill-active' : 'bg-parchment text-ink hover:border-burgundy'}"><i data-lucide="camera" class="w-3.5 h-3.5"></i>Спогади та фото (${a.memCounts?.pending || 0} очікують / ${a.memCounts?.all || 0})</button>
                 <button type="button" data-atab="relations" class="admin-main-tab inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border border-borderwarm ${a.tab === 'relations' ? 'pill-active' : 'bg-parchment text-ink hover:border-burgundy'}"><i data-lucide="git-branch" class="w-3.5 h-3.5"></i>Родинні зв’язки (${a.relCounts?.pending || 0} очікують / ${a.relCounts?.all || 0})</button>
+                <button type="button" data-atab="persons" class="admin-main-tab inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border border-borderwarm ${a.tab === 'persons' ? 'pill-active' : 'bg-parchment text-ink hover:border-burgundy'}"><i data-lucide="user-check" class="w-3.5 h-3.5"></i>Особи та правки (${a.personEditCounts?.pending || 0} очікують / ${(a.personsList || []).length})</button>
                 ${fullAdmin ? `
                   <button type="button" data-atab="analytics" class="admin-main-tab inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border border-borderwarm ${a.tab === 'analytics' ? 'pill-active' : 'bg-parchment text-ink hover:border-burgundy'}"><span class="w-2 h-2 rounded-full ${a.analytics?.data?.onlineNow ? 'bg-sage animate-pulse' : 'bg-muted/40'}"></span>Аналітика${a.analytics?.data ? ` (${a.analytics.data.onlineNow} онлайн)` : ''}</button>
                   <button type="button" data-atab="users" class="admin-main-tab inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border border-borderwarm ${a.tab === 'users' ? 'pill-active' : 'bg-parchment text-ink hover:border-burgundy'}"><i data-lucide="users" class="w-3.5 h-3.5"></i>Користувачі та ролі${a.userCounts?.all ? ` (${a.userCounts.all})` : ''}</button>
@@ -8581,7 +8582,7 @@ ${_shareCtx.url}`;
             </div>
           </div>
 
-          ${a.tab === 'users' && fullAdmin ? renderAdminUsersHtml() : (a.tab === 'audit' && fullAdmin ? renderAdminAuditHtml() : (a.tab === 'relations' ? renderAdminRelationsHtml() : (a.tab === 'memories' ? renderAdminMemoriesHtml() : (a.tab === 'fbtopics' ? renderAdminFbTopicsHtml() : (a.tab === 'analytics' && fullAdmin ? renderAdminAnalyticsHtml() : (a.tab === 'library' ? (() => {
+          ${a.tab === 'users' && fullAdmin ? renderAdminUsersHtml() : (a.tab === 'audit' && fullAdmin ? renderAdminAuditHtml() : (a.tab === 'persons' ? renderAdminPersonsHtml() : (a.tab === 'relations' ? renderAdminRelationsHtml() : (a.tab === 'memories' ? renderAdminMemoriesHtml() : (a.tab === 'fbtopics' ? renderAdminFbTopicsHtml() : (a.tab === 'analytics' && fullAdmin ? renderAdminAnalyticsHtml() : (a.tab === 'library' ? (() => {
             const allLib = state.library.items || [];
             const catCur = a.libCat || 'all';
             const sortCur = a.libSort || 'newest';
@@ -8796,7 +8797,7 @@ ${_shareCtx.url}`;
               `;
             }).join('') : '<div class="bg-white rounded-2xl border border-borderwarm p-8 text-center text-sm text-muted">Повідомлень у цій категорії поки немає.</div>'}
           </div>
-          `)))))))}
+          `))))))))}
         </div>
       `;
     }
@@ -8961,6 +8962,135 @@ ${_shareCtx.url}`;
       }
     }
 
+
+    function renderAdminPersonsHtml() {
+      const a = state.admin;
+      const edits = a.personEdits || [];
+      const counts = a.personEditCounts || { all: 0, pending: 0, approved: 0, rejected: 0 };
+      const stCur = a.personEditStatus || 'pending';
+      const filteredEdits = stCur === 'all' ? edits : edits.filter(x => x.status === stCur);
+      const persons = a.personsList || [];
+
+      const fieldLabels = {
+        name: "Ім'я", surname: 'Прізвище', maiden_surname: 'Дівоче прізвище', patronymic: 'По батькові',
+        gender: 'Стать', village: 'Село', house: 'Буд. №', birth_date: 'Дата нар.', baptism_date: 'Дата хрещ.',
+        death_date: 'Дата смерті', birth_year: 'Рік нар.', death_year: 'Рік смерті',
+        is_birth_approx: 'Орієнтовно (~)', bio_note: 'Біографічна нотатка'
+      };
+      const stBadge = {
+        pending: 'bg-ochreLight text-ochre',
+        approved: 'bg-sageLight text-sage',
+        rejected: 'bg-ivory text-muted'
+      };
+      const stLabel = { pending: 'Очікує', approved: 'Схвалено', rejected: 'Відхилено' };
+
+      return `
+        <div class="space-y-5">
+          <!-- 1. Черга правок карток осіб -->
+          <section class="bg-white rounded-2xl border border-borderwarm p-5 space-y-4 shadow-sm">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h2 class="font-serif text-xl font-bold text-ink flex items-center gap-2"><i data-lucide="file-edit" class="w-5 h-5 text-burgundy"></i>Правки карток осіб на модерації</h2>
+                <p class="text-xs text-muted">Пропозиції користувачів щодо редагування полів канонічних осіб.</p>
+              </div>
+              <div class="flex flex-wrap gap-1.5">
+                ${[['pending', `Очікують (${counts.pending})`], ['approved', `Схвалені (${counts.approved})`], ['rejected', `Відхилені (${counts.rejected})`], ['all', `Усі (${counts.all})`]].map(([k, lab]) => `
+                  <button type="button" data-pe-st="${k}" class="admin-pe-st-btn px-3 py-1.5 rounded-xl text-xs font-semibold border border-borderwarm ${stCur === k ? 'pill-active' : 'bg-parchment text-ink hover:border-burgundy'}">${lab}</button>
+                `).join('')}
+              </div>
+            </div>
+            ${!filteredEdits.length ? `
+              <div class="rounded-xl border border-dashed border-borderwarm bg-parchment/40 p-6 text-center text-xs text-muted">Заявок у цьому статусі немає.</div>
+            ` : `
+              <div class="space-y-3">
+                ${filteredEdits.map(it => {
+                  const changes = it.changes || {};
+                  const entries = Object.entries(changes);
+                  return `
+                    <div class="rounded-xl border border-borderwarm p-4 bg-parchment/25 space-y-2.5">
+                      <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex flex-wrap items-center gap-2">
+                          <span class="px-2 py-0.5 rounded-full text-[11px] font-bold ${stBadge[it.status] || 'bg-ivory text-muted'}">${stLabel[it.status] || esc(it.status)}</span>
+                          <a href="#person?type=person&id=${encodeURIComponent(it.person_id)}" class="font-serif font-bold text-sm text-burgundy hover:underline">Особа #${esc(it.person_id)}: ${esc((it.person_name || '') + ' ' + (it.person_surname || ''))}</a>
+                          <span class="text-[11px] text-muted">· від ${esc(it.submitted_by_name || 'Користувач')} · ${esc((it.created_at || '').slice(0, 16))}</span>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-1.5">
+                          ${it.status !== 'approved' ? `<button type="button" data-pe-id="${it.id}" data-pe-act="approve" class="admin-pe-act-btn px-3 py-1 rounded-lg bg-sage text-white text-xs font-semibold hover:bg-sage/90">Схвалити</button>` : ''}
+                          ${it.status !== 'rejected' ? `<button type="button" data-pe-id="${it.id}" data-pe-act="reject" class="admin-pe-act-btn px-3 py-1 rounded-lg border border-borderwarm bg-white text-xs font-semibold text-ink hover:border-burgundy">Відхилити</button>` : ''}
+                          <button type="button" data-pe-id="${it.id}" data-pe-act="delete" class="admin-pe-act-btn px-2.5 py-1 rounded-lg border border-red-200 bg-red-50 text-xs font-semibold text-red-700 hover:bg-red-100">Видалити</button>
+                        </div>
+                      </div>
+                      <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs bg-white rounded-lg border border-borderwarm/70 p-2.5">
+                        ${entries.map(([k, v]) => `<div><span class="font-semibold text-muted">${esc(fieldLabels[k] || k)}:</span> <span class="text-ink font-medium">${esc(String(v ?? '—'))}</span></div>`).join('')}
+                      </div>
+                      ${it.note ? `<p class="text-xs text-ink/80"><span class="font-semibold text-muted">Коментар:</span> ${esc(it.note)}</p>` : ''}
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            `}
+          </section>
+
+          <!-- 2. Об'єднання дублів та створення автономної особи -->
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <section class="bg-white rounded-2xl border border-borderwarm p-5 space-y-3 shadow-sm">
+              <h3 class="font-serif text-lg font-bold text-ink flex items-center gap-2"><i data-lucide="git-merge" class="w-4 h-4 text-burgundy"></i>Об’єднати дублі осіб (Merge)</h3>
+              <p class="text-xs text-muted">Усі прив’язані метрики, події, правки та зв’язки перейдуть у цільову особу, а стара збережеться як редірект.</p>
+              <div class="grid grid-cols-2 gap-2.5 text-xs">
+                <label class="block"><span class="font-semibold text-muted">Дубль (злити #ID)</span><input id="admin-merge-src" type="number" placeholder="Напр. 12" class="mt-1 w-full rounded-xl border border-borderwarm px-3 py-2 text-sm"></label>
+                <label class="block"><span class="font-semibold text-muted">Основна (в #ID)</span><input id="admin-merge-tgt" type="number" placeholder="Напр. 5" class="mt-1 w-full rounded-xl border border-borderwarm px-3 py-2 text-sm"></label>
+              </div>
+              <button type="button" id="admin-merge-btn" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy/90"><i data-lucide="git-merge" class="w-3.5 h-3.5"></i>Об’єднати дубль в основну</button>
+            </section>
+
+            <section class="bg-white rounded-2xl border border-borderwarm p-5 space-y-3 shadow-sm">
+              <h3 class="font-serif text-lg font-bold text-ink flex items-center gap-2"><i data-lucide="user-plus" class="w-4 h-4 text-sage"></i>Створити особу без метрик</h3>
+              <p class="text-xs text-muted">Для предків зі спогадів чи незв’язаних згадок (події та метрики можна прив’язати пізніше).</p>
+              <div class="grid grid-cols-2 gap-2 text-xs">
+                <input id="admin-newp-name" type="text" placeholder="Ім’я *" class="rounded-xl border border-borderwarm px-3 py-2 text-sm">
+                <input id="admin-newp-surname" type="text" placeholder="Прізвище *" class="rounded-xl border border-borderwarm px-3 py-2 text-sm">
+                <input id="admin-newp-village" type="text" placeholder="Село (напр. Помлинів)" class="rounded-xl border border-borderwarm px-3 py-2 text-sm">
+                <div class="grid grid-cols-2 gap-1.5">
+                  <input id="admin-newp-year" type="number" placeholder="Рік нар." class="rounded-xl border border-borderwarm px-2.5 py-2 text-sm">
+                  <select id="admin-newp-gender" class="rounded-xl border border-borderwarm px-2 py-2 text-sm bg-white"><option value="U">Стать</option><option value="M">Чол.</option><option value="F">Жін.</option></select>
+                </div>
+              </div>
+              <button type="button" id="admin-newp-btn" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sage text-white text-xs font-semibold hover:bg-sage/90"><i data-lucide="plus" class="w-3.5 h-3.5"></i>Створити картку особи</button>
+            </section>
+          </div>
+
+          <!-- 3. Реєстр активних канонічних осіб -->
+          <section class="bg-white rounded-2xl border border-borderwarm p-5 space-y-3 shadow-sm">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <h3 class="font-serif text-lg font-bold text-ink">Канонічні особи (${persons.length})</h3>
+              <div class="flex items-center gap-2">
+                <input id="admin-persons-q" type="text" value="${esc(a.personsQuery || '')}" placeholder="Пошук за ім’ям, прізвищем, селом або #ID..." class="rounded-xl border border-borderwarm px-3 py-1.5 text-xs w-64">
+                <button type="button" id="admin-persons-search-btn" class="px-3 py-1.5 rounded-xl bg-parchment border border-borderwarm text-xs font-semibold hover:border-burgundy">Знайти</button>
+              </div>
+            </div>
+            ${!persons.length ? `
+              <p class="text-xs text-muted italic">Поки немає створених канонічних осіб. Вони з’являться автоматично після першого редагування картки або створення вручну.</p>
+            ` : `
+              <div class="divide-y divide-borderwarm/60 border border-borderwarm/70 rounded-xl overflow-hidden">
+                ${persons.map(p => `
+                  <div class="px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 bg-parchment/15 hover:bg-parchment/40">
+                    <div class="text-xs space-y-0.5">
+                      <div class="flex flex-wrap items-center gap-1.5">
+                        <span class="font-mono font-bold text-burgundy">#${esc(p.id)}</span>
+                        <a href="#person?type=person&id=${encodeURIComponent(p.id)}" class="font-serif font-bold text-sm text-ink hover:text-burgundy hover:underline">${esc((p.name || '—') + ' ' + (p.surname || ''))}</a>
+                        <span class="px-1.5 py-0.5 rounded bg-ivory text-[10px] text-muted">${esc(p.origin || 'from_record')}</span>
+                      </div>
+                      <p class="text-muted">${esc(p.birth_date || (p.birth_year ? (p.is_birth_approx ? '~' : '') + p.birth_year : '?'))} — ${esc(p.death_date || p.death_year || '?')}${p.village ? ` · ${esc(p.village)}` : ''} · джерел: ${Number(p.sources_count || 0)}, подій: ${Number(p.events_count || 0)}</p>
+                    </div>
+                    <a href="#person?type=person&id=${encodeURIComponent(p.id)}" class="px-2.5 py-1 rounded-lg border border-borderwarm bg-white text-xs font-semibold text-burgundy hover:border-burgundy">Відкрити →</a>
+                  </div>
+                `).join('')}
+              </div>
+            `}
+          </section>
+        </div>
+      `;
+    }
 
     function renderAdminRelationsHtml() {
       const a = state.admin;
@@ -9424,12 +9554,14 @@ ${_shareCtx.url}`;
       if (!isStaff()) return;
       a.error = '';
       try {
-        const [res, mRes, fbRes, memRes, relRes] = await Promise.all([
+        const [res, mRes, fbRes, memRes, relRes, peRes, pListRes] = await Promise.all([
           apiGetAdmin(`reports?status=${encodeURIComponent(a.status || 'all')}`, a.key),
           apiGetAdmin(`messages?status=${encodeURIComponent(a.msgStatus || 'all')}`, a.key),
           apiGetAdmin('admin/fb-topics', a.key).catch(() => ({ items: [] })),
           apiGetAdmin('admin/memories', a.key).catch(() => ({ items: [], counts: { all: 0, pending: 0, approved: 0, rejected: 0 } })),
-          apiGetAdmin('admin/relations', a.key).catch(() => ({ items: [], counts: { all: 0, pending: 0, approved: 0, rejected: 0 } }))
+          apiGetAdmin('admin/relations', a.key).catch(() => ({ items: [], counts: { all: 0, pending: 0, approved: 0, rejected: 0 } })),
+          apiGetAdmin('admin/person-edits', a.key).catch(() => ({ items: [], counts: { all: 0, pending: 0, approved: 0, rejected: 0 } })),
+          apiGetAdmin(`admin/persons?q=${encodeURIComponent(a.personsQuery || '')}`, a.key).catch(() => ({ items: [] }))
         ]);
         a.items = res.items || [];
         a.fbTopics = fbRes?.items || [];
@@ -9437,6 +9569,9 @@ ${_shareCtx.url}`;
         a.memCounts = memRes?.counts || { all: 0, pending: 0, approved: 0, rejected: 0 };
         a.relations = relRes?.items || [];
         a.relCounts = relRes?.counts || { all: 0, pending: 0, approved: 0, rejected: 0 };
+        a.personEdits = peRes?.items || [];
+        a.personEditCounts = peRes?.counts || { all: 0, pending: 0, approved: 0, rejected: 0 };
+        a.personsList = pListRes?.items || [];
         a.counts = res.counts || { all: 0, new: 0, in_progress: 0, fixed: 0, rejected: 0 };
         a.messages = mRes.items || [];
         a.msgCounts = mRes.counts || { all: 0, new: 0, replied: 0, archived: 0 };
@@ -9512,6 +9647,64 @@ ${_shareCtx.url}`;
           btn.disabled = false; btn.classList.remove('opacity-60');
         }
       }));
+
+      document.querySelectorAll('.admin-pe-st-btn').forEach(btn => btn.addEventListener('click', () => {
+        state.admin.personEditStatus = btn.dataset.peSt || 'all';
+        document.getElementById('app-root').innerHTML = renderAdminPage();
+        bindAdminEvents();
+        lucide.createIcons();
+      }));
+      document.querySelectorAll('.admin-pe-act-btn').forEach(btn => btn.addEventListener('click', async () => {
+        const id = Number(btn.dataset.peId);
+        const action = btn.dataset.peAct;
+        if (action === 'delete' && !confirm('Видалити цю заявку на правку?')) return;
+        btn.disabled = true; btn.classList.add('opacity-60');
+        try {
+          await apiPost('admin/person-edits/moderate', { id, action }, adminHeaders());
+          showToast(action === 'approve' ? 'Правку схвалено та застосовано!' : (action === 'reject' ? 'Правку відхилено' : 'Заявку видалено'));
+          await loadAdminReports();
+        } catch (err) {
+          showToast('Помилка: ' + err.message);
+          btn.disabled = false; btn.classList.remove('opacity-60');
+        }
+      }));
+      document.getElementById('admin-merge-btn')?.addEventListener('click', async () => {
+        const src = Number(document.getElementById('admin-merge-src')?.value || 0);
+        const tgt = Number(document.getElementById('admin-merge-tgt')?.value || 0);
+        if (!src || !tgt || src === tgt) { showToast('Вкажіть два різні ID осіб для об’єднання'); return; }
+        if (!confirm(`Об’єднати особу #${src} в особу #${tgt}? Усі джерела, події та зв’язки перейдуть у #${tgt}.`)) return;
+        try {
+          await apiPost('admin/persons/merge', { source_person_id: src, target_person_id: tgt }, adminHeaders());
+          showToast(`Особу #${src} об’єднано в #${tgt}!`);
+          await loadAdminReports();
+        } catch (err) { showToast('Помилка: ' + err.message); }
+      });
+      document.getElementById('admin-newp-btn')?.addEventListener('click', async () => {
+        const name = (document.getElementById('admin-newp-name')?.value || '').trim();
+        const surname = (document.getElementById('admin-newp-surname')?.value || '').trim();
+        if (!name && !surname) { showToast('Вкажіть ім’я або прізвище'); return; }
+        try {
+          const res = await apiPost('persons/ensure', {
+            name, surname,
+            village: (document.getElementById('admin-newp-village')?.value || '').trim(),
+            birth_year: document.getElementById('admin-newp-year')?.value || '',
+            gender: document.getElementById('admin-newp-gender')?.value || 'U',
+            origin: 'manual'
+          }, adminHeaders());
+          showToast(`Створено особу #${res?.person?.id || ''}!`);
+          await loadAdminReports();
+        } catch (err) { showToast('Помилка: ' + err.message); }
+      });
+      document.getElementById('admin-persons-search-btn')?.addEventListener('click', () => {
+        state.admin.personsQuery = (document.getElementById('admin-persons-q')?.value || '').trim();
+        loadAdminReports();
+      });
+      document.getElementById('admin-persons-q')?.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          state.admin.personsQuery = (e.target.value || '').trim();
+          loadAdminReports();
+        }
+      });
 
       document.querySelectorAll('.admin-mem-st-btn').forEach(btn => btn.addEventListener('click', () => {
         state.admin.memStatus = btn.dataset.memSt || 'all';
