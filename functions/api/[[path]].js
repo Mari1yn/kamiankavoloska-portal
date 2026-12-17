@@ -5632,21 +5632,23 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       const isBirthApprox = body.is_birth_approx ? 1 : 0;
       const bioNote = String(body.bio_note || '').trim().slice(0, 1000);
       const origin = body.origin === 'inferred' ? 'inferred' : 'manual';
+      const isStaff = user.role === 'admin' || user.role === 'moderator';
+      const newStatus = isStaff ? 'active' : 'pending';
 
       const ins = await db.prepare(`
         INSERT INTO persons (
           name, surname, maiden_surname, patronymic, gender, village, house,
           birth_date, death_date, birth_year, death_year, is_birth_approx, bio_note,
           origin, status, created_by_user_id, updated_by_user_id
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `).bind(
         name, surname, maidenSurname, patronymic, gender, village, house,
         birthDate, deathDate, birthYear, deathYear, isBirthApprox, bioNote,
-        origin, user.id, user.id
+        origin, newStatus, user.id, user.id
       ).run();
       const newPid = Number(ins.meta?.last_row_id || 0);
       const bundle = await loadCanonicalPersonBundle(db, newPid);
-      return jsonNoCache({ ok: true, created: true, ...bundle });
+      return jsonNoCache({ ok: true, created: true, status: newStatus, ...bundle });
     }
 
     // 0a3b2b. POST /api/persons/:id/edit & GET/POST /api/admin/person-edits* (Крок 2B)
@@ -5893,6 +5895,189 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       if (!sid) return jsonNoCache({ error: 'Не вказано ID джерела' }, 400);
       await db.prepare('DELETE FROM person_sources WHERE id = ?').bind(sid).run();
       return jsonNoCache({ ok: true, deleted: true });
+    }
+
+    // 0a3b2c2. GET /api/records/pick — швидкий пошук архівних записів для прив'язки до особи (v25.9)
+    if (path === 'records/pick' && request.method === 'GET') {
+      const type = String(url.searchParams.get('type') || 'birth').trim().toLowerCase();
+      if (!['birth', 'marriage', 'death', 'grave'].includes(type)) {
+        return jsonResp({ error: 'Невідомий тип запису' }, 400);
+      }
+      const rawQ = String(url.searchParams.get('q') || '').trim().slice(0, 120);
+      const yearNum = parseInt(String(url.searchParams.get('year') || ''), 10);
+      const hasYear = Number.isFinite(yearNum) && yearNum >= 1650 && yearNum <= 2030;
+      const limit = Math.min(40, Math.max(5, parseInt(String(url.searchParams.get('limit') || '25'), 10) || 25));
+
+      const cleanId = rawQ.replace(/^#/, '').trim();
+      const isDirectId = /^\d{1,10}$/.test(cleanId);
+      const tokens = isDirectId ? [] : rawQ.split(/\s+/).map(t => t.trim()).filter(Boolean).slice(0, 3);
+
+      let rows = [];
+      if (type === 'birth') {
+        const conds = [];
+        const binds = [];
+        if (isDirectId) {
+          conds.push('id = ?');
+          binds.push(cleanId);
+        } else {
+          for (const tok of tokens) {
+            const p = `%${tok}%`;
+            conds.push('(surname LIKE ? OR name LIKE ? OR father_name LIKE ? OR mother_maiden LIKE ? OR village LIKE ? OR CAST(year AS TEXT) LIKE ?)');
+            binds.push(p, p, p, p, p, p);
+          }
+        }
+        if (hasYear) {
+          conds.push('year BETWEEN ? AND ?');
+          binds.push(yearNum - 5, yearNum + 5);
+        }
+        const where = conds.length ? `WHERE ${conds.join(' AND ')}` : '';
+        const res = await db.prepare(
+          `SELECT id, name, surname, birth_date, year, village, house, father_name, mother_name, mother_maiden
+           FROM births ${where} ORDER BY year ASC, id ASC LIMIT ?`
+        ).bind(...binds, limit).all();
+        rows = (res.results || []).map(r => {
+          const parents = [r.father_name, [r.mother_name, r.mother_maiden ? `(${r.mother_maiden})` : ''].filter(Boolean).join(' ')].filter(Boolean).join(' і ');
+          const loc = [r.village, r.house ? `буд. №${r.house}` : ''].filter(Boolean).join(', ');
+          return {
+            id: String(r.id),
+            type: 'birth',
+            title: `${r.name || '—'} ${r.surname || ''}`.trim(),
+            date: r.birth_date || (r.year ? String(r.year) : ''),
+            year: r.year || null,
+            village: r.village || '',
+            subtitle: [r.birth_date || r.year || '?', loc, parents ? `батьки: ${parents}` : ''].filter(Boolean).join(' · ')
+          };
+        });
+      } else if (type === 'marriage') {
+        const conds = [];
+        const binds = [];
+        if (isDirectId) {
+          conds.push('id = ?');
+          binds.push(cleanId);
+        } else {
+          for (const tok of tokens) {
+            const p = `%${tok}%`;
+            conds.push('(groom_surname LIKE ? OR groom_name LIKE ? OR bride_surname LIKE ? OR bride_name LIKE ? OR groom_village LIKE ? OR bride_village LIKE ? OR CAST(year AS TEXT) LIKE ?)');
+            binds.push(p, p, p, p, p, p, p);
+          }
+        }
+        if (hasYear) {
+          conds.push('year BETWEEN ? AND ?');
+          binds.push(yearNum - 5, yearNum + 5);
+        }
+        const where = conds.length ? `WHERE ${conds.join(' AND ')}` : '';
+        const res = await db.prepare(
+          `SELECT id, marriage_date, year, groom_name, groom_surname, groom_age, groom_village, bride_name, bride_surname, bride_age, bride_village
+           FROM marriages ${where} ORDER BY year ASC, id ASC LIMIT ?`
+        ).bind(...binds, limit).all();
+        rows = (res.results || []).map(r => {
+          const gFull = `${r.groom_name || '—'} ${r.groom_surname || ''}`.trim();
+          const bFull = `${r.bride_name || '—'} ${r.bride_surname || ''}`.trim();
+          const loc = [...new Set([r.groom_village, r.bride_village].filter(Boolean))].join(' / ');
+          return {
+            id: String(r.id),
+            type: 'marriage',
+            title: `${gFull} × ${bFull}`,
+            groomName: gFull,
+            brideName: bFull,
+            date: r.marriage_date || (r.year ? String(r.year) : ''),
+            year: r.year || null,
+            village: loc,
+            subtitle: [r.marriage_date || r.year || '?', loc].filter(Boolean).join(' · ')
+          };
+        });
+      } else if (type === 'death') {
+        const conds = [];
+        const binds = [];
+        if (isDirectId) {
+          conds.push('id = ?');
+          binds.push(cleanId);
+        } else {
+          for (const tok of tokens) {
+            const p = `%${tok}%`;
+            conds.push('(surname LIKE ? OR name LIKE ? OR village LIKE ? OR note LIKE ? OR CAST(year AS TEXT) LIKE ?)');
+            binds.push(p, p, p, p, p);
+          }
+        }
+        if (hasYear) {
+          conds.push('year BETWEEN ? AND ?');
+          binds.push(yearNum - 5, yearNum + 5);
+        }
+        const where = conds.length ? `WHERE ${conds.join(' AND ')}` : '';
+        const res = await db.prepare(
+          `SELECT id, name, surname, death_date, year, age, village, house
+           FROM deaths ${where} ORDER BY year ASC, id ASC LIMIT ?`
+        ).bind(...binds, limit).all();
+        rows = (res.results || []).map(r => {
+          const loc = [r.village, r.house ? `буд. №${r.house}` : ''].filter(Boolean).join(', ');
+          return {
+            id: String(r.id),
+            type: 'death',
+            title: `${r.name || '—'} ${r.surname || ''}`.trim(),
+            date: r.death_date || (r.year ? String(r.year) : ''),
+            year: r.year || null,
+            village: r.village || '',
+            subtitle: [r.death_date || r.year || '?', r.age ? `вік: ${r.age}` : '', loc].filter(Boolean).join(' · ')
+          };
+        });
+      } else if (type === 'grave') {
+        const conds = [];
+        const binds = [];
+        if (isDirectId) {
+          conds.push('(row_id = ? OR id = ?)');
+          binds.push(cleanId, cleanId);
+        } else {
+          for (const tok of tokens) {
+            const p = `%${tok}%`;
+            conds.push('(surname LIKE ? OR name LIKE ? OR patronymic LIKE ? OR cemetery LIKE ? OR birth_date LIKE ? OR death_date LIKE ?)');
+            binds.push(p, p, p, p, p, p);
+          }
+        }
+        if (hasYear) {
+          const yp = `%${yearNum}%`;
+          conds.push('(birth_date LIKE ? OR death_date LIKE ?)');
+          binds.push(yp, yp);
+        }
+        const where = conds.length ? `WHERE ${conds.join(' AND ')}` : '';
+        const res = await db.prepare(
+          `SELECT row_id, id, name, surname, patronymic, birth_date, death_date, cemetery
+           FROM graves ${where} ORDER BY surname COLLATE NOCASE ASC, name COLLATE NOCASE ASC LIMIT ?`
+        ).bind(...binds, limit).all();
+        rows = (res.results || []).map(r => {
+          const gid = String(r.row_id || r.id || '');
+          const span = [r.birth_date, r.death_date].filter(Boolean).join(' — ');
+          return {
+            id: gid,
+            type: 'grave',
+            title: [r.name, r.patronymic, r.surname].filter(Boolean).join(' ') || '—',
+            date: span,
+            year: null,
+            village: r.cemetery || '',
+            subtitle: [span || '?', r.cemetery].filter(Boolean).join(' · ')
+          };
+        });
+      }
+
+      // Підтягуємо інформацію, чи вже прив'язаний запис до якоїсь особи
+      if (rows.length) {
+        try {
+          await ensurePersonsSchema(db);
+          const ids = rows.map(r => r.id);
+          const ph = ids.map(() => '?').join(',');
+          const psRes = await db.prepare(
+            `SELECT entry_id, entry_role, person_id FROM person_sources WHERE entry_type = ? AND entry_id IN (${ph}) AND status = 'approved'`
+          ).bind(type, ...ids).all();
+          const byId = new Map();
+          for (const ps of (psRes.results || [])) {
+            const k = String(ps.entry_id);
+            if (!byId.has(k)) byId.set(k, []);
+            byId.get(k).push({ personId: String(ps.person_id), role: ps.entry_role || 'subject' });
+          }
+          rows.forEach(r => { r.links = byId.get(r.id) || []; });
+        } catch (_) {}
+      }
+
+      return jsonResp({ type, items: rows });
     }
 
     // 0a3b2d. GET /api/admin/persons & POST /api/admin/persons/merge (Крок 2D: об'єднання дублів)
