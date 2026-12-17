@@ -2519,6 +2519,7 @@
       const hasAncestors = !!(tree.ancestors && (tree.ancestors.father || tree.ancestors.mother));
       const hasDescendants = !!(tree.descendants && tree.descendants.length);
       const r = tree.root || {};
+      const rootBid = String(r.birthId || ((!r.entryType || r.entryType === 'birth') ? (r.id || '') : '') || '');
       const spouses = r.spouses || [];
       const activeIdx = Math.min(Math.max(0, state.treeSpouseIdx || 0), Math.max(0, spouses.length - 1));
       const activeSpouse = spouses.length ? spouses[activeIdx] : null;
@@ -2574,7 +2575,7 @@
               ${clickAttrs ? `<span class="ft-btn ft-btn-open">Перейти на картку →</span>` : '<span></span>'}
               <span class="inline-flex items-center gap-1">
                 <button type="button" data-find-sur="${esc(sp.surname || '')}" data-find-name="${esc(sp.name || '')}" data-find-year="${esc(sp.year || (sp.marriageYear ? sp.marriageYear - 23 : ''))}" class="ft-find-person-btn ft-btn ft-btn-icon" title="Шукати всі записи"><i data-lucide="search" class="w-3 h-3"></i></button>
-                ${root.birthId ? `<button type="button" class="ft-edit-rel-btn ft-btn" data-edit-rel-type="spouse_of" data-edit-child-id="${esc(root.birthId)}" data-edit-current-id="${esc(sp.birthId || '')}" data-edit-label="${esc((sp.name || '') + ' ' + (sp.surname || ''))}" data-edit-role="${esc(roleTxt)}" data-edit-query="${esc((sp.surname || '') + ' ' + (sp.name || ''))}" data-edit-year="${esc(sp.marriageYear || '')}" title="Підтвердити або замінити подружжя"><i data-lucide="pencil" class="w-3 h-3"></i></button>` : ''}
+                ${rootBid ? `<button type="button" class="ft-edit-rel-btn ft-btn" data-edit-rel-type="spouse_of" data-edit-child-id="${esc(rootBid)}" data-edit-current-id="${esc(sp.birthId || '')}" data-edit-label="${esc((sp.name || '') + ' ' + (sp.surname || ''))}" data-edit-role="${esc(roleTxt)}" data-edit-query="${esc((sp.surname || '') + ' ' + (sp.name || ''))}" data-edit-year="${esc(sp.marriageYear || '')}" title="Підтвердити або замінити подружжя"><i data-lucide="pencil" class="w-3 h-3"></i></button>` : ''}
               </span>
             </div>
           </div>
@@ -2685,13 +2686,13 @@
                 const maxUp = state.treeDepthUp || 2;
                 const leftHasAnc = rootIsWife ? spHasAncestors : hasAncestors;
                 const leftAnc = rootIsWife ? activeSpouse.ancestors : tree.ancestors;
-                const leftOwnerId = rootIsWife ? String(activeSpouse.birthId || '') : String(root.birthId || '');
+                const leftOwnerId = rootIsWife ? String(activeSpouse.birthId || '') : String(rootBid || '');
                 const leftCard = rootIsWife ? renderSpouseCard(activeSpouse, 'ft-left-card') : renderRootCard('ft-left-card');
                 const rightHasAnc = rootIsWife ? hasAncestors : spHasAncestors;
                 const rightAnc = rootIsWife ? tree.ancestors : activeSpouse.ancestors;
-                const rightOwnerId = rootIsWife ? String(root.birthId || '') : String(activeSpouse.birthId || '');
+                const rightOwnerId = rootIsWife ? String(rootBid || '') : String(activeSpouse.birthId || '');
                 const rightCard = rootIsWife ? renderRootCard('ft-right-card') : renderSpouseCard(activeSpouse, 'ft-right-card');
-                const bridgeEditAttrs = root.birthId ? `data-edit-rel-type="spouse_of" data-edit-child-id="${esc(root.birthId)}" data-edit-current-id="${esc(activeSpouse.birthId || '')}" data-edit-label="${esc((activeSpouse.name || '') + ' ' + (activeSpouse.surname || ''))}" data-edit-role="Шлюб / партнерство" data-edit-query="${esc((activeSpouse.surname || '') + ' ' + (activeSpouse.name || ''))}" data-edit-year="${esc(activeSpouse.marriageYear || '')}"` : '';
+                const bridgeEditAttrs = rootBid ? `data-edit-rel-type="spouse_of" data-edit-child-id="${esc(rootBid)}" data-edit-current-id="${esc(activeSpouse.birthId || '')}" data-edit-label="${esc((activeSpouse.name || '') + ' ' + (activeSpouse.surname || ''))}" data-edit-role="Шлюб / партнерство" data-edit-query="${esc((activeSpouse.surname || '') + ' ' + (activeSpouse.name || ''))}" data-edit-year="${esc(activeSpouse.marriageYear || '')}"` : '';
                 return `
                 <div id="ft-couple-trees" class="ft-couple-trees">
                   <div class="ft-partner-col">
@@ -2726,8 +2727,8 @@
               })() : `
                 ${hasAncestors ? `
                   <div class="ft-up-parents">
-                    ${tree.ancestors.father ? `<div class="ft-up-col">${renderAncestorSubtree(tree.ancestors.father, 1, state.treeDepthUp || 2, String(root.birthId || ''), 'father_of')}</div>` : ''}
-                    ${tree.ancestors.mother ? `<div class="ft-up-col">${renderAncestorSubtree(tree.ancestors.mother, 1, state.treeDepthUp || 2, String(root.birthId || ''), 'mother_of')}</div>` : ''}
+                    ${tree.ancestors.father ? `<div class="ft-up-col">${renderAncestorSubtree(tree.ancestors.father, 1, state.treeDepthUp || 2, String(rootBid || ''), 'father_of')}</div>` : ''}
+                    ${tree.ancestors.mother ? `<div class="ft-up-col">${renderAncestorSubtree(tree.ancestors.mother, 1, state.treeDepthUp || 2, String(rootBid || ''), 'mother_of')}</div>` : ''}
                   </div>
                 ` : ''}
                 <div class="ft-center-row">
