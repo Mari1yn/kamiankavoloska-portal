@@ -2118,9 +2118,8 @@
       const navAttrs = node.birthId
         ? `data-tree-nav-person="${esc(node.birthId)}" data-tree-dir="up"`
         : (node.marriageId ? `data-tree-nav-marriage="${esc(node.marriageId)}" data-role="${esc(node.marriageRole || 'bride')}" data-tree-dir="up"` : '');
-      const editBtn = (childBirthId && relType)
-        ? `<button type="button" class="ft-edit-rel-btn ft-btn" data-edit-rel-type="${esc(relType)}" data-edit-child-id="${esc(childBirthId)}" data-edit-current-id="${esc(node.birthId || '')}" data-edit-label="${esc((node.name || '') + ' ' + (node.surname || ''))}" data-edit-role="${esc(node.label || '')}" data-edit-query="${esc((node.surname || '') + ' ' + (node.name || ''))}" title="Підтвердити або замінити картку"><i data-lucide="pencil" class="w-3 h-3"></i></button>`
-        : '';
+      const memTitle = tUi('Додати фото або спогад');
+      const editBtn = `<button type="button" class="ft-add-mem-btn ft-btn ft-btn-icon" data-mem-id="${esc(node.birthId || '')}" data-mem-name="${esc((node.name || '') + ' ' + (node.surname || ''))}" data-mem-surname="${esc(node.surname || '')}" data-mem-village="${esc(node.village || '')}" title="${esc(memTitle)}"><i data-lucide="camera" class="w-3 h-3"></i></button>`;
       return `
         <div class="ft-node ${cls} ${sm} ${hasCard ? 'ft-node-clickable ft-tree-nav-card' : ''}" ${navAttrs} ${hasCard ? 'title="Натисніть, щоб перейти вгору до дерева цієї особи"' : ''}>
           <div class="flex items-center justify-between gap-1">
@@ -2135,7 +2134,7 @@
           <div class="ft-actions">
             ${hasCard
               ? `<span class="ft-btn ft-btn-open">Дерево ↑</span>
-                 <button type="button" ${dataAttrs} class="ft-find-person-btn ft-btn ft-btn-icon" title="Шукати всі записи цієї особи"><i data-lucide="search" class="w-3 h-3"></i></button>${editBtn}`
+                 <button type="button" ${dataAttrs} class="ft-find-person-btn ft-btn ft-btn-icon" title="${esc(tUi('Шукати всі записи цієї особи'))}"><i data-lucide="search" class="w-3 h-3"></i></button>${editBtn}`
               : `<button type="button" ${dataAttrs} class="ft-find-person-btn ft-btn ft-btn-find"><i data-lucide="search" class="w-3 h-3"></i>${findLabel}</button>${editBtn}`
             }
           </div>
@@ -2500,7 +2499,7 @@
             <div id="ft-pane-replace" class="${activeTab === 'replace' ? '' : 'hidden'} space-y-2">
               <div>
                 <label class="block text-xs font-semibold text-muted mb-1">Пошук правильної картки в базі народжень (прізвище, ім’я або #ID)</label>
-                <input id="ft-edit-search" type="text" value="${esc(ctx.query || '')}" placeholder="Наприклад: Місінський Петро або #24830" class="w-full rounded-lg border border-borderwarm px-3 py-2 text-xs bg-white" />
+                <input id="ft-edit-search" type="text" value="${esc((state.lang || 'ua') !== 'ua' && typeof translitCyr === 'function' && ctx.query ? translitCyr(ctx.query, state.lang) : (ctx.query || ''))}" placeholder="Наприклад: Місінський Петро або #24830" class="w-full rounded-lg border border-borderwarm px-3 py-2 text-xs bg-white" />
               </div>
               <div id="ft-edit-candidates" class="space-y-1.5 max-h-48 overflow-y-auto pr-1 text-xs text-muted">Пошук кандидатів...</div>
             </div>
@@ -2546,7 +2545,7 @@
         if (!clean) { box.innerHTML = '<div class="py-2 text-muted">Введіть прізвище, ім’я або ID картки.</div>'; return; }
         box.innerHTML = '<div class="py-2 text-muted">Шукаємо в базі народжень...</div>';
         try {
-          const data = await apiGet(`person/relations/candidates?q=${encodeURIComponent(clean)}`);
+          const data = await apiGet(`person/relations/candidates?q=${encodeURIComponent(clean)}&role=${encodeURIComponent(ctx.relType || '')}`);
           const items = data.items || [];
           if (!items.length) {
             box.innerHTML = '<div class="py-2 text-muted">Нічого не знайдено. Спробуйте лише прізвище або #ID.</div>';
@@ -2598,7 +2597,7 @@
         document.getElementById('ft-pane-replace')?.classList.toggle('hidden', tab !== 'replace');
         const nl = document.getElementById('ft-edit-note-label');
         if (nl) nl.textContent = tab === 'report' ? 'Опишіть помилку (обов’язково)' : 'Коментар або джерело / скан (необов’язково)';
-        if (tab === 'replace') loadCandidates(document.getElementById('ft-edit-search')?.value || '');
+        if (tab === 'replace') { const inpVal = document.getElementById('ft-edit-search')?.value || ''; const dispInit = ((state.lang || 'ua') !== 'ua' && typeof translitCyr === 'function' && ctx.query) ? translitCyr(ctx.query, state.lang) : (ctx.query || ''); loadCandidates(inpVal === dispInit ? (ctx.query || '') : inpVal); }
       };
 
       div.querySelectorAll('.ft-edit-tab').forEach(b => b.addEventListener('click', () => { if (!b.disabled) switchTab(b.dataset.ftTab); }));
@@ -2736,8 +2735,9 @@
             <p class="ft-name text-sm mt-1 truncate" title="${esc((r.name || '—') + ' ' + (r.surname || ''))}">${esc(r.name || '—')} ${esc(r.surname || '')}</p>
             <p class="ft-meta truncate">${esc(r.birthDate || '?')}${r.deathDate ? ` — ${esc(r.deathDate)}` : ''}${r.village ? ` · ${esc((state.lang && state.lang !== 'ua') ? translitCyr(r.village, state.lang, 'village') : r.village)}` : ''}</p>
           </div>
-          <div class="ft-actions">
+          <div class="ft-actions justify-between">
             <span class="text-[10px] font-semibold text-burgundy/80">${rootIsWife ? 'Дружина · поточна картка' : (activeSpouse ? 'Чоловік · поточна картка' : 'Поточна картка')}</span>
+            <button type="button" class="ft-add-mem-btn ft-btn ft-btn-icon" data-mem-id="${esc(rootBid || '')}" data-mem-name="${esc((r.name || '') + ' ' + (r.surname || ''))}" data-mem-surname="${esc(r.surname || '')}" data-mem-village="${esc(r.village || '')}" title="${esc(tUi('Додати фото або спогад'))}"><i data-lucide="camera" class="w-3 h-3"></i></button>
           </div>
         </div>
       `;
@@ -2763,7 +2763,7 @@
               ${clickAttrs ? `<span class="ft-btn ft-btn-open">Перейти на картку →</span>` : '<span></span>'}
               <span class="inline-flex items-center gap-1">
                 <button type="button" data-find-sur="${esc(sp.surname || '')}" data-find-name="${esc(sp.name || '')}" data-find-year="${esc(sp.year || (sp.marriageYear ? sp.marriageYear - 23 : ''))}" class="ft-find-person-btn ft-btn ft-btn-icon" title="Шукати всі записи"><i data-lucide="search" class="w-3 h-3"></i></button>
-                ${rootBid ? `<button type="button" class="ft-edit-rel-btn ft-btn" data-edit-rel-type="spouse_of" data-edit-child-id="${esc(rootBid)}" data-edit-current-id="${esc(sp.birthId || '')}" data-edit-label="${esc((sp.name || '') + ' ' + (sp.surname || ''))}" data-edit-role="${esc(roleTxt)}" data-edit-query="${esc((sp.surname || '') + ' ' + (sp.name || ''))}" data-edit-year="${esc(sp.marriageYear || '')}" title="Підтвердити або замінити подружжя"><i data-lucide="pencil" class="w-3 h-3"></i></button>` : ''}
+                <button type="button" class="ft-add-mem-btn ft-btn ft-btn-icon" data-mem-id="${esc(sp.birthId || '')}" data-mem-name="${esc((sp.name || '') + ' ' + (sp.surname || ''))}" data-mem-surname="${esc(sp.surname || '')}" data-mem-village="${esc(sp.village || '')}" title="${esc(tUi('Додати фото або спогад'))}"><i data-lucide="camera" class="w-3 h-3"></i></button>
               </span>
             </div>
           </div>
@@ -13804,6 +13804,10 @@ ${_shareCtx.url}`;
         "Особа або батьки": "Person or parents",
         "Повний текст (FTS5)": "Full text (FTS5)",
         "Уточнити дерево": "Refine tree",
+        "Шукати всі записи цієї особи": "Search all records for this person",
+        "Додати фото або спогад": "Add photo or memory",
+        "Підтвердити або замінити картку": "Confirm or replace card",
+        "Наприклад: Місінський Петро або #24830": "E.g., Misinskyi Petro or #24830",
         "— зв’язки формуються за високим порогом збігу (імена, прізвища, вік, батьки та село), але не є 100% гарантованою істиною через можливих тезок. Завжди звіряйтеся зі сканами метрик.": "— links are matched using strict thresholds (names, surnames, age, parents, and village), but are not 100% guaranteed truth due to possible namesakes. Always verify against original scans.",
         "Родинне дерево": "Family tree",
         "Предки ↑:": "Ancestors ↑:",
@@ -14464,6 +14468,10 @@ ${_shareCtx.url}`;
         "Особа або батьки": "Osoba lub rodzice",
         "Повний текст (FTS5)": "Pełny tekst (FTS5)",
         "Уточнити дерево": "Popraw drzewo",
+        "Шукати всі записи цієї особи": "Szukaj wszystkich wpisów tej osoby",
+        "Додати фото або спогад": "Dodaj zdjęcie lub wspomnienie",
+        "Підтвердити або замінити картку": "Potwierdź lub zmień kartę",
+        "Наприклад: Місінський Петро або #24830": "Np. Misiński Piotr lub #24830",
         "— зв’язки формуються за високим порогом збігу (імена, прізвища, вік, батьки та село), але не є 100% гарантованою істиною через можливих тезок. Завжди звіряйтеся зі сканами метрик.": "— powiązania są łączone przy wysokim progu zgodności (imiona, nazwiska, wiek, rodzice i wieś), ale nie stanowią w 100% pewnej prawdy z powodu możliwych imienników. Zawsze sprawdzaj skany metryk.",
         "Родинне дерево": "Drzewo genealogiczne",
         "Предки ↑:": "Przodkowie ↑:",
@@ -15318,6 +15326,19 @@ ${_shareCtx.url}`;
       document.getElementById('ft-ei-edit-btn')?.addEventListener('click', () => {
         if (activeEdgeCtx && typeof openTreeEditModal === 'function') openTreeEditModal(activeEdgeCtx);
       });
+      document.querySelectorAll('.ft-add-mem-btn').forEach(btn => btn.addEventListener('click', e => {
+        e.stopPropagation();
+        e.preventDefault();
+        if (typeof openMemorySubmitModal === 'function') {
+          openMemorySubmitModal({
+            targetType: 'person',
+            targetId: btn.dataset.memId || '',
+            personName: btn.dataset.memName || '',
+            surname: btn.dataset.memSurname || '',
+            village: btn.dataset.memVillage || ''
+          });
+        }
+      }));
       document.querySelectorAll('.ft-edit-rel-btn, .ft-edit-rel-trigger').forEach(btn => btn.addEventListener('click', e => {
         e.stopPropagation();
         e.preventDefault();

@@ -5413,9 +5413,10 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       return jsonNoCache({ parents, spouses, children, total: parents.length + spouses.length + children.length });
     }
 
-    // 0a3b3b. GET /api/person/relations/candidates?q=... (швидкий пошук карток народжень для уточнення дерева)
+    // 0a3b3b. GET /api/person/relations/candidates?q=...&role=father_of|mother_of|... (швидкий пошук карток народжень для уточнення дерева)
     if (path === 'person/relations/candidates' && request.method === 'GET') {
       const qRaw = String(url.searchParams.get('q') || '').trim().slice(0, 120);
+      const roleFilter = String(url.searchParams.get('role') || '').trim().toLowerCase();
       if (!qRaw) return jsonNoCache({ items: [] });
       const idMatch = qRaw.match(/^#?(\d+)$/);
       if (idMatch) {
@@ -5430,17 +5431,34 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       const binds = [];
       for (const t of tokens) {
         const like = `%${t}%`;
-        conds.push('(surname LIKE ? OR name LIKE ? OR village LIKE ? OR father_name LIKE ? OR CAST(year AS TEXT) LIKE ?)');
-        binds.push(like, like, like, like, like);
+        // Не шукаємо по father_name, щоб на роль батька/особи не підтягувалися її діти
+        conds.push('(surname LIKE ? OR name LIKE ? OR village LIKE ? OR CAST(year AS TEXT) LIKE ?)');
+        binds.push(like, like, like, like);
       }
       const res = await db.prepare(
         `SELECT id, name, surname, birth_date, year, village, house, father_name, mother_name, mother_maiden
          FROM births
          WHERE ${conds.join(' AND ')}
          ORDER BY year ASC, id ASC
-         LIMIT 18`
+         LIMIT 60`
       ).bind(...binds).all();
-      return jsonNoCache({ items: res.results || [] });
+      let items = res.results || [];
+      // Фільтр статі для батька/матері (щоб жінки не пропонувалися на роль батька і навпаки)
+      const isFemaleRow = (r) => {
+        const nm = String(r.name || '').trim().toLowerCase();
+        const sr = String(r.surname || '').trim().toLowerCase();
+        const knownMaleEndsA = new Set(['микола', 'іл' + 'ля', 'лука', 'хома', 'кузьма', 'сава', 'никита', 'микита', 'олексій', 'ярема', 'козма']);
+        if (knownMaleEndsA.has(nm)) return false;
+        if (/(а|я)$/.test(nm)) return true;
+        if (/(ська|цька|зька|ова|ева|єва|іна|їна|на)$/.test(sr)) return true;
+        return false;
+      };
+      if (roleFilter === 'father_of') {
+        items = items.filter(r => !isFemaleRow(r));
+      } else if (roleFilter === 'mother_of') {
+        items = items.filter(r => isFemaleRow(r));
+      }
+      return jsonNoCache({ items: items.slice(0, 18) });
     }
 
     // 0a3b3c. POST /api/person/relations/suggest (підтвердження або заміна зв'язку прямо з дерева на модерацію)
