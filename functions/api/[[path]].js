@@ -3010,12 +3010,56 @@ async function ensureMemoriesTable(db) {
     "ALTER TABLE descendant_memories ADD COLUMN author_reply TEXT NOT NULL DEFAULT ''",
     "ALTER TABLE descendant_memories ADD COLUMN user_id INTEGER NOT NULL DEFAULT 0",
     "ALTER TABLE descendant_memories ADD COLUMN reporter_token TEXT NOT NULL DEFAULT ''",
-    "ALTER TABLE descendant_memories ADD COLUMN user_notified_at TEXT NOT NULL DEFAULT ''"
+    "ALTER TABLE descendant_memories ADD COLUMN user_notified_at TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE descendant_memories ADD COLUMN profile_hash TEXT NOT NULL DEFAULT ''"
   ];
   for (const sql of memExtraCols) {
     try { await db.prepare(sql).run(); } catch (_) {}
   }
   _memoriesMigrated = true;
+}
+
+async function resolveMemoryProfileHash(db, m) {
+  if (!m) return '';
+  if (m.target_type === 'surname') {
+    const s = String(m.surname || m.target_id || '').trim();
+    return s ? `#/surname/${encodeURIComponent(s)}` : '';
+  }
+  const saved = String(m.profile_hash || '').trim();
+  if (saved.startsWith('#/')) return saved;
+  const tid = String(m.target_id || '').trim();
+  if (!tid) return '';
+  const wantSur = String(m.surname || '').trim().toLowerCase();
+  const wantName = String(m.person_name || '').trim().toLowerCase();
+  const scoreMatch = (sur, nam) => {
+    let sc = 1;
+    const s = String(sur || '').trim().toLowerCase();
+    const n = String(nam || '').trim().toLowerCase();
+    if (wantSur && s && (s === wantSur || wantName.includes(s))) sc += 4;
+    if (wantName && n && wantName.includes(n)) sc += 3;
+    return sc;
+  };
+  const candidates = [];
+  const [bRow, mRow, dRow, gRow] = await Promise.all([
+    db.prepare('SELECT id, surname, name FROM births WHERE id = ?').bind(tid).first().catch(() => null),
+    db.prepare('SELECT id, groom_surname, groom_name, bride_surname, bride_name FROM marriages WHERE id = ?').bind(tid).first().catch(() => null),
+    db.prepare('SELECT id, surname, name FROM deaths WHERE id = ?').bind(tid).first().catch(() => null),
+    db.prepare('SELECT id, surname, name FROM graves WHERE id = ?').bind(tid).first().catch(() => null)
+  ]);
+  if (bRow) candidates.push({ score: scoreMatch(bRow.surname, bRow.name) + 0.2, hash: `#/person/${encodeURIComponent(tid)}` });
+  if (mRow) {
+    const gSc = scoreMatch(mRow.groom_surname, mRow.groom_name);
+    const brSc = scoreMatch(mRow.bride_surname, mRow.bride_name);
+    if (brSc >= gSc) {
+      candidates.push({ score: brSc, hash: `#/profile/marriage/${encodeURIComponent(tid)}/bride` });
+    } else {
+      candidates.push({ score: gSc, hash: `#/profile/marriage/${encodeURIComponent(tid)}/groom` });
+    }
+  }
+  if (dRow) candidates.push({ score: scoreMatch(dRow.surname, dRow.name), hash: `#/profile/death/${encodeURIComponent(tid)}` });
+  if (gRow) candidates.push({ score: scoreMatch(gRow.surname, gRow.name), hash: `#/profile/grave/${encodeURIComponent(tid)}` });
+  candidates.sort((a, b) => b.score - a.score);
+  return candidates[0]?.hash || `#/person/${encodeURIComponent(tid)}`;
 }
 
 async function ensureFbTopicsTable(db) {
@@ -4342,14 +4386,18 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         if (token) { conds.push("(reporter_token != '' AND reporter_token = ?)"); binds.push(token); }
         if (conds.length) {
           const mRows = await db.prepare(`
-            SELECT id, target_type, target_id, person_name, surname, village, house, story, status, author_reply, reviewed_at, user_notified_at
+            SELECT id, target_type, target_id, person_name, surname, village, house, story, status, author_reply, reviewed_at, user_notified_at, profile_hash
             FROM descendant_memories
             WHERE (${conds.join(' OR ')})
               AND (user_notified_at IS NULL OR user_notified_at = '')
               AND status IN ('approved', 'rejected')
             ORDER BY id DESC LIMIT 30
           `).bind(...binds).all();
-          unreadMemories = (mRows.results || []).map(m => ({ ...m, kind: 'memory' }));
+          unreadMemories = await Promise.all((mRows.results || []).map(async m => ({
+            ...m,
+            kind: 'memory',
+            resolved_hash: await resolveMemoryProfileHash(db, m)
+          })));
         }
       } catch (_) {}
       return jsonNoCache({ items, unread: [...unreadMemories, ...unreadReports] });
@@ -6627,10 +6675,11 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
 
       const memUserId = _blkUser?.id || 0;
       const memRepToken = String(body.reporterToken || request.headers.get('X-Reporter-Token') || '').trim().slice(0, 80);
+      const profileHash = String(body.profile_hash || '').trim().slice(0, 240);
       const ins = await db.prepare(`
-        INSERT INTO descendant_memories (target_type, target_id, person_name, surname, village, house, photo_year, story, photo_data, author_name, author_contact, user_id, reporter_token, status)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')
-      `).bind(targetType, targetId, personName, surname, village, house, photoYear, story, photoData, authorName, authorContact, memUserId, memRepToken).run();
+        INSERT INTO descendant_memories (target_type, target_id, person_name, surname, village, house, photo_year, story, photo_data, author_name, author_contact, user_id, reporter_token, profile_hash, status)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')
+      `).bind(targetType, targetId, personName, surname, village, house, photoYear, story, photoData, authorName, authorContact, memUserId, memRepToken, profileHash).run();
 
       return jsonNoCache({ ok: true, id: ins.meta?.last_row_id || null, status: 'pending' });
     }
@@ -6644,7 +6693,11 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         ORDER BY CASE status WHEN 'pending' THEN 0 WHEN 'approved' THEN 1 ELSE 2 END, id DESC
         LIMIT 150
       `).all();
-      const items = r.results || [];
+      const rawItems = r.results || [];
+      const items = await Promise.all(rawItems.map(async m => ({
+        ...m,
+        resolved_hash: await resolveMemoryProfileHash(db, m)
+      })));
       const counts = {
         pending: items.filter(x => x.status === 'pending').length,
         approved: items.filter(x => x.status === 'approved').length,

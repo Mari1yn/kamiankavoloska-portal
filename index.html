@@ -3474,6 +3474,7 @@
             photo_data: compressedPhoto,
             author_name,
             author_contact,
+            profile_hash: window.location.hash || '',
             reporterToken: _memTok
           }, _memTok ? { 'X-Reporter-Token': _memTok } : {});
           try { localStorage.setItem('kv_has_reports', '1'); } catch (_) {}
@@ -7804,9 +7805,9 @@ ${_shareCtx.url}`;
                     <div class="flex flex-wrap items-center gap-2 text-xs">
                       <span class="px-2.5 py-0.5 rounded-full font-semibold ${stBadge[m.status] || 'bg-ivory text-muted'}">${stLabel[m.status] || esc(m.status)}</span>
                       ${(() => {
-                        const targetHref = m.target_type === 'surname'
+                        const targetHref = m.resolved_hash || m.profile_hash || (m.target_type === 'surname'
                           ? `#/surname/${encodeURIComponent(m.surname || m.target_id || '')}`
-                          : (m.target_id ? `#/person/${encodeURIComponent(m.target_id)}` : '');
+                          : (m.target_id ? `#/person/${encodeURIComponent(m.target_id)}` : ''));
                         const targetLabel = m.target_type === 'surname'
                           ? `Рід: ${esc(m.surname || m.target_id)}`
                           : `Особа: ${esc(m.person_name || m.surname || m.target_id)}`;
@@ -7880,9 +7881,9 @@ ${_shareCtx.url}`;
                           <button type="button" data-mem-act="reject" data-mem-id="${m.id}" class="admin-mem-mod-btn inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-ochreLight text-ochre text-xs font-semibold hover:bg-ochre hover:text-white transition-colors"><i data-lucide="x" class="w-3.5 h-3.5"></i>${m.status === 'approved' ? 'Зняти з публікації' : 'Відхилити'}</button>
                         ` : ''}
                         ${(() => {
-                          const targetHref = m.target_type === 'surname'
+                          const targetHref = m.resolved_hash || m.profile_hash || (m.target_type === 'surname'
                             ? `#/surname/${encodeURIComponent(m.surname || m.target_id || '')}`
-                            : (m.target_id ? `#/person/${encodeURIComponent(m.target_id)}` : '');
+                            : (m.target_id ? `#/person/${encodeURIComponent(m.target_id)}` : ''));
                           return targetHref
                             ? `<a href="${targetHref}" target="_blank" rel="noopener" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-borderwarm bg-white text-ink text-xs font-semibold hover:border-burgundy hover:text-burgundy transition-colors ml-auto"><i data-lucide="external-link" class="w-3.5 h-3.5"></i>${m.target_type === 'surname' ? 'Відкрити рід' : 'Відкрити профіль'}</a>`
                             : '';
@@ -8185,9 +8186,9 @@ ${_shareCtx.url}`;
         const defText = `Добрий день${m.author_name ? ', ' + m.author_name : ''}! Щиро дякую, що поділилися родинним спогадом${m.photo_data ? ' та фотографією' : ''} для порталу Кам’янка Волоська. Публікацію схвалено — вона вже з’явилася на сайті!`;
         const text = raw || defText;
         if (!includeLink) return text;
-        const pathHash = m.target_type === 'surname'
+        const pathHash = m.resolved_hash || m.profile_hash || (m.target_type === 'surname'
           ? `#/surname/${encodeURIComponent(m.surname || m.target_id || '')}`
-          : (m.target_id ? `#/person/${encodeURIComponent(m.target_id)}` : '');
+          : (m.target_id ? `#/person/${encodeURIComponent(m.target_id)}` : ''));
         const fullUrl = pathHash ? `${window.location.origin}/${pathHash}` : window.location.origin;
         return `${text}\n\nПереглянути на порталі: ${fullUrl}\n\nЗ повагою, Павло Солтис (kamiankavoloska.org)`;
       };
@@ -8839,7 +8840,7 @@ ${_shareCtx.url}`;
                     </div>
                     ${(it.target_id || it.surname) ? `
                       <div class="flex items-center justify-end gap-2 pt-0.5">
-                        <button type="button" data-rfp-mem-id="${it.id}" data-rfp-mtype="${esc(it.target_type || 'person')}" data-rfp-mtid="${esc(it.target_id || '')}" data-rfp-msur="${esc(it.surname || '')}" class="rfp-open-mem-btn px-2.5 py-1 rounded-lg bg-parchment border border-borderwarm text-[11.5px] font-semibold text-burgundy hover:border-burgundy">Переглянути публікацію →</button>
+                        <button type="button" data-rfp-mem-id="${it.id}" data-rfp-mhash="${esc(it.resolved_hash || it.profile_hash || '')}" data-rfp-mtype="${esc(it.target_type || 'person')}" data-rfp-mtid="${esc(it.target_id || '')}" data-rfp-msur="${esc(it.surname || '')}" class="rfp-open-mem-btn px-2.5 py-1 rounded-lg bg-parchment border border-borderwarm text-[11.5px] font-semibold text-burgundy hover:border-burgundy">Переглянути публікацію →</button>
                       </div>
                     ` : ''}
                   </div>
@@ -8890,7 +8891,9 @@ ${_shareCtx.url}`;
       }));
       box.querySelectorAll('.rfp-open-mem-btn').forEach(btn => btn.addEventListener('click', () => {
         ackReportNotifications([], [Number(btn.dataset.rfpMemId)]);
-        if (btn.dataset.rfpMtype === 'surname') {
+        if (btn.dataset.rfpMhash && btn.dataset.rfpMhash.startsWith('#/')) {
+          window.location.hash = btn.dataset.rfpMhash;
+        } else if (btn.dataset.rfpMtype === 'surname') {
           window.location.hash = `#/surname/${encodeURIComponent(btn.dataset.rfpMsur || btn.dataset.rfpMtid)}`;
         } else {
           window.location.hash = `#/person/${encodeURIComponent(btn.dataset.rfpMtid)}`;
