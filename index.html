@@ -2121,7 +2121,10 @@
         ? `data-tree-nav-person="${esc(node.birthId)}" data-tree-dir="up"`
         : (node.marriageId ? `data-tree-nav-marriage="${esc(node.marriageId)}" data-role="${esc(node.marriageRole || 'bride')}" data-tree-dir="up"` : '');
       const memTitle = tUi('Додати фото або спогад');
-      const editBtn = `<button type="button" class="ft-add-mem-btn ft-btn ft-btn-icon" data-mem-id="${esc(node.birthId || '')}" data-mem-name="${esc((node.name || '') + ' ' + (node.surname || ''))}" data-mem-surname="${esc(node.surname || '')}" data-mem-village="${esc(node.village || '')}" title="${esc(memTitle)}"><i data-lucide="camera" class="w-3 h-3"></i></button>`;
+      const memTargetId = node.birthId || node.marriageId || '';
+      const editBtn = hasCard && memTargetId
+        ? `<button type="button" class="ft-add-mem-btn ft-btn ft-btn-icon" data-mem-id="${esc(memTargetId)}" data-mem-name="${esc((node.name || '') + ' ' + (node.surname || ''))}" data-mem-surname="${esc(node.surname || '')}" data-mem-village="${esc(node.village || '')}" title="${esc(memTitle)}"><i data-lucide="camera" class="w-3 h-3"></i></button>`
+        : '';
       return `
         <div class="ft-node ${cls} ${sm} ${hasCard ? 'ft-node-clickable ft-tree-nav-card' : ''}" ${navAttrs} ${hasCard ? 'title="Натисніть, щоб перейти вгору до дерева цієї особи"' : ''}>
           <div class="flex items-center justify-between gap-1">
@@ -2137,7 +2140,7 @@
             ${hasCard
               ? `<span class="ft-btn ft-btn-open">Дерево ↑</span>
                  <button type="button" ${dataAttrs} class="ft-find-person-btn ft-btn ft-btn-icon" title="${esc(tUi('Шукати всі записи цієї особи'))}"><i data-lucide="search" class="w-3 h-3"></i></button>${editBtn}`
-              : `<button type="button" ${dataAttrs} class="ft-find-person-btn ft-btn ft-btn-find"><i data-lucide="search" class="w-3 h-3"></i>${findLabel}</button>${editBtn}`
+              : `<button type="button" ${dataAttrs} class="ft-find-person-btn ft-btn ft-btn-find"><i data-lucide="search" class="w-3 h-3"></i>${findLabel}</button>`
             }
           </div>
         </div>
@@ -2785,7 +2788,7 @@
               ${clickAttrs ? `<span class="ft-btn ft-btn-open">Перейти на картку →</span>` : '<span></span>'}
               <span class="inline-flex items-center gap-1">
                 <button type="button" data-find-sur="${esc(sp.surname || '')}" data-find-name="${esc(sp.name || '')}" data-find-year="${esc(sp.year || (sp.marriageYear ? sp.marriageYear - 23 : ''))}" class="ft-find-person-btn ft-btn ft-btn-icon" title="Шукати всі записи"><i data-lucide="search" class="w-3 h-3"></i></button>
-                <button type="button" class="ft-add-mem-btn ft-btn ft-btn-icon" data-mem-id="${esc(sp.birthId || '')}" data-mem-name="${esc((sp.name || '') + ' ' + (sp.surname || ''))}" data-mem-surname="${esc(sp.surname || '')}" data-mem-village="${esc(sp.village || '')}" title="${esc(tUi('Додати фото або спогад'))}"><i data-lucide="camera" class="w-3 h-3"></i></button>
+                ${(sp.birthId || sp.marriageId) ? `<button type="button" class="ft-add-mem-btn ft-btn ft-btn-icon" data-mem-id="${esc(sp.birthId || sp.marriageId || '')}" data-mem-name="${esc((sp.name || '') + ' ' + (sp.surname || ''))}" data-mem-surname="${esc(sp.surname || '')}" data-mem-village="${esc(sp.village || '')}" title="${esc(tUi('Додати фото або спогад'))}"><i data-lucide="camera" class="w-3 h-3"></i></button>` : ''}
               </span>
             </div>
           </div>
