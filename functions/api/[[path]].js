@@ -1162,6 +1162,146 @@ async function ensureRelationsTable(db) {
   _relationsSchemaReady = true;
 }
 
+// ============================================================
+// Крок 2A: Канонічні особи (persons), джерела (person_sources),
+// події життя (person_events) і чернеткові правки (person_edit_suggestions)
+// ============================================================
+let _personsSchemaReady = false;
+async function ensurePersonsSchema(db) {
+  if (_personsSchemaReady) return;
+  await db.batch([
+    db.prepare(`CREATE TABLE IF NOT EXISTS persons (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL DEFAULT '',
+      surname TEXT NOT NULL DEFAULT '',
+      maiden_surname TEXT NOT NULL DEFAULT '',
+      patronymic TEXT NOT NULL DEFAULT '',
+      gender TEXT NOT NULL DEFAULT 'U',
+      village TEXT NOT NULL DEFAULT '',
+      house TEXT NOT NULL DEFAULT '',
+      birth_date TEXT NOT NULL DEFAULT '',
+      baptism_date TEXT NOT NULL DEFAULT '',
+      death_date TEXT NOT NULL DEFAULT '',
+      birth_year INTEGER,
+      death_year INTEGER,
+      is_birth_approx INTEGER NOT NULL DEFAULT 0,
+      bio_note TEXT NOT NULL DEFAULT '',
+      origin TEXT NOT NULL DEFAULT 'from_record',
+      status TEXT NOT NULL DEFAULT 'active',
+      merged_into_id INTEGER,
+      created_by_user_id INTEGER NOT NULL DEFAULT 0,
+      updated_by_user_id INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS person_sources (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      person_id INTEGER NOT NULL,
+      entry_type TEXT NOT NULL,
+      entry_id TEXT NOT NULL,
+      entry_role TEXT NOT NULL DEFAULT 'subject',
+      is_primary INTEGER NOT NULL DEFAULT 0,
+      status TEXT NOT NULL DEFAULT 'approved',
+      source TEXT NOT NULL DEFAULT 'auto',
+      created_by_user_id INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      UNIQUE(person_id, entry_type, entry_id, entry_role)
+    )`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS person_events (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      person_id INTEGER NOT NULL,
+      event_type TEXT NOT NULL,
+      event_date TEXT NOT NULL DEFAULT '',
+      event_year INTEGER,
+      is_approx INTEGER NOT NULL DEFAULT 0,
+      place TEXT NOT NULL DEFAULT '',
+      house TEXT NOT NULL DEFAULT '',
+      description TEXT NOT NULL DEFAULT '',
+      source_entry_type TEXT NOT NULL DEFAULT '',
+      source_entry_id TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'approved',
+      created_by_user_id INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS person_edit_suggestions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      person_id INTEGER NOT NULL,
+      field_changes_json TEXT NOT NULL DEFAULT '{}',
+      note TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'pending',
+      submitted_by_user_id INTEGER NOT NULL DEFAULT 0,
+      submitted_by_name TEXT NOT NULL DEFAULT '',
+      reviewed_by TEXT NOT NULL DEFAULT '',
+      reviewed_at TEXT NOT NULL DEFAULT '',
+      admin_note TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )`),
+    db.prepare(`CREATE INDEX IF NOT EXISTS idx_person_sources_person ON person_sources(person_id, status)`),
+    db.prepare(`CREATE INDEX IF NOT EXISTS idx_person_sources_entry ON person_sources(entry_type, entry_id, status)`),
+    db.prepare(`CREATE INDEX IF NOT EXISTS idx_person_events_person ON person_events(person_id, event_year, id)`),
+    db.prepare(`CREATE INDEX IF NOT EXISTS idx_person_edits_status ON person_edit_suggestions(status, id DESC)`),
+    db.prepare(`CREATE INDEX IF NOT EXISTS idx_persons_status ON persons(status, merged_into_id)`)
+  ]);
+  _personsSchemaReady = true;
+}
+
+async function resolveActivePersonId(db, rawPersonId) {
+  let pid = parseInt(String(rawPersonId || ''), 10) || 0;
+  if (!pid) return null;
+  await ensurePersonsSchema(db);
+  for (let hop = 0; hop < 5; hop++) {
+    const row = await db.prepare('SELECT id, status, merged_into_id FROM persons WHERE id = ?').bind(pid).first();
+    if (!row) return null;
+    if (row.status === 'merged' && row.merged_into_id) {
+      pid = Number(row.merged_into_id);
+      continue;
+    }
+    return Number(row.id);
+  }
+  return pid;
+}
+
+async function resolveCanonicalPersonId(db, entryType, entryId, entryRole = '') {
+  const et = String(entryType || '').trim().toLowerCase();
+  const eid = String(entryId || '').trim();
+  if (!et || !eid) return null;
+  if (et === 'person') return resolveActivePersonId(db, eid);
+  await ensurePersonsSchema(db);
+  const role = String(entryRole || '').trim().toLowerCase();
+  let row = null;
+  if (role && et === 'marriage') {
+    row = await db.prepare(`
+      SELECT person_id FROM person_sources
+      WHERE entry_type = ? AND entry_id = ? AND entry_role = ? AND status = 'approved'
+      ORDER BY is_primary DESC, id ASC LIMIT 1
+    `).bind(et, eid, role).first();
+  }
+  if (!row) {
+    row = await db.prepare(`
+      SELECT person_id FROM person_sources
+      WHERE entry_type = ? AND entry_id = ? AND status = 'approved'
+      ORDER BY is_primary DESC, id ASC LIMIT 1
+    `).bind(et, eid).first();
+  }
+  return row?.person_id ? resolveActivePersonId(db, row.person_id) : null;
+}
+
+async function loadCanonicalPersonBundle(db, rawPersonId) {
+  const pid = await resolveActivePersonId(db, rawPersonId);
+  if (!pid) return null;
+  const [person, srcRes, evRes] = await Promise.all([
+    db.prepare('SELECT * FROM persons WHERE id = ?').bind(pid).first(),
+    db.prepare('SELECT * FROM person_sources WHERE person_id = ? AND status = ? ORDER BY is_primary DESC, id ASC').bind(pid, 'approved').all(),
+    db.prepare('SELECT * FROM person_events WHERE person_id = ? AND status = ? ORDER BY COALESCE(event_year, 9999) ASC, id ASC').bind(pid, 'approved').all()
+  ]);
+  if (!person) return null;
+  return {
+    person,
+    sources: srcRes.results || [],
+    events: evRes.results || []
+  };
+}
+
 let _cabinetSchemaReady = false;
 async function ensureCabinetTables(db) {
   if (_cabinetSchemaReady) return;
@@ -5359,6 +5499,156 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       return jsonNoCache({ ok: true, submitted, confirmedExisting, skipped });
     }
 
+    // 0a3b2. GET /api/persons/:id & POST /api/persons/ensure (Крок 2A: ліниве створення канонічної особи)
+    const personByIdMatch = path.match(/^persons\/(\d+)$/);
+    if (personByIdMatch && request.method === 'GET') {
+      const bundle = await loadCanonicalPersonBundle(db, personByIdMatch[1]);
+      if (!bundle) return jsonNoCache({ error: 'Особу не знайдено' }, 404);
+      return jsonNoCache(bundle);
+    }
+
+    if (path === 'persons/ensure' && request.method === 'POST') {
+      const user = await getAuthUser(request, env, db);
+      if (!user) return jsonNoCache({ error: 'Потрібна авторизація' }, 401);
+      if (user.is_blocked) return jsonNoCache({ error: 'Ваш обліковий запис обмежено адміністратором.' }, 403);
+      await ensurePersonsSchema(db);
+
+      const body = await request.json().catch(() => null);
+      if (!body || typeof body !== 'object') return jsonNoCache({ error: 'Некоректний запит' }, 400);
+
+      const et = String(body.entry_type || '').trim().toLowerCase();
+      const eid = String(body.entry_id || '').trim();
+      const erole = String(body.entry_role || '').trim().toLowerCase();
+
+      // Якщо передано прив'язку до архівного запису — спершу перевіряємо, чи вже існує особа
+      if (et && eid && ['birth', 'marriage', 'death', 'grave', 'person'].includes(et)) {
+        const existingPid = await resolveCanonicalPersonId(db, et, eid, erole);
+        if (existingPid) {
+          const bundle = await loadCanonicalPersonBundle(db, existingPid);
+          if (bundle) return jsonNoCache({ ok: true, created: false, ...bundle });
+        }
+
+        let name = String(body.name || '').trim();
+        let surname = String(body.surname || '').trim();
+        let patronymic = String(body.patronymic || '').trim();
+        let gender = ['M', 'F', 'U'].includes(String(body.gender || '').toUpperCase()) ? String(body.gender).toUpperCase() : 'U';
+        let village = String(body.village || '').trim();
+        let house = String(body.house || '').trim();
+        let birthDate = String(body.birth_date || '').trim();
+        let deathDate = String(body.death_date || '').trim();
+        let birthYear = null;
+        let deathYear = null;
+        let isBirthApprox = 0;
+
+        if (et === 'birth') {
+          const row = await db.prepare('SELECT * FROM births WHERE id = ?').bind(eid).first();
+          if (!row) return jsonNoCache({ error: 'Запис про народження не знайдено' }, 404);
+          name = name || row.name || '';
+          surname = surname || row.surname || '';
+          village = village || row.village || '';
+          house = house || row.house || '';
+          birthDate = birthDate || row.birth_date || (row.year ? String(row.year) : '');
+          birthYear = row.year ? Number(row.year) : null;
+        } else if (et === 'marriage') {
+          const row = await db.prepare('SELECT * FROM marriages WHERE id = ?').bind(eid).first();
+          if (!row) return jsonNoCache({ error: 'Запис про шлюб не знайдено' }, 404);
+          const isBride = erole === 'bride';
+          name = name || (isBride ? row.bride_name : row.groom_name) || '';
+          surname = surname || (isBride ? row.bride_surname : row.groom_surname) || '';
+          village = village || (isBride ? row.bride_village : row.groom_village) || '';
+          house = house || (isBride ? row.bride_house : row.groom_house) || '';
+          gender = gender === 'U' ? (isBride ? 'F' : 'M') : gender;
+          const mAge = parseAgeYears(isBride ? row.bride_age : row.groom_age);
+          if (row.year && mAge !== null && mAge >= 14 && mAge <= 85) {
+            birthYear = Number(row.year) - mAge;
+            isBirthApprox = 1;
+          }
+        } else if (et === 'death') {
+          const row = await db.prepare('SELECT * FROM deaths WHERE id = ?').bind(eid).first();
+          if (!row) return jsonNoCache({ error: 'Запис про смерть не знайдено' }, 404);
+          name = name || row.name || '';
+          surname = surname || row.surname || '';
+          village = village || row.village || '';
+          house = house || row.house || '';
+          deathDate = deathDate || row.death_date || (row.year ? String(row.year) : '');
+          deathYear = row.year ? Number(row.year) : null;
+          const dAge = parseAgeYears(row.age);
+          if (deathYear && dAge !== null && dAge >= 0 && dAge <= 115) {
+            birthYear = deathYear - dAge;
+            isBirthApprox = 1;
+          }
+        } else if (et === 'grave') {
+          const row = await db.prepare('SELECT * FROM graves WHERE row_id = ? OR id = ? LIMIT 1').bind(eid, eid).first();
+          if (!row) return jsonNoCache({ error: 'Запис про пам’ятник не знайдено' }, 404);
+          name = name || row.name || '';
+          surname = surname || row.surname || '';
+          patronymic = patronymic || row.patronymic || '';
+          village = village || row.cemetery || '';
+          birthDate = birthDate || row.birth_date || '';
+          deathDate = deathDate || row.death_date || '';
+          const by = String(birthDate).match(/(\d{4})/);
+          const dy = String(deathDate).match(/(\d{4})/);
+          if (by) birthYear = Number(by[1]);
+          if (dy) deathYear = Number(dy[1]);
+        }
+
+        const ins = await db.prepare(`
+          INSERT INTO persons (
+            name, surname, patronymic, gender, village, house,
+            birth_date, death_date, birth_year, death_year, is_birth_approx,
+            origin, status, created_by_user_id, updated_by_user_id
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'from_record', 'active', ?, ?)
+        `).bind(
+          name, surname, patronymic, gender, village, house,
+          birthDate, deathDate, birthYear, deathYear, isBirthApprox,
+          user.id, user.id
+        ).run();
+        const newPid = Number(ins.meta?.last_row_id || 0);
+        if (!newPid) return jsonNoCache({ error: 'Не вдалося створити особу' }, 500);
+
+        const srcRole = et === 'marriage' ? (erole === 'bride' ? 'bride' : 'groom') : 'subject';
+        await db.prepare(`
+          INSERT OR IGNORE INTO person_sources (person_id, entry_type, entry_id, entry_role, is_primary, status, source, created_by_user_id)
+          VALUES (?, ?, ?, ?, 1, 'approved', 'auto', ?)
+        `).bind(newPid, et, eid, srcRole, user.id).run();
+
+        const bundle = await loadCanonicalPersonBundle(db, newPid);
+        return jsonNoCache({ ok: true, created: true, ...bundle });
+      }
+
+      // Створення автономної/ручної особи взагалі без прив'язаних метрик
+      const name = String(body.name || '').trim().slice(0, 120);
+      const surname = String(body.surname || '').trim().slice(0, 120);
+      if (!name && !surname) return jsonNoCache({ error: 'Вкажіть ім’я або прізвище особи' }, 400);
+      const maidenSurname = String(body.maiden_surname || '').trim().slice(0, 120);
+      const patronymic = String(body.patronymic || '').trim().slice(0, 120);
+      const gender = ['M', 'F', 'U'].includes(String(body.gender || '').toUpperCase()) ? String(body.gender).toUpperCase() : 'U';
+      const village = String(body.village || '').trim().slice(0, 160);
+      const house = String(body.house || '').trim().slice(0, 40);
+      const birthDate = String(body.birth_date || '').trim().slice(0, 40);
+      const deathDate = String(body.death_date || '').trim().slice(0, 40);
+      const birthYear = body.birth_year ? (parseInt(body.birth_year, 10) || null) : null;
+      const deathYear = body.death_year ? (parseInt(body.death_year, 10) || null) : null;
+      const isBirthApprox = body.is_birth_approx ? 1 : 0;
+      const bioNote = String(body.bio_note || '').trim().slice(0, 1000);
+      const origin = body.origin === 'inferred' ? 'inferred' : 'manual';
+
+      const ins = await db.prepare(`
+        INSERT INTO persons (
+          name, surname, maiden_surname, patronymic, gender, village, house,
+          birth_date, death_date, birth_year, death_year, is_birth_approx, bio_note,
+          origin, status, created_by_user_id, updated_by_user_id
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)
+      `).bind(
+        name, surname, maidenSurname, patronymic, gender, village, house,
+        birthDate, deathDate, birthYear, deathYear, isBirthApprox, bioNote,
+        origin, user.id, user.id
+      ).run();
+      const newPid = Number(ins.meta?.last_row_id || 0);
+      const bundle = await loadCanonicalPersonBundle(db, newPid);
+      return jsonNoCache({ ok: true, created: true, ...bundle });
+    }
+
     // 0a3b3. GET /api/person/relations?type=birth&id=... (підтверджені родинні зв'язки для картки особи)
     if (path === 'person/relations' && request.method === 'GET') {
       const entryType = String(url.searchParams.get('type') || 'birth').trim();
@@ -5497,7 +5787,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         [fromId, toId] = [toId, fromId];
       }
 
-      const allowedEntryTypes = new Set(['birth', 'marriage', 'death', 'grave']);
+      const allowedEntryTypes = new Set(['birth', 'marriage', 'death', 'grave', 'person']);
       if (!allowedEntryTypes.has(fromType)) fromType = 'birth';
       if (!allowedEntryTypes.has(toType)) toType = 'birth';
 
@@ -5551,6 +5841,20 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
             label: `${row.surname || ''} ${row.name || ''}`.trim() || String(row.id || sid),
             year: yrMatch ? Number(yrMatch[1]) : 0,
             meta: [`пам’ятник #${row.id || sid}`, row.cemetery || ''].filter(Boolean).join(' · ')
+          };
+        }
+        if (type === 'person') {
+          await ensurePersonsSchema(db);
+          const pid = await resolveActivePersonId(db, sid);
+          if (!pid) return null;
+          const row = await db.prepare('SELECT id, name, surname, birth_date, birth_year, death_date, village, house FROM persons WHERE id = ?').bind(pid).first();
+          if (!row) return null;
+          const yr = Number(row.birth_year || 0) || (String(row.birth_date || '').match(/(\d{4})/) ? Number(String(row.birth_date).match(/(\d{4})/)[1]) : 0);
+          return {
+            id: String(row.id),
+            label: `${row.surname || ''} ${row.name || ''}`.trim() || `Особа #${row.id}`,
+            year: yr,
+            meta: [`особа #${row.id}`, row.birth_date || (row.birth_year ? String(row.birth_year) : ''), row.village || ''].filter(Boolean).join(' · ')
           };
         }
         return null;
@@ -7525,7 +7829,27 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         splitIds(b.grave_ids).forEach(x => gIdSet.add(x));
       };
 
-      if (entryType === 'birth') {
+      let canonicalPersonBundle = null;
+      if (entryType === 'person') {
+        canonicalPersonBundle = await loadCanonicalPersonBundle(db, entryId);
+        if (!canonicalPersonBundle) return jsonResp({ error: 'Особу не знайдено' }, 404);
+        for (const src of (canonicalPersonBundle.sources || [])) {
+          if (src.entry_type === 'birth' && !birth) {
+            birth = await db.prepare('SELECT * FROM births WHERE id = ?').bind(String(src.entry_id)).first();
+            collectFromBirth(birth);
+          } else if (src.entry_type === 'marriage') {
+            mIdSet.add(String(src.entry_id));
+            if (!primaryMarriage) {
+              primaryMarriage = await db.prepare('SELECT * FROM marriages WHERE id = ?').bind(String(src.entry_id)).first();
+              if (!role && (src.entry_role === 'groom' || src.entry_role === 'bride')) role = src.entry_role;
+            }
+          } else if (src.entry_type === 'death') {
+            dIdSet.add(String(src.entry_id));
+          } else if (src.entry_type === 'grave') {
+            gIdSet.add(String(src.entry_id));
+          }
+        }
+      } else if (entryType === 'birth') {
         birth = await db.prepare('SELECT * FROM births WHERE id = ?').bind(entryId).first();
         if (!birth) return jsonResp({ error: 'Запис про народження не знайдено' }, 404);
         collectFromBirth(birth);
@@ -7647,9 +7971,34 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         deathDate: d0?.death_date || (d0?.year ? String(d0.year) : '') || g0?.death_date || ''
       };
 
+      if (!canonicalPersonBundle) {
+        const linkedPid = await resolveCanonicalPersonId(db, entryType, entryId, role).catch(() => null);
+        if (linkedPid) canonicalPersonBundle = await loadCanonicalPersonBundle(db, linkedPid).catch(() => null);
+      }
+      const cp = canonicalPersonBundle?.person || null;
+      const finalDisplay = cp ? {
+        name: cp.name || display.name,
+        surname: cp.surname || display.surname,
+        patronymic: cp.patronymic || display.patronymic,
+        village: cp.village || display.village,
+        house: cp.house || display.house,
+        birthDate: cp.birth_date || (cp.birth_year ? String(cp.birth_year) : '') || display.birthDate,
+        deathDate: cp.death_date || (cp.death_year ? String(cp.death_year) : '') || display.deathDate
+      } : display;
       return jsonResp({
         entryType, entryId, role: entryType === 'marriage' ? role : null,
-        primaryMarriage, display, birth, marriages, deaths, graves, siblings, children
+        primaryMarriage, display: finalDisplay, birth, marriages, deaths, graves, siblings, children,
+        canonicalPerson: cp ? {
+          id: cp.id,
+          origin: cp.origin,
+          status: cp.status,
+          bioNote: cp.bio_note || '',
+          sourcesCount: (canonicalPersonBundle?.sources || []).length,
+          eventsCount: (canonicalPersonBundle?.events || []).length,
+          person: cp,
+          sources: canonicalPersonBundle?.sources || [],
+          events: canonicalPersonBundle?.events || []
+        } : null
       });
     }
 
@@ -7751,7 +8100,29 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       let death0 = null;
       let grave0 = null;
 
-      if (entryType === 'birth') {
+      let canonicalPerson = null;
+      if (entryType === 'person') {
+        const bundle = await loadCanonicalPersonBundle(db, entryId);
+        if (!bundle) return jsonResp({ error: 'Особу не знайдено' }, 404);
+        canonicalPerson = bundle.person;
+        for (const src of (bundle.sources || [])) {
+          if (src.entry_type === 'birth' && !birth) {
+            birth = await db.prepare('SELECT * FROM births WHERE id = ?').bind(String(src.entry_id)).first();
+            if (birth) splitIds(birth.marriage_ids).forEach(x => mIdSet.add(x));
+          } else if (src.entry_type === 'marriage') {
+            mIdSet.add(String(src.entry_id));
+            if (!primaryMarriage) {
+              primaryMarriage = await db.prepare('SELECT * FROM marriages WHERE id = ?').bind(String(src.entry_id)).first();
+              if (!role && (src.entry_role === 'groom' || src.entry_role === 'bride')) role = src.entry_role;
+            }
+          } else if (src.entry_type === 'death' && !death0) {
+            death0 = await db.prepare('SELECT * FROM deaths WHERE id = ?').bind(String(src.entry_id)).first();
+            if (death0) splitIds(death0.marriage_ids).forEach(x => mIdSet.add(x));
+          } else if (src.entry_type === 'grave' && !grave0) {
+            grave0 = await db.prepare('SELECT * FROM graves WHERE row_id = ? OR id = ? LIMIT 1').bind(String(src.entry_id), String(src.entry_id)).first();
+          }
+        }
+      } else if (entryType === 'birth') {
         birth = await db.prepare('SELECT * FROM births WHERE id = ?').bind(entryId).first();
         if (!birth) return jsonResp({ error: 'Запис не знайдено' }, 404);
         splitIds(birth.marriage_ids).forEach(x => mIdSet.add(x));
@@ -7802,10 +8173,10 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
 
       const isBride = entryType === 'marriage' && role === 'bride';
       const m0 = primaryMarriage || marriages[0] || null;
-      const rootName = birth?.name || (isBride ? m0?.bride_name : m0?.groom_name) || death0?.name || grave0?.name || '—';
-      const rootSurname = birth?.surname || (isBride ? m0?.bride_surname : m0?.groom_surname) || death0?.surname || grave0?.surname || '';
-      const rootYear = birth?.year || null;
-      const rootVillage = birth?.village || (isBride ? m0?.bride_village : m0?.groom_village) || death0?.village || grave0?.cemetery || '';
+      const rootName = canonicalPerson?.name || birth?.name || (isBride ? m0?.bride_name : m0?.groom_name) || death0?.name || grave0?.name || '—';
+      const rootSurname = canonicalPerson?.surname || birth?.surname || (isBride ? m0?.bride_surname : m0?.groom_surname) || death0?.surname || grave0?.surname || '';
+      const rootYear = birth?.year || (canonicalPerson && !canonicalPerson.is_birth_approx ? canonicalPerson.birth_year : null) || null;
+      const rootVillage = canonicalPerson?.village || birth?.village || (isBride ? m0?.bride_village : m0?.groom_village) || death0?.village || grave0?.cemetery || '';
 
       // Обчислюваний рік народження для головної картки, якщо немає запису про народження:
       // Пріоритет 1: вік у записі про шлюб (m.year - age)
@@ -7823,6 +8194,10 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
             rootEstBirthSource = 'marriage';
             break;
           }
+        }
+        if (!rootEstBirthYear && canonicalPerson?.birth_year) {
+          rootEstBirthYear = Number(canonicalPerson.birth_year);
+          rootEstBirthSource = canonicalPerson.origin === 'manual' ? 'manual' : 'person';
         }
         if (!rootEstBirthYear && death0?.year) {
           const dAge = parseAgeYears(death0.age);
@@ -8672,7 +9047,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         }
         collectDescKeys(cleanDesc);
 
-        const allIdsByType = { birth: new Set(), marriage: new Set(), death: new Set(), grave: new Set() };
+        const allIdsByType = { birth: new Set(), marriage: new Set(), death: new Set(), grave: new Set(), person: new Set() };
         for (const k of allKeySet) {
           const [t, id] = k.split(':');
           if (allIdsByType[t] && id) allIdsByType[t].add(id);
