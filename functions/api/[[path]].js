@@ -8029,17 +8029,19 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
     }
 
 
-    // 6. GET /api/event?type=birth|marriage|death&id=...
-    // Повна картка події з усіма полями відповідної таблиці, зв'язками та сусідніми записами на сторінці
+    // 6. GET /api/event?type=birth|marriage|death|grave&id=...
+    // Повна картка події з усіма полями відповідної таблиці, прив'язаними канонічними особами, зв'язками та сусідніми записами
     if (path === 'event' && request.method === 'GET') {
       const evType = (url.searchParams.get('type') || 'birth').toLowerCase().trim();
       const evId = (url.searchParams.get('id') || '').trim();
-      if (!evId || !['birth', 'marriage', 'death'].includes(evType)) {
+      if (!evId || !['birth', 'marriage', 'death', 'grave'].includes(evType)) {
         return jsonResp({ error: 'Некоректний тип або ID події' }, 400);
       }
-      const tableMap = { birth: 'births', marriage: 'marriages', death: 'deaths' };
+      const tableMap = { birth: 'births', marriage: 'marriages', death: 'deaths', grave: 'graves' };
       const tbl = tableMap[evType];
-      const row = await db.prepare(`SELECT * FROM ${tbl} WHERE id = ?`).bind(evId).first();
+      const row = evType === 'grave'
+        ? await db.prepare('SELECT * FROM graves WHERE row_id = ? OR id = ? LIMIT 1').bind(evId, evId).first()
+        : await db.prepare(`SELECT * FROM ${tbl} WHERE id = ?`).bind(evId).first();
       if (!row) return jsonResp({ error: 'Запис події не знайдено' }, 404);
 
       let extra = {};
@@ -8092,10 +8094,84 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         links.births = births;
         links.marriages = marriages;
         links.graves = graves;
+      } else if (evType === 'grave') {
+        const [births, marriages, deaths] = await Promise.all([
+          fetchList('births', splitIds(row.birth_ids)),
+          fetchList('marriages', splitIds(row.marriage_ids)),
+          fetchList('deaths', splitIds(row.death_ids)),
+        ]);
+        links.births = births;
+        links.marriages = marriages;
+        links.deaths = deaths;
       }
 
+      // Прив'язані канонічні особи (persons + person_sources)
+      let linkedPersons = [];
+      try {
+        await ensurePersonsSchema(db);
+        const candIds = [...new Set([evId, String(row.id || ''), row.row_id ? String(row.row_id) : ''].filter(Boolean))];
+        if (candIds.length) {
+          const ph = candIds.map(() => '?').join(',');
+          const psRes = await db.prepare(
+            `SELECT person_id, entry_role, is_primary FROM person_sources WHERE entry_type = ? AND entry_id IN (${ph}) AND status = 'approved'`
+          ).bind(evType, ...candIds).all();
+          const roleOrder = { subject: 0, groom: 1, bride: 2 };
+          const seenActive = new Set();
+          const resolvedList = [];
+          for (const ps of (psRes.results || [])) {
+            const activePid = await resolveActivePersonId(db, ps.person_id);
+            if (!activePid) continue;
+            const key = `${activePid}:${ps.entry_role || 'subject'}`;
+            if (seenActive.has(key)) continue;
+            seenActive.add(key);
+            resolvedList.push({ pid: activePid, role: ps.entry_role || 'subject', is_primary: Number(ps.is_primary || 0) });
+          }
+          if (resolvedList.length) {
+            const pids = [...new Set(resolvedList.map(x => x.pid))];
+            const pPh = pids.map(() => '?').join(',');
+            const [pRowsRes, allSrcRes] = await Promise.all([
+              db.prepare(`SELECT id, name, surname, maiden_surname, patronymic, gender, village, house, birth_date, death_date, birth_year, death_year, is_birth_approx FROM persons WHERE id IN (${pPh})`).bind(...pids).all(),
+              db.prepare(`SELECT person_id, entry_type FROM person_sources WHERE person_id IN (${pPh}) AND status = 'approved'`).bind(...pids).all(),
+            ]);
+            const pMap = new Map((pRowsRes.results || []).map(p => [Number(p.id), p]));
+            const sMap = new Map();
+            for (const sr of (allSrcRes.results || [])) {
+              const pid = Number(sr.person_id);
+              if (!sMap.has(pid)) sMap.set(pid, []);
+              sMap.get(pid).push(sr.entry_type);
+            }
+            linkedPersons = resolvedList
+              .map(item => {
+                const p = pMap.get(Number(item.pid));
+                if (!p) return null;
+                const srcList = sMap.get(Number(item.pid)) || [];
+                return {
+                  id: p.id,
+                  role: item.role,
+                  name: p.name || '',
+                  surname: p.surname || '',
+                  maiden_surname: p.maiden_surname || '',
+                  patronymic: p.patronymic || '',
+                  gender: p.gender || 'U',
+                  village: p.village || '',
+                  house: p.house || '',
+                  birth_date: p.birth_date || '',
+                  death_date: p.death_date || '',
+                  birth_year: p.birth_year || null,
+                  death_year: p.death_year || null,
+                  is_birth_approx: Number(p.is_birth_approx || 0),
+                  source_count: srcList.length,
+                  source_types: [...new Set(srcList)],
+                };
+              })
+              .filter(Boolean)
+              .sort((a, b) => (roleOrder[a.role] ?? 9) - (roleOrder[b.role] ?? 9));
+          }
+        }
+      } catch (_) {}
+
       let samePage = [];
-      if (row.book && row.page) {
+      if (evType !== 'grave' && row.book && row.page) {
         const spCols = evType === 'marriage'
           ? 'id, marriage_date AS ev_date, groom_name, groom_surname, bride_name, bride_surname, groom_village AS village'
           : (evType === 'birth'
@@ -8106,7 +8182,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         samePage = spRes.results || [];
       }
 
-      return jsonResp({ type: evType, record, extra, links, samePage });
+      return jsonResp({ type: evType, record, extra, links, linkedPersons, samePage });
     }
 
 
@@ -8266,7 +8342,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       const d0 = deaths[0] || null;
       const g0 = graves[0] || null;
       const m0 = primaryMarriage || marriages[0] || null;
-      const isBride = entryType === 'marriage' && role === 'bride';
+      const isBride = (entryType === 'marriage' || entryType === 'person') && role === 'bride';
       const display = {
         name: birth?.name || (isBride ? m0?.bride_name : m0?.groom_name) || d0?.name || g0?.name || '—',
         surname: birth?.surname || (isBride ? m0?.bride_surname : m0?.groom_surname) || d0?.surname || g0?.surname || '',
