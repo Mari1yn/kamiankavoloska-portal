@@ -7792,6 +7792,32 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       const rootYear = birth?.year || null;
       const rootVillage = birth?.village || (isBride ? m0?.bride_village : m0?.groom_village) || death0?.village || grave0?.cemetery || '';
 
+      // Обчислюваний рік народження для головної картки, якщо немає запису про народження:
+      // Пріоритет 1: вік у записі про шлюб (m.year - age)
+      // Пріоритет 2: вік у записі про смерть (death0.year - age)
+      let rootEstBirthYear = null;
+      let rootEstBirthSource = null;
+      if (!rootYear) {
+        for (const m of marriages) {
+          const isBrideInM = (entryType === 'marriage' && role === 'bride' && String(m.id) === String(primaryMarriage?.id))
+            || (birth && String(m.bride_birth_id) === String(birth.id))
+            || (!birth && entryType !== 'marriage' && namesMatch(m.bride_name, rootName) && surnamesMatch(m.bride_surname, rootSurname));
+          const mAge = parseAgeYears(isBrideInM ? m.bride_age : m.groom_age);
+          if (m.year && mAge !== null && mAge >= 14 && mAge <= 85) {
+            rootEstBirthYear = m.year - mAge;
+            rootEstBirthSource = 'marriage';
+            break;
+          }
+        }
+        if (!rootEstBirthYear && death0?.year) {
+          const dAge = parseAgeYears(death0.age);
+          if (dAge !== null && dAge >= 0 && dAge <= 115) {
+            rootEstBirthYear = death0.year - dAge;
+            rootEstBirthSource = 'death';
+          }
+        }
+      }
+
       // 1) ПРЕДКИ (до 3 поколінь ВВЕРХ):
       // Пріоритет 1: запис про народження
       // Пріоритет 2: запис про шлюб (батьки нареченого / нареченої)
@@ -7862,7 +7888,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
           const mVillage = String(isBrideInM ? (m.bride_village || rootVillage) : (m.groom_village || rootVillage)).trim();
           const ageRaw = isBrideInM ? m.bride_age : m.groom_age;
           const ageNum = parseInt(String(ageRaw || '').replace(/[^\d]/g, ''), 10);
-          const estChildYr = rootYear || (m.year ? (m.year - (ageNum >= 14 && ageNum <= 75 ? ageNum : 23)) : null);
+          const estChildYr = rootYear || rootEstBirthYear || (m.year ? (m.year - (ageNum >= 14 && ageNum <= 75 ? ageNum : 23)) : null);
 
           const [fBranch, mBranch] = await Promise.all([
             (!ancestors.father && mFather) ? buildAncestorBranch(db, vocab, {
@@ -7886,11 +7912,29 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
           if (fBranch) {
             fBranch.inferredSource = 'marriage';
             fBranch.inferredSourceLabel = 'зі шлюбу';
+            if (fBranch.edgeProvenance && fBranch.edgeProvenance.level === 'unlinked') {
+              fBranch.edgeProvenance = {
+                level: 'unlinked',
+                code: '?',
+                label: 'Зі шлюбу (без картки)',
+                score: 0,
+                detail: 'Ім’я взято із запису про шлюб, але окрему картку народження в базі не прив’язано.'
+              };
+            }
             ancestors.father = fBranch;
           }
           if (mBranch) {
             mBranch.inferredSource = 'marriage';
             mBranch.inferredSourceLabel = 'зі шлюбу';
+            if (mBranch.edgeProvenance && mBranch.edgeProvenance.level === 'unlinked') {
+              mBranch.edgeProvenance = {
+                level: 'unlinked',
+                code: '?',
+                label: 'Зі шлюбу (без картки)',
+                score: 0,
+                detail: 'Ім’я взято із запису про шлюб, але окрему картку народження в базі не прив’язано.'
+              };
+            }
             ancestors.mother = mBranch;
           }
           if (!parentFallback && (fBranch || mBranch)) {
@@ -8441,8 +8485,34 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
               label: 'Мати', name: sm, surname: smm, childYear: estYr, village: sp.village || '', isMother: true
             }, 1, 2) : Promise.resolve(null)
           ]);
-          if (fb && !spAnc.father) { fb.inferredSource = 'marriage'; fb.inferredSourceLabel = 'зі шлюбу'; spAnc.father = fb; }
-          if (mb && !spAnc.mother) { mb.inferredSource = 'marriage'; mb.inferredSourceLabel = 'зі шлюбу'; spAnc.mother = mb; }
+          if (fb && !spAnc.father) {
+            fb.inferredSource = 'marriage';
+            fb.inferredSourceLabel = 'зі шлюбу';
+            if (fb.edgeProvenance && fb.edgeProvenance.level === 'unlinked') {
+              fb.edgeProvenance = {
+                level: 'unlinked',
+                code: '?',
+                label: 'Зі шлюбу (без картки)',
+                score: 0,
+                detail: 'Ім’я взято із запису про шлюб, але окрему картку народження в базі не прив’язано.'
+              };
+            }
+            spAnc.father = fb;
+          }
+          if (mb && !spAnc.mother) {
+            mb.inferredSource = 'marriage';
+            mb.inferredSourceLabel = 'зі шлюбу';
+            if (mb.edgeProvenance && mb.edgeProvenance.level === 'unlinked') {
+              mb.edgeProvenance = {
+                level: 'unlinked',
+                code: '?',
+                label: 'Зі шлюбу (без картки)',
+                score: 0,
+                detail: 'Ім’я взято із запису про шлюб, але окрему картку народження в базі не прив’язано.'
+              };
+            }
+            spAnc.mother = mb;
+          }
         }
         if (!spBirth && sp._inferredParents && (!spAnc.father || !spAnc.mother)) {
           const ip = sp._inferredParents;
@@ -8550,6 +8620,8 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
           name: rootName,
           surname: rootSurname,
           birthDate: birth?.birth_date || (birth?.year ? String(birth.year) : '') || grave0?.birth_date || '',
+          estBirthYear: rootEstBirthYear || null,
+          estBirthSource: rootEstBirthSource || null,
           deathDate: death0?.death_date || grave0?.death_date || '',
           year: rootYear,
           village: rootVillage,

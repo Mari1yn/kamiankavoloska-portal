@@ -2111,7 +2111,8 @@
       const sm = level >= 3 ? 'ft-node-sm' : '';
       const hasCard = !!(node.birthId || node.marriageId);
       const cls = hasCard ? 'ft-node-linked' : 'ft-node-unlinked';
-      const yrText = node.birthDate || (node.year ? String(node.year) : (node.estBirthYear ? `ор. ~${node.estBirthYear}` : ''));
+      const estPrefix = state.lang === 'en' ? 'ca. ~' : state.lang === 'pl' ? 'ok. ~' : 'ор. ~';
+      const yrText = node.birthDate || (node.year ? String(node.year) : (node.estBirthYear ? `${estPrefix}${node.estBirthYear}` : ''));
       const findLabel = node.candidatesCount > 0 ? `Знайти (${node.candidatesCount})` : 'Знайти';
       const dataAttrs = `data-find-sur="${esc(node.surname || '')}" data-find-name="${esc(node.name || '')}" data-find-year="${esc(node.estBirthYear || '')}"`;
 
@@ -2286,6 +2287,7 @@
           .replace(/Імена батьків і дідів узгоджуються з метрикою\./gi, 'Imiona rodziców i dziadków zgadzają się z metryką.')
           .replace(/Рекомендується звірити номер будинку на скані\./gi, 'Zaleca się sprawdzenie numeru domu na skanie.')
           .replace(/Ім['’]я взято з акта народження дитини, але окрему картку народження в базі не прив['’]язано\./gi, 'Imię pobrano z aktu urodzenia dziecka, ale osobna karta urodzenia nie jest powiązana.')
+          .replace(/Ім['’]я взято із запису про шлюб, але окрему картку народження в базі не прив['’]язано\./gi, 'Imię pobrano z aktu ślubu, ale osobna karta urodzenia nie jest powiązana.')
           .replace(/У записі народження дитини збігаються імена обох батьків та дівоче прізвище матері\./gi, 'W akcie urodzenia dziecka zgadzają się imiona obojga rodziców i panieńskie nazwisko matki.')
           .replace(/У записі народження дитини збігаються обидва батьки з підтвердженої шлюбної пари\./gi, 'W akcie urodzenia dziecka zgadzają się oboje rodzice z potwierdzonego małżeństwa.')
           .replace(/Дитину підтягнуто за збігом імен батьків і дідів у таблиці народжень — варто звірити номер будинку на скані\./gi, 'Dziecko dopasowano według zgodności imion rodziców i dziadków — warto sprawdzić numer domu na skanie.')
@@ -2317,6 +2319,7 @@
           .replace(/Імена батьків і дідів узгоджуються з метрикою\./gi, 'Names of parents and grandparents match the register.')
           .replace(/Рекомендується звірити номер будинку на скані\./gi, 'Please verify the house number on the original scan.')
           .replace(/Ім['’]я взято з акта народження дитини, але окрему картку народження в базі не прив['’]язано\./gi, 'Name taken from the child’s birth record, without a linked birth record of their own.')
+          .replace(/Ім['’]я взято із запису про шлюб, але окрему картку народження в базі не прив['’]язано\./gi, 'Name taken from the marriage record, without a linked birth record of their own.')
           .replace(/У записі народження дитини збігаються імена обох батьків та дівоче прізвище матері\./gi, "The child's birth record matches both parents' names and the mother's maiden surname.")
           .replace(/У записі народження дитини збігаються обидва батьки з підтвердженої шлюбної пари\./gi, "The child's birth record matches both parents from the confirmed couple.")
           .replace(/Дитину підтягнуто за збігом імен батьків і дідів у таблиці народжень — варто звірити номер будинку на скані\./gi, 'Child matched by parents and grandparents in the birth table — please verify the house number on the scan.')
@@ -2738,7 +2741,17 @@
               ${r.id ? `<span class="text-[10px] font-mono font-bold text-burgundy">#${esc(r.id)}</span>` : ''}
             </div>
             <p class="ft-name text-sm mt-1 truncate" title="${esc((r.name || '—') + ' ' + (r.surname || ''))}">${esc(r.name || '—')} ${esc(r.surname || '')}</p>
-            <p class="ft-meta truncate">${esc(r.birthDate || '?')}${r.deathDate ? ` — ${esc(r.deathDate)}` : ''}${r.village ? ` · ${esc((state.lang && state.lang !== 'ua') ? translitCyr(r.village, state.lang, 'village') : r.village)}` : ''}</p>
+            ${(() => {
+              const rEstPrefix = state.lang === 'en' ? 'ca. ~' : state.lang === 'pl' ? 'ok. ~' : 'ор. ~';
+              const rEstText = r.estBirthYear ? `${rEstPrefix}${r.estBirthYear}` : '';
+              const rBirthDisplay = r.birthDate || rEstText || '?';
+              const rEstTip = (!r.birthDate && r.estBirthYear)
+                ? (r.estBirthSource === 'death'
+                    ? (state.lang === 'en' ? 'Calculated from age at death' : state.lang === 'pl' ? 'Obliczono na podstawie wieku w akcie zgonu' : 'Обчислено за віком у записі про смерть')
+                    : (state.lang === 'en' ? 'Calculated from age at marriage' : state.lang === 'pl' ? 'Obliczono na podstawie wieku w akcie ślubu' : 'Обчислено за віком у записі про шлюб'))
+                : '';
+              return `<p class="ft-meta truncate"${rEstTip ? ` title="${esc(rEstTip)}"` : ''}>${esc(rBirthDisplay)}${r.deathDate ? ` — ${esc(r.deathDate)}` : ''}${r.village ? ` · ${esc((state.lang && state.lang !== 'ua') ? translitCyr(r.village, state.lang, 'village') : r.village)}` : ''}</p>`;
+            })()}
           </div>
           <div class="ft-actions justify-between">
             <span class="text-[10px] font-semibold text-burgundy/80">${rootIsWife ? 'Дружина · поточна картка' : (activeSpouse ? 'Чоловік · поточна картка' : 'Поточна картка')}</span>
@@ -13872,6 +13885,7 @@ ${_shareCtx.url}`;
         "Високий збіг по метриці": "High-confidence register match",
         "Автозбіг алгоритму": "Algorithmic match",
         "З метрики (без картки)": "From register (no linked card)",
+        "Зі шлюбу (без картки)": "From marriage (no linked card)",
         "З метрики шлюбу": "From marriage register",
         "Виведено за дітьми": "Inferred from children",
         "З метрики народження": "From birth register",
@@ -14543,6 +14557,7 @@ ${_shareCtx.url}`;
         "Високий збіг по метриці": "Wysoka zgodność z metryką",
         "Автозбіг алгоритму": "Algorytmiczne dopasowanie",
         "З метрики (без картки)": "Z metryki (bez karty)",
+        "Зі шлюбу (без картки)": "Ze ślubu (bez karty)",
         "З метрики шлюбу": "Z metryki ślubu",
         "Виведено за дітьми": "Wywnioskowane z dzieci",
         "З метрики народження": "Z metryki urodzenia",
