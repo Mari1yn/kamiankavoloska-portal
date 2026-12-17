@@ -136,24 +136,31 @@
     /* === Візуальне родинне дерево (3 покоління вверх + 3 вниз) === */
     .ft-wrap-fullscreen { position: fixed !important; inset: 0 !important; z-index: 60 !important; background: #FFFFFF !important; padding: 14px 18px !important; display: flex !important; flex-direction: column !important; gap: 10px !important; }
     .ft-wrap-fullscreen .ft-viewport { flex: 1 1 auto !important; max-height: none !important; height: auto !important; border-radius: 14px; }
-    .ft-viewport { position: relative; overflow: auto; max-height: 70vh; min-height: 320px; padding: 20px 18px 28px; background: radial-gradient(circle at top, #FCFBF8 0%, #F6F1E7 100%); border: 1px solid #E5DFD3; border-radius: 16px; cursor: grab; -webkit-overflow-scrolling: touch; }
-    .ft-viewport:active { cursor: grabbing; }
-    .ft-sizer { position: relative; margin: 0 auto; }
-    .ft-canvas { display: inline-flex; flex-direction: column; align-items: center; transform-origin: top left; transition: transform 0.12s ease; }
+    .ft-viewport { position: relative; overflow: auto; width: 100%; height: 66vh; min-height: 440px; max-height: 760px; box-sizing: border-box; scrollbar-gutter: stable; padding: 20px 18px 28px; background: radial-gradient(circle at top, #FCFBF8 0%, #F6F1E7 100%); border: 1px solid #E5DFD3; border-radius: 16px; cursor: grab; -webkit-overflow-scrolling: touch; touch-action: pan-x pan-y; }
+    .ft-viewport.is-dragging, .ft-viewport.is-dragging * { cursor: grabbing !important; user-select: none !important; }
+    .ft-sizer { position: relative; margin: 0 auto; flex-shrink: 0; }
+    .ft-canvas { position: absolute; top: 0; left: 0; width: max-content; display: flex; flex-direction: column; align-items: center; transform-origin: top left; }
 
     /* Вузли дерева */
-    .ft-node { width: 158px; padding: 8px 10px; border-radius: 12px; background: #FFFFFF; border: 1px solid #DDD4C3; text-align: left; position: relative; box-shadow: 0 2px 6px rgba(30,36,43,0.04); transition: border-color 0.15s, box-shadow 0.15s, transform 0.15s; }
+    .ft-node { width: 162px; height: 92px; min-height: 92px; max-height: 92px; padding: 6px 9px; border-radius: 11px; background: #FFFFFF; border: 1px solid #DDD4C3; text-align: left; position: relative; display: flex; flex-direction: column; justify-content: space-between; box-sizing: border-box; overflow: hidden; box-shadow: 0 2px 6px rgba(30,36,43,0.04); transition: border-color 0.15s, box-shadow 0.15s, transform 0.15s; }
     .ft-node:hover { border-color: #8B3A3A; box-shadow: 0 5px 14px rgba(139,58,58,0.10); }
     .ft-node-linked { border-top: 3px solid #2E6B52; }
     .ft-node-unlinked { background: #FAF8F4; border: 1px dashed #CBBFA9; }
-    .ft-couple-card { width: 204px; min-height: 114px; padding: 10px 12px; display: flex; flex-direction: column; justify-content: space-between; box-sizing: border-box; }
-    .ft-node-root { width: 204px; min-height: 114px; padding: 10px 12px; display: flex; flex-direction: column; justify-content: space-between; box-sizing: border-box; background: #FDF4F4; border: 2px solid #8B3A3A; box-shadow: 0 0 0 4px rgba(139,58,58,0.14), 0 8px 22px rgba(139,58,58,0.16); }
-    .ft-node-spouse { width: 204px; min-height: 114px; padding: 10px 12px; display: flex; flex-direction: column; justify-content: space-between; box-sizing: border-box; background: #FBF8F1; border: 2px solid #C59F59; }
+    .ft-couple-card { width: 204px; height: 114px; min-height: 114px; max-height: 114px; padding: 10px 12px; display: flex; flex-direction: column; justify-content: space-between; box-sizing: border-box; }
+    .ft-node-root { width: 204px; height: 114px; min-height: 114px; max-height: 114px; padding: 10px 12px; display: flex; flex-direction: column; justify-content: space-between; box-sizing: border-box; background: #FDF4F4; border: 2px solid #8B3A3A; box-shadow: 0 0 0 4px rgba(139,58,58,0.14), 0 8px 22px rgba(139,58,58,0.16); }
+    .ft-node-spouse { width: 204px; height: 114px; min-height: 114px; max-height: 114px; padding: 10px 12px; display: flex; flex-direction: column; justify-content: space-between; box-sizing: border-box; background: #FBF8F1; border: 2px solid #C59F59; }
     .ft-node-clickable { cursor: pointer; }
     .ft-node-clickable:hover { transform: translateY(-2px); border-color: #8B3A3A; box-shadow: 0 6px 16px rgba(139,58,58,0.14); }
-    .ft-couple-trees { display: flex; align-items: flex-end; justify-content: center; gap: 0; }
+    .ft-couple-trees { position: relative; display: flex; align-items: flex-end; justify-content: center; gap: 44px; }
     .ft-partner-col { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; }
-    .ft-spouse-link-bottom { display: flex; align-items: center; padding: 0 10px; position: relative; margin-bottom: 57px; align-self: flex-end; }
+    .ft-couple-bridge { position: absolute; z-index: 2; display: flex; align-items: center; justify-content: center; transform: translateY(-50%); pointer-events: none; opacity: 0; transition: opacity 0.12s ease; }
+    .ft-couple-bridge::before { content: ''; position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); border-top: 2.5px solid #B58A3D; z-index: 0; }
+    .ft-couple-bridge.is-dashed::before { border-top: 2.5px dashed #A36B1E; }
+    .ft-couple-bridge .ft-bridge-dot { position: absolute; top: 50%; width: 7px; height: 7px; border-radius: 999px; background: #B58A3D; transform: translateY(-50%); z-index: 1; }
+    .ft-couple-bridge.is-dashed .ft-bridge-dot { background: #A36B1E; }
+    .ft-couple-bridge .ft-bridge-dot-l { left: -3.5px; }
+    .ft-couple-bridge .ft-bridge-dot-r { right: -3.5px; }
+    .ft-depth-range { accent-color: #8B3A3A; width: 58px; height: 4px; cursor: pointer; }
     @keyframes ftSlideUpNav { from { opacity: 0.25; transform: translateY(-26px); } to { opacity: 1; transform: translateY(0); } }
     @keyframes ftSlideDownNav { from { opacity: 0.25; transform: translateY(26px); } to { opacity: 1; transform: translateY(0); } }
     @keyframes ftSlideSideNav { from { opacity: 0.45; } to { opacity: 1; } }
@@ -163,11 +170,11 @@
     .ft-spouse-link-bottom::before { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 2px; background: #C59F59; z-index: 0; }
     .ft-spouse-link-bottom.is-dashed::before { background: none; border-top: 2px dashed #A36B1E; height: 0; }
     .ft-spouse-pill-ochre { background: #FBF3E4 !important; border-color: #D8B474 !important; color: #8A5512 !important; }
-    .ft-node-sm { width: 138px; padding: 6px 8px; }
-    .ft-role { font-size: 9.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: #7C7365; line-height: 1.2; }
-    .ft-name { font-size: 12.5px; font-weight: 700; color: #1E242B; line-height: 1.25; margin-top: 2px; word-break: break-word; }
-    .ft-meta { font-size: 10.5px; color: #5B6570; margin-top: 2px; line-height: 1.25; }
-    .ft-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 6px; }
+    .ft-node-sm { width: 146px; height: 92px; min-height: 92px; max-height: 92px; padding: 6px 8px; }
+    .ft-role { font-size: 9px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: #7C7365; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .ft-name { font-size: 11.5px; font-weight: 700; color: #1E242B; line-height: 1.18; margin-top: 1px; word-break: break-word; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .ft-meta { font-size: 10px; color: #5B6570; margin-top: 1px; line-height: 1.18; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .ft-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 3px; }
     .ft-btn { display: inline-flex; align-items: center; gap: 3px; padding: 2px 7px; border-radius: 7px; font-size: 10.5px; font-weight: 600; transition: all 0.14s; cursor: pointer; }
     .ft-btn-open { background: #ECF5F0; color: #2E6B52; border: 1px solid #C7E2D4; }
     .ft-btn-open:hover { background: #2E6B52; color: #FFFFFF; }
@@ -189,7 +196,9 @@
 
     /* Вниз: дерево нащадків (діти -> онуки -> правнуки) */
     .ft-down-wrap { display: flex; flex-direction: column; align-items: center; }
-    .ft-down-stem { width: 2px; height: 18px; background: #C8BDA9; }
+    .ft-descendants-anchor { display: flex; flex-direction: column; align-items: center; position: relative; z-index: 1; }
+    .ft-down-stem { width: 2px; height: 20px; background: #B58A3D; position: relative; z-index: 1; flex-shrink: 0; }
+    .ft-down-stem.is-dashed { width: 0; background: none; border-left: 2.5px dashed #A36B1E; }
     .ft-down-children { display: flex; justify-content: center; align-items: flex-start; position: relative; }
     .ft-down-col { display: flex; flex-direction: column; align-items: center; position: relative; padding: 14px 6px 0; }
     .ft-down-col::before { content: ''; position: absolute; top: 0; left: 50%; width: 2px; height: 14px; background: #C8BDA9; transform: translateX(-50%); }
@@ -574,6 +583,8 @@
       treeSpouseIdx: 0,
       treeShowDual: true,
       treeAnimDir: '',
+      treeDepthUp: (() => { try { const v = parseInt(localStorage.getItem('kv_tree_depth_up'), 10); return (v >= 1 && v <= 3) ? v : 2; } catch (_) { return 2; } })(),
+      treeDepthDown: (() => { try { const v = parseInt(localStorage.getItem('kv_tree_depth_down'), 10); return (v >= 1 && v <= 3) ? v : 2; } catch (_) { return 2; } })(),
       auth: { user: null, googleClientId: '', checked: false },
       cardCabinet: { key: '', bookmark: null, notes: [], editingNoteId: null },
       cabinet: { tab: 'bookmarks', tagFilter: 'all', treeFilter: 'all', noteQuery: '', bookmarks: [], notes: [], reports: [], loaded: false },
@@ -2064,15 +2075,15 @@
       `;
     }
 
-    function renderAncestorSubtree(node, level) {
-      if (!node) return '';
-      const hasParents = !!(node.father || node.mother);
+    function renderAncestorSubtree(node, level, maxDepth = 2) {
+      if (!node || level > maxDepth) return '';
+      const hasParents = level < maxDepth && !!(node.father || node.mother);
       return `
         <div class="ft-up-branch">
           ${hasParents ? `
             <div class="ft-up-parents">
-              ${node.father ? `<div class="ft-up-col">${renderAncestorSubtree(node.father, level + 1)}</div>` : ''}
-              ${node.mother ? `<div class="ft-up-col">${renderAncestorSubtree(node.mother, level + 1)}</div>` : ''}
+              ${node.father ? `<div class="ft-up-col">${renderAncestorSubtree(node.father, level + 1, maxDepth)}</div>` : ''}
+              ${node.mother ? `<div class="ft-up-col">${renderAncestorSubtree(node.mother, level + 1, maxDepth)}</div>` : ''}
             </div>
           ` : ''}
           ${renderAncestorNodeCard(node, level)}
@@ -2080,10 +2091,11 @@
       `;
     }
 
-    function renderDescendantSubtree(node, level) {
+    function renderDescendantSubtree(node, level, maxDepth = 2) {
+      if (!node || level > maxDepth) return '';
       const sm = level >= 3 ? 'ft-node-sm' : '';
       const roleLab = level === 1 ? 'Дитина' : (level === 2 ? 'Онук / Онука' : 'Правнук / Правнучка');
-      const hasKids = node.children && node.children.length > 0;
+      const hasKids = level < maxDepth && node.children && node.children.length > 0;
       return `
         <div class="ft-down-wrap">
           <div class="ft-node ft-node-linked ft-node-clickable ft-tree-nav-card ${sm}" data-tree-nav-person="${esc(node.id)}" data-tree-dir="down" title="Натисніть, щоб перейти вниз до дерева цієї особи">
@@ -2104,7 +2116,7 @@
           ${hasKids ? `
             <div class="ft-down-stem"></div>
             <div class="ft-down-children">
-              ${node.children.map(ch => `<div class="ft-down-col">${renderDescendantSubtree(ch, level + 1)}</div>`).join('')}
+              ${node.children.map(ch => `<div class="ft-down-col">${renderDescendantSubtree(ch, level + 1, maxDepth)}</div>`).join('')}
             </div>
           ` : ''}
         </div>
@@ -2149,8 +2161,8 @@
 
       const rootIsWife = Boolean(activeSpouse && activeSpouse.role === 'groom');
 
-      const renderRootCard = () => `
-        <div class="ft-node ft-node-root">
+      const renderRootCard = (cardId = '') => `
+        <div ${cardId ? `id="${cardId}"` : ''} class="ft-node ft-node-root">
           <div>
             <div class="flex items-center justify-between gap-1">
               <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-burgundy text-white text-[9px] font-bold uppercase tracking-wider">Ви тут</span>
@@ -2165,7 +2177,7 @@
         </div>
       `;
 
-      const renderSpouseCard = (sp) => {
+      const renderSpouseCard = (sp, cardId = '') => {
         const roleTxt = sp.relationStatus === 'unmarried_partners' || sp.relationType === 'partner_of'
           ? (sp.role === 'bride' ? 'Партнерка' : 'Партнер')
           : (sp.relationStatus === 'divorced' ? (sp.role === 'bride' ? 'Колишня дружина' : 'Колишній чоловік') : (sp.role === 'bride' ? 'Дружина' : (sp.role === 'groom' ? 'Чоловік' : 'Подружжя')));
@@ -2173,7 +2185,7 @@
           ? `data-tree-nav-person="${esc(sp.birthId)}" data-tree-dir="side"`
           : (sp.marriageId ? `data-tree-nav-marriage="${esc(sp.marriageId)}" data-role="${esc(sp.role || 'bride')}" data-tree-dir="side"` : '');
         return `
-          <div class="ft-node ft-node-spouse ${clickAttrs ? 'ft-node-clickable ft-tree-nav-card' : ''}" ${clickAttrs} ${clickAttrs ? 'title="Натисніть, щоб перенести фокус на цю особу"' : ''}>
+          <div ${cardId ? `id="${cardId}"` : ''} class="ft-node ft-node-spouse ${clickAttrs ? 'ft-node-clickable ft-tree-nav-card' : ''}" ${clickAttrs} ${clickAttrs ? 'title="Натисніть, щоб перенести фокус на цю особу"' : ''}>
             <div>
               <div class="flex items-center justify-between gap-1">
                 <span class="ft-role text-ochre">${esc(roleTxt)}</span>
@@ -2211,10 +2223,17 @@
                   <span>${showDual ? 'Обидві гілки' : 'Тільки ця особа'}</span>
                 </button>
               ` : ''}
-              <button type="button" id="ft-zoom-out" class="px-2.5 py-1 rounded-lg border border-borderwarm bg-white text-xs font-bold hover:border-burgundy" title="Зменшити">−</button>
-              <span id="ft-zoom-label" class="text-xs font-mono text-muted w-11 text-center">${Math.round((state.treeZoom || 1) * 100)}%</span>
-              <button type="button" id="ft-zoom-in" class="px-2.5 py-1 rounded-lg border border-borderwarm bg-white text-xs font-bold hover:border-burgundy" title="Збільшити">+</button>
-              <button type="button" id="ft-zoom-reset" class="px-2.5 py-1 rounded-lg border border-borderwarm bg-white text-xs font-semibold text-muted hover:text-ink hover:border-burgundy">100%</button>
+              <div class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-lg border border-borderwarm bg-white">
+                <button type="button" id="ft-zoom-out" class="w-6 h-6 inline-flex items-center justify-center rounded-md text-xs font-bold text-ink hover:bg-parchment hover:text-burgundy" title="Зменшити (Ctrl + колесо миші)">−</button>
+                <input id="ft-zoom-range" type="range" min="35" max="200" step="5" value="${Math.round((state.treeZoom || 1) * 100)}" class="ft-depth-range" title="Масштаб дерева" />
+                <span id="ft-zoom-label" class="text-[11px] font-mono font-semibold text-ink w-10 text-center">${Math.round((state.treeZoom || 1) * 100)}%</span>
+                <button type="button" id="ft-zoom-in" class="w-6 h-6 inline-flex items-center justify-center rounded-md text-xs font-bold text-ink hover:bg-parchment hover:text-burgundy" title="Збільшити (Ctrl + колесо миші)">+</button>
+              </div>
+              <button type="button" id="ft-zoom-fit" class="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-borderwarm bg-white text-xs font-semibold text-muted hover:text-ink hover:border-burgundy" title="Вмістити все дерево в екран">
+                <i data-lucide="scan" class="w-3.5 h-3.5"></i>
+                <span class="hidden sm:inline">Вмістити</span>
+              </button>
+              <button type="button" id="ft-zoom-reset" class="px-2 py-1 rounded-lg border border-borderwarm bg-white text-xs font-semibold text-muted hover:text-ink hover:border-burgundy" title="Скинути масштаб на 100%">100%</button>
               <button type="button" id="ft-fullscreen-btn" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-borderwarm bg-parchment text-xs font-semibold text-ink hover:border-burgundy hover:text-burgundy" title="${state.treeFullscreen ? 'Згорнути (Esc)' : 'Розгорнути на весь екран'}">
                 <i data-lucide="${state.treeFullscreen ? 'minimize-2' : 'maximize-2'}" class="w-3.5 h-3.5"></i>
                 <span class="hidden sm:inline">${state.treeFullscreen ? 'Згорнути' : 'На весь екран'}</span>
@@ -2237,6 +2256,25 @@
             </div>
           ` : ''}
 
+          <div class="flex flex-wrap items-center justify-between gap-2.5 rounded-xl bg-parchment/70 border border-borderwarm/80 px-3 py-2">
+            <div class="flex flex-wrap items-center gap-4 text-xs">
+              <label class="inline-flex items-center gap-2 font-semibold text-ink">
+                <span class="text-muted">Предки ↑:</span>
+                <input id="ft-depth-up" type="range" min="1" max="3" step="1" value="${state.treeDepthUp || 2}" class="ft-depth-range" />
+                <span id="ft-depth-up-val" class="inline-flex items-center justify-center w-5 h-5 rounded-md bg-white border border-borderwarm font-mono text-[11px] font-bold text-burgundy">${state.treeDepthUp || 2}</span>
+              </label>
+              <label class="inline-flex items-center gap-2 font-semibold text-ink">
+                <span class="text-muted">Нащадки ↓:</span>
+                <input id="ft-depth-down" type="range" min="1" max="3" step="1" value="${state.treeDepthDown || 2}" class="ft-depth-range" />
+                <span id="ft-depth-down-val" class="inline-flex items-center justify-center w-5 h-5 rounded-md bg-white border border-borderwarm font-mono text-[11px] font-bold text-burgundy">${state.treeDepthDown || 2}</span>
+              </label>
+            </div>
+            <div class="flex flex-wrap items-center gap-3 text-[11px] text-muted">
+              <span class="inline-flex items-center gap-1.5"><span class="w-5 border-t-2 border-[#B58A3D] inline-block"></span>Шлюб</span>
+              <span class="inline-flex items-center gap-1.5"><span class="w-5 border-t-2 border-dashed border-ochre inline-block"></span>Розлучені / поза шлюбом</span>
+            </div>
+          </div>
+
           <div class="flex flex-wrap items-center gap-3 text-[11px] text-muted">
             <span class="inline-flex items-center gap-1.5"><span class="w-3 h-2.5 rounded-sm bg-[#FDF4F4] border-2 border-burgundy inline-block"></span>Поточна картка («Ви тут»)</span>
             <span class="inline-flex items-center gap-1.5"><span class="w-3 h-2.5 rounded-sm bg-[#FBF8F1] border border-[#C59F59] inline-block"></span>Подружжя / партнер</span>
@@ -2248,36 +2286,39 @@
             <div id="ft-sizer" class="ft-sizer">
               <div id="ft-canvas" class="ft-canvas ${state.treeAnimDir === 'up' ? 'ft-anim-up' : (state.treeAnimDir === 'down' ? 'ft-anim-down' : (state.treeAnimDir === 'side' ? 'ft-anim-side' : ''))}" style="transform: scale(${state.treeZoom || 1});">
               ${showDual ? (() => {
+                const maxUp = state.treeDepthUp || 2;
                 const leftHasAnc = rootIsWife ? spHasAncestors : hasAncestors;
                 const leftAnc = rootIsWife ? activeSpouse.ancestors : tree.ancestors;
-                const leftCard = rootIsWife ? renderSpouseCard(activeSpouse) : renderRootCard();
+                const leftCard = rootIsWife ? renderSpouseCard(activeSpouse, 'ft-left-card') : renderRootCard('ft-left-card');
                 const rightHasAnc = rootIsWife ? hasAncestors : spHasAncestors;
                 const rightAnc = rootIsWife ? tree.ancestors : activeSpouse.ancestors;
-                const rightCard = rootIsWife ? renderRootCard() : renderSpouseCard(activeSpouse);
+                const rightCard = rootIsWife ? renderRootCard('ft-right-card') : renderSpouseCard(activeSpouse, 'ft-right-card');
                 return `
-                <div class="ft-couple-trees">
+                <div id="ft-couple-trees" class="ft-couple-trees">
                   <div class="ft-partner-col">
                     ${leftHasAnc ? `
                       <div class="ft-up-parents">
-                        ${leftAnc.father ? `<div class="ft-up-col">${renderAncestorSubtree(leftAnc.father, 1)}</div>` : ''}
-                        ${leftAnc.mother ? `<div class="ft-up-col">${renderAncestorSubtree(leftAnc.mother, 1)}</div>` : ''}
+                        ${leftAnc.father ? `<div class="ft-up-col">${renderAncestorSubtree(leftAnc.father, 1, maxUp)}</div>` : ''}
+                        ${leftAnc.mother ? `<div class="ft-up-col">${renderAncestorSubtree(leftAnc.mother, 1, maxUp)}</div>` : ''}
                       </div>
                     ` : ''}
                     ${leftCard}
                   </div>
 
-                  <div class="ft-spouse-link-bottom ${spBadge.dashed ? 'is-dashed' : ''}">
+                  <div id="ft-couple-bridge" class="ft-couple-bridge ${spBadge.dashed ? 'is-dashed' : ''}">
+                    <span class="ft-bridge-dot ft-bridge-dot-l"></span>
                     <span class="ft-spouse-pill inline-flex items-center gap-1 ${spBadge.ochre ? 'ft-spouse-pill-ochre' : ''}">
                       <i data-lucide="${spBadge.icon}" class="w-3 h-3"></i>
                       ${esc(spBadge.text)}
                     </span>
+                    <span class="ft-bridge-dot ft-bridge-dot-r"></span>
                   </div>
 
                   <div class="ft-partner-col">
                     ${rightHasAnc ? `
                       <div class="ft-up-parents">
-                        ${rightAnc.father ? `<div class="ft-up-col">${renderAncestorSubtree(rightAnc.father, 1)}</div>` : ''}
-                        ${rightAnc.mother ? `<div class="ft-up-col">${renderAncestorSubtree(rightAnc.mother, 1)}</div>` : ''}
+                        ${rightAnc.father ? `<div class="ft-up-col">${renderAncestorSubtree(rightAnc.father, 1, maxUp)}</div>` : ''}
+                        ${rightAnc.mother ? `<div class="ft-up-col">${renderAncestorSubtree(rightAnc.mother, 1, maxUp)}</div>` : ''}
                       </div>
                     ` : ''}
                     ${rightCard}
@@ -2286,8 +2327,8 @@
               })() : `
                 ${hasAncestors ? `
                   <div class="ft-up-parents">
-                    ${tree.ancestors.father ? `<div class="ft-up-col">${renderAncestorSubtree(tree.ancestors.father, 1)}</div>` : ''}
-                    ${tree.ancestors.mother ? `<div class="ft-up-col">${renderAncestorSubtree(tree.ancestors.mother, 1)}</div>` : ''}
+                    ${tree.ancestors.father ? `<div class="ft-up-col">${renderAncestorSubtree(tree.ancestors.father, 1, state.treeDepthUp || 2)}</div>` : ''}
+                    ${tree.ancestors.mother ? `<div class="ft-up-col">${renderAncestorSubtree(tree.ancestors.mother, 1, state.treeDepthUp || 2)}</div>` : ''}
                   </div>
                 ` : ''}
                 <div class="ft-center-row">
@@ -2302,12 +2343,16 @@
                 </div>
               `}
 
-              ${hasDescendants ? `
-                <div class="ft-down-stem"></div>
-                <div class="ft-down-children">
-                  ${tree.descendants.map(ch => `<div class="ft-down-col">${renderDescendantSubtree(ch, 1)}</div>`).join('')}
-                </div>
-              ` : ''}
+              ${hasDescendants ? (() => {
+                const unionDashed = useDualTree && activeSpouse ? !!formatSpouseBadge(activeSpouse).dashed : false;
+                return `
+                <div id="ft-descendants-anchor" class="ft-descendants-anchor">
+                  <div id="ft-down-stem" class="ft-down-stem ${unionDashed ? 'is-dashed' : ''}"></div>
+                  <div class="ft-down-children">
+                    ${tree.descendants.map(ch => `<div class="ft-down-col">${renderDescendantSubtree(ch, 1, state.treeDepthDown || 2)}</div>`).join('')}
+                  </div>
+                </div>`;
+              })() : ''}
 
               ${(!hasAncestors && !spHasAncestors && !hasDescendants && !spouses.length) ? `
                 <p class="text-xs text-muted mt-4">Для цієї особи поки немає прив'язаних батьків або нащадків — скористайтеся пошуком, щоб знайти пов'язані записи.</p>
@@ -2325,13 +2370,81 @@
       const cv = document.getElementById('ft-canvas');
       if (!vp || !sz || !cv) return;
       const z = state.treeZoom || 1;
-      const natW = cv.offsetWidth || cv.scrollWidth || 300;
-      const natH = cv.offsetHeight || cv.scrollHeight || 200;
+      const da = document.getElementById('ft-descendants-anchor');
+      const stem = document.getElementById('ft-down-stem');
+      cv.style.paddingLeft = '';
+      cv.style.paddingRight = '';
+      if (da) da.style.transform = '';
+      if (stem) { stem.style.marginTop = ''; stem.style.height = ''; }
+      cv.style.transform = `scale(${z})`;
+
+      const ct = document.getElementById('ft-couple-trees');
+      const lc = document.getElementById('ft-left-card');
+      const rc = document.getElementById('ft-right-card');
+      const br = document.getElementById('ft-couple-bridge');
+      let focusXInCanvas = null;
+
+      if (ct && lc && rc && br) {
+        const cvR = cv.getBoundingClientRect();
+        const ctR = ct.getBoundingClientRect();
+        const lR = lc.getBoundingClientRect();
+        const rR = rc.getBoundingClientRect();
+        const x1 = (lR.right - ctR.left) / z;
+        const x2 = (rR.left - ctR.left) / z;
+        const yMid = ((lR.top + lR.height / 2) - ctR.top) / z;
+        if (x2 > x1) {
+          br.style.left = `${x1}px`;
+          br.style.top = `${yMid}px`;
+          br.style.width = `${x2 - x1}px`;
+          br.style.opacity = '1';
+        }
+        const bridgeMidClientX = (lR.right + rR.left) / 2;
+        focusXInCanvas = (bridgeMidClientX - cvR.left) / z;
+
+        if (da && stem) {
+          const pill = br.querySelector('.ft-spouse-pill') || br;
+          const pillR = pill.getBoundingClientRect();
+          const daR = da.getBoundingClientRect();
+          const daCenterClientX = daR.left + daR.width / 2;
+          const shiftX = (bridgeMidClientX - daCenterClientX) / z;
+
+          // Ensure shifted descendants do not clip past left/right edges of canvas
+          const newLeftInCv = (daR.left - cvR.left) / z + shiftX;
+          const newRightInCv = (daR.right - cvR.left) / z + shiftX;
+          const cvNatW = cv.offsetWidth || 300;
+          let padL = 0;
+          if (newLeftInCv < 0) {
+            padL = Math.ceil(-newLeftInCv + 16);
+            cv.style.paddingLeft = `${padL}px`;
+          }
+          if (newRightInCv > cvNatW) {
+            cv.style.paddingRight = `${Math.ceil(newRightInCv - cvNatW + 16)}px`;
+          }
+          if (padL > 0) focusXInCanvas += padL;
+
+          da.style.transform = `translateX(${shiftX.toFixed(1)}px)`;
+
+          // Connect vertical stem straight up to the bottom edge of the marriage pill
+          const gapAboveBottom = Math.max(0, (ctR.bottom - pillR.bottom) / z);
+          stem.style.marginTop = `-${gapAboveBottom.toFixed(1)}px`;
+          stem.style.height = `${(gapAboveBottom + 24).toFixed(1)}px`;
+        }
+      }
+
+      const natW = Math.max(cv.offsetWidth, cv.scrollWidth) || 300;
+      const natH = Math.max(cv.offsetHeight, cv.scrollHeight) || 200;
       sz.style.width = `${Math.ceil(natW * z)}px`;
       sz.style.height = `${Math.ceil(natH * z)}px`;
-      cv.style.transform = `scale(${z})`;
+
       if (centerAfter) {
-        if (vp.scrollWidth > vp.clientWidth) vp.scrollLeft = Math.round((vp.scrollWidth - vp.clientWidth) / 2);
+        if (vp.scrollWidth > vp.clientWidth) {
+          if (focusXInCanvas !== null) {
+            const targetScrollL = Math.round(focusXInCanvas * z - vp.clientWidth / 2);
+            vp.scrollLeft = Math.max(0, Math.min(vp.scrollWidth - vp.clientWidth, targetScrollL));
+          } else {
+            vp.scrollLeft = Math.round((vp.scrollWidth - vp.clientWidth) / 2);
+          }
+        }
       }
     }
 
@@ -2344,7 +2457,7 @@
       state.treeData = null;
       state.treeError = '';
       state.treeLoading = true;
-      state.treeZoom = 1;
+      if (!state.treeZoom) state.treeZoom = 1;
       state.treeSpouseIdx = 0;
       const mount = document.getElementById('family-tree-mount');
       if (mount) { mount.innerHTML = renderFamilyTreeBlock(); lucide.createIcons(); }
@@ -2359,11 +2472,7 @@
           document.getElementById('app-root').innerHTML = renderPersonPage();
           bindPersonEvents();
           lucide.createIcons();
-          // Автоматично центруємо дерево по горизонталі
-          const vp = document.getElementById('ft-viewport');
-          if (vp && vp.scrollWidth > vp.clientWidth) {
-            vp.scrollLeft = Math.round((vp.scrollWidth - vp.clientWidth) / 2);
-          }
+          syncTreeCanvasSize(true);
         }
       }
     }
@@ -14262,15 +14371,54 @@ ${_shareCtx.url}`;
           scope: 'person'
         });
       }));
-      // Масштабування дерева (до 180%), 2D-перетягування (вліво/вправо + вверх/вниз) та повний екран
-      const applyTreeZoom = z => {
-        state.treeZoom = Math.max(0.45, Math.min(1.8, Math.round(z * 100) / 100));
+      // Масштабування дерева (35%–200% із точною фіксацією точки під курсором / пальцями / центром екрана)
+      const applyTreeZoom = (z, anchorClientX = null, anchorClientY = null) => {
+        const vpEl = document.getElementById('ft-viewport');
+        const cvEl = document.getElementById('ft-canvas');
+        const oldZ = state.treeZoom || 1;
+        const newZ = Math.max(0.35, Math.min(2.0, Math.round(z * 100) / 100));
+        let anchorX = null, anchorY = null, canvasX = 0, canvasY = 0;
+        if (vpEl && cvEl) {
+          const vpR = vpEl.getBoundingClientRect();
+          const cvR = cvEl.getBoundingClientRect();
+          anchorX = anchorClientX !== null ? anchorClientX : (vpR.left + vpEl.clientWidth / 2);
+          anchorY = anchorClientY !== null ? anchorClientY : (vpR.top + vpEl.clientHeight / 2);
+          canvasX = (anchorX - cvR.left) / oldZ;
+          canvasY = (anchorY - cvR.top) / oldZ;
+        }
+        state.treeZoom = newZ;
+        const pct = Math.round(newZ * 100);
         const lb = document.getElementById('ft-zoom-label');
-        if (lb) lb.textContent = `${Math.round(state.treeZoom * 100)}%`;
+        if (lb) lb.textContent = `${pct}%`;
+        const rng = document.getElementById('ft-zoom-range');
+        if (rng) rng.value = String(pct);
         syncTreeCanvasSize(false);
+        if (vpEl && cvEl && anchorX !== null) {
+          const cvR2 = cvEl.getBoundingClientRect();
+          const driftX = (cvR2.left + canvasX * newZ) - anchorX;
+          const driftY = (cvR2.top + canvasY * newZ) - anchorY;
+          vpEl.scrollLeft = Math.max(0, vpEl.scrollLeft + driftX);
+          vpEl.scrollTop = Math.max(0, vpEl.scrollTop + driftY);
+        }
       };
       document.getElementById('ft-zoom-out')?.addEventListener('click', () => applyTreeZoom((state.treeZoom || 1) - 0.15));
       document.getElementById('ft-zoom-in')?.addEventListener('click', () => applyTreeZoom((state.treeZoom || 1) + 0.15));
+      document.getElementById('ft-zoom-range')?.addEventListener('input', (e) => {
+        const pct = parseInt(e.target.value, 10) || 100;
+        applyTreeZoom(pct / 100);
+      });
+      document.getElementById('ft-zoom-fit')?.addEventListener('click', () => {
+        const vpEl = document.getElementById('ft-viewport');
+        const cvEl = document.getElementById('ft-canvas');
+        if (!vpEl || !cvEl) return;
+        const natW = Math.max(cvEl.offsetWidth, cvEl.scrollWidth) || 600;
+        const natH = Math.max(cvEl.offsetHeight, cvEl.scrollHeight) || 400;
+        const availW = Math.max(240, vpEl.clientWidth - 40);
+        const availH = Math.max(220, vpEl.clientHeight - 48);
+        const fitZ = Math.max(0.35, Math.min(1.15, Math.min(availW / natW, availH / natH)));
+        applyTreeZoom(fitZ);
+        syncTreeCanvasSize(true);
+      });
       
       
       document.querySelectorAll('.ft-tree-nav-card').forEach(card => card.addEventListener('click', (e) => {
@@ -14284,6 +14432,22 @@ ${_shareCtx.url}`;
           navigate('person', { type: 'marriage', id: mid, role: card.dataset.role || 'bride', tab: 'family', treeDir: dir, keepFullscreen: state.treeFullscreen });
         }
       }));
+
+      
+      document.getElementById('ft-depth-up')?.addEventListener('input', (e) => {
+        const v = Math.min(3, Math.max(1, parseInt(e.target.value, 10) || 2));
+        state.treeDepthUp = v;
+        try { localStorage.setItem('kv_tree_depth_up', String(v)); } catch (_) {}
+        const m = document.getElementById('family-tree-mount');
+        if (m) { m.innerHTML = renderFamilyTreeBlock(); bindPersonEvents(); lucide.createIcons(); syncTreeCanvasSize(true); }
+      });
+      document.getElementById('ft-depth-down')?.addEventListener('input', (e) => {
+        const v = Math.min(3, Math.max(1, parseInt(e.target.value, 10) || 2));
+        state.treeDepthDown = v;
+        try { localStorage.setItem('kv_tree_depth_down', String(v)); } catch (_) {}
+        const m = document.getElementById('family-tree-mount');
+        if (m) { m.innerHTML = renderFamilyTreeBlock(); bindPersonEvents(); lucide.createIcons(); syncTreeCanvasSize(true); }
+      });
 
       document.getElementById('ft-dual-toggle-btn')?.addEventListener('click', () => {
         state.treeShowDual = state.treeShowDual === false ? true : false;
@@ -14312,21 +14476,99 @@ ${_shareCtx.url}`;
       requestAnimationFrame(() => syncTreeCanvasSize(true));
       const vp = document.getElementById('ft-viewport');
       if (vp) {
-        let isDown = false, startX = 0, startY = 0, scrollL = 0, scrollT = 0;
+        let isDown = false, didDrag = false, startX = 0, startY = 0, scrollL = 0, scrollT = 0;
+        const onWinMove = (e) => {
+          if (!isDown) return;
+          const dx = e.clientX - startX;
+          const dy = e.clientY - startY;
+          if (!didDrag && Math.hypot(dx, dy) > 4) {
+            didDrag = true;
+            vp.classList.add('is-dragging');
+          }
+          if (didDrag) {
+            e.preventDefault();
+            vp.scrollLeft = scrollL - dx;
+            vp.scrollTop = scrollT - dy;
+          }
+        };
+        const onWinUp = () => {
+          if (!isDown) return;
+          isDown = false;
+          window.removeEventListener('mousemove', onWinMove);
+          window.removeEventListener('mouseup', onWinUp);
+          vp.classList.remove('is-dragging');
+          if (didDrag) {
+            vp.dataset.justDragged = '1';
+            setTimeout(() => { delete vp.dataset.justDragged; }, 80);
+          }
+        };
         vp.addEventListener('mousedown', e => {
-          if (e.target.closest('button') || e.target.closest('a')) return;
+          if (e.button !== 0) return;
+          if (e.target.closest('button, a, input, select, label')) return;
           isDown = true;
+          didDrag = false;
           startX = e.clientX; startY = e.clientY;
           scrollL = vp.scrollLeft; scrollT = vp.scrollTop;
+          window.addEventListener('mousemove', onWinMove);
+          window.addEventListener('mouseup', onWinUp);
         });
-        vp.addEventListener('mouseleave', () => { isDown = false; });
-        vp.addEventListener('mouseup', () => { isDown = false; });
-        vp.addEventListener('mousemove', e => {
-          if (!isDown) return;
+        vp.addEventListener('click', e => {
+          if (vp.dataset.justDragged === '1') {
+            e.preventDefault();
+            e.stopPropagation();
+            delete vp.dataset.justDragged;
+          }
+        }, true);
+        vp.addEventListener('wheel', e => {
+          if (!e.ctrlKey && !e.metaKey) return;
           e.preventDefault();
-          vp.scrollLeft = scrollL - (e.clientX - startX);
-          vp.scrollTop = scrollT - (e.clientY - startY);
-        });
+          const step = e.deltaY < 0 ? 0.1 : -0.1;
+          applyTreeZoom((state.treeZoom || 1) + step, e.clientX, e.clientY);
+        }, { passive: false });
+        // Pinch-to-zoom двома пальцями на телефонах і планшетах (точна фіксація точки між пальцями)
+        let pinchActive = false, pinchStartDist = 0, pinchStartZoom = 1, pinchCanvasX = 0, pinchCanvasY = 0;
+        const getTouchDist = (t1, t2) => Math.hypot(t1.clientX - t2.clientX, t1.clientY - t2.clientY);
+        vp.addEventListener('touchstart', e => {
+          if (e.touches.length === 2) {
+            const cvEl = document.getElementById('ft-canvas');
+            if (!cvEl) return;
+            pinchActive = true;
+            const [t1, t2] = e.touches;
+            pinchStartDist = Math.max(10, getTouchDist(t1, t2));
+            pinchStartZoom = state.treeZoom || 1;
+            const cvR = cvEl.getBoundingClientRect();
+            const midX = (t1.clientX + t2.clientX) / 2;
+            const midY = (t1.clientY + t2.clientY) / 2;
+            pinchCanvasX = (midX - cvR.left) / pinchStartZoom;
+            pinchCanvasY = (midY - cvR.top) / pinchStartZoom;
+          }
+        }, { passive: true });
+        vp.addEventListener('touchmove', e => {
+          if (!pinchActive || e.touches.length !== 2) return;
+          e.preventDefault();
+          const cvEl = document.getElementById('ft-canvas');
+          if (!cvEl) return;
+          const [t1, t2] = e.touches;
+          const dist = Math.max(10, getTouchDist(t1, t2));
+          const nextZ = Math.max(0.35, Math.min(2.0, Math.round((pinchStartZoom * (dist / pinchStartDist)) * 100) / 100));
+          state.treeZoom = nextZ;
+          const pct = Math.round(nextZ * 100);
+          const lb = document.getElementById('ft-zoom-label');
+          if (lb) lb.textContent = `${pct}%`;
+          const rng = document.getElementById('ft-zoom-range');
+          if (rng) rng.value = String(pct);
+          syncTreeCanvasSize(false);
+          const cvR2 = cvEl.getBoundingClientRect();
+          const curMidX = (t1.clientX + t2.clientX) / 2;
+          const curMidY = (t1.clientY + t2.clientY) / 2;
+          vp.scrollLeft = Math.max(0, vp.scrollLeft + ((cvR2.left + pinchCanvasX * nextZ) - curMidX));
+          vp.scrollTop = Math.max(0, vp.scrollTop + ((cvR2.top + pinchCanvasY * nextZ) - curMidY));
+        }, { passive: false });
+        const endPinch = (e) => {
+          if (e.touches.length < 2) pinchActive = false;
+        };
+        vp.addEventListener('touchend', endPinch, { passive: true });
+        vp.addEventListener('touchcancel', endPinch, { passive: true });
       }
       document.getElementById('copy-person-cite')?.addEventListener('click', () => {
         const ctx = buildPersonShareCtx();
