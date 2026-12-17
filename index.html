@@ -4295,8 +4295,8 @@
           <form id="mem-submit-form" class="space-y-3.5 text-sm">
             ${personName || surname ? `
               <div class="rounded-xl bg-parchment/70 border border-borderwarm px-3 py-2 text-xs text-muted">
-                ${personName ? `<span>${esc(tUi('Особа'))}: <strong class="text-ink">${esc(personName)}</strong></span>` : ''}
-                ${surname ? `<span class="${personName ? 'ml-3' : ''}">${esc(tUi('Рід / прізвище'))}: <strong class="text-ink">${esc(surname)}</strong></span>` : ''}
+                ${personName ? `<span>${esc(tUi('Особа'))}: <strong class="text-ink">${esc((state.lang || 'ua') !== 'ua' && typeof translitCyr === 'function' ? translitCyr(personName, state.lang) : personName)}</strong></span>` : ''}
+                ${surname ? `<span class="${personName ? 'ml-3' : ''}">${esc(tUi('Рід / прізвище'))}: <strong class="text-ink">${esc((state.lang || 'ua') !== 'ua' && typeof translitCyr === 'function' ? translitCyr(surname, state.lang, 'surname') : surname)}</strong></span>` : ''}
               </div>
             ` : ''}
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -4316,7 +4316,7 @@
               </div>
               <div>
                 <label class="block text-xs font-semibold text-ink mb-1">${esc(tUi('Присілок'))}</label>
-                <input id="mem-village" type="text" maxlength="80" value="${esc(village)}" class="w-full px-3 py-2 rounded-xl border border-borderwarm bg-white text-sm focus:outline-none focus:border-burgundy">
+                <input id="mem-village" type="text" maxlength="80" value="${esc((state.lang || 'ua') !== 'ua' && typeof translitCyr === 'function' && village ? translitCyr(village, state.lang, 'village') : village)}" class="w-full px-3 py-2 rounded-xl border border-borderwarm bg-white text-sm focus:outline-none focus:border-burgundy">
               </div>
               <div>
                 <label class="block text-xs font-semibold text-ink mb-1">${esc(tUi('№ будинку'))}</label>
@@ -4329,7 +4329,11 @@
             </div>
             <div>
               <label class="block text-xs font-semibold text-ink mb-1">${esc(tUi('Старе фото (необов’язково, авто-стиснення)'))}</label>
-              <input id="mem-photo-file" type="file" accept="image/*" class="block w-full text-xs text-muted file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border file:border-borderwarm file:text-xs file:font-semibold file:bg-parchment file:text-ink hover:file:border-burgundy">
+              <div class="flex flex-wrap items-center gap-2.5">
+                <label for="mem-photo-file" class="cursor-pointer inline-flex items-center gap-1.5 py-1.5 px-3 rounded-lg border border-borderwarm text-xs font-semibold bg-parchment text-ink hover:border-burgundy transition-colors">${esc(tUi('Обрати файл'))}</label>
+                <span id="mem-photo-filename" class="text-xs text-muted truncate max-w-[260px]">${esc(tUi('Файл не обрано'))}</span>
+                <input id="mem-photo-file" type="file" accept="image/*" class="sr-only">
+              </div>
               <div id="mem-photo-preview-wrap" class="hidden mt-2 flex items-center gap-3 p-2 rounded-xl bg-parchment/60 border border-borderwarm">
                 <img id="mem-photo-preview" src="" alt="" class="w-16 h-16 rounded-lg object-cover border border-borderwarm">
                 <div class="text-xs text-muted">
@@ -4453,7 +4457,7 @@
               </h2>
               <p class="text-xs text-muted mt-0.5">${esc(tUi('Сімейні світлини, листи та усні історії, передані нащадками'))}</p>
             </div>
-            <button type="button" data-mem-ctx='${esc(ctxJsonAttr)}' class="open-memory-submit-btn inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy/90 transition-colors">
+            <button type="button" data-mem-ctx="${esc(ctxJsonAttr)}" class="open-memory-submit-btn inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy/90 transition-colors">
               <i data-lucide="plus" class="w-3.5 h-3.5"></i>${esc(tUi('Додати сімейне фото або спогад'))}
             </button>
           </div>
@@ -13408,6 +13412,12 @@ ${_shareCtx.url}`;
         'Родинні фото та спогади нащадків': 'Descendant Photos & Family Memories',
         'Сімейні світлини, листи та усні історії, передані нащадками': 'Family photos, letters, and oral histories shared by descendants',
         'Додати сімейне фото або спогад': 'Add family photo or memory',
+        "Напр.: Олена Коваль (правнучка)": "E.g., Olena Koval (great-granddaughter)",
+        "Напр.: бл. 1932": "E.g., ca. 1932",
+        "Розкажіть про родину, долю предків, переїзд або людей на фото...": "Tell us about the family, ancestors' fate, migration, or people in the photo...",
+        "Обрати файл": "Choose file",
+        "Файл не обрано": "No file selected",
+        "Прибрати фото": "Remove photo",
         'Завантаження спогадів...': 'Loading memories...', 'Збільшити': 'Enlarge', 'Надіслав(ла)': 'Submitted by',
         'Поки що немає схвалених спогадів. Якщо це ваша родина — поділіться старим фото або родинною історією (публікація після перевірки адміністратором).': 'No approved memories yet. If this is your family, share an old photo or family story (published after admin review).',
         'Рід / прізвище': 'Family / surname', 'Ваше ім’я або підпис': 'Your name or signature',
@@ -14072,6 +14082,12 @@ ${_shareCtx.url}`;
         'Родинні фото та спогади нащадків': 'Zdjęcia i wspomnienia potomków',
         'Сімейні світлини, листи та усні історії, передані нащадками': 'Zdjęcia rodzinne, listy i wspomnienia przekazane przez potomków',
         'Додати сімейне фото або спогад': 'Dodaj zdjęcie lub wspomnienie',
+        "Напр.: Олена Коваль (правнучка)": "Np. Olena Kowal (prawnuczka)",
+        "Напр.: бл. 1932": "Np. ok. 1932",
+        "Розкажіть про родину, долю предків, переїзд або людей на фото...": "Opowiedz o rodzinie, losach przodków, przeprowadzce lub osobach na zdjęciu...",
+        "Обрати файл": "Wybierz plik",
+        "Файл не обрано": "Nie wybrano pliku",
+        "Прибрати фото": "Usuń zdjęcie",
         'Завантаження спогадів...': 'Ładowanie wspomnień...', 'Збільшити': 'Powiększ', 'Надіслав(ла)': 'Przesłał(a)',
         'Поки що немає схвалених спогадів. Якщо це ваша родина — поділіться старим фото або родинною історією (публікація після перевірки адміністратором).': 'Brak jeszcze zatwierdzonych wspomnień. Jeśli to Twoja rodzina, podziel się starym zdjęciem lub historią (publikacja po weryfikacji administratora).',
         'Рід / прізвище': 'Ród / nazwisko', 'Ваше ім’я або підпис': 'Twoje imię lub podpis',
