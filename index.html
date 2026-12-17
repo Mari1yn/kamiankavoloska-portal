@@ -2093,9 +2093,12 @@
 
     function renderEdgeBadge(prov, posClass, edgeMeta) {
       if (!prov || !prov.code) return '';
+      const lang = state.lang || 'ua';
       const lvl = prov.level || 'auto';
       const cls = `ft-ep-${lvl}`;
-      const title = `${prov.label || ''}: ${prov.detail || ''}`.trim();
+      const lblTr = (typeof translateEdgeText === 'function') ? translateEdgeText(prov.label || '', lang) : (prov.label || '');
+      const detTr = (typeof translateEdgeText === 'function') ? translateEdgeText(prov.detail || '', lang) : (prov.detail || '');
+      const title = `${lblTr}: ${detTr}`.trim();
       const editAttrs = (edgeMeta && edgeMeta.childId && edgeMeta.relType)
         ? `data-edit-rel-type="${esc(edgeMeta.relType)}" data-edit-child-id="${esc(edgeMeta.childId)}" data-edit-current-id="${esc(edgeMeta.currentId || '')}" data-edit-label="${esc(edgeMeta.label || '')}" data-edit-role="${esc(edgeMeta.role || '')}" data-edit-query="${esc(edgeMeta.query || '')}"`
         : '';
@@ -2419,7 +2422,7 @@
       div.addEventListener('click', e => { if (e.target === div) closeTreeDynamicModal('ft-how-modal'); });
       document.getElementById('ft-how-close')?.addEventListener('click', () => closeTreeDynamicModal('ft-how-modal'));
       document.getElementById('ft-how-ok')?.addEventListener('click', () => closeTreeDynamicModal('ft-how-modal'));
-      if ((state.lang || 'ua') !== 'ua' && typeof translateDomTree === 'function') translateDomTree(div, state.lang);
+      if ((state.lang || 'ua') !== 'ua' && typeof applyStaticI18n === 'function') applyStaticI18n(div);
     }
 
     function openTreeEditModal(ctx) {
@@ -2442,9 +2445,18 @@
           </div>
           <div class="p-5 space-y-3.5 text-sm">
             <div class="rounded-xl border border-borderwarm bg-parchment/60 px-3.5 py-2.5 text-xs">
-              <div class="text-muted">${esc(ctx.role || 'Елемент дерева')}</div>
-              <div class="font-bold text-ink text-sm mt-0.5">${esc(ctx.label || 'Без прив’язки')}${ctx.currentId ? ` <span class="font-mono text-sage text-xs">#${esc(ctx.currentId)}</span>` : ''}</div>
+              <div class="text-muted">${esc(tUi(ctx.role || 'Елемент дерева'))}</div>
+              <div class="font-bold text-ink text-sm mt-0.5">${esc((state.lang || 'ua') !== 'ua' && typeof translitCyr === 'function' ? translitCyr(ctx.label || '', state.lang) : (ctx.label || tUi('Без прив’язки')))}${ctx.currentId ? ` <span class="font-mono text-sage text-xs">#${esc(ctx.currentId)}</span>` : ''}</div>
             </div>
+            ${ctx.epDetail ? `
+              <div class="rounded-xl border border-borderwarm bg-white px-3.5 py-2.5 text-xs flex items-start gap-2.5">
+                <span class="ft-ep-${esc(ctx.epLevel || 'auto')} inline-flex items-center justify-center w-5 h-5 rounded-full text-[10px] font-bold shrink-0 mt-0.5">${esc(ctx.epCode || 'i')}</span>
+                <div class="min-w-0 space-y-0.5">
+                  <div class="font-bold text-ink">${esc(translateEdgeText(ctx.epLabel || 'Джерело зв’язку', state.lang || 'ua'))}</div>
+                  <div class="text-muted leading-relaxed">${esc(translateEdgeText(ctx.epDetail, state.lang || 'ua'))}</div>
+                </div>
+              </div>
+            ` : ''}
 
             <div class="grid grid-cols-3 gap-2">
               <button type="button" data-ft-tab="confirm" class="ft-edit-tab px-2.5 py-2 rounded-xl border text-xs font-semibold text-center ${activeTab === 'confirm' ? 'border-burgundy bg-[#FDF3F3] text-burgundy' : 'border-borderwarm bg-parchment/40 text-ink'} ${!hasBothIds ? 'opacity-50' : ''}" ${!hasBothIds ? 'disabled title="Спочатку оберіть картку в базі"' : ''}>
@@ -2518,7 +2530,7 @@
         </div>
       `;
       document.body.appendChild(div);
-      if ((state.lang || 'ua') !== 'ua' && typeof translateDomTree === 'function') translateDomTree(div, state.lang);
+      if ((state.lang || 'ua') !== 'ua' && typeof applyStaticI18n === 'function') applyStaticI18n(div);
 
       const showMsg = (txt, isErr = false) => {
         const m = document.getElementById('ft-edit-msg');
@@ -2540,17 +2552,25 @@
             box.innerHTML = '<div class="py-2 text-muted">Нічого не знайдено. Спробуйте лише прізвище або #ID.</div>';
             return;
           }
+          const _cL = state.lang || 'ua';
+          const _tF = _cL === 'pl' ? 'o' : (_cL === 'en' ? 'f' : 'б');
+          const _tM = _cL === 'pl' ? 'm' : (_cL === 'en' ? 'm' : 'м');
+          const _tH = _cL === 'pl' ? 'dom nr ' : (_cL === 'en' ? 'house #' : 'буд. №');
+          const _tr = (v, kind) => (_cL !== 'ua' && typeof translitCyr === 'function' && v) ? translitCyr(v, _cL, kind) : (v || '');
           box.innerHTML = items.map(c => {
             const isSel = selectedCand && String(selectedCand.id) === String(c.id);
-            const parents = [c.father_name ? `б: ${c.father_name}` : '', (c.mother_name || c.mother_maiden) ? `м: ${[c.mother_name, c.mother_maiden].filter(Boolean).join(' ')}` : ''].filter(Boolean).join(', ');
-            const meta = [c.birth_date || c.year || '?', c.village || '', c.house ? `буд. №${c.house}` : '', parents].filter(Boolean).join(' · ');
+            const fName = _tr(c.father_name, 'name');
+            const mName = [_tr(c.mother_name, 'name'), _tr(c.mother_maiden, 'surname')].filter(Boolean).join(' ');
+            const parents = [fName ? `${_tF}: ${fName}` : '', mName ? `${_tM}: ${mName}` : ''].filter(Boolean).join(', ');
+            const meta = [c.birth_date || c.year || '?', _tr(c.village, 'village'), c.house ? `${_tH}${c.house}` : '', parents].filter(Boolean).join(' · ');
+            const dispName = [_tr(c.name, 'name'), _tr(c.surname, 'surname')].filter(Boolean).join(' ');
             return `
               <div class="ft-cand-item ${isSel ? 'is-selected' : ''}" data-cand-id="${esc(c.id)}" data-cand-label="${esc((c.name || '') + ' ' + (c.surname || ''))}">
                 <div class="min-w-0">
-                  <div class="font-bold text-ink truncate">${esc(c.name || '')} ${esc(c.surname || '')} <span class="font-mono text-sage text-[11px]">#${esc(c.id)}</span></div>
+                  <div class="font-bold text-ink truncate">${esc(dispName)} <span class="font-mono text-sage text-[11px]">#${esc(c.id)}</span></div>
                   <div class="text-[11px] text-muted truncate">${esc(meta)}</div>
                 </div>
-                <span class="text-[11px] font-semibold shrink-0 ${isSel ? 'text-sage' : 'text-muted'}">${isSel ? 'Обрано ✓' : 'Обрати'}</span>
+                <span class="text-[11px] font-semibold shrink-0 ${isSel ? 'text-sage' : 'text-muted'}">${isSel ? esc(tUi('Обрано ✓')) : esc(tUi('Обрати'))}</span>
               </div>
             `;
           }).join('');
@@ -2897,7 +2917,7 @@
 
                   <div id="ft-couple-bridge" class="ft-couple-bridge ${spBadge.dashed ? 'is-dashed' : ''} ${bridgeVerCls}">
                     <span class="ft-bridge-dot ft-bridge-dot-l"></span>
-                    <button type="button" class="ft-spouse-pill ft-spouse-pill-editable ft-edge-prov-trigger inline-flex items-center gap-1 ${spBadge.ochre ? 'ft-spouse-pill-ochre' : ''}" ${bridgeEditAttrs} ${spEpAttrs} title="${esc(spEp ? `${spEp.label}: ${spEp.detail}` : 'Натисніть, щоб підтвердити або уточнити шлюб')}">
+                    <button type="button" class="ft-spouse-pill ft-spouse-pill-editable ft-edge-prov-trigger inline-flex items-center gap-1 ${spBadge.ochre ? 'ft-spouse-pill-ochre' : ''}" ${bridgeEditAttrs} ${spEpAttrs} title="${esc(spEp ? `${translateEdgeText(spEp.label, state.lang || 'ua')}: ${translateEdgeText(spEp.detail, state.lang || 'ua')}` : tUi('Натисніть, щоб підтвердити або уточнити шлюб'))}">
                       <i data-lucide="${spBadge.icon}" class="w-3 h-3"></i>
                       ${esc(spBadge.text)}
                     </button>
@@ -13784,6 +13804,30 @@ ${_shareCtx.url}`;
         "Особа або батьки": "Person or parents",
         "Повний текст (FTS5)": "Full text (FTS5)",
         "Уточнити дерево": "Refine tree",
+        "— зв’язки формуються за високим порогом збігу (імена, прізвища, вік, батьки та село), але не є 100% гарантованою істиною через можливих тезок. Завжди звіряйтеся зі сканами метрик.": "— links are matched using strict thresholds (names, surnames, age, parents, and village), but are not 100% guaranteed truth due to possible namesakes. Always verify against original scans.",
+        "Родинне дерево": "Family tree",
+        "Предки ↑:": "Ancestors ↑:",
+        "Нащадки ↓:": "Descendants ↓:",
+        "Поточна картка («Ви тут»)": "Current card (You are here)",
+        "Подружжя / партнер": "Spouse / partner",
+        "Є картка в базі": "Linked record in DB",
+        "Без прив’язки — «Знайти»": "Unlinked — “Find”",
+        "Ви тут": "You are here",
+        "ВИ ТУТ": "YOU ARE HERE",
+        "Чоловік · поточна картка": "Husband · current card",
+        "Дружина · поточна картка": "Wife · current card",
+        "Поточна картка": "Current card",
+        "Дерево ↓": "Tree ↓",
+        "Дерево ↑": "Tree ↑",
+        "Дерево →": "Tree →",
+        "Вмістити": "Fit",
+        "Онук / Онука": "Grandchild",
+        "ОНУК / ОНУКА": "GRANDCHILD",
+        "Правнук / Правнучка": "Great-grandchild",
+        "Без прив’язки": "Unlinked",
+        "Натисніть, щоб підтвердити або уточнити шлюб": "Click to confirm or refine marriage",
+        "Наприклад: збігається номер будинку №230 та ім’я діда в метриці": "E.g., matches house #230 and grandfather's name in the register",
+        "Шлюб / партнерство": "Marriage / partnership",
         "Уточнити зв’язок": "Refine link",
         "Уточнити зв’язок у дереві": "Refine tree connection",
         "Як будується дерево?": "How is this tree built?",
@@ -14420,6 +14464,30 @@ ${_shareCtx.url}`;
         "Особа або батьки": "Osoba lub rodzice",
         "Повний текст (FTS5)": "Pełny tekst (FTS5)",
         "Уточнити дерево": "Popraw drzewo",
+        "— зв’язки формуються за високим порогом збігу (імена, прізвища, вік, батьки та село), але не є 100% гарантованою істиною через можливих тезок. Завжди звіряйтеся зі сканами метрик.": "— powiązania są łączone przy wysokim progu zgodności (imiona, nazwiska, wiek, rodzice i wieś), ale nie stanowią w 100% pewnej prawdy z powodu możliwych imienników. Zawsze sprawdzaj skany metryk.",
+        "Родинне дерево": "Drzewo genealogiczne",
+        "Предки ↑:": "Przodkowie ↑:",
+        "Нащадки ↓:": "Potomkowie ↓:",
+        "Поточна картка («Ви тут»)": "Bieżąca karta („Tu jesteś”)",
+        "Подружжя / партнер": "Małżonek / partner",
+        "Є картка в базі": "Powiązany wpis w bazie",
+        "Без прив’язки — «Знайти»": "Bez powiązania — „Szukaj”",
+        "Ви тут": "Tu jesteś",
+        "ВИ ТУТ": "TU JESTEŚ",
+        "Чоловік · поточна картка": "Mąż · bieżąca karta",
+        "Дружина · поточна картка": "Żona · bieżąca karta",
+        "Поточна картка": "Bieżąca karta",
+        "Дерево ↓": "Drzewo ↓",
+        "Дерево ↑": "Drzewo ↑",
+        "Дерево →": "Drzewo →",
+        "Вмістити": "Dopasuj",
+        "Онук / Онука": "Wnuk / Wnuczka",
+        "ОНУК / ОНУКА": "WNUK / WNUCZKA",
+        "Правнук / Правнучка": "Prawnuk / Prawnuczka",
+        "Без прив’язки": "Bez powiązania",
+        "Натисніть, щоб підтвердити або уточнити шлюб": "Kliknij, aby potwierdzić lub poprawić ślub",
+        "Наприклад: збігається номер будинку №230 та ім’я діда в метриці": "Np. zgadza się numer domu nr 230 i imię dziadka w metryce",
+        "Шлюб / партнерство": "Małżeństwo / związek",
         "Уточнити зв’язок": "Popraw powiązanie",
         "Уточнити зв’язок у дереві": "Popraw powiązanie w drzewie",
         "Як будується дерево?": "Jak powstaje drzewo?",
@@ -15214,7 +15282,11 @@ ${_shareCtx.url}`;
             label: el.dataset.editLabel || '',
             role: el.dataset.editRole || '',
             query: el.dataset.editQuery || '',
-            eventYear: el.dataset.editYear || ''
+            eventYear: el.dataset.editYear || '',
+            epLevel: el.dataset.epLevel || 'auto',
+            epCode: el.dataset.epCode || 'i',
+            epLabel: el.dataset.epLabel || '',
+            epDetail: el.dataset.epDetail || ''
           };
           eb?.classList.remove('hidden');
         } else {
@@ -15230,7 +15302,7 @@ ${_shareCtx.url}`;
           e.stopPropagation();
           e.preventDefault();
           updateEdgeInspector(el);
-          if (isTouchDevice()) {
+          if (isTouchDevice() || !activeEdgeCtx) {
             openEdgeInfoModal({
               level: el.dataset.epLevel || 'auto',
               code: el.dataset.epCode || 'i',
@@ -15238,7 +15310,7 @@ ${_shareCtx.url}`;
               subject: el.dataset.epSubject || '',
               detail: el.dataset.epDetail || ''
             }, activeEdgeCtx);
-          } else if (activeEdgeCtx && typeof openTreeEditModal === 'function') {
+          } else if (typeof openTreeEditModal === 'function') {
             openTreeEditModal(activeEdgeCtx);
           }
         });
