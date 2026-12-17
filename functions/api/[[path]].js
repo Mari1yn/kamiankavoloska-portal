@@ -9972,10 +9972,147 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         }
       } catch (_) {}
 
+      // Збагачуємо всі вузли дерева канонічними personId із person_sources (v25.7)
+      let rootPersonId = canonicalPerson ? String(canonicalPerson.id) : null;
+      try {
+        await ensurePersonsSchema(db);
+        const psBuckets = { birth: new Set(), marriage: new Set(), death: new Set(), grave: new Set() };
+        const addPs = (t, id) => {
+          const s = String(id || '').trim();
+          if (s && psBuckets[t]) psBuckets[t].add(s);
+        };
+        if (!rootPersonId) {
+          if (birth?.id) addPs('birth', birth.id);
+          if (primaryMarriage?.id) addPs('marriage', primaryMarriage.id);
+          if (death0?.id) addPs('death', death0.id);
+          if (grave0?.id) addPs('grave', grave0.id);
+          if (grave0?.row_id) addPs('grave', grave0.row_id);
+        }
+        const collectAncPs = (node) => {
+          if (!node) return;
+          if (node.birthId) addPs('birth', node.birthId);
+          if (node.marriageId) addPs('marriage', node.marriageId);
+          collectAncPs(node.father);
+          collectAncPs(node.mother);
+        };
+        const collectDescPs = (list) => {
+          for (const d of (list || [])) {
+            const dt = d.entryType || 'birth';
+            if (d.id && dt !== 'person') addPs(dt, d.id);
+            if (d.spouseObj?.birthId) addPs('birth', d.spouseObj.birthId);
+            if (d.spouseObj?.marriageId) addPs('marriage', d.spouseObj.marriageId);
+            if (d.spouse && typeof d.spouse === 'object') {
+              if (d.spouse.birthId) addPs('birth', d.spouse.birthId);
+              if (d.spouse.marriageId) addPs('marriage', d.spouse.marriageId);
+            }
+            if (d.children?.length) collectDescPs(d.children);
+          }
+        };
+        collectAncPs(ancestors.father);
+        collectAncPs(ancestors.mother);
+        for (const sp of spouses) {
+          if (sp.birthId) addPs('birth', sp.birthId);
+          if (sp.marriageId) addPs('marriage', sp.marriageId);
+          collectAncPs(sp.ancestors?.father);
+          collectAncPs(sp.ancestors?.mother);
+        }
+        collectDescPs(cleanDesc);
+
+        const psQueries = [];
+        for (const [t, set] of Object.entries(psBuckets)) {
+          const arr = Array.from(set);
+          for (let i = 0; i < arr.length; i += 80) {
+            const chunk = arr.slice(i, i + 80);
+            const ph = chunk.map(() => '?').join(',');
+            psQueries.push(
+              db.prepare(
+                `SELECT ps.entry_type, ps.entry_id, ps.entry_role, COALESCE(p.merged_into_person_id, ps.person_id) AS person_id
+                 FROM person_sources ps
+                 LEFT JOIN persons p ON p.id = ps.person_id
+                 WHERE ps.entry_type = ? AND ps.entry_id IN (${ph}) AND ps.status = 'approved'`
+              ).bind(t, ...chunk).all().then(r => r.results || [])
+            );
+          }
+        }
+        const psRows = psQueries.length ? (await Promise.all(psQueries)).flat() : [];
+        const psByKey = new Map();
+        const psByRoleKey = new Map();
+        for (const r of psRows) {
+          const et = String(r.entry_type || '');
+          const eid = String(r.entry_id || '');
+          const er = String(r.entry_role || '').toLowerCase();
+          const pid = r.person_id ? String(r.person_id) : '';
+          if (!et || !eid || !pid) continue;
+          if (er && !psByRoleKey.has(`${et}:${eid}:${er}`)) psByRoleKey.set(`${et}:${eid}:${er}`, pid);
+          if (!psByKey.has(`${et}:${eid}`)) psByKey.set(`${et}:${eid}`, pid);
+        }
+        const lookupPid = (et, eid, er = '') => {
+          const s = String(eid || '').trim();
+          if (!s) return null;
+          if (et === 'person') return s;
+          if (et === 'marriage') {
+            const r = String(er || '').toLowerCase();
+            return r ? (psByRoleKey.get(`marriage:${s}:${r}`) || null) : null;
+          }
+          return psByKey.get(`${et}:${s}`) || null;
+        };
+
+        if (!rootPersonId) {
+          rootPersonId =
+            (birth?.id ? lookupPid('birth', birth.id) : null) ||
+            (primaryMarriage?.id ? lookupPid('marriage', primaryMarriage.id, role) : null) ||
+            (death0?.id ? lookupPid('death', death0.id) : null) ||
+            (grave0?.row_id ? lookupPid('grave', grave0.row_id) : null) ||
+            (grave0?.id ? lookupPid('grave', grave0.id) : null) ||
+            null;
+        }
+        const applyAncPid = (node) => {
+          if (!node) return;
+          node.personId =
+            (node.birthId ? lookupPid('birth', node.birthId) : null) ||
+            (node.marriageId ? lookupPid('marriage', node.marriageId, node.marriageRole || 'bride') : null) ||
+            null;
+          applyAncPid(node.father);
+          applyAncPid(node.mother);
+        };
+        const applyDescPid = (list) => {
+          for (const d of (list || [])) {
+            const dt = d.entryType || 'birth';
+            d.personId = lookupPid(dt, d.id, d.entryRole || '');
+            if (d.spouseObj) {
+              d.spouseObj.personId =
+                (d.spouseObj.birthId ? lookupPid('birth', d.spouseObj.birthId) : null) ||
+                (d.spouseObj.marriageId ? lookupPid('marriage', d.spouseObj.marriageId, d.spouseObj.role || 'bride') : null) ||
+                null;
+            }
+            if (d.spouse && typeof d.spouse === 'object') {
+              d.spouse.personId =
+                (d.spouse.birthId ? lookupPid('birth', d.spouse.birthId) : null) ||
+                (d.spouse.marriageId ? lookupPid('marriage', d.spouse.marriageId, d.spouse.role || 'bride') : null) ||
+                null;
+            }
+            if (d.children?.length) applyDescPid(d.children);
+          }
+        };
+        applyAncPid(ancestors.father);
+        applyAncPid(ancestors.mother);
+        for (const sp of spouses) {
+          sp.personId =
+            (sp.birthId ? lookupPid('birth', sp.birthId) : null) ||
+            (sp.marriageId ? lookupPid('marriage', sp.marriageId, sp.role || 'bride') : null) ||
+            null;
+          applyAncPid(sp.ancestors?.father);
+          applyAncPid(sp.ancestors?.mother);
+        }
+        applyDescPid(cleanDesc);
+      } catch (_) {}
+
       return jsonResp({
         root: {
           id: birth ? String(birth.id) : entryId,
           type: birth ? 'birth' : entryType,
+          birthId: birth ? String(birth.id) : null,
+          personId: rootPersonId,
           name: rootName,
           surname: rootSurname,
           birthDate: birth?.birth_date || (birth?.year ? String(birth.year) : '') || grave0?.birth_date || '',
