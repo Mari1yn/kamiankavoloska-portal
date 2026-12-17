@@ -7797,11 +7797,24 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         const cmIds = splitIds(ch.marriage_ids);
         const cm = cmIds.map(id => childMarriagesById.get(id)).find(Boolean) || null;
         let spouseLabel = '';
+        let spouseObj = null;
+        let isFemale = false;
         if (cm) {
           const isGr = String(cm.groom_birth_id) === String(ch.id) || (namesMatch(cm.groom_name, ch.name) && surnamesMatch(cm.groom_surname, ch.surname));
-          spouseLabel = isGr
-            ? `${cm.bride_name} ${cm.bride_surname}${cm.year ? ` (${cm.year})` : ''}`
-            : `${cm.groom_name} ${cm.groom_surname}${cm.year ? ` (${cm.year})` : ''}`;
+          isFemale = !isGr;
+          const spName = isGr ? (cm.bride_name || '') : (cm.groom_name || '');
+          const spSur = isGr ? (cm.bride_surname || '') : (cm.groom_surname || '');
+          spouseLabel = `${spName} ${spSur}${cm.year ? ` (${cm.year})` : ''}`.trim();
+          spouseObj = {
+            name: spName,
+            surname: spSur,
+            birthId: isGr ? (cm.bride_birth_id ? String(cm.bride_birth_id) : null) : (cm.groom_birth_id ? String(cm.groom_birth_id) : null),
+            marriageId: String(cm.id),
+            marriageYear: cm.year || null,
+            role: isGr ? 'bride' : 'groom',
+            village: isGr ? (cm.bride_village || ch.village || '') : (cm.groom_village || ch.village || ''),
+            relationStatus: 'married'
+          };
         }
         return {
           id: String(ch.id),
@@ -7810,7 +7823,9 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
           birthDate: ch.birth_date || (ch.year ? String(ch.year) : ''),
           year: ch.year || null,
           village: ch.village || '',
+          isFemale,
           spouse: spouseLabel,
+          spouseObj,
           spouseMarriageId: cm ? String(cm.id) : null,
           _marriage: cm,
           children: []
@@ -7851,11 +7866,19 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
               : namesMatch(p.name, gc.mother_name);
           });
           if (targetParent) {
-            if (!targetParent.spouse) {
-              const cpName = res.side === 'pat'
-                ? [gc.mother_name, gc.mother_maiden].filter(Boolean).join(' ')
-                : [gc.father_name, gc.surname].filter(Boolean).join(' ');
-              if (cpName) targetParent.spouse = `${cpName} (шлюб не знайдено)`;
+            if (!targetParent.spouseObj) {
+              const cpFirst = res.side === 'pat' ? (gc.mother_name || '') : (gc.father_name || '');
+              const cpLast = res.side === 'pat' ? (gc.mother_maiden || '') : (gc.surname || '');
+              if (cpFirst || cpLast) {
+                targetParent.isFemale = (res.side === 'mat');
+                targetParent.spouse = `${[cpFirst, cpLast].filter(Boolean).join(' ')} (шлюб не знайдено)`;
+                targetParent.spouseObj = {
+                  name: cpFirst, surname: cpLast, birthId: null, marriageId: null, marriageYear: null,
+                  role: res.side === 'pat' ? 'bride' : 'groom',
+                  village: gc.village || targetParent.village || '',
+                  relationStatus: 'marriage_not_found'
+                };
+              }
             }
             gen2Seen.add(gid);
             const gcNode = {
@@ -7883,9 +7906,19 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
           const cm = (gc._marriageIds || []).map(id => gcMMap.get(id)).find(Boolean) || null;
           if (cm) {
             const isGr = String(cm.groom_birth_id) === String(gc.id) || (namesMatch(cm.groom_name, gc.name) && surnamesMatch(cm.groom_surname, gc.surname));
-            gc.spouse = isGr
-              ? `${cm.bride_name} ${cm.bride_surname}${cm.year ? ` (${cm.year})` : ''}`
-              : `${cm.groom_name} ${cm.groom_surname}${cm.year ? ` (${cm.year})` : ''}`;
+            gc.isFemale = !isGr;
+            const spName = isGr ? (cm.bride_name || '') : (cm.groom_name || '');
+            const spSur = isGr ? (cm.bride_surname || '') : (cm.groom_surname || '');
+            gc.spouse = `${spName} ${spSur}${cm.year ? ` (${cm.year})` : ''}`.trim();
+            gc.spouseObj = {
+              name: spName, surname: spSur,
+              birthId: isGr ? (cm.bride_birth_id ? String(cm.bride_birth_id) : null) : (cm.groom_birth_id ? String(cm.groom_birth_id) : null),
+              marriageId: String(cm.id),
+              marriageYear: cm.year || null,
+              role: isGr ? 'bride' : 'groom',
+              village: isGr ? (cm.bride_village || gc.village || '') : (cm.groom_village || gc.village || ''),
+              relationStatus: 'married'
+            };
             gc.spouseMarriageId = String(cm.id);
             gc._marriage = cm;
             marriedGen2.push(gc);
@@ -7904,11 +7937,11 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
 
       const cleanDesc = gen1Nodes.map(n => ({
         id: n.id, name: n.name, surname: n.surname, birthDate: n.birthDate, year: n.year, village: n.village,
-        spouse: n.spouse, spouseMarriageId: n.spouseMarriageId,
+        isFemale: !!n.isFemale, spouse: n.spouse, spouseObj: n.spouseObj || null, spouseMarriageId: n.spouseMarriageId,
         confirmedRelation: false, relationStatus: '',
         children: n.children.sort((a, b) => (a.year || 9999) - (b.year || 9999)).map(gc => ({
           id: gc.id, name: gc.name, surname: gc.surname, birthDate: gc.birthDate, year: gc.year, village: gc.village,
-          spouse: gc.spouse, spouseMarriageId: gc.spouseMarriageId,
+          isFemale: !!gc.isFemale, spouse: gc.spouse, spouseObj: gc.spouseObj || null, spouseMarriageId: gc.spouseMarriageId,
           children: gc.children || []
         }))
       }));

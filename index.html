@@ -197,9 +197,9 @@
     .ft-up-col { display: flex; flex-direction: column; align-items: center; position: relative; padding: 0 7px 14px; }
     .ft-up-col::before { content: ''; position: absolute; bottom: 0; left: 50%; width: 2px; height: 14px; background: #C8BDA9; transform: translateX(-50%); }
     .ft-up-col::after { content: ''; position: absolute; bottom: 0; left: 0; right: 0; height: 2px; background: #C8BDA9; }
-    .ft-up-col:first-child::after { left: 50%; }
-    .ft-up-col:last-child::after { right: 50%; }
-    .ft-up-col:only-child::after { display: none; }
+    .ft-up-col:first-of-type::after { left: 50%; }
+    .ft-up-col:last-of-type::after { right: 50%; }
+    .ft-up-col:only-of-type::after { display: none; }
 
     /* Вниз: дерево нащадків (діти -> онуки -> правнуки) */
     .ft-down-wrap { display: flex; flex-direction: column; align-items: center; }
@@ -208,12 +208,20 @@
     #ft-down-stem { background: #B58A3D; }
     .ft-down-stem.is-dashed { width: 0; background: none; border-left: 2.5px dashed #A36B1E; }
     .ft-down-children { display: flex; justify-content: center; align-items: flex-start; position: relative; }
-    .ft-down-col { display: flex; flex-direction: column; align-items: center; position: relative; padding: 14px 6px 0; }
-    .ft-down-col::before { content: ''; position: absolute; top: 0; left: 50%; width: 2px; height: 14px; background: #C8BDA9; transform: translateX(-50%); }
+    .ft-down-col { display: flex; flex-direction: column; align-items: center; position: relative; padding: 14px 8px 0; }
+    .ft-down-col::before { content: ''; position: absolute; top: 0; left: var(--drop-x, 50%); width: 2px; height: 14px; background: #C8BDA9; transform: translateX(-50%); }
     .ft-down-col::after { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px; background: #C8BDA9; }
-    .ft-down-col:first-child::after { left: 50%; }
-    .ft-down-col:last-child::after { right: 50%; }
-    .ft-down-col:only-child::after { display: none; }
+    .ft-down-col:first-of-type::after { left: var(--drop-x, 50%); }
+    .ft-down-col:last-of-type::after { right: calc(100% - var(--drop-x, 50%)); }
+    .ft-down-col:only-of-type::after { display: none; }
+    .ft-node-inlaw { background: #FBF8F1; border: 1.5px solid #D4B475; }
+    .ft-mini-couple { display: inline-flex; align-items: center; position: relative; }
+    .ft-mini-bridge { position: relative; width: 46px; height: 24px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .ft-mini-bridge::before { content: ''; position: absolute; left: 0; right: 0; top: 50%; border-top: 2px solid #C59F59; transform: translateY(-50%); z-index: 0; }
+    .ft-mini-bridge.is-dashed::before { border-top: 2px dashed #A36B1E; }
+    .ft-mini-pill { position: relative; z-index: 1; background: #FBF5E8; border: 1px solid #D9BE87; color: #7A561B; font-size: 9px; font-weight: 700; padding: 1px 5px; border-radius: 999px; white-space: nowrap; }
+    .ft-mini-stem-from-couple { width: 2px; height: 46px; margin-top: -36px; background: #C59F59; position: relative; z-index: 0; flex-shrink: 0; }
+    .ft-mini-stem-from-couple.is-dashed { width: 0; background: none; border-left: 2px dashed #A36B1E; }
 
     /* Центральний вузол + подружжя */
     .ft-center-row { display: flex; align-items: center; justify-content: center; gap: 0; }
@@ -2103,28 +2111,64 @@
 
     function renderDescendantSubtree(node, level, maxDepth = 2) {
       if (!node || level > maxDepth) return '';
-      const sm = level >= 3 ? 'ft-node-sm' : '';
+      const sm = level >= 2 ? 'ft-node-sm' : '';
       const roleLab = level === 1 ? 'Дитина' : (level === 2 ? 'Онук / Онука' : 'Правнук / Правнучка');
       const hasKids = level < maxDepth && node.children && node.children.length > 0;
-      return `
-        <div class="ft-down-wrap">
-          <div class="ft-node ft-node-linked ft-node-clickable ft-tree-nav-card ${sm}" data-tree-nav-person="${esc(node.id)}" data-tree-dir="down" title="Натисніть, щоб перейти вниз до дерева цієї особи">
+      const sp = (level <= 2 && node.spouseObj && (node.spouseObj.name || node.spouseObj.surname)) ? node.spouseObj : null;
+
+      const mainCard = `
+        <div class="ft-node ft-node-linked ft-node-clickable ft-tree-nav-card ${sm}" data-blood="1" data-tree-nav-person="${esc(node.id)}" data-tree-dir="down" title="Натисніть, щоб перейти вниз до дерева цієї особи">
+          <div class="flex items-center justify-between gap-1">
+            <span class="ft-role">${roleLab}</span>
+            <span class="inline-flex items-center gap-1">
+              ${node.confirmedRelation ? `<span class="px-1.5 py-0.5 rounded text-[9px] font-semibold ${node.relationStatus === 'out_of_wedlock' ? 'bg-ochreLight text-ochre' : 'bg-sageLight text-sage'}">${node.relationStatus === 'out_of_wedlock' ? 'поза шлюбом' : (node.relationStatus === 'adoptive' ? 'прийомні' : 'підтвердж.')}</span>` : ''}
+              <span class="text-[9.5px] font-mono font-semibold text-sage">#${esc(node.id)}</span>
+            </span>
+          </div>
+          <p class="ft-name">${esc(node.name || '—')} ${esc(node.surname || '')}</p>
+          <p class="ft-meta">${esc(node.birthDate || node.year || '?')}${node.village ? ` · ${esc((state.lang && state.lang !== 'ua') ? translitCyr(node.village, state.lang, 'village') : node.village)}` : ''}</p>
+          <div class="ft-actions">
+            <span class="ft-btn ft-btn-open">Дерево ↓</span>
+          </div>
+        </div>
+      `;
+
+      let topBlock = mainCard;
+      let dropStem = hasKids ? `<div class="ft-down-stem"></div>` : '';
+
+      if (sp) {
+        const spRoleTxt = sp.role === 'bride' ? 'Дружина' : 'Чоловік';
+        const spNav = sp.birthId
+          ? `data-tree-nav-person="${esc(sp.birthId)}" data-tree-dir="down"`
+          : (sp.marriageId ? `data-tree-nav-marriage="${esc(sp.marriageId)}" data-role="${esc(sp.role || 'bride')}" data-tree-dir="down"` : '');
+        const spCard = `
+          <div class="ft-node ft-node-inlaw ${spNav ? 'ft-node-clickable ft-tree-nav-card' : ''} ${sm}" ${spNav} ${spNav ? 'title="Натисніть, щоб перейти до картки подружжя"' : ''}>
             <div class="flex items-center justify-between gap-1">
-              <span class="ft-role">${roleLab}</span>
-              <span class="inline-flex items-center gap-1">
-                ${node.confirmedRelation ? `<span class="px-1.5 py-0.5 rounded text-[9px] font-semibold ${node.relationStatus === 'out_of_wedlock' ? 'bg-ochreLight text-ochre' : 'bg-sageLight text-sage'}">${node.relationStatus === 'out_of_wedlock' ? 'поза шлюбом' : (node.relationStatus === 'adoptive' ? 'прийомні' : 'підтвердж.')}</span>` : ''}
-                <span class="text-[9.5px] font-mono font-semibold text-sage">#${esc(node.id)}</span>
-              </span>
+              <span class="ft-role text-ochre">${spRoleTxt}</span>
+              ${sp.birthId ? `<span class="text-[9.5px] font-mono font-semibold text-ochre">#${esc(sp.birthId)}</span>` : ''}
             </div>
-            <p class="ft-name">${esc(node.name || '—')} ${esc(node.surname || '')}</p>
-            <p class="ft-meta">${esc(node.birthDate || node.year || '?')}${node.village ? ` · ${esc((state.lang && state.lang !== 'ua') ? translitCyr(node.village, state.lang, 'village') : node.village)}` : ''}</p>
-            ${node.spouse ? `<p class="text-[10px] text-ochre font-medium mt-1 truncate inline-flex items-center gap-1 max-w-full" title="${esc(node.spouse)}"><i data-lucide="heart" class="w-2.5 h-2.5 shrink-0"></i><span class="truncate">${esc(node.spouse)}</span></p>` : ''}
+            <p class="ft-name">${esc(sp.name || '—')} ${esc(sp.surname || '')}</p>
+            <p class="ft-meta">${esc(sp.village ? ((state.lang && state.lang !== 'ua') ? translitCyr(sp.village, state.lang, 'village') : sp.village) : (sp.marriageYear ? 'Шлюб ' + sp.marriageYear : ''))}</p>
             <div class="ft-actions">
-              <span class="ft-btn ft-btn-open">Дерево ↓</span>
+              ${spNav ? `<span class="ft-btn ft-btn-open">Картка →</span>` : `<span class="text-[9.5px] text-muted">Подружжя</span>`}
             </div>
           </div>
+        `;
+        const isDashed = sp.relationStatus === 'marriage_not_found' || sp.relationStatus === 'divorced' || sp.relationStatus === 'unmarried_partners';
+        const pillText = sp.marriageYear ? `♡ ${sp.marriageYear}` : (isDashed ? '?' : '♡');
+        const bridge = `<div class="ft-mini-bridge ${isDashed ? 'is-dashed' : ''}"><span class="ft-mini-pill">${esc(pillText)}</span></div>`;
+        const childIsWife = node.isFemale || sp.role === 'groom';
+        topBlock = childIsWife
+          ? `<div class="ft-mini-couple">${spCard}${bridge}${mainCard}</div>`
+          : `<div class="ft-mini-couple">${mainCard}${bridge}${spCard}</div>`;
+        dropStem = hasKids ? `<div class="ft-mini-stem-from-couple ${isDashed ? 'is-dashed' : ''}"></div>` : '';
+      }
+
+      return `
+        <div class="ft-down-wrap">
+          ${topBlock}
           ${hasKids ? `
-            <div class="ft-down-stem"></div>
+            ${dropStem}
             <div class="ft-down-children">
               ${node.children.map(ch => `<div class="ft-down-col">${renderDescendantSubtree(ch, level + 1, maxDepth)}</div>`).join('')}
             </div>
@@ -2386,6 +2430,18 @@
       if (stem) { stem.style.marginTop = ''; stem.style.height = ''; }
       cv.style.transform = `scale(${z})`;
 
+      document.querySelectorAll('#ft-canvas .ft-down-col').forEach(col => {
+        const blood = col.querySelector(':scope > .ft-down-wrap > .ft-mini-couple > [data-blood="1"]');
+        if (blood) {
+          const colR = col.getBoundingClientRect();
+          const bR = blood.getBoundingClientRect();
+          const relCenterPx = ((bR.left + bR.width / 2) - colR.left) / z;
+          col.style.setProperty('--drop-x', `${relCenterPx.toFixed(1)}px`);
+        } else {
+          col.style.setProperty('--drop-x', '50%');
+        }
+      });
+
       const ct = document.getElementById('ft-couple-trees');
       const lc = document.getElementById('ft-left-card');
       const rc = document.getElementById('ft-right-card');
@@ -2465,7 +2521,7 @@
       state.treeData = null;
       state.treeError = '';
       state.treeLoading = true;
-      if (!state.treeZoom) state.treeZoom = 1;
+      state.treeZoom = 1;
       state.treeSpouseIdx = 0;
       const mount = document.getElementById('family-tree-mount');
       if (mount) { mount.innerHTML = renderFamilyTreeBlock(); lucide.createIcons(); }
@@ -2517,6 +2573,7 @@
         state.treeError = '';
         state.treeLoading = false;
         state.treeSpouseIdx = 0;
+        state.treeZoom = 1;
         state.treeAnimDir = dir || 'side';
         const newHash = type === 'birth'
           ? `#/person/${encodeURIComponent(id)}`
