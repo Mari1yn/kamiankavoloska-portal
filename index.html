@@ -3548,7 +3548,7 @@
               <div class="flex items-start gap-4">
                 <div class="w-16 h-16 rounded-2xl bg-ivory border border-borderwarm flex items-center justify-center font-serif text-2xl font-bold text-burgundy shrink-0">${esc(initials)}</div>
                 <div>
-                  <span class="px-2.5 py-0.5 rounded-full text-xs font-medium bg-sageLight text-sage">${sourceCount}/4 джерел</span>
+                  <div class="flex flex-wrap items-center gap-1.5"><span class="px-2.5 py-0.5 rounded-full text-xs font-medium bg-sageLight text-sage">${sourceCount}/4 джерел</span>${state.personData?.canonicalPerson ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-mono font-semibold bg-burgundy/10 text-burgundy border border-burgundy/20">${state.lang === 'en' ? 'Person' : (state.lang === 'pl' ? 'Osoba' : 'Особа')} #${esc(state.personData.canonicalPerson.id)}</span>` : ''}</div>
                   <h1 class="font-serif text-2xl sm:text-3xl font-bold text-ink mt-1">${fmtPersonHeading(display, state.personData)}</h1>
                   <p class="text-sm text-muted">${renderHouseChip(display.village, display.house)} · ${esc(display.birthDate || '?')} — ${esc(display.deathDate || '?')}</p>
                 </div>
@@ -3556,6 +3556,7 @@
               <div class="self-stretch sm:self-start grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
                 <button id="toggle-bookmark-btn" type="button" class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-semibold transition-colors ${state.cardCabinet.bookmark ? 'bg-ochreLight border-ochre/50 text-ochre' : 'bg-parchment border-borderwarm text-ink hover:border-ochre hover:text-ochre'}"><i data-lucide="star" class="w-3.5 h-3.5 shrink-0 ${state.cardCabinet.bookmark ? 'fill-current' : ''}"></i><span>${state.cardCabinet.bookmark ? 'В обраному' : 'В обране'}</span></button>
                 <button id="open-myheritage-btn" type="button" class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-parchment border border-borderwarm text-ink text-xs font-semibold hover:border-sage hover:text-sage transition-colors"><i data-lucide="git-branch" class="w-3.5 h-3.5 text-sage shrink-0"></i><span class="truncate">В MyHeritage</span></button>
+                <button id="open-edit-person-btn" type="button" class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-parchment border border-borderwarm text-ink text-xs font-semibold hover:border-burgundy hover:text-burgundy transition-colors"><i data-lucide="pencil" class="w-3.5 h-3.5 text-burgundy shrink-0"></i><span>${state.lang === 'en' ? 'Edit person' : (state.lang === 'pl' ? 'Edytuj osobę' : 'Редагувати особу')}</span></button>
                 <button id="open-report-error-btn" type="button" class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-parchment border border-borderwarm text-ink text-xs font-semibold hover:border-burgundy hover:text-burgundy transition-colors"><i data-lucide="flag" class="w-3.5 h-3.5 text-burgundy shrink-0"></i><span>Помилка?</span></button>
                 <button id="copy-person-cite" type="button" class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy/90 transition-colors"><i data-lucide="share-2" class="w-3.5 h-3.5 shrink-0"></i><span>Поділитися</span></button>
               </div>
@@ -15600,6 +15601,157 @@ ${_shareCtx.url}`;
         vp.addEventListener('touchend', endPinch, { passive: true });
         vp.addEventListener('touchcancel', endPinch, { passive: true });
       }
+      document.getElementById('open-edit-person-btn')?.addEventListener('click', async () => {
+        const L = state.lang === 'en' ? 'en' : (state.lang === 'pl' ? 'pl' : 'ua');
+        const tr = (ua, en, pl) => L === 'en' ? en : (L === 'pl' ? pl : ua);
+        if (!state.auth?.user) {
+          toast(tr('Увійдіть через Google, щоб створювати або редагувати картки осіб.', 'Sign in with Google to create or edit person cards.', 'Zaloguj się przez Google, aby tworzyć lub edytować karty osób.'), true);
+          return;
+        }
+        const pd = state.personData;
+        if (!pd) return;
+        const btn = document.getElementById('open-edit-person-btn');
+        if (btn) btn.disabled = true;
+        let cp = pd.canonicalPerson?.person || null;
+        try {
+          if (!cp) {
+            const resp = await fetch('/api/persons/ensure', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                entry_type: pd.entryType,
+                entry_id: pd.entryId,
+                entry_role: pd.role || ''
+              })
+            });
+            const data = await resp.json().catch(() => ({}));
+            if (!resp.ok || data.error) throw new Error(data.error || tr('Не вдалося відкрити картку особи.', 'Failed to open person card.', 'Nie udało się otworzyć karty osoby.'));
+            cp = data.person;
+            pd.canonicalPerson = { id: cp.id, origin: cp.origin, status: cp.status, bioNote: cp.bio_note || '', sourcesCount: (data.sources || []).length, eventsCount: (data.events || []).length, person: cp, sources: data.sources || [], events: data.events || [] };
+          }
+          openCanonicalPersonEditModal(cp);
+        } catch (err) {
+          toast(err.message || tr('Помилка відкриття форми.', 'Error opening form.', 'Błąd otwierania formularza.'), true);
+        } finally {
+          if (btn) btn.disabled = false;
+        }
+      });
+
+      function openCanonicalPersonEditModal(cp) {
+        const existing = document.getElementById('person-edit-modal');
+        if (existing) existing.remove();
+        const L = state.lang === 'en' ? 'en' : (state.lang === 'pl' ? 'pl' : 'ua');
+        const tr = (ua, en, pl) => L === 'en' ? en : (L === 'pl' ? pl : ua);
+        const isStaff = state.auth?.user?.role === 'admin' || state.auth?.user?.role === 'moderator';
+
+        const modal = document.createElement('div');
+        modal.id = 'person-edit-modal';
+        modal.className = 'fixed inset-0 z-[120] bg-ink/50 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-4';
+        modal.innerHTML = `
+          <div class="bg-white rounded-2xl border border-borderwarm shadow-2xl w-full max-w-xl max-h-[92vh] flex flex-col overflow-hidden">
+            <div class="px-5 py-4 border-b border-borderwarm bg-parchment/60 flex items-center justify-between gap-2">
+              <div>
+                <p class="text-[10px] font-bold uppercase tracking-wider text-burgundy">${tr('КАРТКА ОСОБИ', 'PERSON CARD', 'KARTA OSOBY')} #${esc(cp.id)}</p>
+                <h2 class="font-serif text-lg sm:text-xl font-bold text-ink">${tr('Редагувати дані особи', 'Edit person details', 'Edytuj dane osoby')}</h2>
+              </div>
+              <button type="button" id="pe-close-btn" class="w-8 h-8 rounded-lg border border-borderwarm bg-white flex items-center justify-center text-muted hover:text-ink">&times;</button>
+            </div>
+            <div class="p-5 overflow-y-auto space-y-3 text-xs">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <label class="block"><span class="font-semibold text-muted">${tr("Ім'я", 'First name', 'Imię')}</span><input id="pe-name" type="text" value="${esc(cp.name || '')}" class="mt-1 w-full rounded-xl border border-borderwarm px-3 py-2 text-sm focus:border-burgundy focus:outline-none"></label>
+                <label class="block"><span class="font-semibold text-muted">${tr('Прізвище', 'Surname', 'Nazwisko')}</span><input id="pe-surname" type="text" value="${esc(cp.surname || '')}" class="mt-1 w-full rounded-xl border border-borderwarm px-3 py-2 text-sm focus:border-burgundy focus:outline-none"></label>
+                <label class="block"><span class="font-semibold text-muted">${tr('Дівоче прізвище', 'Maiden surname', 'Nazwisko panieńskie')}</span><input id="pe-maiden" type="text" value="${esc(cp.maiden_surname || '')}" class="mt-1 w-full rounded-xl border border-borderwarm px-3 py-2 text-sm focus:border-burgundy focus:outline-none"></label>
+                <label class="block"><span class="font-semibold text-muted">${tr('По батькові', 'Patronymic', 'Imię ojca')}</span><input id="pe-patronymic" type="text" value="${esc(cp.patronymic || '')}" class="mt-1 w-full rounded-xl border border-borderwarm px-3 py-2 text-sm focus:border-burgundy focus:outline-none"></label>
+                <label class="block"><span class="font-semibold text-muted">${tr('Стать', 'Gender', 'Płeć')}</span>
+                  <select id="pe-gender" class="mt-1 w-full rounded-xl border border-borderwarm px-3 py-2 text-sm bg-white focus:border-burgundy focus:outline-none">
+                    <option value="U" ${(cp.gender || 'U') === 'U' ? 'selected' : ''}>${tr('Не вказано', 'Unspecified', 'Nie podano')}</option>
+                    <option value="M" ${cp.gender === 'M' ? 'selected' : ''}>${tr('Чоловіча', 'Male', 'Mężczyzna')}</option>
+                    <option value="F" ${cp.gender === 'F' ? 'selected' : ''}>${tr('Жіноча', 'Female', 'Kobieta')}</option>
+                  </select>
+                </label>
+                <div class="grid grid-cols-3 gap-2">
+                  <label class="block col-span-2"><span class="font-semibold text-muted">${tr('Село / місцевість', 'Village / place', 'Miejscowość')}</span><input id="pe-village" type="text" value="${esc(cp.village || '')}" class="mt-1 w-full rounded-xl border border-borderwarm px-3 py-2 text-sm focus:border-burgundy focus:outline-none"></label>
+                  <label class="block"><span class="font-semibold text-muted">${tr('Буд. №', 'House #', 'Dom nr')}</span><input id="pe-house" type="text" value="${esc(cp.house || '')}" class="mt-1 w-full rounded-xl border border-borderwarm px-2.5 py-2 text-sm focus:border-burgundy focus:outline-none"></label>
+                </div>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <label class="block"><span class="font-semibold text-muted">${tr('Дата нар.', 'Birth date', 'Data ur.')}</span><input id="pe-birth-date" type="text" value="${esc(cp.birth_date || '')}" placeholder="${tr('дд.мм.рррр', 'dd.mm.yyyy', 'dd.mm.rrrr')}" class="mt-1 w-full rounded-xl border border-borderwarm px-3 py-2 text-sm focus:border-burgundy focus:outline-none"></label>
+                <label class="block"><span class="font-semibold text-muted">${tr('Рік нар.', 'Birth year', 'Rok ur.')}</span><input id="pe-birth-year" type="number" value="${esc(cp.birth_year || '')}" class="mt-1 w-full rounded-xl border border-borderwarm px-3 py-2 text-sm focus:border-burgundy focus:outline-none"></label>
+                <label class="flex items-end pb-2 gap-2 cursor-pointer"><input id="pe-birth-approx" type="checkbox" ${cp.is_birth_approx ? 'checked' : ''} class="rounded border-borderwarm accent-burgundy"><span class="font-semibold text-muted">${tr('Орієнтовно (~)', 'Approximate (~)', 'Ok. (~)')}</span></label>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <label class="block"><span class="font-semibold text-muted">${tr('Дата хрещ.', 'Baptism date', 'Data chrztu')}</span><input id="pe-baptism-date" type="text" value="${esc(cp.baptism_date || '')}" placeholder="${tr('дд.мм.рррр', 'dd.mm.yyyy', 'dd.mm.rrrr')}" class="mt-1 w-full rounded-xl border border-borderwarm px-3 py-2 text-sm focus:border-burgundy focus:outline-none"></label>
+                <label class="block"><span class="font-semibold text-muted">${tr('Дата смерті', 'Death date', 'Data zgonu')}</span><input id="pe-death-date" type="text" value="${esc(cp.death_date || '')}" placeholder="${tr('дд.мм.рррр', 'dd.mm.yyyy', 'dd.mm.rrrr')}" class="mt-1 w-full rounded-xl border border-borderwarm px-3 py-2 text-sm focus:border-burgundy focus:outline-none"></label>
+                <label class="block"><span class="font-semibold text-muted">${tr('Рік смерті', 'Death year', 'Rok zgonu')}</span><input id="pe-death-year" type="number" value="${esc(cp.death_year || '')}" class="mt-1 w-full rounded-xl border border-borderwarm px-3 py-2 text-sm focus:border-burgundy focus:outline-none"></label>
+              </div>
+              <label class="block"><span class="font-semibold text-muted">${tr('Біографічна нотатка', 'Biographical note', 'Notatka biograficzna')}</span><textarea id="pe-bio" rows="2" class="mt-1 w-full rounded-xl border border-borderwarm px-3 py-2 text-sm focus:border-burgundy focus:outline-none">${esc(cp.bio_note || '')}</textarea></label>
+              ${!isStaff ? `<label class="block"><span class="font-semibold text-muted">${tr('Коментар / джерело зміни (для модератора)', 'Comment / source for moderator', 'Komentarz / źródło dla moderatora')}</span><input id="pe-note" type="text" placeholder="${tr('Наприклад: скан метрики або сімейні записи', 'e.g. parish scan or family records', 'np. skan metryki lub zapisy rodzinne')}" class="mt-1 w-full rounded-xl border border-borderwarm px-3 py-2 text-sm focus:border-burgundy focus:outline-none"></label>` : ''}
+              <div id="pe-msg" class="hidden rounded-xl px-3 py-2 text-xs font-semibold"></div>
+            </div>
+            <div class="px-5 py-3.5 border-t border-borderwarm bg-parchment/40 flex items-center justify-between gap-2">
+              <span class="text-[11px] text-muted">${isStaff ? tr('Зміни застосовуються одразу.', 'Changes apply immediately.', 'Zmiany zostaną zapisane od razu.') : tr('Правка надійде на перевірку модератору.', 'Edit will be reviewed by a moderator.', 'Poprawka trafi do weryfikacji moderatora.')}</span>
+              <div class="flex items-center gap-2">
+                <button type="button" id="pe-cancel-btn" class="px-3.5 py-2 rounded-xl border border-borderwarm bg-white text-xs font-semibold text-ink hover:bg-parchment">${tr('Скасувати', 'Cancel', 'Anuluj')}</button>
+                <button type="button" id="pe-save-btn" class="px-4 py-2 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy/90">${tr('Зберегти', 'Save', 'Zapisz')}</button>
+              </div>
+            </div>
+          </div>
+        `;
+        document.body.appendChild(modal);
+        const close = () => modal.remove();
+        modal.addEventListener('click', (e) => { if (e.target === modal) close(); });
+        document.getElementById('pe-close-btn')?.addEventListener('click', close);
+        document.getElementById('pe-cancel-btn')?.addEventListener('click', close);
+        document.getElementById('pe-save-btn')?.addEventListener('click', async () => {
+          const saveBtn = document.getElementById('pe-save-btn');
+          const msgEl = document.getElementById('pe-msg');
+          const showMsg = (txt, isErr = false) => {
+            if (!msgEl) return;
+            msgEl.className = `rounded-xl px-3 py-2 text-xs font-semibold ${isErr ? 'bg-red-50 text-red-700 border border-red-200' : 'bg-sageLight text-sage border border-sage/30'}`;
+            msgEl.textContent = txt;
+          };
+          saveBtn.disabled = true;
+          try {
+            const resp = await fetch(`/api/persons/${cp.id}/edit`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                name: document.getElementById('pe-name')?.value || '',
+                surname: document.getElementById('pe-surname')?.value || '',
+                maiden_surname: document.getElementById('pe-maiden')?.value || '',
+                patronymic: document.getElementById('pe-patronymic')?.value || '',
+                gender: document.getElementById('pe-gender')?.value || 'U',
+                village: document.getElementById('pe-village')?.value || '',
+                house: document.getElementById('pe-house')?.value || '',
+                birth_date: document.getElementById('pe-birth-date')?.value || '',
+                baptism_date: document.getElementById('pe-baptism-date')?.value || '',
+                death_date: document.getElementById('pe-death-date')?.value || '',
+                birth_year: document.getElementById('pe-birth-year')?.value || '',
+                death_year: document.getElementById('pe-death-year')?.value || '',
+                is_birth_approx: Boolean(document.getElementById('pe-birth-approx')?.checked),
+                bio_note: document.getElementById('pe-bio')?.value || '',
+                note: document.getElementById('pe-note')?.value || ''
+              })
+            });
+            const data = await resp.json().catch(() => ({}));
+            if (!resp.ok || data.error) throw new Error(data.error || tr('Помилка збереження', 'Save error', 'Błąd zapisu'));
+            if (data.unchanged) {
+              showMsg(tr('Змін не виявлено.', 'No changes detected.', 'Nie wykryto zmian.'));
+              setTimeout(close, 900);
+            } else if (data.applied) {
+              showMsg(tr('Зміни збережено!', 'Changes saved!', 'Zmiany zapisane!'));
+              setTimeout(() => { close(); if (typeof loadPersonPage === 'function') loadPersonPage(state.personData.entryType, state.personData.entryId, state.personData.role || ''); }, 700);
+            } else {
+              showMsg(tr('Правку надіслано на модерацію. Дякуємо!', 'Edit submitted for moderation. Thank you!', 'Poprawka wysłana do moderacji. Dziękujemy!'));
+              setTimeout(close, 1300);
+            }
+          } catch (err) {
+            showMsg(err.message || tr('Не вдалося зберегти.', 'Could not save.', 'Nie udało się zapisać.'), true);
+            saveBtn.disabled = false;
+          }
+        });
+      }
+
       document.getElementById('copy-person-cite')?.addEventListener('click', () => {
         const ctx = buildPersonShareCtx();
         if (ctx) openShareModal(ctx);

@@ -5649,6 +5649,149 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       return jsonNoCache({ ok: true, created: true, ...bundle });
     }
 
+    // 0a3b2b. POST /api/persons/:id/edit & GET/POST /api/admin/person-edits* (Крок 2B)
+    const personEditMatch = path.match(/^persons\/(\d+)\/edit$/);
+    if (personEditMatch && request.method === 'POST') {
+      const user = await getAuthUser(request, env, db);
+      if (!user) return jsonNoCache({ error: 'Потрібна авторизація' }, 401);
+      if (user.is_blocked) return jsonNoCache({ error: 'Ваш обліковий запис обмежено адміністратором.' }, 403);
+      await ensurePersonsSchema(db);
+
+      const pid = await resolveActivePersonId(db, personEditMatch[1]);
+      if (!pid) return jsonNoCache({ error: 'Особу не знайдено' }, 404);
+      const current = await db.prepare('SELECT * FROM persons WHERE id = ?').bind(pid).first();
+      if (!current) return jsonNoCache({ error: 'Особу не знайдено' }, 404);
+
+      const body = await request.json().catch(() => null);
+      if (!body || typeof body !== 'object') return jsonNoCache({ error: 'Некоректний запит' }, 400);
+
+      const allowedFields = [
+        'name', 'surname', 'maiden_surname', 'patronymic', 'gender',
+        'village', 'house', 'birth_date', 'baptism_date', 'death_date',
+        'birth_year', 'death_year', 'is_birth_approx', 'bio_note'
+      ];
+      const changes = {};
+      for (const f of allowedFields) {
+        if (!(f in body)) continue;
+        let val = body[f];
+        if (f === 'gender') {
+          val = ['M', 'F', 'U'].includes(String(val || '').toUpperCase()) ? String(val).toUpperCase() : 'U';
+        } else if (f === 'birth_year' || f === 'death_year') {
+          const parsed = parseInt(String(val ?? ''), 10);
+          val = Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+        } else if (f === 'is_birth_approx') {
+          val = val ? 1 : 0;
+        } else {
+          val = String(val ?? '').trim().slice(0, f === 'bio_note' ? 1000 : 160);
+        }
+        const curVal = (f === 'birth_year' || f === 'death_year') ? (current[f] ?? null) : (f === 'is_birth_approx' ? Number(current[f] || 0) : String(current[f] ?? ''));
+        if (val !== curVal) changes[f] = val;
+      }
+
+      if (!Object.keys(changes).length) {
+        const bundle = await loadCanonicalPersonBundle(db, pid);
+        return jsonNoCache({ ok: true, applied: false, unchanged: true, ...bundle });
+      }
+
+      const note = String(body.note || '').trim().slice(0, 600);
+      const isStaff = user.role === 'admin' || user.role === 'moderator';
+
+      if (isStaff) {
+        const sets = [];
+        const binds = [];
+        for (const [k, v] of Object.entries(changes)) {
+          sets.push(`${k} = ?`);
+          binds.push(v);
+        }
+        sets.push('updated_by_user_id = ?', "updated_at = datetime('now')");
+        binds.push(user.id, pid);
+        await db.prepare(`UPDATE persons SET ${sets.join(', ')} WHERE id = ?`).bind(...binds).run();
+        const bundle = await loadCanonicalPersonBundle(db, pid);
+        return jsonNoCache({ ok: true, applied: true, status: 'approved', ...bundle });
+      }
+
+      const ins = await db.prepare(`
+        INSERT INTO person_edit_suggestions (person_id, field_changes_json, note, status, submitted_by_user_id, submitted_by_name)
+        VALUES (?, ?, ?, 'pending', ?, ?)
+      `).bind(pid, JSON.stringify(changes), note, user.id, String(user.name || 'Користувач').slice(0, 120)).run();
+      return jsonNoCache({ ok: true, applied: false, status: 'pending', suggestionId: Number(ins.meta?.last_row_id || 0) });
+    }
+
+    if (path === 'admin/person-edits' && request.method === 'GET') {
+      const { error: _staffErr } = await requireStaff(request, env, db, 'moderator');
+      if (_staffErr) return _staffErr;
+      await ensurePersonsSchema(db);
+      const st = String(url.searchParams.get('status') || 'all').trim();
+      const where = ['pending', 'approved', 'rejected'].includes(st) ? 'WHERE s.status = ?' : '';
+      const q = where
+        ? db.prepare(`SELECT s.*, p.name AS person_name, p.surname AS person_surname FROM person_edit_suggestions s LEFT JOIN persons p ON p.id = s.person_id ${where} ORDER BY CASE s.status WHEN 'pending' THEN 0 WHEN 'approved' THEN 1 ELSE 2 END, s.id DESC LIMIT 200`).bind(st)
+        : db.prepare(`SELECT s.*, p.name AS person_name, p.surname AS person_surname FROM person_edit_suggestions s LEFT JOIN persons p ON p.id = s.person_id ORDER BY CASE s.status WHEN 'pending' THEN 0 WHEN 'approved' THEN 1 ELSE 2 END, s.id DESC LIMIT 200`);
+      const [rows, cntRows] = await Promise.all([
+        q.all(),
+        db.prepare('SELECT status, COUNT(*) AS c FROM person_edit_suggestions GROUP BY status').all()
+      ]);
+      const counts = { all: 0, pending: 0, approved: 0, rejected: 0 };
+      for (const cr of (cntRows.results || [])) {
+        const k = String(cr.status || '');
+        const c = Number(cr.c || 0);
+        counts.all += c;
+        if (k in counts) counts[k] = c;
+      }
+      const items = (rows.results || []).map(r => {
+        let changes = {};
+        try { changes = JSON.parse(r.field_changes_json || '{}'); } catch (_) {}
+        return { ...r, changes };
+      });
+      return jsonNoCache({ items, counts });
+    }
+
+    if (path === 'admin/person-edits/moderate' && request.method === 'POST') {
+      const { actor: _staffActor, error: _staffErr } = await requireStaff(request, env, db, 'moderator');
+      if (_staffErr) return _staffErr;
+      await ensurePersonsSchema(db);
+      const body = await request.json().catch(() => ({}));
+      const id = parseInt(body.id, 10) || 0;
+      const action = String(body.action || '').trim();
+      if (!id) return jsonNoCache({ error: 'Не вказано ID заявки' }, 400);
+      const existing = await db.prepare('SELECT * FROM person_edit_suggestions WHERE id = ?').bind(id).first();
+      if (!existing) return jsonNoCache({ error: 'Заявку не знайдено' }, 404);
+
+      if (action === 'delete') {
+        await db.prepare('DELETE FROM person_edit_suggestions WHERE id = ?').bind(id).run();
+        return jsonNoCache({ ok: true, deleted: true });
+      }
+      if (action === 'approve') {
+        let changes = {};
+        try { changes = JSON.parse(existing.field_changes_json || '{}'); } catch (_) {}
+        const allowed = new Set([
+          'name', 'surname', 'maiden_surname', 'patronymic', 'gender',
+          'village', 'house', 'birth_date', 'baptism_date', 'death_date',
+          'birth_year', 'death_year', 'is_birth_approx', 'bio_note'
+        ]);
+        const sets = [];
+        const binds = [];
+        for (const [k, v] of Object.entries(changes)) {
+          if (!allowed.has(k)) continue;
+          sets.push(`${k} = ?`);
+          binds.push(v);
+        }
+        if (sets.length) {
+          sets.push('updated_by_user_id = ?', "updated_at = datetime('now')");
+          binds.push(_staffActor.id || 0, existing.person_id);
+          await db.prepare(`UPDATE persons SET ${sets.join(', ')} WHERE id = ?`).bind(...binds).run();
+        }
+        await db.prepare("UPDATE person_edit_suggestions SET status = 'approved', reviewed_by = ?, reviewed_at = datetime('now'), admin_note = ? WHERE id = ?")
+          .bind(String(_staffActor.email || _staffActor.name || 'staff'), String(body.admin_note || '').trim().slice(0, 300), id).run();
+        return jsonNoCache({ ok: true, status: 'approved' });
+      }
+      if (action === 'reject') {
+        await db.prepare("UPDATE person_edit_suggestions SET status = 'rejected', reviewed_by = ?, reviewed_at = datetime('now'), admin_note = ? WHERE id = ?")
+          .bind(String(_staffActor.email || _staffActor.name || 'staff'), String(body.admin_note || '').trim().slice(0, 300), id).run();
+        return jsonNoCache({ ok: true, status: 'rejected' });
+      }
+      return jsonNoCache({ error: 'Невідома дія' }, 400);
+    }
+
     // 0a3b3. GET /api/person/relations?type=birth&id=... (підтверджені родинні зв'язки для картки особи)
     if (path === 'person/relations' && request.method === 'GET') {
       const entryType = String(url.searchParams.get('type') || 'birth').trim();
