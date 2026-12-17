@@ -7826,16 +7826,19 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       let parentFallback = null;
 
       const rootBirthId = birth ? String(birth.id) : '';
-      const rootConfirmedRels = await loadApprovedRelationsForEntry(db, birth ? 'birth' : entryType, birth ? String(birth.id) : entryId);
+      const rootEntryType = birth ? 'birth' : entryType;
+      const rootEntryId = birth ? String(birth.id) : String(entryId || '');
+      const rootConfirmedRels = await loadApprovedRelationsForEntry(db, rootEntryType, rootEntryId);
 
       // Пріоритет 0: підтверджені родинні зв'язки з person_relations (GEDCOM + модерація)
-      if (rootBirthId && rootConfirmedRels.length) {
-        const confFather = rootConfirmedRels.find(r => r.to_entry_type === 'birth' && String(r.to_entry_id) === rootBirthId && r.relation_type === 'father_of');
-        const confMother = rootConfirmedRels.find(r => r.to_entry_type === 'birth' && String(r.to_entry_id) === rootBirthId && r.relation_type === 'mother_of');
-        const vis = new Set([rootBirthId]);
+      // Працює для будь-якого типу кореневої картки (birth, marriage, death, grave)
+      if (rootConfirmedRels.length) {
+        const confFather = rootConfirmedRels.find(r => r.to_entry_type === rootEntryType && String(r.to_entry_id) === rootEntryId && r.relation_type === 'father_of');
+        const confMother = rootConfirmedRels.find(r => r.to_entry_type === rootEntryType && String(r.to_entry_id) === rootEntryId && r.relation_type === 'mother_of');
+        const vis = new Set(rootBirthId ? [rootBirthId] : []);
         const [cfBranch, cmBranch] = await Promise.all([
-          confFather ? buildConfirmedAncestorNode(db, vocab, confFather.from_entry_id, 'Батько', confFather.relation_status, 1, 3, vis) : Promise.resolve(null),
-          confMother ? buildConfirmedAncestorNode(db, vocab, confMother.from_entry_id, 'Мати', confMother.relation_status, 1, 3, vis) : Promise.resolve(null)
+          (confFather && confFather.from_entry_type === 'birth') ? buildConfirmedAncestorNode(db, vocab, confFather.from_entry_id, 'Батько', confFather.relation_status, 1, 3, vis) : Promise.resolve(null),
+          (confMother && confMother.from_entry_type === 'birth') ? buildConfirmedAncestorNode(db, vocab, confMother.from_entry_id, 'Мати', confMother.relation_status, 1, 3, vis) : Promise.resolve(null)
         ]);
         if (cfBranch) ancestors.father = cfBranch;
         if (cmBranch) ancestors.mother = cmBranch;
