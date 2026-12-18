@@ -16685,14 +16685,16 @@ ${_shareCtx.url}`;
         const role = pt.role || pd.role || '';
         if (!id) return [];
         const expectedKey = `${t}:${id}:${role}`;
-        if (state.treeData && state.treeKey === expectedKey && Array.isArray(state.treeData.spouses)) {
-          return state.treeData.spouses;
+        const cachedSp = state.treeData?.root?.spouses || state.treeData?.spouses;
+        if (state.treeData && state.treeKey === expectedKey && Array.isArray(cachedSp)) {
+          return cachedSp;
         }
         try {
           const qs = new URLSearchParams({ type: t, id: String(id) });
           if (role) qs.set('role', role);
           const data = await apiGet(`tree?${qs.toString()}`);
-          if (data && Array.isArray(data.spouses)) return data.spouses;
+          const sp = data?.root?.spouses || data?.spouses;
+          if (Array.isArray(sp)) return sp;
         } catch (_) {}
         return [];
       }
