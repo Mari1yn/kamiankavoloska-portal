@@ -10113,8 +10113,8 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
           }
         }
       }
-      // Фолбек: якщо запису про шлюб у базі немає, шукаємо дітей напряму в births за ім'ям/прізвищем + підтвердженням через діда/бабу
-      if (gen1Map.size === 0 && birth && birth.name && birth.surname && (birth.father_name || birth.mother_maiden)) {
+      // Пошук дітей напряму в births (в т.ч. від шлюбів, яких немає в marriages, навіть якщо інший шлюб є в базі — v25.30.4)
+      if (birth && birth.name && birth.surname && (birth.father_name || birth.mother_maiden)) {
         const sExp = expandTerms([birth.surname], 'surname', 'variants', vocab, 12);
         const nExp = expandTerms([birth.name], 'name', 'variants', vocab, 12);
         if (sExp.values.length && nExp.values.length) {
@@ -10122,7 +10122,9 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
           const maxY = birth.year ? birth.year + 60 : 1945;
           const nmLow = String(birth.name || '').trim().toLowerCase();
           const isMaleExc = /^(микола|ілля|ілько|лука|сава|кузьма|хома|никита|микита|єрема|олекса|данило|гаврило|михайло|павло|петро|іван|василь|григорій|степан|дмитро|осип|йосип|федір|андрій|теодозій|теодор|матвій|семен|яків|юрій|роман|богдан|володимир|олександр|антон|тарас|ігнатій|гнатій|леон|марко|назар|орест|сильвестр|тимофій|філіп|пилип|ярослав)$/.test(nmLow);
-          const rootLooksFemale = !isMaleExc && /[ая]$/.test(nmLow);
+          const rootIsBrideInM = marriages.some(m => String(m.bride_birth_id) === String(birth.id) || (namesMatch(m.bride_name, birth.name) && surnamesMatch(m.bride_surname, birth.surname)));
+          const rootIsGroomInM = marriages.some(m => String(m.groom_birth_id) === String(birth.id) || (namesMatch(m.groom_name, birth.name) && surnamesMatch(m.groom_surname, birth.surname)));
+          const rootLooksFemale = rootIsBrideInM ? true : (rootIsGroomInM ? false : (!isMaleExc && /[ая]$/.test(nmLow)));
 
           const bF = [], bM = [];
           const qF = !rootLooksFemale
@@ -10139,7 +10141,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
           // не відкидаємо дітей, у яких вказано справжнє дівоче прізвище баби, якщо збігаються імена діда й баби.
           const rootMotherMaidenIsMarried = Boolean(birth.mother_maiden && birth.surname && surnamesMatch(birth.mother_maiden, birth.surname));
           for (const ch of candF) {
-            if (String(ch.id) === String(birth.id)) continue;
+            if (String(ch.id) === String(birth.id) || gen1Map.has(String(ch.id))) continue;
             const ffOk = birth.father_name && ch.ff_name ? namesMatch(ch.ff_name, birth.father_name) : null;
             const fmNameOk = birth.mother_name && ch.fm_name ? namesMatch(ch.fm_name, birth.mother_name) : null;
             const fmOk = birth.mother_maiden && ch.fm_maiden ? surnamesMatch(ch.fm_maiden, birth.mother_maiden) : null;
@@ -10150,18 +10152,16 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
               inferredChildrenRole = 'father';
             }
           }
-          if (gen1Map.size === 0) {
-            for (const ch of candM) {
-              if (String(ch.id) === String(birth.id)) continue;
-              const mfOk = birth.father_name && ch.mf_name ? namesMatch(ch.mf_name, birth.father_name) : null;
-              const mmNameOk = birth.mother_name && ch.mm_name ? namesMatch(ch.mm_name, birth.mother_name) : null;
-              const mmOk = birth.mother_maiden && ch.mm_maiden ? surnamesMatch(ch.mm_maiden, birth.mother_maiden) : null;
-              if (mfOk === false || mmNameOk === false) continue;
-              if (mmOk === false && !(rootMotherMaidenIsMarried && mfOk === true && mmNameOk !== false)) continue;
-              if (mfOk === true || mmOk === true) {
-                gen1Map.set(String(ch.id), ch);
-                inferredChildrenRole = 'mother';
-              }
+          for (const ch of candM) {
+            if (String(ch.id) === String(birth.id) || gen1Map.has(String(ch.id))) continue;
+            const mfOk = birth.father_name && ch.mf_name ? namesMatch(ch.mf_name, birth.father_name) : null;
+            const mmNameOk = birth.mother_name && ch.mm_name ? namesMatch(ch.mm_name, birth.mother_name) : null;
+            const mmOk = birth.mother_maiden && ch.mm_maiden ? surnamesMatch(ch.mm_maiden, birth.mother_maiden) : null;
+            if (mfOk === false || mmNameOk === false) continue;
+            if (mmOk === false && !(rootMotherMaidenIsMarried && mfOk === true && mmNameOk !== false)) continue;
+            if (mfOk === true || mmOk === true) {
+              gen1Map.set(String(ch.id), ch);
+              inferredChildrenRole = 'mother';
             }
           }
         }
