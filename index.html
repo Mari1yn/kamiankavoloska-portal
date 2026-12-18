@@ -1068,6 +1068,16 @@
         e.stopPropagation();
         navigate('event', { type: b.dataset.evType || 'birth', id: b.dataset.evId });
       }));
+      container.querySelectorAll('.timeline-search-event-btn').forEach(b => b.addEventListener('click', async e => {
+        e.stopPropagation();
+        const initType = b.dataset.openModalType || 'birth';
+        const initYear = b.dataset.prefillYear || '';
+        const yearSource = b.dataset.yearSource || '';
+        try {
+          const cp = await ensureCanonicalPersonForUi();
+          if (cp) openAddPersonEventModal(cp, { initialType: initType, initialYear: initYear, yearSource });
+        } catch (err) { toast(err.message, true); }
+      }));
     }
 
     function renderExpandedBanner(expanded) {
@@ -3709,6 +3719,33 @@
           ref: `${bkLbl} ${b.book || '—'}${b.page ? `, ${pgLbl} ${b.page}` : ''} · ${cdLbl} ${b.id}`,
           url: b.scan_url, urlLabel: 'Відкрити скан народження'
         });
+      } else {
+        const graveWithBirth = graves.find(g => g.birth_date && String(g.birth_date).trim());
+        const graveBirthDate = graveWithBirth ? String(graveWithBirth.birth_date).trim() : '';
+        const cpBirthDate = pd.canonicalPerson?.birth_date || (pd.canonicalPerson?.birth_year ? String(pd.canonicalPerson.birth_year) : '');
+        const birthHintDate = graveBirthDate || cpBirthDate || '';
+        const birthYrMatch = birthHintDate.match(/\b(1[6-9]\d{2}|20\d{2})\b/);
+        const birthPrefillYr = birthYrMatch ? birthYrMatch[1] : '';
+        const birthFromGrave = !!graveBirthDate;
+        const birthDetails = [];
+        if (birthFromGrave) {
+          birthDetails.push(`${pLang === 'pl' ? 'Data urodzenia:' : (pLang === 'en' ? 'Birth date:' : 'Дата народження:')} <strong>${esc(graveBirthDate)}</strong> <span class="inline-flex items-center px-1.5 py-0.5 rounded bg-ochreLight text-ochre text-[10.5px] font-semibold ml-1">${pLang === 'pl' ? 'z nagrobka' : (pLang === 'en' ? 'from gravestone' : 'взято з пам’ятника')}</span>`);
+        } else if (cpBirthDate) {
+          birthDetails.push(`${pLang === 'pl' ? 'Data orientacyjna:' : (pLang === 'en' ? 'Estimated date:' : 'Орієнтовна дата:')} <strong>${esc(cpBirthDate)}</strong>`);
+        }
+        birthDetails.push(`<span class="text-muted italic">${pLang === 'pl' ? 'Brak powiązanego aktu urodzenia w archiwum.' : (pLang === 'en' ? 'No archival birth record linked yet.' : 'Запису про народження ще не прив’язано.')}</span>`);
+        events.push({
+          icon: 'baby',
+          color: 'bg-sage/15 text-sage border border-dashed border-sage/50',
+          date: birthHintDate || (pLang === 'pl' ? 'Urodzenie' : (pLang === 'en' ? 'Birth' : 'Народження')),
+          title: `${pLang === 'pl' ? 'Urodzenie' : (pLang === 'en' ? 'Birth' : 'Народження')} — ${trFull(display.name, display.surname)}`,
+          details: birthDetails,
+          actions: [
+            `<button type="button" data-open-modal-type="birth" data-prefill-year="${esc(birthPrefillYr)}" data-year-source="${birthFromGrave ? 'grave' : ''}" class="timeline-search-event-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sageLight text-sage text-xs font-semibold hover:bg-sage hover:text-white transition-colors"><i data-lucide="search" class="w-3.5 h-3.5"></i>${pLang === 'pl' ? 'Szukaj i powiąż akt urodzenia' : (pLang === 'en' ? 'Search & link birth record' : 'Знайти і прив’язати запис народження')}</button>`
+          ],
+          ref: '',
+          url: '', urlLabel: ''
+        });
       }
 
       // 2) Шлюби (ПОВНІ ДАНІ)
@@ -3759,20 +3796,49 @@
       });
 
       // 4) Смерті
-      deaths.forEach(d => {
-        events.push({
-          icon: 'flame', color: 'bg-ink text-white', date: d.death_date || d.year || tUi('Смерть'),
-          title: `${pLang === 'pl' ? 'Zgon' : (pLang === 'en' ? 'Death' : 'Смерть')} — ${trFull(d.name, d.surname)}${d.village ? ` (${trV(d.village)})` : ''}`,
-          details: [
-            d.age ? `${pLang === 'pl' ? 'Wiek w chwili zgonu:' : (pLang === 'en' ? 'Age at death:' : 'Вік на момент смерті:')} <strong>${esc(trAge(d.age))}</strong>` : '',
-            d.village || d.house ? `${pLang === 'pl' ? 'Miejsce:' : (pLang === 'en' ? 'Place:' : 'Місце:')} <strong>${renderHouseChip(d.village, d.house, 'underline decoration-ochre/60 hover:text-burgundy font-bold')}</strong>` : '',
-            d.note ? `${noteLbl} ${renderArchivalNoteHtml(d.note, 'whitespace-pre-line')}` : ''
-          ].filter(Boolean),
-          actions: [`<button type="button" data-ev-type="death" data-ev-id="${esc(d.id)}" class="open-event-btn px-2.5 py-1 rounded-lg bg-ivory text-ink text-xs font-semibold hover:bg-ink hover:text-white transition-colors">Картка події смерті →</button>`],
-          ref: `${bkLbl} ${d.book || '—'}${d.page ? `, ${pgLbl} ${d.page}` : ''} · ${dIdLbl} ${d.id}`,
-          url: d.scan_url, urlLabel: 'Відкрити скан смерті'
+      if (deaths.length) {
+        deaths.forEach(d => {
+          events.push({
+            icon: 'flame', color: 'bg-ink text-white', date: d.death_date || d.year || tUi('Смерть'),
+            title: `${pLang === 'pl' ? 'Zgon' : (pLang === 'en' ? 'Death' : 'Смерть')} — ${trFull(d.name, d.surname)}${d.village ? ` (${trV(d.village)})` : ''}`,
+            details: [
+              d.age ? `${pLang === 'pl' ? 'Wiek w chwili zgonu:' : (pLang === 'en' ? 'Age at death:' : 'Вік на момент смерті:')} <strong>${esc(trAge(d.age))}</strong>` : '',
+              d.village || d.house ? `${pLang === 'pl' ? 'Miejsce:' : (pLang === 'en' ? 'Place:' : 'Місце:')} <strong>${renderHouseChip(d.village, d.house, 'underline decoration-ochre/60 hover:text-burgundy font-bold')}</strong>` : '',
+              d.note ? `${noteLbl} ${renderArchivalNoteHtml(d.note, 'whitespace-pre-line')}` : ''
+            ].filter(Boolean),
+            actions: [`<button type="button" data-ev-type="death" data-ev-id="${esc(d.id)}" class="open-event-btn px-2.5 py-1 rounded-lg bg-ivory text-ink text-xs font-semibold hover:bg-ink hover:text-white transition-colors">Картка події смерті →</button>`],
+            ref: `${bkLbl} ${d.book || '—'}${d.page ? `, ${pgLbl} ${d.page}` : ''} · ${dIdLbl} ${d.id}`,
+            url: d.scan_url, urlLabel: 'Відкрити скан смерті'
+          });
         });
-      });
+      } else {
+        const graveWithDeath = graves.find(g => g.death_date && String(g.death_date).trim());
+        const graveDeathDate = graveWithDeath ? String(graveWithDeath.death_date).trim() : '';
+        const cpDeathDate = pd.canonicalPerson?.death_date || (pd.canonicalPerson?.death_year ? String(pd.canonicalPerson.death_year) : '');
+        const deathHintDate = graveDeathDate || cpDeathDate || '';
+        const deathYrMatch = deathHintDate.match(/\b(1[6-9]\d{2}|20\d{2})\b/);
+        const deathPrefillYr = deathYrMatch ? deathYrMatch[1] : '';
+        const deathFromGrave = !!graveDeathDate;
+        const deathDetails = [];
+        if (deathFromGrave) {
+          deathDetails.push(`${pLang === 'pl' ? 'Data zgonu:' : (pLang === 'en' ? 'Date of death:' : 'Дата смерті:')} <strong>${esc(graveDeathDate)}</strong> <span class="inline-flex items-center px-1.5 py-0.5 rounded bg-ochreLight text-ochre text-[10.5px] font-semibold ml-1">${pLang === 'pl' ? 'data z nagrobka' : (pLang === 'en' ? 'from gravestone' : 'дата взята з пам’ятника')}</span>`);
+        } else if (cpDeathDate) {
+          deathDetails.push(`${pLang === 'pl' ? 'Data zgonu:' : (pLang === 'en' ? 'Date of death:' : 'Дата смерті:')} <strong>${esc(cpDeathDate)}</strong>`);
+        }
+        deathDetails.push(`<span class="text-muted italic">${pLang === 'pl' ? 'Brak powiązanego aktu zgonu w archiwum.' : (pLang === 'en' ? 'No archival death record linked yet.' : 'Запису про смерть ще не прив’язано.')}</span>`);
+        events.push({
+          icon: 'flame',
+          color: 'bg-ink/15 text-ink border border-dashed border-ink/40',
+          date: deathHintDate || (pLang === 'pl' ? 'Zgon' : (pLang === 'en' ? 'Death' : 'Смерть')),
+          title: `${pLang === 'pl' ? 'Zgon' : (pLang === 'en' ? 'Death' : 'Смерть')} — ${trFull(display.name, display.surname)}`,
+          details: deathDetails,
+          actions: [
+            `<button type="button" data-open-modal-type="death" data-prefill-year="${esc(deathPrefillYr)}" data-year-source="${deathFromGrave ? 'grave' : ''}" class="timeline-search-event-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-ivory border border-borderwarm text-ink text-xs font-semibold hover:bg-ink hover:text-white transition-colors"><i data-lucide="search" class="w-3.5 h-3.5"></i>${pLang === 'pl' ? 'Szukaj i powiąż akt zgonu' : (pLang === 'en' ? 'Search & link death record' : 'Знайти і прив’язати запис смерті')}</button>`
+          ],
+          ref: '',
+          url: '', urlLabel: ''
+        });
+      }
 
       // 5) Пам'ятники
       graves.forEach(g => {
@@ -16780,7 +16846,7 @@ ${_shareCtx.url}`;
         return [];
       }
 
-      function openAddPersonEventModal(cp) {
+      function openAddPersonEventModal(cp, opts = {}) {
         const old = document.getElementById('person-event-modal');
         if (old) old.remove();
         const L = state.lang === 'en' ? 'en' : (state.lang === 'pl' ? 'pl' : 'ua');
@@ -16804,8 +16870,12 @@ ${_shareCtx.url}`;
           { id: 'other', label: tr('Інше', 'Other', 'Inne'), archiveType: '', allowManual: true, manualType: 'other' }
         ];
 
-        let activeCfg = evTypes[0];
-        let mode = 'archive';
+        const initTypeId = opts?.initialType || 'birth';
+        let activeCfg = evTypes.find(t => t.id === initTypeId) || evTypes[0];
+        let mode = activeCfg.archiveType ? 'archive' : 'manual';
+        let strictMatch = true;
+        const initYearVal = String(opts?.initialYear || '').trim();
+        const initYearSource = String(opts?.yearSource || '').trim();
         let selectedItem = null;
         let selectedMarriageRole = inferredGender === 'F' ? 'bride' : 'groom';
         let childParentRole = inferredGender === 'F' ? 'mother' : 'father';
@@ -16831,7 +16901,7 @@ ${_shareCtx.url}`;
               <div>
                 <span class="font-semibold text-muted block mb-1.5">${tr('Тип події', 'Event type', 'Typ wydarzenia')}</span>
                 <div id="pev-type-chips" class="flex flex-wrap gap-1.5">
-                  ${evTypes.map((et, i) => `<button type="button" data-ev-type="${et.id}" class="pev-type-chip px-2.5 py-1.5 rounded-xl border text-xs font-semibold transition-colors ${i === 0 ? 'bg-burgundy text-white border-burgundy' : 'bg-parchment/60 text-ink border-borderwarm hover:border-burgundy'}">${esc(et.label)}</button>`).join('')}
+                  ${evTypes.map(et => `<button type="button" data-ev-type="${et.id}" class="pev-type-chip px-2.5 py-1.5 rounded-xl border text-xs font-semibold transition-colors ${et.id === activeCfg.id ? 'bg-burgundy text-white border-burgundy' : 'bg-parchment/60 text-ink border-borderwarm hover:border-burgundy'}">${esc(et.label)}</button>`).join('')}
                 </div>
               </div>
 
@@ -16842,8 +16912,15 @@ ${_shareCtx.url}`;
 
               <div id="pev-archive-panel" class="space-y-2.5">
                 <div class="flex gap-2">
-                  <input id="pev-q" type="text" value="${esc(initialQ)}" placeholder="${tr('Прізвище, ім’я, село або #ID...', 'Surname, name, village or #ID...', 'Nazwisko, imię, wieś lub #ID...')}" class="flex-1 rounded-xl border border-borderwarm px-3 py-2 text-sm focus:border-burgundy focus:outline-none">
-                  <input id="pev-yr-filter" type="number" placeholder="${tr('Рік (±5)', 'Year (±5)', 'Rok (±5)')}" class="w-24 sm:w-28 rounded-xl border border-borderwarm px-2.5 py-2 text-sm focus:border-burgundy focus:outline-none">
+                  <input id="pev-q" type="text" value="${esc(activeCfg.id === 'child_birth' ? '' : initialQ)}" placeholder="${tr('Прізвище, ім’я, село або #ID...', 'Surname, name, village or #ID...', 'Nazwisko, imię, wieś lub #ID...')}" class="flex-1 rounded-xl border border-borderwarm px-3 py-2 text-sm focus:border-burgundy focus:outline-none">
+                  <input id="pev-yr-filter" type="number" value="${esc(initYearVal)}" placeholder="${tr('Рік (±5)', 'Year (±5)', 'Rok (±5)')}" class="w-24 sm:w-28 rounded-xl border border-borderwarm px-2.5 py-2 text-sm focus:border-burgundy focus:outline-none">
+                </div>
+                <div class="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                  <label class="inline-flex items-center gap-1.5 cursor-pointer text-ink font-medium">
+                    <input id="pev-strict-chk" type="checkbox" checked class="accent-burgundy rounded">
+                    <span id="pev-strict-label"></span>
+                  </label>
+                  <span id="pev-yr-hint" class="${initYearVal && initYearSource === 'grave' ? '' : 'hidden'} px-2 py-0.5 rounded-md bg-ochreLight text-ochre font-semibold">${tr(`Рік із пам’ятника: ${initYearVal} (±5 р.)`, `From gravestone: ${initYearVal} (±5 yrs)`, `Z nagrobka: ${initYearVal} (±5 lat)`)}</span>
                 </div>
                 <div id="pev-results" class="space-y-1.5 max-h-56 overflow-y-auto pr-0.5">
                   <p class="text-center text-muted py-5">${tr('Шукаємо відповідні записи…', 'Searching matching records…', 'Szukanie pasujących rekordów…')}</p>
@@ -17029,6 +17106,30 @@ ${_shareCtx.url}`;
           syncSaveBtn();
         };
 
+        const syncStrictLabel = () => {
+          const lbl = document.getElementById('pev-strict-label');
+          const qEl = document.getElementById('pev-q');
+          if (!lbl) return;
+          if (activeCfg.id === 'child_birth') {
+            const roleTxt = childParentRole === 'mother'
+              ? tr('Мати', 'Mother', 'Matka')
+              : tr('Батько', 'Father', 'Ojciec');
+            lbl.textContent = tr(
+              `Точний фільтр (${roleTxt}: ${cpDispName})`,
+              `Exact filter (${roleTxt}: ${cpDispName})`,
+              `Dokładny filtr (${roleTxt}: ${cpDispName})`
+            );
+            if (qEl) qEl.placeholder = tr('Ім’я дитини, село або #ID (необов’язково)...', 'Child name, village or #ID (optional)...', 'Imię dziecka, wieś lub #ID (opcjonalnie)...');
+          } else {
+            lbl.textContent = tr(
+              `Точний збіг: ${cpDispName}`,
+              `Exact match: ${cpDispName}`,
+              `Dokładne dopasowanie: ${cpDispName}`
+            );
+            if (qEl) qEl.placeholder = tr('Прізвище, ім’я, село або #ID...', 'Surname, name, village or #ID...', 'Nazwisko, imię, wieś lub #ID...');
+          }
+        };
+
         const runPickSearch = async () => {
           const resBox = document.getElementById('pev-results');
           if (!resBox || !activeCfg.archiveType) return;
@@ -17037,7 +17138,18 @@ ${_shareCtx.url}`;
           const mySeq = ++reqSeq;
           resBox.innerHTML = `<p class="text-center text-muted py-5">${tr('Шукаємо…', 'Searching…', 'Szukanie…')}</p>`;
           try {
-            const qs = new URLSearchParams({ type: activeCfg.archiveType, q, limit: '25' });
+            const qs = new URLSearchParams({
+              type: activeCfg.archiveType,
+              mode: activeCfg.id === 'child_birth' ? 'child' : 'self',
+              strict: strictMatch ? '1' : '0',
+              q,
+              limit: '25'
+            });
+            if (cp.name) qs.set('person_name', cp.name);
+            if (cp.surname) qs.set('person_surname', cp.surname);
+            if (cp.maiden_surname) qs.set('person_maiden', cp.maiden_surname);
+            if (inferredGender) qs.set('person_gender', inferredGender);
+            if (activeCfg.id === 'child_birth') qs.set('parent_role', childParentRole);
             if (yr) qs.set('year', yr);
             const data = await apiGet(`records/pick?${qs.toString()}`);
             if (mySeq !== reqSeq) return;
@@ -17106,17 +17218,24 @@ ${_shareCtx.url}`;
 
         modal.querySelectorAll('.pev-mode-btn').forEach(b => b.addEventListener('click', () => {
           mode = b.dataset.pevMode || 'archive';
-          syncModeUI();
+          syncStrictLabel();
+        syncModeUI();
         }));
         modal.querySelectorAll('.pev-mrole-btn').forEach(b => b.addEventListener('click', () => {
           selectedMarriageRole = b.dataset.pickRole || 'groom';
           syncMarriageRoleBtns();
         }));
+        document.getElementById('pev-strict-chk')?.addEventListener('change', (e) => {
+          strictMatch = !!e.target.checked;
+          runPickSearch();
+        });
         modal.querySelectorAll('.pev-chrole-btn').forEach(b => b.addEventListener('click', () => {
           childParentRole = b.dataset.chRole || 'father';
           syncChildRoleBtns();
+          syncStrictLabel();
           autoSelectChildPair();
           renderChildPairOptions();
+          if (activeCfg.id === 'child_birth' && strictMatch) runPickSearch();
         }));
         document.getElementById('pev-sel-clear')?.addEventListener('click', () => {
           selectedItem = null;
@@ -17135,15 +17254,18 @@ ${_shareCtx.url}`;
           });
           const qEl = document.getElementById('pev-q');
           if (activeCfg.id === 'child_birth') {
-            if (qEl && qEl.value.trim() === initialQ) qEl.value = cp.surname || '';
+            if (qEl && qEl.value.trim() === initialQ) qEl.value = '';
             if (!spousesLoaded) {
               spousesLoaded = true;
               spousesList = await loadCurrentPersonSpousesForModal(cp);
             }
-          } else if (prevId === 'child_birth' && qEl && qEl.value.trim() === (cp.surname || '').trim()) {
+          } else if (prevId === 'child_birth' && qEl && (!qEl.value.trim() || qEl.value.trim() === (cp.surname || '').trim())) {
             qEl.value = initialQ;
           }
+          const yrHint = document.getElementById('pev-yr-hint');
+          if (yrHint && activeCfg.id !== initTypeId) yrHint.classList.add('hidden');
           mode = activeCfg.archiveType ? 'archive' : 'manual';
+          syncStrictLabel();
           syncModeUI();
         }));
 

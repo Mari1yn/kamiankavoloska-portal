@@ -6142,12 +6142,20 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       return jsonNoCache({ ok: true, deleted: true });
     }
 
-    // 0a3b2c2. GET /api/records/pick — швидкий пошук архівних записів для прив'язки до особи (v25.9)
+    // 0a3b2c2. GET /api/records/pick — точний пошук архівних записів для прив'язки до особи (v25.19)
     if (path === 'records/pick' && request.method === 'GET') {
       const type = String(url.searchParams.get('type') || 'birth').trim().toLowerCase();
       if (!['birth', 'marriage', 'death', 'grave'].includes(type)) {
         return jsonResp({ error: 'Невідомий тип запису' }, 400);
       }
+      const mode = String(url.searchParams.get('mode') || 'self').trim().toLowerCase();
+      const strict = String(url.searchParams.get('strict') || '0') === '1';
+      const personName = String(url.searchParams.get('person_name') || '').trim().slice(0, 60);
+      const personSurname = String(url.searchParams.get('person_surname') || '').trim().slice(0, 60);
+      const personMaiden = String(url.searchParams.get('person_maiden') || '').trim().slice(0, 60);
+      const personGender = String(url.searchParams.get('person_gender') || 'U').trim().toUpperCase();
+      const parentRole = String(url.searchParams.get('parent_role') || 'father').trim().toLowerCase();
+
       const rawQ = String(url.searchParams.get('q') || '').trim().slice(0, 120);
       const yearNum = parseInt(String(url.searchParams.get('year') || ''), 10);
       const hasYear = Number.isFinite(yearNum) && yearNum >= 1650 && yearNum <= 2030;
@@ -6155,7 +6163,53 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
 
       const cleanId = rawQ.replace(/^#/, '').trim();
       const isDirectId = /^\d{1,10}$/.test(cleanId);
-      const tokens = isDirectId ? [] : rawQ.split(/\s+/).map(t => t.trim()).filter(Boolean).slice(0, 3);
+      const allTokens = isDirectId ? [] : rawQ.split(/\s+/).map(t => t.trim()).filter(Boolean).slice(0, 4);
+
+      const toTitleCyr = (s) => {
+        const t = String(s || '').trim();
+        return t ? t[0].toUpperCase() + t.slice(1).toLowerCase() : '';
+      };
+      const surnameStem = (s) => {
+        const t = String(s || '').trim();
+        if (t.length >= 5 && /(ська|ський|цька|цький|зька|зький)$/i.test(t)) return t.slice(0, -2);
+        if (t.length >= 5 && /(ова|єва|іна|їна)$/i.test(t)) return t.slice(0, -1);
+        return t;
+      };
+      const buildExactFirstNameCond = (col, rawName, binds) => {
+        const nm = String(rawName || '').trim().split(/\s+/)[0] || '';
+        if (!nm) return null;
+        const variants = [...new Set([nm, toTitleCyr(nm)].filter(Boolean))];
+        const parts = [];
+        for (const v of variants) {
+          parts.push(`TRIM(${col}) = ?`, `TRIM(${col}) LIKE ?`);
+          binds.push(v, `${v} %`);
+        }
+        return `(${parts.join(' OR ')})`;
+      };
+      const buildSurnameCond = (col, surnamesList, binds) => {
+        const clean = [...new Set((surnamesList || []).map(x => String(x || '').trim()).filter(Boolean))];
+        if (!clean.length) return null;
+        const parts = [];
+        for (const sr of clean) {
+          const st = surnameStem(sr);
+          const variants = [...new Set([sr, toTitleCyr(sr), st, toTitleCyr(st)].filter(Boolean))];
+          for (const v of variants) {
+            parts.push(`TRIM(${col}) LIKE ?`);
+            binds.push(`${v}%`);
+          }
+        }
+        return `(${parts.join(' OR ')})`;
+      };
+
+      const useStrict = strict && !isDirectId && (personName || personSurname);
+      const coveredSet = new Set(
+        [personName, personSurname, personMaiden]
+          .flatMap(x => String(x || '').trim().toLowerCase().split(/\s+/))
+          .filter(Boolean)
+      );
+      const tokens = useStrict
+        ? allTokens.filter(t => !coveredSet.has(t.toLowerCase()))
+        : allTokens;
 
       let rows = [];
       if (type === 'birth') {
@@ -6164,11 +6218,42 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         if (isDirectId) {
           conds.push('id = ?');
           binds.push(cleanId);
-        } else {
+        } else if (mode === 'child') {
+          if (useStrict) {
+            if (parentRole === 'mother') {
+              const mnCond = buildExactFirstNameCond('mother_name', personName, binds);
+              if (mnCond) conds.push(mnCond);
+              const surParts = [];
+              const mmCond = buildSurnameCond('mother_maiden', [personMaiden, personSurname], binds);
+              if (mmCond) surParts.push(mmCond);
+              const csCond = buildSurnameCond('surname', [personSurname], binds);
+              if (csCond) surParts.push(csCond);
+              if (surParts.length) conds.push(`(${surParts.join(' OR ')})`);
+            } else {
+              const fnCond = buildExactFirstNameCond('father_name', personName, binds);
+              if (fnCond) conds.push(fnCond);
+              const csCond = buildSurnameCond('surname', [personSurname], binds);
+              if (csCond) conds.push(csCond);
+            }
+          }
           for (const tok of tokens) {
             const p = `%${tok}%`;
-            conds.push('(surname LIKE ? OR name LIKE ? OR father_name LIKE ? OR mother_maiden LIKE ? OR village LIKE ? OR CAST(year AS TEXT) LIKE ?)');
-            binds.push(p, p, p, p, p, p);
+            const pt = `%${toTitleCyr(tok)}%`;
+            conds.push('(surname LIKE ? OR surname LIKE ? OR name LIKE ? OR name LIKE ? OR father_name LIKE ? OR mother_name LIKE ? OR mother_maiden LIKE ? OR village LIKE ? OR CAST(year AS TEXT) LIKE ?)');
+            binds.push(p, pt, p, pt, pt, pt, pt, pt, p);
+          }
+        } else {
+          if (useStrict) {
+            const nCond = buildExactFirstNameCond('name', personName, binds);
+            if (nCond) conds.push(nCond);
+            const sCond = buildSurnameCond('surname', [personSurname, personMaiden], binds);
+            if (sCond) conds.push(sCond);
+          }
+          for (const tok of tokens) {
+            const p = `%${tok}%`;
+            const pt = `%${toTitleCyr(tok)}%`;
+            conds.push('(surname LIKE ? OR surname LIKE ? OR name LIKE ? OR name LIKE ? OR village LIKE ? OR CAST(year AS TEXT) LIKE ?)');
+            binds.push(p, pt, p, pt, pt, p);
           }
         }
         if (hasYear) {
@@ -6205,10 +6290,39 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
           conds.push('id = ?');
           binds.push(cleanId);
         } else {
+          if (useStrict) {
+            const sideConds = [];
+            if (personGender !== 'F') {
+              const gBinds = [];
+              const gParts = [];
+              const gn = buildExactFirstNameCond('groom_name', personName, gBinds);
+              const gs = buildSurnameCond('groom_surname', [personSurname], gBinds);
+              if (gn) gParts.push(gn);
+              if (gs) gParts.push(gs);
+              if (gParts.length) {
+                sideConds.push(`(${gParts.join(' AND ')})`);
+                binds.push(...gBinds);
+              }
+            }
+            if (personGender !== 'M') {
+              const bBinds = [];
+              const bParts = [];
+              const bn = buildExactFirstNameCond('bride_name', personName, bBinds);
+              const bs = buildSurnameCond('bride_surname', [personMaiden, personSurname], bBinds);
+              if (bn) bParts.push(bn);
+              if (bs) bParts.push(bs);
+              if (bParts.length) {
+                sideConds.push(`(${bParts.join(' AND ')})`);
+                binds.push(...bBinds);
+              }
+            }
+            if (sideConds.length) conds.push(`(${sideConds.join(' OR ')})`);
+          }
           for (const tok of tokens) {
             const p = `%${tok}%`;
+            const pt = `%${toTitleCyr(tok)}%`;
             conds.push('(groom_surname LIKE ? OR groom_name LIKE ? OR bride_surname LIKE ? OR bride_name LIKE ? OR groom_village LIKE ? OR bride_village LIKE ? OR CAST(year AS TEXT) LIKE ?)');
-            binds.push(p, p, p, p, p, p, p);
+            binds.push(pt, pt, pt, pt, pt, pt, p);
           }
         }
         if (hasYear) {
@@ -6243,10 +6357,17 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
           conds.push('id = ?');
           binds.push(cleanId);
         } else {
+          if (useStrict) {
+            const nCond = buildExactFirstNameCond('name', personName, binds);
+            if (nCond) conds.push(nCond);
+            const sCond = buildSurnameCond('surname', [personSurname, personMaiden], binds);
+            if (sCond) conds.push(sCond);
+          }
           for (const tok of tokens) {
             const p = `%${tok}%`;
-            conds.push('(surname LIKE ? OR name LIKE ? OR village LIKE ? OR note LIKE ? OR CAST(year AS TEXT) LIKE ?)');
-            binds.push(p, p, p, p, p);
+            const pt = `%${toTitleCyr(tok)}%`;
+            conds.push('(surname LIKE ? OR surname LIKE ? OR name LIKE ? OR name LIKE ? OR village LIKE ? OR CAST(year AS TEXT) LIKE ?)');
+            binds.push(p, pt, p, pt, pt, p);
           }
         }
         if (hasYear) {
@@ -6277,16 +6398,27 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
           conds.push('(row_id = ? OR id = ?)');
           binds.push(cleanId, cleanId);
         } else {
+          if (useStrict) {
+            const nCond = buildExactFirstNameCond('name', personName, binds);
+            if (nCond) conds.push(nCond);
+            const sCond = buildSurnameCond('surname', [personSurname, personMaiden], binds);
+            if (sCond) conds.push(sCond);
+          }
           for (const tok of tokens) {
             const p = `%${tok}%`;
-            conds.push('(surname LIKE ? OR name LIKE ? OR patronymic LIKE ? OR cemetery LIKE ? OR birth_date LIKE ? OR death_date LIKE ?)');
-            binds.push(p, p, p, p, p, p);
+            const pt = `%${toTitleCyr(tok)}%`;
+            conds.push('(surname LIKE ? OR surname LIKE ? OR name LIKE ? OR name LIKE ? OR cemetery LIKE ? OR birth_date LIKE ? OR death_date LIKE ?)');
+            binds.push(p, pt, p, pt, pt, p, p);
           }
         }
         if (hasYear) {
-          const yp = `%${yearNum}%`;
-          conds.push('(birth_date LIKE ? OR death_date LIKE ?)');
-          binds.push(yp, yp);
+          const yParts = [];
+          for (let y = yearNum - 5; y <= yearNum + 5; y++) {
+            const yp = `%${y}%`;
+            yParts.push('birth_date LIKE ?', 'death_date LIKE ?');
+            binds.push(yp, yp);
+          }
+          conds.push(`(${yParts.join(' OR ')})`);
         }
         const where = conds.length ? `WHERE ${conds.join(' AND ')}` : '';
         const res = await db.prepare(
