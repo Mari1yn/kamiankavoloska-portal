@@ -166,6 +166,8 @@
     .ft-union-extra { display: flex; flex-direction: column; align-items: center; position: relative; }
     .ft-extra-top-spacer { width: 1px; height: 0; flex-shrink: 0; }
     .ft-extra-card-wrap { position: relative; display: flex; flex-direction: column; align-items: center; z-index: 2; }
+    .ft-node-spouse-unlinked { background: #FAF8F4; border: 1.5px dashed #C59F59; }
+    .ft-node-inlaw-unlinked { background: #FAF8F4 !important; border: 1.5px dashed #C59F59 !important; }
     .ft-node-spouse-inactive { background: #FAF7F0; border: 1.5px solid #D6C39B; opacity: 0.94; }
     .ft-node-spouse-inactive:hover { opacity: 1; border-color: #8B3A3A; }
     .ft-extra-descendants { display: flex; flex-direction: column; align-items: center; position: relative; z-index: 1; }
@@ -2643,17 +2645,20 @@
             : (sp.marriageId ? `data-tree-nav-marriage="${esc(sp.marriageId)}" data-role="${esc(sp.role || 'bride')}" data-tree-dir="down"` : ''));
         const spDispId = sp.personId || sp.birthId || '';
         const spMemId = sp.personId || sp.birthId || sp.marriageId || '';
+        const inlawEstPref = state.lang === 'en' ? 'est. ~' : (state.lang === 'pl' ? 'ok. ~' : 'ор. ~');
+        const inlawDateTxt = sp.birthDate || (sp.marriageYear ? (state.lang === 'pl' ? 'śl. ' : (state.lang === 'en' ? 'm. ' : 'шл. ')) + sp.marriageYear : (sp.estBirthYear ? `${inlawEstPref}${sp.estBirthYear}` : ''));
+        const inlawFindTxt = state.lang === 'en' ? 'Find' : (state.lang === 'pl' ? 'Szukaj' : 'Знайти');
         const spCard = `
-          <div class="ft-node ft-node-inlaw ${spNav ? 'ft-node-clickable ft-tree-nav-card' : ''} ${sm}" ${spNav} ${spNav ? 'title="Натисніть, щоб перейти до картки подружжя"' : ''}>
+          <div class="ft-node ft-node-inlaw ${spNav ? 'ft-node-clickable ft-tree-nav-card' : 'ft-node-inlaw-unlinked'} ${sm}" ${spNav} ${spNav ? 'title="Натисніть, щоб перейти до картки подружжя"' : ''}>
             <div class="flex items-center justify-between gap-1">
               <span class="ft-role text-ochre">${spRoleTxt}</span>
               ${spDispId ? `<span class="text-[9.5px] font-mono font-semibold text-ochre">#${esc(spDispId)}</span>` : ''}
             </div>
             <p class="ft-name">${esc(sp.name || '—')} ${esc(sp.surname || '')}</p>
-            <p class="ft-meta">${esc([sp.birthDate || (sp.marriageYear ? (state.lang === 'pl' ? 'śl. ' : (state.lang === 'en' ? 'm. ' : 'шл. ')) + sp.marriageYear : ''), sp.village ? ((state.lang && state.lang !== 'ua') ? translitCyr(sp.village, state.lang, 'village') : sp.village) : ''].filter(Boolean).join(' · '))}</p>
+            <p class="ft-meta">${esc([inlawDateTxt, sp.village ? ((state.lang && state.lang !== 'ua') ? translitCyr(sp.village, state.lang, 'village') : sp.village) : ''].filter(Boolean).join(' · '))}</p>
             ${spNav
               ? `<div class="ft-actions justify-end"><button type="button" data-find-sur="${esc(sp.surname || '')}" data-find-name="${esc(sp.name || '')}" data-find-year="${esc(sp.year || (sp.marriageYear ? sp.marriageYear - 23 : (node.year || '')))}" class="ft-find-person-btn ft-btn ft-btn-icon" title="${esc(descSearchTitle)}"><i data-lucide="search" class="w-3 h-3"></i></button>${spMemId ? `<button type="button" class="ft-add-mem-btn ft-btn ft-btn-icon" data-mem-id="${esc(spMemId)}" data-mem-name="${esc((sp.name || '') + ' ' + (sp.surname || ''))}" data-mem-surname="${esc(sp.surname || '')}" data-mem-village="${esc(sp.village || '')}" title="${esc(descMemTitle)}"><i data-lucide="camera" class="w-3 h-3"></i></button>` : ''}<button type="button" class="ft-report-err-btn ft-btn ft-btn-icon" data-err-type="${spDispId ? 'person' : 'tree'}" data-err-id="${esc(spDispId || descDispId)}" data-err-label="${esc(`${spRoleTxt}: ${(sp.name || '')} ${(sp.surname || '')}`.trim())}" data-err-cat="Не той чоловік / дружина" title="${esc(tUi('Повідомити про помилку'))}"><i data-lucide="flag" class="w-3 h-3"></i></button></div>`
-              : `<div class="ft-actions justify-between"><button type="button" data-find-sur="${esc(sp.surname || '')}" data-find-name="${esc(sp.name || '')}" data-find-year="${esc(node.year || '')}" class="ft-find-person-btn ft-btn ft-btn-find"><i data-lucide="search" class="w-3 h-3"></i>Знайти</button><button type="button" class="ft-report-err-btn ft-btn ft-btn-icon" data-err-type="tree" data-err-id="${esc(descDispId)}" data-err-label="${esc(`${spRoleTxt}: ${(sp.name || '')} ${(sp.surname || '')}`.trim())}" data-err-cat="Не той чоловік / дружина" title="${esc(tUi('Повідомити про помилку'))}"><i data-lucide="flag" class="w-3 h-3"></i></button></div>`}
+              : `<div class="ft-actions justify-between"><button type="button" data-find-sur="${esc(sp.surname || '')}" data-find-name="${esc(sp.name || '')}" data-find-year="${esc(sp.estBirthYear || node.year || '')}" class="ft-find-person-btn ft-btn ft-btn-find"><i data-lucide="search" class="w-3 h-3"></i>${esc(inlawFindTxt)}${sp.candidatesCount ? ` (${sp.candidatesCount})` : ''}</button><button type="button" class="ft-report-err-btn ft-btn ft-btn-icon" data-err-type="tree" data-err-id="${esc(descDispId)}" data-err-label="${esc(`${spRoleTxt}: ${(sp.name || '')} ${(sp.surname || '')}`.trim())}" data-err-cat="Не той чоловік / дружина" title="${esc(tUi('Повідомити про помилку'))}"><i data-lucide="flag" class="w-3 h-3"></i></button></div>`}
           </div>
         `;
         const isDashed = sp.relationStatus === 'marriage_not_found' || sp.relationStatus === 'divorced' || sp.relationStatus === 'unmarried_partners';
@@ -3282,10 +3287,15 @@
             : (sp.marriageId ? `data-tree-nav-marriage="${esc(sp.marriageId)}" data-role="${esc(sp.role || 'bride')}" data-tree-dir="side"` : ''));
         const spDispId = sp.personId || sp.birthId || '';
         const spMemId = sp.personId || sp.birthId || sp.marriageId || '';
+        const hasSpCard = Boolean(sp.personId || sp.birthId || sp.marriageId);
+        const estPref = state.lang === 'en' ? 'est. ~' : (state.lang === 'pl' ? 'ok. ~' : 'ор. ~');
+        const spDateDisp = sp.birthDate || sp.marriageDate || sp.marriageYear || (sp.estBirthYear ? `${estPref}${sp.estBirthYear}` : '?');
+        const spFindYear = sp.year || sp.estBirthYear || (sp.marriageYear ? sp.marriageYear - 23 : '');
+        const findBtnTxt = state.lang === 'en' ? 'Find' : (state.lang === 'pl' ? 'Szukaj' : 'Знайти');
         const ancPillTxt = state.lang === 'en' ? '↑ Ancestors' : (state.lang === 'pl' ? '↑ Przodkowie' : '↑ Предки');
         const ancPillTitle = state.lang === 'en' ? 'Make active pair and show ancestors' : (state.lang === 'pl' ? 'Ustaw jako aktywną parę i pokaż przodków' : 'Зробити активною парою та показати предків');
         return `
-          <div ${cardId ? `id="${cardId}"` : ''} class="ft-node ft-node-spouse ${isInactive ? 'ft-node-spouse-inactive' : ''} ${clickAttrs ? 'ft-node-clickable ft-tree-nav-card' : ''}" ${clickAttrs} ${clickAttrs ? 'title="Натисніть, щоб перенести фокус на цю особу"' : ''}>
+          <div ${cardId ? `id="${cardId}"` : ''} class="ft-node ft-node-spouse ${!hasSpCard ? 'ft-node-spouse-unlinked' : (isInactive ? 'ft-node-spouse-inactive' : '')} ${clickAttrs ? 'ft-node-clickable ft-tree-nav-card' : ''}" ${clickAttrs} ${clickAttrs ? 'title="Натисніть, щоб перенести фокус на цю особу"' : ''}>
             <div>
               <div class="flex items-center justify-between gap-1">
                 <span class="ft-role text-ochre">${esc(roleTxt)}</span>
@@ -3295,12 +3305,15 @@
                 </span>
               </div>
               <p class="ft-name text-sm mt-1 truncate" title="${esc((sp.name || '—') + ' ' + (sp.surname || ''))}">${esc(sp.name || '—')} ${esc(sp.surname || '')}</p>
-              <p class="ft-meta truncate">${esc(sp.birthDate || sp.marriageDate || sp.marriageYear || '?')}${sp.village ? ` · ${esc((state.lang && state.lang !== 'ua') ? translitCyr(sp.village, state.lang, 'village') : sp.village)}` : ''}</p>
+              <p class="ft-meta truncate">${esc(spDateDisp)}${sp.village ? ` · ${esc((state.lang && state.lang !== 'ua') ? translitCyr(sp.village, state.lang, 'village') : sp.village)}` : ''}</p>
             </div>
-            <div class="ft-actions ${isInactive && spIdxVal !== null ? 'justify-between' : 'justify-end'}">
+            <div class="ft-actions ${(!hasSpCard || (isInactive && spIdxVal !== null)) ? 'justify-between' : 'justify-end'}">
               ${isInactive && spIdxVal !== null ? `<button type="button" data-ft-spouse-idx="${spIdxVal}" class="ft-spouse-pick-btn ft-extra-anc-pill" title="${esc(ancPillTitle)}">${esc(ancPillTxt)}</button>` : ''}
+              ${!hasSpCard
+                ? `<button type="button" data-find-sur="${esc(sp.surname || '')}" data-find-name="${esc(sp.name || '')}" data-find-year="${esc(spFindYear)}" class="ft-find-person-btn ft-btn ft-btn-find" title="Шукати всі записи"><i data-lucide="search" class="w-3 h-3"></i>${esc(findBtnTxt)}${sp.candidatesCount ? ` (${sp.candidatesCount})` : ''}</button>`
+                : ''}
               <span class="inline-flex items-center gap-1">
-                <button type="button" data-find-sur="${esc(sp.surname || '')}" data-find-name="${esc(sp.name || '')}" data-find-year="${esc(sp.year || (sp.marriageYear ? sp.marriageYear - 23 : ''))}" class="ft-find-person-btn ft-btn ft-btn-icon" title="Шукати всі записи"><i data-lucide="search" class="w-3 h-3"></i></button>
+                ${hasSpCard ? `<button type="button" data-find-sur="${esc(sp.surname || '')}" data-find-name="${esc(sp.name || '')}" data-find-year="${esc(spFindYear)}" class="ft-find-person-btn ft-btn ft-btn-icon" title="Шукати всі записи"><i data-lucide="search" class="w-3 h-3"></i></button>` : ''}
                 ${spMemId ? `<button type="button" class="ft-add-mem-btn ft-btn ft-btn-icon" data-mem-id="${esc(spMemId)}" data-mem-name="${esc((sp.name || '') + ' ' + (sp.surname || ''))}" data-mem-surname="${esc(sp.surname || '')}" data-mem-village="${esc(sp.village || '')}" title="${esc(tUi('Додати фото або спогад'))}"><i data-lucide="camera" class="w-3 h-3"></i></button>` : ''}
                 <button type="button" class="ft-report-err-btn ft-btn ft-btn-icon" data-err-type="${spDispId ? 'person' : 'tree'}" data-err-id="${esc(spDispId || rootMemId)}" data-err-label="${esc(`${roleTxt}: ${(sp.name || '')} ${(sp.surname || '')}`.trim())}" data-err-cat="Не той чоловік / дружина" title="${esc(tUi('Повідомити про помилку'))}"><i data-lucide="flag" class="w-3 h-3"></i></button>
               </span>
