@@ -269,6 +269,7 @@
     .ft-down-col:first-of-type::after { left: var(--drop-x, 50%); }
     .ft-down-col:last-of-type::after { right: calc(100% - var(--drop-x, 50%)); }
     .ft-down-col:only-of-type::after { display: none; }
+    .ft-down-col:only-of-type.ft-only-offset::after { display: block; left: var(--only-l, 50%); right: var(--only-r, 50%); }
     .ft-node-inlaw { background: #FBF8F1; border: 1.5px solid #D4B475; }
     .ft-mini-couple { display: inline-flex; align-items: center; position: relative; }
     .ft-mini-bridge { position: relative; width: 46px; height: 24px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
@@ -3238,9 +3239,8 @@
 
       const rootIsWife = Boolean(activeSpouse && activeSpouse.role === 'groom');
       // Додаткові дружини завжди праворуч, додаткові чоловіки — ліворуч (як у MyHeritage)
-      const extraOnLeft = partnerExtraSpouses.length
-        ? Boolean(activeSpouse && activeSpouse.role === 'bride')
-        : rootIsWife;
+      // Інші шлюби партнера мають розміщуватись з боку цього партнера (якщо партнер праворуч — праворуч, якщо ліворуч — ліворуч)
+      const extraOnLeft = rootIsWife;
 
       const rootDispId = r.personId || r.id || '';
       const rootMemId = r.personId || rootBid || r.id || '';
@@ -3630,8 +3630,20 @@
           const bR = blood.getBoundingClientRect();
           const relCenterPx = ((bR.left + bR.width / 2) - colR.left) / z;
           col.style.setProperty('--drop-x', `${relCenterPx.toFixed(1)}px`);
+          const colW = colR.width / z;
+          const halfW = colW / 2;
+          if (Math.abs(relCenterPx - halfW) > 2) {
+            const barL = Math.max(0, Math.min(halfW, relCenterPx) - 1);
+            const barR = Math.max(0, (colW - Math.max(halfW, relCenterPx)) - 1);
+            col.style.setProperty('--only-l', `${barL.toFixed(1)}px`);
+            col.style.setProperty('--only-r', `${barR.toFixed(1)}px`);
+            col.classList.add('ft-only-offset');
+          } else {
+            col.classList.remove('ft-only-offset');
+          }
         } else {
           col.style.setProperty('--drop-x', '50%');
+          col.classList.remove('ft-only-offset');
         }
       });
 

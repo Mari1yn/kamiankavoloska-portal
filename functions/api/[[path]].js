@@ -10479,28 +10479,78 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         });
       }
 
-      // Підтягуємо birthId і дату народження для партнерів дітей (рівень 1), якщо їхня картка є в базі births
-      const spNodesToResolve = gen1Nodes.filter(n => n.spouseObj && !n.spouseObj.birthId && n.spouseObj.name && n.spouseObj.surname).slice(0, 10);
+      // Підтягуємо birthId і/або шлюб для партнерів дітей (рівень 1): спершу births, а якщо шлюб не прив'язаний — marriages (v25.30.3)
+      const gen1RawForSp = new Map((gen1Raw || []).map(ch => [String(ch.id), ch]));
+      const spNodesToResolve = gen1Nodes.filter(n => n.spouseObj && (!n.spouseObj.birthId || !n.spouseObj.marriageId) && n.spouseObj.name && n.spouseObj.surname).slice(0, 10);
       if (spNodesToResolve.length) {
         await Promise.all(spNodesToResolve.map(async (n) => {
           const sp = n.spouseObj;
           const h = sp._hints || {};
           const estChildYr = h.childYear || (sp.marriageYear ? sp.marriageYear + 2 : (n.year ? n.year + 25 : null));
-          const res = await resolveAncestorBirth(db, vocab, {
-            name: sp.name,
-            surname: sp.surname,
-            fatherName: h.fatherName || '',
-            motherName: h.motherName || '',
-            motherMaiden: h.motherMaiden || '',
-            childYear: estChildYr,
-            village: sp.village || n.village || ''
-          });
-          if (res.birth) {
-            sp.birthId = String(res.birth.id);
-            sp.birthDate = res.birth.birth_date || (res.birth.year ? String(res.birth.year) : '');
-            sp.village = res.birth.village || sp.village;
-          } else {
+          let res = null;
+          if (!sp.birthId) {
+            res = await resolveAncestorBirth(db, vocab, {
+              name: sp.name,
+              surname: sp.surname,
+              fatherName: h.fatherName || '',
+              motherName: h.motherName || '',
+              motherMaiden: h.motherMaiden || '',
+              childYear: estChildYr,
+              village: sp.village || n.village || ''
+            });
+            if (res.birth) {
+              sp.birthId = String(res.birth.id);
+              sp.birthDate = res.birth.birth_date || (res.birth.year ? String(res.birth.year) : '');
+              sp.village = res.birth.village || sp.village;
+            }
+          }
+          if (!sp.marriageId && n.name && n.surname) {
+            const spIsGroom = sp.role === 'groom' || (!sp.role && !!n.isFemale);
+            const nRaw = gen1RawForSp.get(String(n.id)) || null;
+            const nFather = nRaw?.father_name || '';
+            const nMotherMaiden = nRaw?.mother_maiden || '';
+            const foundSpM = await findMarriageForCouple(db, spIsGroom
+              ? {
+                  groomName: sp.name, groomSurname: sp.surname,
+                  brideName: n.name, brideSurname: n.surname,
+                  childYear: h.childYear || null,
+                  groomFather: h.fatherName || '', groomMotherMaiden: h.motherMaiden || '',
+                  brideFather: nFather, brideMotherMaiden: nMotherMaiden
+                }
+              : {
+                  groomName: n.name, groomSurname: n.surname,
+                  brideName: sp.name, brideSurname: sp.surname,
+                  childYear: h.childYear || null,
+                  groomFather: nFather, groomMotherMaiden: nMotherMaiden,
+                  brideFather: h.fatherName || '', brideMotherMaiden: h.motherMaiden || ''
+                }
+            );
+            if (foundSpM && foundSpM.m) {
+              const fm = foundSpM.m;
+              sp.marriageId = String(fm.id);
+              sp.marriageYear = fm.year || null;
+              sp.relationStatus = 'married';
+              n.spouseMarriageId = String(fm.id);
+              n.spouse = `${sp.name} ${sp.surname}${fm.year ? ` (${fm.year})` : ''}`.trim();
+              if (!sp.village) sp.village = (spIsGroom ? fm.groom_village : fm.bride_village) || sp.village || '';
+              if (!sp.birthId) {
+                const mBid = spIsGroom ? fm.groom_birth_id : fm.bride_birth_id;
+                if (mBid) {
+                  sp.birthId = String(mBid);
+                } else {
+                  const mAge = parseInt(spIsGroom ? fm.groom_age : fm.bride_age, 10);
+                  if (fm.year && !isNaN(mAge) && mAge >= 14 && mAge <= 80) {
+                    sp.estBirthYear = Number(fm.year) - mAge;
+                    sp.estBirthSource = 'marriage';
+                  }
+                }
+              }
+            }
+          }
+          if (!sp.birthId && !sp.estBirthYear) {
             sp.estBirthYear = estChildYr ? (estChildYr - 23) : (n.year || null);
+          }
+          if (!sp.birthId && res) {
             sp.candidatesCount = res.candidatesCount || 0;
           }
           delete sp._hints;
