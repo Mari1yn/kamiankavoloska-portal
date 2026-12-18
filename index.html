@@ -10735,11 +10735,31 @@ ${_shareCtx.url}`;
         const rules = readDedupRules();
         if (!rules.length) { showToast(tr('Оберіть хоча б одне правило', 'Select at least one rule', 'Wybierz co najmniej jedną regułę')); return; }
         const stEl = document.getElementById('admin-dedup-status');
-        if (stEl) stEl.textContent = tr('Аналізую базу…', 'Scanning database…', 'Analizuję bazę…');
+        const progWrap = document.getElementById('admin-dedup-progress-wrap');
+        const progBar = document.getElementById('admin-dedup-prog-bar');
+        const progPct = document.getElementById('admin-dedup-prog-pct');
+        const progRule = document.getElementById('admin-dedup-prog-rule');
+        const progLabel = document.getElementById('admin-dedup-prog-label');
+        if (progWrap) progWrap.classList.remove('hidden');
         try {
-          const res = await apiPost('admin/dedup/marriage-death', { mode: 'dry_run', rules }, adminHeaders());
-          state.admin.dedupReport = res;
-          state.admin.dedupStatus = `${tr('Знайдено', 'Found', 'Znaleziono')}: ${Number(res?.counts?.total || 0)}`;
+          const aggCounts = { total: 0 };
+          const aggPreview = [];
+          for (let i = 0; i < rules.length; i++) {
+            const r = rules[i];
+            const pct = Math.round(((i) / rules.length) * 100);
+            if (progRule) progRule.textContent = r.toUpperCase();
+            if (progBar) progBar.style.width = `${Math.max(5, pct)}%`;
+            if (progPct) progPct.textContent = `${pct}%`;
+            if (progLabel) progLabel.textContent = `${tr('Перевіряю правило', 'Scanning rule', 'Sprawdzam regułę')} ${r.toUpperCase()} (${i + 1}/${rules.length})…`;
+            if (stEl) stEl.textContent = `${r.toUpperCase()} (${i + 1}/${rules.length})…`;
+            const res = await apiPost('admin/dedup/marriage-death', { mode: 'dry_run', rules: [r] }, adminHeaders());
+            const c = Number(res?.counts?.[r] || res?.counts?.total || 0);
+            aggCounts[r] = c;
+            aggCounts.total += c;
+            if (Array.isArray(res?.preview)) aggPreview.push(...res.preview.slice(0, 15));
+          }
+          state.admin.dedupReport = { ok: true, mode: 'dry_run', counts: aggCounts, preview: aggPreview.slice(0, 80) };
+          state.admin.dedupStatus = `${tr('Знайдено', 'Found', 'Znaleziono')}: ${aggCounts.total}`;
           document.getElementById('app-root').innerHTML = renderAdminPage();
           bindAdminEvents();
           lucide.createIcons();
@@ -10824,14 +10844,22 @@ ${_shareCtx.url}`;
         const startedAt = Date.now();
 
         try {
-          // Якщо Dry-run ще не робили — швидко оцінюємо загальний обсяг для точного прогрес-бару
+          // Якщо Dry-run ще не робили — швидко оцінюємо по 1 правилу за раз для точного прогрес-бару
           if (!totalPlanned) {
-            if (progRule) progRule.textContent = 'SCAN';
-            if (progLabel) progLabel.textContent = tr('Підраховую обсяг робіт…', 'Calculating workload…', 'Obliczam zakres prac…');
-            if (progBar) progBar.style.width = '4%';
-            const scanRes = await apiPost('admin/dedup/marriage-death', { mode: 'dry_run', rules: orderedRules }, adminHeaders());
-            totalPlanned = Number(scanRes?.counts?.total || 0);
-            state.admin.dedupReport = scanRes;
+            const aggCounts = { total: 0 };
+            for (let i = 0; i < orderedRules.length; i++) {
+              if (state.admin.dedupStopRequested) break;
+              const r = orderedRules[i];
+              if (progRule) progRule.textContent = 'SCAN ' + r.toUpperCase();
+              if (progLabel) progLabel.textContent = `${tr('Оцінюю обсяг', 'Scanning', 'Szacuję zakres')}: ${r.toUpperCase()} (${i + 1}/${orderedRules.length})…`;
+              if (progBar) progBar.style.width = `${Math.max(2, Math.round(((i + 1) / orderedRules.length) * 8))}%`;
+              const scanRes = await apiPost('admin/dedup/marriage-death', { mode: 'dry_run', rules: [r] }, adminHeaders());
+              const c = Number(scanRes?.counts?.[r] || scanRes?.counts?.total || 0);
+              aggCounts[r] = c;
+              aggCounts.total += c;
+            }
+            totalPlanned = aggCounts.total;
+            state.admin.dedupReport = { ok: true, mode: 'dry_run', counts: aggCounts, preview: [] };
           }
           if (!totalPlanned) {
             if (progBar) progBar.style.width = '100%';

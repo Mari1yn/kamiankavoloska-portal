@@ -12147,7 +12147,7 @@ async function planMarriageDeathDedup(db, {
   const m2 = [];
   const g2 = [];
   const g1 = [];
-  const redirectMap = new Map(); // srcPid -> canonical tgtPid
+  const redirectMap = new Map();
 
   const resolveRedirect = (pid) => {
     let cur = Number(pid);
@@ -12168,17 +12168,33 @@ async function planMarriageDeathDedup(db, {
     return true;
   };
 
-  // --- B0: Точні дублі народжень (повна дата + село + буд. № + без конфлікту батьків, без близнюків/мертвонароджених) ---
+  // Один швидкий лінійний запит замість корельованих EXISTS/COUNT підзапитів у SQL (усуває перевищення CPU D1)
+  const allSrcRows = await db.prepare(
+    `SELECT person_id, entry_type FROM person_sources WHERE status = 'approved'`
+  ).all().then(r => r.results || []);
+  const pTypes = new Map(); // pid -> Set(entry_type)
+  const pSrcCnt = new Map(); // pid -> count
+  for (const r of allSrcRows) {
+    const pid = Number(r.person_id);
+    let s = pTypes.get(pid);
+    if (!s) { s = new Set(); pTypes.set(pid, s); }
+    s.add(r.entry_type);
+    pSrcCnt.set(pid, (pSrcCnt.get(pid) || 0) + 1);
+  }
+  const hasType = (pid, t) => !!(pTypes.get(Number(pid))?.has(t));
+  const srcCount = (pid) => pSrcCnt.get(Number(pid)) || 0;
+
+  // --- B0: Точні дублі народжень ---
   if (enableB0) {
     const rows = await db.prepare(`
       SELECT p.id AS person_id, p.name AS p_name, p.surname AS p_surname,
              b.id AS birth_id, b.birth_date, b.year, b.name AS b_name, b.surname AS b_surname,
-             b.village, b.house, b.father_name, b.mother_name, b.mother_maiden, b.note,
-             (SELECT COUNT(*) FROM person_sources s WHERE s.person_id = p.id AND s.status = 'approved') AS src_cnt
-      FROM persons p
-      JOIN person_sources ps ON ps.person_id = p.id AND ps.entry_type = 'birth' AND ps.status = 'approved'
-      JOIN births b ON CAST(b.id AS TEXT) = CAST(ps.entry_id AS TEXT)
-      WHERE p.status != 'merged'
+             b.village, b.house, b.father_name, b.mother_name, b.mother_maiden, b.note
+      FROM person_sources ps
+      JOIN persons p ON p.id = ps.person_id
+      JOIN births b ON b.id = ps.entry_id
+      WHERE ps.entry_type = 'birth' AND ps.status = 'approved'
+        AND p.status != 'merged'
         AND b.birth_date IS NOT NULL AND LENGTH(TRIM(b.birth_date)) >= 8
     `).all().then(r => r.results || []);
 
@@ -12193,19 +12209,16 @@ async function planMarriageDeathDedup(db, {
       if (isTwinNote(r.note)) continue;
       const key = `${bd}|${vill}|${house}|${normPhonetic(surnameStem(sur)).slice(0, 4)}`;
       if (!groups.has(key)) groups.set(key, []);
-      groups.get(key).push({ ...r, _name: name, _sur: sur, _bd: bd, _house: house });
+      groups.get(key).push({ ...r, _name: name, _sur: sur, _bd: bd, _house: house, _cnt: srcCount(r.person_id) });
     }
 
     for (const list of groups.values()) {
       if (list.length < 2) continue;
-      // Дедуплікуємо по унікальним person_id
       const byPid = new Map();
-      for (const it of list) {
-        if (!byPid.has(Number(it.person_id))) byPid.set(Number(it.person_id), it);
-      }
+      for (const it of list) { if (!byPid.has(Number(it.person_id))) byPid.set(Number(it.person_id), it); }
       const uniq = [...byPid.values()];
       if (uniq.length < 2) continue;
-      uniq.sort((a, b) => (Number(b.src_cnt || 0) - Number(a.src_cnt || 0)) || (Number(a.person_id) - Number(b.person_id)));
+      uniq.sort((a, b) => (b._cnt - a._cnt) || (Number(a.person_id) - Number(b.person_id)));
       for (let i = 0; i < uniq.length; i++) {
         for (let j = i + 1; j < uniq.length; j++) {
           const A = uniq[i], B = uniq[j];
@@ -12227,19 +12240,17 @@ async function planMarriageDeathDedup(db, {
     }
   }
 
-  // --- D1: Точні дублі за датою смерті та будинком (повна дата ДД.ММ.РРРР + село + буд. №) ---
+  // --- D1: Точні дублі за датою смерті та будинком ---
   if (enableD1) {
     const rows = await db.prepare(`
       SELECT p.id AS person_id, p.name AS p_name, p.surname AS p_surname, p.birth_year AS p_birth_year,
              d.id AS death_id, d.death_date, d.year AS death_year, d.name AS d_name, d.surname AS d_surname,
-             d.village, d.house, d.age, d.note,
-             EXISTS (SELECT 1 FROM person_sources s WHERE s.person_id = p.id AND s.entry_type = 'birth' AND s.status = 'approved') AS has_birth,
-             EXISTS (SELECT 1 FROM person_sources s WHERE s.person_id = p.id AND s.entry_type = 'marriage' AND s.status = 'approved') AS has_marriage,
-             (SELECT COUNT(*) FROM person_sources s WHERE s.person_id = p.id AND s.status = 'approved') AS src_cnt
-      FROM persons p
-      JOIN person_sources ps ON ps.person_id = p.id AND ps.entry_type = 'death' AND ps.status = 'approved'
-      JOIN deaths d ON CAST(d.id AS TEXT) = CAST(ps.entry_id AS TEXT)
-      WHERE p.status != 'merged'
+             d.village, d.house, d.age, d.note
+      FROM person_sources ps
+      JOIN persons p ON p.id = ps.person_id
+      JOIN deaths d ON d.id = ps.entry_id
+      WHERE ps.entry_type = 'death' AND ps.status = 'approved'
+        AND p.status != 'merged'
         AND d.death_date IS NOT NULL AND LENGTH(TRIM(d.death_date)) >= 8
     `).all().then(r => r.results || []);
 
@@ -12254,10 +12265,17 @@ async function planMarriageDeathDedup(db, {
       if (isTwinNote(r.note)) continue;
       const key = `${dd}|${vill}|${house}|${normPhonetic(surnameStem(sur)).slice(0, 4)}`;
       if (!groups.has(key)) groups.set(key, []);
-      groups.get(key).push({ ...r, _name: name, _sur: sur, _dd: dd, _house: house });
+      const pid = Number(r.person_id);
+      groups.get(key).push({
+        ...r, _name: name, _sur: sur, _dd: dd, _house: house,
+        _hb: hasType(pid, 'birth') ? 1 : 0,
+        _hm: hasType(pid, 'marriage') ? 1 : 0,
+        _cnt: srcCount(pid),
+      });
     }
 
     for (const list of groups.values()) {
+      if (list.length < 2) continue;
       const byPid = new Map();
       for (const it of list) {
         const pid = resolveRedirect(Number(it.person_id));
@@ -12265,22 +12283,16 @@ async function planMarriageDeathDedup(db, {
       }
       const uniq = [...byPid.values()];
       if (uniq.length < 2) continue;
-      uniq.sort((a, b) =>
-        (Number(b.has_birth || 0) - Number(a.has_birth || 0))
-        || (Number(b.has_marriage || 0) - Number(a.has_marriage || 0))
-        || (Number(b.src_cnt || 0) - Number(a.src_cnt || 0))
-        || (Number(a.person_id) - Number(b.person_id))
-      );
+      uniq.sort((a, b) => (b._hb - a._hb) || (b._hm - a._hm) || (b._cnt - a._cnt) || (a.person_id - b.person_id));
       for (let i = 0; i < uniq.length; i++) {
         for (let j = i + 1; j < uniq.length; j++) {
           const A = uniq[i], B = uniq[j];
           if (!namesMatch(A._name, B._name) || !surnamesMatch(A._sur, B._sur)) continue;
-          // Не зливаємо два різних birth+death, якщо їх роки народження розходяться > 3 р.
-          if (A.has_birth && B.has_birth && A.p_birth_year && B.p_birth_year && Math.abs(Number(A.p_birth_year) - Number(B.p_birth_year)) > 3) continue;
+          if (A._hb && B._hb && A.p_birth_year && B.p_birth_year && Math.abs(Number(A.p_birth_year) - Number(B.p_birth_year)) > 3) continue;
           scheduleMerge(d1, {
             rule: 'd1',
-            source_id: Number(B.person_id),
-            target_id: Number(A.person_id),
+            source_id: B.person_id,
+            target_id: A.person_id,
             reason: `Точна дата смерті ${A._dd}, ${A.village}, буд. №${A._house}`,
             label: `${A._name} ${A._sur} (#${B.person_id} → #${A.person_id} см. ${A._dd})`,
             source_info: `см. ${B._dd}, ${B.village} №${B._house}`,
@@ -12301,15 +12313,16 @@ async function planMarriageDeathDedup(db, {
              m.groom_father_name, m.groom_mother_name, m.groom_mother_maiden,
              m.bride_name, m.bride_surname, m.bride_age, m.bride_village, m.bride_house,
              m.bride_father_name, m.bride_mother_name, m.bride_mother_maiden
-      FROM persons p
-      JOIN person_sources ps ON ps.person_id = p.id AND ps.entry_type = 'marriage' AND ps.status = 'approved'
-      JOIN marriages m ON CAST(m.id AS TEXT) = CAST(ps.entry_id AS TEXT)
-      WHERE p.status != 'merged'
-        AND NOT EXISTS (SELECT 1 FROM person_sources b WHERE b.person_id = p.id AND b.entry_type = 'birth' AND b.status = 'approved')
+      FROM person_sources ps
+      JOIN persons p ON p.id = ps.person_id
+      JOIN marriages m ON m.id = ps.entry_id
+      WHERE ps.entry_type = 'marriage' AND ps.status = 'approved'
+        AND p.status != 'merged'
     `).all().then(r => r.results || []);
 
     const byPerson = new Map();
     for (const r of mRows) {
+      if (hasType(r.person_id, 'birth')) continue;
       const pid = resolveRedirect(Number(r.person_id));
       const role = r.source_role === 'bride' ? 'bride' : 'groom';
       const side = extractMarriageSide(r, role);
@@ -12329,8 +12342,7 @@ async function planMarriageDeathDedup(db, {
       sides.sort((a, b) => (a.year || 9999) - (b.year || 9999));
       const rep = sides[0];
       if (isPlaceholderPersonName(rep.name) || !rep.surname) continue;
-      const stem = surnameStem(rep.surname);
-      const key = `${rep.role}|${normPhonetic(stem).slice(0, 3)}`;
+      const key = `${rep.role}|${normPhonetic(surnameStem(rep.surname)).slice(0, 3)}`;
       if (!buckets.has(key)) buckets.set(key, []);
       buckets.get(key).push({ pid, sides, rep });
     }
@@ -12353,8 +12365,7 @@ async function planMarriageDeathDedup(db, {
           if (!bestHit) continue;
           if (bestHit.rule === 'm1a' && !enableM1A) continue;
           if (bestHit.rule === 'm1b' && !enableM1B) continue;
-          const yA = A.rep.year || 9999;
-          const yB = B.rep.year || 9999;
+          const yA = A.rep.year || 9999, yB = B.rep.year || 9999;
           const [tgt, src] = (yA < yB || (yA === yB && A.pid < B.pid)) ? [A, B] : [B, A];
           plannedPairs.push({
             rule: bestHit.rule,
@@ -12369,44 +12380,39 @@ async function planMarriageDeathDedup(db, {
       }
     }
     plannedPairs.sort((a, b) => (a.rule === b.rule ? a.target_id - b.target_id : (a.rule === 'm1a' ? -1 : 1)));
-    for (const op of plannedPairs) {
-      scheduleMerge(op.rule === 'm1a' ? m1a : m1b, op);
-    }
+    for (const op of plannedPairs) scheduleMerge(op.rule === 'm1a' ? m1a : m1b, op);
   }
 
-  // --- Загальний індекс народжень для M3, B1, B2 ---
+  // --- Індекс народжень для M3, B1, B2 ---
   if (enableM3 || enableB1 || enableB2) {
     const birthRows = await db.prepare(`
-      SELECT p.id AS person_id, p.name AS p_name, p.surname AS p_surname, p.gender AS p_gender,
-             b.id AS birth_id, b.year AS b_year, b.birth_date, b.name AS b_name, b.surname AS b_surname,
-             b.village, b.house, b.father_name, b.mother_name, b.mother_maiden,
-             EXISTS (SELECT 1 FROM person_sources s WHERE s.person_id = p.id AND s.entry_type = 'marriage' AND s.status = 'approved') AS has_marriage,
-             EXISTS (SELECT 1 FROM person_sources s WHERE s.person_id = p.id AND s.entry_type = 'death' AND s.status = 'approved') AS has_death
-      FROM persons p
-      JOIN person_sources ps ON ps.person_id = p.id AND ps.entry_type = 'birth' AND ps.status = 'approved'
-      JOIN births b ON CAST(b.id AS TEXT) = CAST(ps.entry_id AS TEXT)
-      WHERE p.status != 'merged' AND b.year IS NOT NULL
+      SELECT p.id AS person_id, p.name AS p_name, p.surname AS p_surname,
+             b.year AS b_year, b.birth_date, b.name AS b_name, b.surname AS b_surname,
+             b.village, b.house, b.father_name, b.mother_name, b.mother_maiden
+      FROM person_sources ps
+      JOIN persons p ON p.id = ps.person_id
+      JOIN births b ON b.id = ps.entry_id
+      WHERE ps.entry_type = 'birth' AND ps.status = 'approved'
+        AND p.status != 'merged' AND b.year IS NOT NULL
     `).all().then(r => r.results || []);
 
     const birthsByKey = new Map();
     for (const r of birthRows) {
-      const pid = resolveRedirect(Number(r.person_id));
+      const rawPid = Number(r.person_id);
+      const pid = resolveRedirect(rawPid);
       const name = String(r.b_name || r.p_name || '').trim();
       const sur = String(r.b_surname || r.p_surname || '').trim();
       if (isPlaceholderPersonName(name) || !sur) continue;
       const item = {
-        pid,
-        name,
-        surname: sur,
-        year: Number(r.b_year),
+        pid, name, surname: sur, year: Number(r.b_year),
         birthDate: String(r.birth_date || '').trim(),
         village: String(r.village || '').trim(),
         house: normDedupHouse(r.house),
         father: String(r.father_name || '').trim(),
         motherName: String(r.mother_name || '').trim(),
         motherMaiden: String(r.mother_maiden || '').trim(),
-        hasMarriage: !!r.has_marriage,
-        hasDeath: !!r.has_death,
+        hasMarriage: hasType(rawPid, 'marriage'),
+        hasDeath: hasType(rawPid, 'death'),
       };
       const k = normPhonetic(surnameStem(sur)).slice(0, 3);
       if (!k) continue;
@@ -12414,25 +12420,26 @@ async function planMarriageDeathDedup(db, {
       birthsByKey.get(k).push(item);
     }
 
-    // --- M3: Шлюб без народження → Народження без шлюбу (обидва батьки ±5 р. АБО село+буд.№ ±2 р.) ---
+    // --- M3 ---
     if (enableM3) {
       const mOnlyRows = await db.prepare(`
         SELECT p.id AS person_id, p.name AS p_name, p.surname AS p_surname, p.birth_year AS p_birth_year,
                ps.entry_role AS source_role,
-               m.id AS marriage_id, m.year, m.groom_name, m.groom_surname, m.groom_age, m.groom_village, m.groom_house,
+               m.year, m.groom_name, m.groom_surname, m.groom_age, m.groom_village, m.groom_house,
                m.groom_father_name, m.groom_mother_name, m.groom_mother_maiden,
                m.bride_name, m.bride_surname, m.bride_age, m.bride_village, m.bride_house,
                m.bride_father_name, m.bride_mother_name, m.bride_mother_maiden
-        FROM persons p
-        JOIN person_sources ps ON ps.person_id = p.id AND ps.entry_type = 'marriage' AND ps.status = 'approved'
-        JOIN marriages m ON CAST(m.id AS TEXT) = CAST(ps.entry_id AS TEXT)
-        WHERE p.status != 'merged'
-          AND NOT EXISTS (SELECT 1 FROM person_sources b WHERE b.person_id = p.id AND b.entry_type = 'birth' AND b.status = 'approved')
+        FROM person_sources ps
+        JOIN persons p ON p.id = ps.person_id
+        JOIN marriages m ON m.id = ps.entry_id
+        WHERE ps.entry_type = 'marriage' AND ps.status = 'approved'
+          AND p.status != 'merged'
       `).all().then(r => r.results || []);
 
       const usedBirthForM3 = new Set();
       const seenM3Src = new Set();
       for (const r of mOnlyRows) {
+        if (hasType(r.person_id, 'birth')) continue;
         const srcPid = resolveRedirect(Number(r.person_id));
         if (seenM3Src.has(srcPid)) continue;
         const role = r.source_role === 'bride' ? 'bride' : 'groom';
@@ -12442,8 +12449,7 @@ async function planMarriageDeathDedup(db, {
         if (side.estBy === null && r.p_birth_year) side.estBy = Number(r.p_birth_year);
         if (isPlaceholderPersonName(side.name) || !side.surname || !side.year) continue;
 
-        const k = normPhonetic(surnameStem(side.surname)).slice(0, 3);
-        const cands = birthsByKey.get(k) || [];
+        const cands = birthsByKey.get(normPhonetic(surnameStem(side.surname)).slice(0, 3)) || [];
         const sHouse = normDedupHouse(side.house);
         const hits = new Map();
         for (const b of cands) {
@@ -12451,7 +12457,6 @@ async function planMarriageDeathDedup(db, {
           if (!namesMatch(side.name, b.name) || !surnamesMatch(side.surname, b.surname)) continue;
           const ageAtM = side.year - b.year;
           if (ageAtM < 14 || ageAtM > 75) continue;
-          // Перевірка відсутності конфлікту батьків
           if (side.father && b.father && !namesMatch(side.father, b.father)) continue;
           if (side.motherMaiden && b.motherMaiden && !surnamesMatch(side.motherMaiden, b.motherMaiden)) continue;
           if (side.motherName && b.motherName && !namesMatch(side.motherName, b.motherName)) continue;
@@ -12466,9 +12471,7 @@ async function planMarriageDeathDedup(db, {
             reason = `Збіг обох батьків (${b.father} і ${b.motherName ? b.motherName + ' ' : ''}${b.motherMaiden})` + (estDiff !== null ? `, нар. ±${estDiff} р.` : '');
           } else if (sameVill && sameHouse && estDiff !== null && estDiff <= 2) {
             reason = `${b.village}, буд. №${b.house}, нар. ±${estDiff} р. (без конфлікту батьків)`;
-          } else {
-            continue;
-          }
+          } else continue;
           if (!hits.has(b.pid)) hits.set(b.pid, { b, reason });
         }
         if (hits.size !== 1) continue;
@@ -12488,21 +12491,22 @@ async function planMarriageDeathDedup(db, {
       }
     }
 
-    // --- B1 (дитячі смерті 0–15 р. ±1 р.) та B2 (дорослі смерті >15 р. ±2 р.) → Народження без смерті ---
+    // --- B1 & B2 ---
     if (enableB1 || enableB2) {
       const dOnlyRows = await db.prepare(`
         SELECT p.id AS person_id, p.name AS p_name, p.surname AS p_surname, p.birth_year AS p_birth_year,
-               d.id AS death_id, d.year AS death_year, d.death_date, d.name AS d_name, d.surname AS d_surname,
-               d.age AS d_age, d.village, d.house, d.note
-        FROM persons p
-        JOIN person_sources ps ON ps.person_id = p.id AND ps.entry_type = 'death' AND ps.status = 'approved'
-        JOIN deaths d ON CAST(d.id AS TEXT) = CAST(ps.entry_id AS TEXT)
-        WHERE p.status != 'merged'
-          AND NOT EXISTS (SELECT 1 FROM person_sources s WHERE s.person_id = p.id AND s.entry_type IN ('birth', 'marriage') AND s.status = 'approved')
+               d.year AS death_year, d.death_date, d.name AS d_name, d.surname AS d_surname,
+               d.age AS d_age, d.village, d.house
+        FROM person_sources ps
+        JOIN persons p ON p.id = ps.person_id
+        JOIN deaths d ON d.id = ps.entry_id
+        WHERE ps.entry_type = 'death' AND ps.status = 'approved'
+          AND p.status != 'merged'
       `).all().then(r => r.results || []);
 
       const usedBirthForDeath = new Set();
       for (const d of dOnlyRows) {
+        if (hasType(d.person_id, 'birth') || hasType(d.person_id, 'marriage')) continue;
         const srcPid = resolveRedirect(Number(d.person_id));
         const dName = String(d.d_name || d.p_name || '').trim();
         const dSur = String(d.d_surname || d.p_surname || '').trim();
@@ -12519,13 +12523,10 @@ async function planMarriageDeathDedup(db, {
         if (!isChild && !enableB2) continue;
         const maxDiff = isChild ? 1 : 2;
 
-        const k = normPhonetic(surnameStem(dSur)).slice(0, 3);
-        const cands = birthsByKey.get(k) || [];
+        const cands = birthsByKey.get(normPhonetic(surnameStem(dSur)).slice(0, 3)) || [];
         const hits = new Map();
         for (const b of cands) {
-          if (b.hasDeath || b.pid === srcPid) continue;
-          if (dYear < b.year) continue;
-          if (Math.abs(dEstBy - b.year) > maxDiff) continue;
+          if (b.hasDeath || b.pid === srcPid || dYear < b.year || Math.abs(dEstBy - b.year) > maxDiff) continue;
           if (!namesMatch(dName, b.name) || !surnamesMatch(dSur, b.surname)) continue;
           if (!b.house || b.house !== dHouse || !dedupVillagesMatch(dVill, b.village)) continue;
           if (!hits.has(b.pid)) hits.set(b.pid, b);
@@ -12534,9 +12535,8 @@ async function planMarriageDeathDedup(db, {
         const [[tgtPid, b]] = hits.entries();
         if (usedBirthForDeath.has(tgtPid)) continue;
         usedBirthForDeath.add(tgtPid);
-        const ruleCode = isChild ? 'b1' : 'b2';
         scheduleMerge(isChild ? b1 : b2, {
-          rule: ruleCode,
+          rule: isChild ? 'b1' : 'b2',
           source_id: srcPid,
           target_id: tgtPid,
           reason: `${b.village}, буд. №${b.house}, ${isChild ? 'дитина' : 'дорослий'}, нар. ±${Math.abs(dEstBy - b.year)} р. (унікальний збіг)`,
@@ -12548,51 +12548,50 @@ async function planMarriageDeathDedup(db, {
     }
   }
 
-  // --- М2: Смерті без народження і шлюбу → одружені особи без смерті, підтверджені приміткою ---
+  // --- М2 ---
   if (enableM2) {
     const SPOUSE_CUE_RE = /(вдів|вдов|дружин|жінк|чоловік|муж|жона|з дому|по\s+[А-ЯІЇЄҐ])/i;
     const [dRows, pRows] = await Promise.all([
       db.prepare(`
-        SELECT p.id AS person_id, p.name AS p_name, p.surname AS p_surname, p.gender AS p_gender,
-               p.birth_year AS p_birth_year, p.village AS p_village, p.house AS p_house,
-               d.id AS death_id, d.year AS death_year, d.death_date, d.name AS d_name, d.surname AS d_surname,
+        SELECT p.id AS person_id, p.name AS p_name, p.surname AS p_surname, p.birth_year AS p_birth_year,
+               p.village AS p_village, p.house AS p_house,
+               d.year AS death_year, d.death_date, d.name AS d_name, d.surname AS d_surname,
                d.age AS d_age, d.village AS d_village, d.house AS d_house, d.note AS d_note
-        FROM persons p
-        JOIN person_sources ps ON ps.person_id = p.id AND ps.entry_type = 'death' AND ps.status = 'approved'
-        JOIN deaths d ON CAST(d.id AS TEXT) = CAST(ps.entry_id AS TEXT)
-        WHERE p.status != 'merged'
+        FROM person_sources ps
+        JOIN persons p ON p.id = ps.person_id
+        JOIN deaths d ON d.id = ps.entry_id
+        WHERE ps.entry_type = 'death' AND ps.status = 'approved'
+          AND p.status != 'merged'
           AND d.note IS NOT NULL AND TRIM(d.note) != ''
-          AND NOT EXISTS (SELECT 1 FROM person_sources b WHERE b.person_id = p.id AND b.entry_type IN ('birth', 'marriage') AND b.status = 'approved')
       `).all().then(r => r.results || []),
       db.prepare(`
-        SELECT p.id AS person_id, p.name AS p_name, p.surname AS p_surname, p.gender AS p_gender,
-               p.birth_year AS p_birth_year, p.village AS p_village, p.house AS p_house,
+        SELECT p.id AS person_id, p.name AS p_name, p.surname AS p_surname, p.birth_year AS p_birth_year,
+               p.village AS p_village, p.house AS p_house,
                ps.entry_role AS source_role,
                m.year AS m_year, m.groom_name, m.groom_surname, m.groom_age, m.groom_village, m.groom_house,
                m.bride_name, m.bride_surname, m.bride_age, m.bride_village, m.bride_house
-        FROM persons p
-        JOIN person_sources ps ON ps.person_id = p.id AND ps.entry_type = 'marriage' AND ps.status = 'approved'
-        JOIN marriages m ON CAST(m.id AS TEXT) = CAST(ps.entry_id AS TEXT)
-        WHERE p.status != 'merged'
-          AND NOT EXISTS (SELECT 1 FROM person_sources ds WHERE ds.person_id = p.id AND ds.entry_type = 'death' AND ds.status = 'approved')
+        FROM person_sources ps
+        JOIN persons p ON p.id = ps.person_id
+        JOIN marriages m ON m.id = ps.entry_id
+        WHERE ps.entry_type = 'marriage' AND ps.status = 'approved'
+          AND p.status != 'merged'
       `).all().then(r => r.results || []),
     ]);
 
     const marriedByKey = new Map();
     const addMarriedKey = (sur, item) => {
-      const st = surnameStem(sur);
-      const k = normPhonetic(st).slice(0, 3);
+      const k = normPhonetic(surnameStem(sur)).slice(0, 3);
       if (!k) return;
       if (!marriedByKey.has(k)) marriedByKey.set(k, []);
       marriedByKey.get(k).push(item);
     };
     for (const r of pRows) {
+      if (hasType(r.person_id, 'death')) continue;
       const role = r.source_role === 'bride' ? 'bride' : 'groom';
       const side = extractMarriageSide(r, role);
       const estBy = r.p_birth_year ? Number(r.p_birth_year) : side.estBy;
       const item = {
         pid: resolveRedirect(Number(r.person_id)),
-        rawPid: Number(r.person_id),
         role,
         name: side.name || String(r.p_name || '').trim(),
         surname: side.surname || String(r.p_surname || '').trim(),
@@ -12610,8 +12609,9 @@ async function planMarriageDeathDedup(db, {
 
     const usedTargets = new Set();
     for (const d of dRows) {
+      if (hasType(d.person_id, 'birth') || hasType(d.person_id, 'marriage')) continue;
+      if (redirectMap.has(Number(d.person_id))) continue;
       const srcPid = resolveRedirect(Number(d.person_id));
-      if (redirectMap.has(Number(d.person_id))) continue; // вже заплановано в D1/B1/B2
       const note = String(d.d_note || '').trim();
       if (!SPOUSE_CUE_RE.test(note)) continue;
       const noteLower = note.toLowerCase().replace(/[’`ʼ]/g, "'");
@@ -12624,10 +12624,8 @@ async function planMarriageDeathDedup(db, {
       const dVillage = String(d.d_village || d.p_village || '').trim();
       const dHouse = normDedupHouse(d.d_house || d.p_house);
 
-      const k = normPhonetic(surnameStem(dSurname)).slice(0, 3);
-      const cands = marriedByKey.get(k) || [];
+      const cands = marriedByKey.get(normPhonetic(surnameStem(dSurname)).slice(0, 3)) || [];
       const matchedTargetMap = new Map();
-
       for (const c of cands) {
         if (!namesMatch(dName, c.name)) continue;
         const surOk = c.role === 'bride'
@@ -12649,7 +12647,6 @@ async function planMarriageDeathDedup(db, {
         const cPid = resolveRedirect(c.pid);
         if (!matchedTargetMap.has(cPid)) matchedTargetMap.set(cPid, { c, sameHouse });
       }
-
       if (matchedTargetMap.size !== 1) continue;
       const [[tgtPid, info]] = matchedTargetMap.entries();
       if (usedTargets.has(tgtPid)) continue;
@@ -12666,23 +12663,24 @@ async function planMarriageDeathDedup(db, {
     }
   }
 
-  // --- G2 (дублі пам'ятників) та G1 (пам'ятник → особа в базі за точними датами / обома роками + перевірка по батькові) ---
+  // --- G2 та G1 ---
   if (enableG2 || enableG1) {
     const graveRows = await db.prepare(`
       SELECT p.id AS person_id, p.name AS p_name, p.surname AS p_surname, p.patronymic AS p_patronymic,
              p.birth_date AS p_bd, p.death_date AS p_dd, p.birth_year AS p_by, p.death_year AS p_dy,
              g.name AS g_name, g.surname AS g_surname, g.patronymic AS g_patronymic,
              g.birth_date AS g_bd, g.death_date AS g_dd, g.cemetery
-      FROM persons p
-      JOIN person_sources ps ON ps.person_id = p.id AND ps.entry_type = 'grave' AND ps.status = 'approved'
-      LEFT JOIN graves g ON (CAST(g.id AS TEXT) = CAST(ps.entry_id AS TEXT) OR CAST(g.row_id AS TEXT) = CAST(ps.entry_id AS TEXT))
-      WHERE p.status != 'merged'
-        AND NOT EXISTS (SELECT 1 FROM person_sources s WHERE s.person_id = p.id AND s.entry_type IN ('birth', 'marriage', 'death') AND s.status = 'approved')
+      FROM person_sources ps
+      JOIN persons p ON p.id = ps.person_id
+      LEFT JOIN graves g ON g.id = ps.entry_id
+      WHERE ps.entry_type = 'grave' AND ps.status = 'approved'
+        AND p.status != 'merged'
     `).all().then(r => r.results || []);
 
     const graves = [];
     const seenGPid = new Set();
     for (const r of graveRows) {
+      if (hasType(r.person_id, 'birth') || hasType(r.person_id, 'marriage') || hasType(r.person_id, 'death')) continue;
       const pid = resolveRedirect(Number(r.person_id));
       if (seenGPid.has(pid)) continue;
       seenGPid.add(pid);
@@ -12733,19 +12731,19 @@ async function planMarriageDeathDedup(db, {
     }
 
     if (enableG1) {
-      const targetRows = await db.prepare(`
-        SELECT p.id AS person_id, p.name, p.surname, p.birth_date, p.death_date, p.birth_year, p.death_year,
-               (SELECT b.father_name FROM person_sources ps2 JOIN births b ON CAST(b.id AS TEXT) = CAST(ps2.entry_id AS TEXT)
-                WHERE ps2.person_id = p.id AND ps2.entry_type = 'birth' AND ps2.status = 'approved' LIMIT 1) AS father_name
-        FROM persons p
-        WHERE p.status != 'merged'
-          AND EXISTS (SELECT 1 FROM person_sources s WHERE s.person_id = p.id AND s.entry_type IN ('birth', 'marriage', 'death') AND s.status = 'approved')
-          AND NOT EXISTS (SELECT 1 FROM person_sources s WHERE s.person_id = p.id AND s.entry_type = 'grave' AND s.status = 'approved')
-      `).all().then(r => r.results || []);
+      const [targetRows, bfRows] = await Promise.all([
+        db.prepare(`SELECT id AS person_id, name, surname, birth_date, death_date, birth_year, death_year FROM persons WHERE status != 'merged'`).all().then(r => r.results || []),
+        db.prepare(`SELECT ps.person_id, b.father_name FROM person_sources ps JOIN births b ON b.id = ps.entry_id WHERE ps.entry_type = 'birth' AND ps.status = 'approved' AND b.father_name != ''`).all().then(r => r.results || []),
+      ]);
+      const fatherByPid = new Map();
+      for (const r of bfRows) fatherByPid.set(Number(r.person_id), String(r.father_name || '').trim());
 
       const tByKey = new Map();
       for (const r of targetRows) {
-        const pid = resolveRedirect(Number(r.person_id));
+        const rawPid = Number(r.person_id);
+        if (hasType(rawPid, 'grave')) continue;
+        if (!hasType(rawPid, 'birth') && !hasType(rawPid, 'marriage') && !hasType(rawPid, 'death')) continue;
+        const pid = resolveRedirect(rawPid);
         const name = String(r.name || '').trim();
         const sur = String(r.surname || '').trim();
         if (isPlaceholderPersonName(name) || !sur) continue;
@@ -12758,7 +12756,7 @@ async function planMarriageDeathDedup(db, {
           dd: String(r.death_date || '').trim(),
           by: Number(r.birth_year) || null,
           dy: Number(r.death_year) || null,
-          father: String(r.father_name || '').trim(),
+          father: fatherByPid.get(rawPid) || '',
         });
       }
 
@@ -12766,8 +12764,7 @@ async function planMarriageDeathDedup(db, {
       for (const g of graves) {
         if (redirectMap.has(g.pid)) continue;
         if (!isFullDateStr(g.bd) && !isFullDateStr(g.dd) && !(g.by && g.dy)) continue;
-        const k = normPhonetic(surnameStem(g.surname)).slice(0, 3);
-        const cands = tByKey.get(k) || [];
+        const cands = tByKey.get(normPhonetic(surnameStem(g.surname)).slice(0, 3)) || [];
         const hits = new Map();
         for (const t of cands) {
           if (t.pid === g.pid) continue;
