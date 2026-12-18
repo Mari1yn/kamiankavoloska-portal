@@ -9991,8 +9991,27 @@ ${_shareCtx.url}`;
               <button type="button" id="admin-dedup-apply-btn" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy/90 disabled:opacity-50" ${a.dedupRunning ? 'disabled' : ''}>
                 <i data-lucide="git-merge" class="w-3.5 h-3.5"></i>${esc(tr('Запустити злиття', 'Run Deduplication', 'Uruchom scalanie'))}
               </button>
+              <button type="button" id="admin-dedup-stop-btn" class="hidden inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-100 border border-amber-300 text-xs font-semibold text-amber-900 hover:bg-amber-200">
+                <i data-lucide="square" class="w-3 h-3"></i>${esc(tr('Зупинити', 'Stop', 'Zatrzymaj'))}
+              </button>
               <button type="button" id="admin-dedup-toggle-all" class="px-2.5 py-1.5 rounded-lg border border-borderwarm text-[11px] text-muted hover:text-ink hover:border-burgundy">${esc(tr('Всі / Зняти', 'All / None', 'Wszystkie / Brak'))}</button>
               <span id="admin-dedup-status" class="text-xs text-muted">${esc(a.dedupStatus || '')}</span>
+            </div>
+            <div id="admin-dedup-progress-wrap" class="hidden rounded-xl border border-burgundy/25 bg-parchment/40 p-3.5 space-y-2 text-xs">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2 font-semibold text-ink">
+                  <span id="admin-dedup-prog-rule" class="px-2 py-0.5 rounded-md bg-burgundy text-white text-[11px] uppercase">…</span>
+                  <span id="admin-dedup-prog-label">${esc(tr('Підготовка…', 'Preparing…', 'Przygotowanie…'))}</span>
+                </div>
+                <div class="flex items-center gap-2 font-mono text-[11px] text-muted">
+                  <span id="admin-dedup-prog-pct" class="font-bold text-burgundy text-xs">0%</span>
+                  <span id="admin-dedup-prog-eta"></span>
+                </div>
+              </div>
+              <div class="w-full h-2.5 rounded-full bg-borderwarm/60 overflow-hidden">
+                <div id="admin-dedup-prog-bar" class="h-full rounded-full bg-burgundy transition-all duration-300" style="width: 0%"></div>
+              </div>
+              <div id="admin-dedup-prog-log" class="text-[11px] text-muted space-y-0.5 max-h-24 overflow-y-auto font-mono"></div>
             </div>
             <div id="admin-dedup-result">
               ${a.dedupReport ? `
@@ -10729,42 +10748,144 @@ ${_shareCtx.url}`;
           showToast(tr('Помилка: ', 'Error: ', 'Błąd: ') + err.message);
         }
       });
-      document.getElementById('admin-dedup-apply-btn')?.addEventListener('click', async () => {
-        const rules = readDedupRules();
-        if (!rules.length) { showToast(tr('Оберіть хоча б одне правило', 'Select at least one rule', 'Wybierz co najmniej jedną regułę')); return; }
-        if (!confirm(tr(
-          'Запустити автоматичне пакетне злиття за обраними правилами (' + rules.join(', ').toUpperCase() + ')? Усі джерела та зв’язки будуть безпечно перенесені.',
-          'Run automatic batched deduplication for selected rules (' + rules.join(', ').toUpperCase() + ')? All sources and links will be safely preserved.',
-          'Uruchomić automatyczne scalanie pakietowe dla wybranych reguł (' + rules.join(', ').toUpperCase() + ')? Wszystkie źródła i powiązania zostaną bezpiecznie zachowane.'
-        ))) return;
-        state.admin.dedupRunning = true;
-        const btn = document.getElementById('admin-dedup-apply-btn');
+      document.getElementById('admin-dedup-stop-btn')?.addEventListener('click', () => {
+        state.admin.dedupStopRequested = true;
         const stEl = document.getElementById('admin-dedup-status');
+        if (stEl) stEl.textContent = tr('Зупиняю після поточного пакета…', 'Stopping after current batch…', 'Zatrzymuję po bieżącym pakiecie…');
+      });
+      document.getElementById('admin-dedup-apply-btn')?.addEventListener('click', async () => {
+        const selected = readDedupRules();
+        if (!selected.length) { showToast(tr('Оберіть хоча б одне правило', 'Select at least one rule', 'Wybierz co najmniej jedną regułę')); return; }
+        // Оптимальний порядок виконання: спочатку точні дублі й М1-А/М1-Б, потім прив'язки й М2
+        const EXEC_ORDER = ['b0', 'd1', 'm1a', 'm1b', 'm3', 'b1', 'b2', 'm2', 'g2', 'g1'];
+        const orderedRules = EXEC_ORDER.filter(r => selected.includes(r));
+        if (!confirm(tr(
+          'Запустити автоматичне пакетне злиття за обраними правилами (' + orderedRules.join(', ').toUpperCase() + ')? Усі джерела та зв’язки будуть безпечно перенесені.',
+          'Run automatic batched deduplication for selected rules (' + orderedRules.join(', ').toUpperCase() + ')? All sources and links will be safely preserved.',
+          'Uruchomić automatyczne scalanie pakietowe dla wybranych reguł (' + orderedRules.join(', ').toUpperCase() + ')? Wszystkie źródła i powiązania zostaną bezpiecznie zachowane.'
+        ))) return;
+
+        state.admin.dedupRunning = true;
+        state.admin.dedupStopRequested = false;
+        const btn = document.getElementById('admin-dedup-apply-btn');
+        const dryBtn = document.getElementById('admin-dedup-dry-btn');
+        const stopBtn = document.getElementById('admin-dedup-stop-btn');
+        const stEl = document.getElementById('admin-dedup-status');
+        const progWrap = document.getElementById('admin-dedup-progress-wrap');
+        const progBar = document.getElementById('admin-dedup-prog-bar');
+        const progPct = document.getElementById('admin-dedup-prog-pct');
+        const progEta = document.getElementById('admin-dedup-prog-eta');
+        const progRule = document.getElementById('admin-dedup-prog-rule');
+        const progLabel = document.getElementById('admin-dedup-prog-label');
+        const progLog = document.getElementById('admin-dedup-prog-log');
+
         if (btn) btn.disabled = true;
+        if (dryBtn) dryBtn.disabled = true;
+        if (stopBtn) stopBtn.classList.remove('hidden');
+        if (progWrap) progWrap.classList.remove('hidden');
+        if (progLog) progLog.innerHTML = '';
+
+        const fmtEta = (sec) => {
+          if (!Number.isFinite(sec) || sec <= 0) return '';
+          if (sec < 60) return `~${Math.ceil(sec)} ${tr('с', 's', 's')}`;
+          const m = Math.floor(sec / 60);
+          const s = Math.ceil(sec % 60);
+          return `~${m} ${tr('хв', 'min', 'min')} ${s} ${tr('с', 's', 's')}`;
+        };
+
+        const updateProgress = (done, planned, ruleCode, batchNum, startTs, recentItems) => {
+          const totalEst = Math.max(planned, done, 1);
+          const pct = Math.min(100, Math.round((done / totalEst) * 100));
+          if (progBar) progBar.style.width = `${pct}%`;
+          if (progPct) progPct.textContent = `${pct}%`;
+          if (progRule) progRule.textContent = ruleCode ? ruleCode.toUpperCase() : '…';
+          if (progLabel) progLabel.textContent = `${tr('Об’єднано', 'Merged', 'Scalono')}: ${done} / ${planned} · ${tr('Пакет', 'Batch', 'Pakiet')} #${batchNum}`;
+          const elapsed = (Date.now() - startTs) / 1000;
+          if (done > 0 && planned > done && elapsed > 1) {
+            const remSec = ((planned - done) / done) * elapsed;
+            if (progEta) progEta.textContent = `${tr('залишилось', 'ETA', 'pozostało')} ${fmtEta(remSec)}`;
+          } else if (progEta) {
+            progEta.textContent = '';
+          }
+          if (progLog && recentItems && recentItems.length) {
+            const lines = recentItems.slice(-5).map(it =>
+              `<div class="truncate">✓ [${esc(String(it.rule || '').toUpperCase())}] ${esc(it.label || ('#' + it.source_id + ' → #' + it.target_id))}</div>`
+            ).join('');
+            progLog.innerHTML = lines;
+          }
+        };
+
         let totalApplied = 0;
         let totalErrors = 0;
-        let rounds = 0;
+        let totalPlanned = Number(state.admin.dedupReport?.counts?.total || 0);
+        let batchNum = 0;
         let lastRes = null;
+        const recentLog = [];
+        const startedAt = Date.now();
+
         try {
-          while (rounds < 250) {
-            rounds++;
-            if (stEl) stEl.textContent = `${tr('Пакет', 'Batch', 'Pakiet')} #${rounds} · ${tr('об’єднано', 'merged', 'scalono')}: ${totalApplied}…`;
-            const res = await apiPost('admin/dedup/marriage-death', { mode: 'apply', rules, limit: 25 }, adminHeaders());
-            lastRes = res;
-            const batchApplied = Number(res?.applied || 0);
-            const batchErrors = (res?.errors || []).length;
-            totalApplied += batchApplied;
-            totalErrors += batchErrors;
-            if (!res?.remaining || batchApplied === 0) break;
+          // Якщо Dry-run ще не робили — швидко оцінюємо загальний обсяг для точного прогрес-бару
+          if (!totalPlanned) {
+            if (progRule) progRule.textContent = 'SCAN';
+            if (progLabel) progLabel.textContent = tr('Підраховую обсяг робіт…', 'Calculating workload…', 'Obliczam zakres prac…');
+            if (progBar) progBar.style.width = '4%';
+            const scanRes = await apiPost('admin/dedup/marriage-death', { mode: 'dry_run', rules: orderedRules }, adminHeaders());
+            totalPlanned = Number(scanRes?.counts?.total || 0);
+            state.admin.dedupReport = scanRes;
+          }
+          if (!totalPlanned) {
+            if (progBar) progBar.style.width = '100%';
+            if (progPct) progPct.textContent = '100%';
+            if (progLabel) progLabel.textContent = tr('Немає кандидатів для злиття.', 'No candidates to merge.', 'Brak kandydatów do scalenia.');
+          } else {
+            // Виконуємо по одному правилу за раз — кожен пакет працює в 5-10 разів швидше на D1
+            for (const rule of orderedRules) {
+              if (state.admin.dedupStopRequested) break;
+              let ruleRounds = 0;
+              while (ruleRounds < 200) {
+                if (state.admin.dedupStopRequested) break;
+                ruleRounds++;
+                batchNum++;
+                updateProgress(totalApplied, totalPlanned, rule, batchNum, startedAt, recentLog);
+                if (stEl) stEl.textContent = `${rule.toUpperCase()} · ${tr('Пакет', 'Batch', 'Pakiet')} #${batchNum}…`;
+                const res = await apiPost('admin/dedup/marriage-death', { mode: 'apply', rules: [rule], limit: 25 }, adminHeaders());
+                lastRes = res;
+                const batchApplied = Number(res?.applied || 0);
+                const batchErrors = (res?.errors || []).length;
+                totalApplied += batchApplied;
+                totalErrors += batchErrors;
+                if (Array.isArray(res?.appliedItems)) {
+                  for (const it of res.appliedItems) recentLog.push(it);
+                }
+                if (totalApplied + Number(res?.remaining || 0) > totalPlanned) {
+                  totalPlanned = totalApplied + Number(res?.remaining || 0);
+                }
+                updateProgress(totalApplied, totalPlanned, rule, batchNum, startedAt, recentLog);
+                if (!res?.remaining || batchApplied === 0) break;
+              }
+            }
+          }
+          if (!state.admin.dedupStopRequested && progBar && progPct) {
+            progBar.style.width = '100%';
+            progPct.textContent = '100%';
+            if (progEta) progEta.textContent = '';
           }
           state.admin.dedupRunning = false;
+          if (stopBtn) stopBtn.classList.add('hidden');
+          if (btn) btn.disabled = false;
+          if (dryBtn) dryBtn.disabled = false;
           state.admin.dedupReport = { ...(lastRes || {}), appliedTotal: totalApplied, preview: [] };
-          state.admin.dedupStatus = `${tr('Готово! Об’єднано', 'Done! Merged', 'Gotowe! Scalono')}: ${totalApplied}` + (totalErrors ? ` (${tr('помилок', 'errors', 'błędów')}: ${totalErrors})` : '');
+          state.admin.dedupStatus = (state.admin.dedupStopRequested
+            ? `${tr('Зупинено. Об’єднано', 'Stopped. Merged', 'Zatrzymano. Scalono')}: ${totalApplied}`
+            : `${tr('Готово! Об’єднано', 'Done! Merged', 'Gotowe! Scalono')}: ${totalApplied}`)
+            + (totalErrors ? ` (${tr('помилок', 'errors', 'błędów')}: ${totalErrors})` : '');
           showToast(state.admin.dedupStatus);
           await loadAdminReports();
         } catch (err) {
           state.admin.dedupRunning = false;
+          if (stopBtn) stopBtn.classList.add('hidden');
           if (btn) btn.disabled = false;
+          if (dryBtn) dryBtn.disabled = false;
           showToast(tr('Помилка: ', 'Error: ', 'Błąd: ') + err.message);
         }
       });
