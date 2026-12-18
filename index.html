@@ -1073,10 +1073,9 @@
         const initType = b.dataset.openModalType || 'birth';
         const initYear = b.dataset.prefillYear || '';
         const yearSource = b.dataset.yearSource || '';
-        try {
-          const cp = await ensureCanonicalPersonForUi();
-          if (cp) openAddPersonEventModal(cp, { initialType: initType, initialYear: initYear, yearSource });
-        } catch (err) { toast(err.message, true); }
+        if (typeof window.__openPersonEventModal === 'function') {
+          await window.__openPersonEventModal({ initialType: initType, initialYear: initYear, yearSource });
+        }
       }));
     }
 
@@ -16918,7 +16917,7 @@ ${_shareCtx.url}`;
                 <div class="flex flex-wrap items-center justify-between gap-2 text-[11px]">
                   <label class="inline-flex items-center gap-1.5 cursor-pointer text-ink font-medium">
                     <input id="pev-strict-chk" type="checkbox" checked class="accent-burgundy rounded">
-                    <span id="pev-strict-label"></span>
+                    <span id="pev-strict-label">${esc(tr(`Точний збіг: ${cpDispName}`, `Exact match: ${cpDispName}`, `Dokładne dopasowanie: ${cpDispName}`))}</span>
                   </label>
                   <span id="pev-yr-hint" class="${initYearVal && initYearSource === 'grave' ? '' : 'hidden'} px-2 py-0.5 rounded-md bg-ochreLight text-ochre font-semibold">${tr(`Рік із пам’ятника: ${initYearVal} (±5 р.)`, `From gravestone: ${initYearVal} (±5 yrs)`, `Z nagrobka: ${initYearVal} (±5 lat)`)}</span>
                 </div>
@@ -17218,8 +17217,7 @@ ${_shareCtx.url}`;
 
         modal.querySelectorAll('.pev-mode-btn').forEach(b => b.addEventListener('click', () => {
           mode = b.dataset.pevMode || 'archive';
-          syncStrictLabel();
-        syncModeUI();
+          syncModeUI();
         }));
         modal.querySelectorAll('.pev-mrole-btn').forEach(b => b.addEventListener('click', () => {
           selectedMarriageRole = b.dataset.pickRole || 'groom';
@@ -17278,6 +17276,7 @@ ${_shareCtx.url}`;
           if (m && yrEl && !yrEl.value) yrEl.value = m[1];
         });
 
+        syncStrictLabel();
         syncModeUI();
 
         document.getElementById('pev-save')?.addEventListener('click', async () => {
@@ -17357,11 +17356,15 @@ ${_shareCtx.url}`;
         });
       }
 
-      document.getElementById('open-add-event-btn')?.addEventListener('click', async () => {
+      window.__openPersonEventModal = async (opts = {}) => {
         try {
           const cp = await ensureCanonicalPersonForUi();
-          if (cp) openAddPersonEventModal(cp);
+          if (cp) openAddPersonEventModal(cp, opts);
         } catch (err) { toast(err.message, true); }
+      };
+
+      document.getElementById('open-add-event-btn')?.addEventListener('click', () => {
+        window.__openPersonEventModal({});
       });
 
       document.getElementById('open-link-source-btn')?.addEventListener('click', async () => {
