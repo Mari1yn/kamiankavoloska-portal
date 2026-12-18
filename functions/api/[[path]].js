@@ -1269,6 +1269,62 @@ async function resolveActivePersonId(db, rawPersonId) {
   return pid;
 }
 
+async function mergePersonsSafe(db, rawSrcPid, rawTgtPid, actor) {
+  await ensurePersonsSchema(db);
+  await ensureRelationsTable(db);
+  const srcPid = await resolveActivePersonId(db, rawSrcPid);
+  const tgtPid = await resolveActivePersonId(db, rawTgtPid);
+  if (!srcPid || !tgtPid || srcPid === tgtPid) return { merged: false, srcPid, tgtPid };
+
+  const [srcRow, tgtRow] = await Promise.all([
+    db.prepare('SELECT * FROM persons WHERE id = ?').bind(srcPid).first(),
+    db.prepare('SELECT * FROM persons WHERE id = ?').bind(tgtPid).first()
+  ]);
+  if (!srcRow || !tgtRow) return { merged: false, srcPid, tgtPid };
+
+  const enrichSets = [];
+  const enrichBinds = [];
+  const copyIfEmpty = ['birth_date', 'birth_year', 'baptism_date', 'death_date', 'death_year', 'village', 'house', 'maiden_surname', 'patronymic'];
+  for (const col of copyIfEmpty) {
+    if ((!tgtRow[col] || String(tgtRow[col]).trim() === '') && srcRow[col] && String(srcRow[col]).trim() !== '') {
+      enrichSets.push(`${col} = ?`);
+      enrichBinds.push(srcRow[col]);
+    }
+  }
+  if ((!tgtRow.gender || tgtRow.gender === 'U') && (srcRow.gender === 'M' || srcRow.gender === 'F')) {
+    enrichSets.push('gender = ?');
+    enrichBinds.push(srcRow.gender);
+  }
+  enrichSets.push('updated_by_user_id = ?', "updated_at = datetime('now')");
+  enrichBinds.push(actor?.id || 0, tgtPid);
+
+  const srcStr = String(srcPid);
+  const tgtStr = String(tgtPid);
+
+  await db.batch([
+    db.prepare('UPDATE OR IGNORE person_sources SET person_id = ? WHERE person_id = ?').bind(tgtPid, srcPid),
+    db.prepare('DELETE FROM person_sources WHERE person_id = ?').bind(srcPid),
+    db.prepare('UPDATE person_events SET person_id = ? WHERE person_id = ?').bind(tgtPid, srcPid),
+    db.prepare('UPDATE person_edit_suggestions SET person_id = ? WHERE person_id = ?').bind(tgtPid, srcPid),
+    db.prepare("UPDATE OR IGNORE person_relations SET from_entry_id = ? WHERE from_entry_type = 'person' AND from_entry_id = ?").bind(tgtStr, srcStr),
+    db.prepare("DELETE FROM person_relations WHERE from_entry_type = 'person' AND from_entry_id = ?").bind(srcStr),
+    db.prepare("UPDATE OR IGNORE person_relations SET to_entry_id = ? WHERE to_entry_type = 'person' AND to_entry_id = ?").bind(tgtStr, srcStr),
+    db.prepare("DELETE FROM person_relations WHERE to_entry_type = 'person' AND to_entry_id = ?").bind(srcStr),
+    db.prepare("UPDATE persons SET status = 'merged', merged_into_id = ?, updated_by_user_id = ?, updated_at = datetime('now') WHERE id = ?").bind(tgtPid, actor?.id || 0, srcPid),
+    db.prepare(`UPDATE persons SET ${enrichSets.join(', ')} WHERE id = ?`).bind(...enrichBinds)
+  ]);
+
+  try {
+    await db.prepare("UPDATE family_memories SET target_id = ? WHERE target_type = 'person' AND target_id = ?").bind(tgtStr, srcStr).run();
+  } catch (_) {}
+
+  try {
+    await logAudit(db, actor || { email: 'system' }, 'person_merge', `#${srcPid} → #${tgtPid}`, `Автоматичне об’єднання особи #${srcPid} (${srcRow.name || ''} ${srcRow.surname || ''}) у #${tgtPid}`);
+  } catch (_) {}
+
+  return { merged: true, srcPid, tgtPid };
+}
+
 async function resolveCanonicalPersonId(db, entryType, entryId, entryRole = '') {
   const et = String(entryType || '').trim().toLowerCase();
   const eid = String(entryId || '').trim();
@@ -5804,6 +5860,71 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       return jsonNoCache({ error: 'Невідома дія' }, 400);
     }
 
+    if (path === 'admin/person-sources' && request.method === 'GET') {
+      const { error: _staffErr } = await requireStaff(request, env, db, 'moderator');
+      if (_staffErr) return _staffErr;
+      await ensurePersonsSchema(db);
+      const st = String(url.searchParams.get('status') || 'pending').trim();
+      const where = ['pending', 'approved', 'rejected'].includes(st) ? 'WHERE ps.status = ?' : '';
+      const q = where
+        ? db.prepare(`SELECT ps.*, p.name AS person_name, p.surname AS person_surname, u.name AS user_name, u.email AS user_email FROM person_sources ps LEFT JOIN persons p ON p.id = ps.person_id LEFT JOIN users u ON u.id = ps.created_by_user_id ${where} AND ps.source = 'user' ORDER BY ps.id DESC LIMIT 100`).bind(st)
+        : db.prepare(`SELECT ps.*, p.name AS person_name, p.surname AS person_surname, u.name AS user_name, u.email AS user_email FROM person_sources ps LEFT JOIN persons p ON p.id = ps.person_id LEFT JOIN users u ON u.id = ps.created_by_user_id WHERE ps.source = 'user' ORDER BY CASE ps.status WHEN 'pending' THEN 0 ELSE 1 END, ps.id DESC LIMIT 100`);
+      const rows = (await q.all()).results || [];
+      const items = [];
+      for (const r of rows) {
+        const other = await db.prepare(`
+          SELECT ps.person_id, p.name, p.surname
+          FROM person_sources ps JOIN persons p ON p.id = ps.person_id
+          WHERE ps.entry_type = ? AND ps.entry_id = ? AND ps.entry_role = ?
+            AND ps.status = 'approved' AND p.status != 'merged' AND ps.person_id != ?
+          LIMIT 1
+        `).bind(r.entry_type, r.entry_id, r.entry_role || 'subject', r.person_id).first();
+        items.push({
+          ...r,
+          willMergeFromPersonId: other ? Number(other.person_id) : null,
+          willMergeFromLabel: other ? `${other.name || ''} ${other.surname || ''}`.trim() : ''
+        });
+      }
+      return jsonNoCache({ items });
+    }
+
+    if (path === 'admin/person-sources/moderate' && request.method === 'POST') {
+      const { actor: _staffActor, error: _staffErr } = await requireStaff(request, env, db, 'moderator');
+      if (_staffErr) return _staffErr;
+      await ensurePersonsSchema(db);
+      const body = await request.json().catch(() => ({}));
+      const id = parseInt(body.id, 10) || 0;
+      const action = String(body.action || '').trim();
+      if (!id) return jsonNoCache({ error: 'Не вказано ID прив’язки' }, 400);
+      const existing = await db.prepare('SELECT * FROM person_sources WHERE id = ?').bind(id).first();
+      if (!existing) return jsonNoCache({ error: 'Запит прив’язки не знайдено' }, 404);
+
+      if (action === 'reject' || action === 'delete') {
+        await db.prepare('DELETE FROM person_sources WHERE id = ?').bind(id).run();
+        return jsonNoCache({ ok: true, status: 'rejected' });
+      }
+      if (action === 'approve') {
+        const tgtPid = await resolveActivePersonId(db, existing.person_id);
+        if (!tgtPid) return jsonNoCache({ error: 'Цільову особу не знайдено' }, 404);
+        const other = await db.prepare(`
+          SELECT ps.person_id
+          FROM person_sources ps JOIN persons p ON p.id = ps.person_id
+          WHERE ps.entry_type = ? AND ps.entry_id = ? AND ps.entry_role = ?
+            AND ps.status = 'approved' AND p.status != 'merged' AND ps.person_id != ?
+          LIMIT 1
+        `).bind(existing.entry_type, existing.entry_id, existing.entry_role || 'subject', tgtPid).first();
+
+        let mergedFromPersonId = null;
+        if (other && Number(other.person_id) !== tgtPid) {
+          const mRes = await mergePersonsSafe(db, other.person_id, tgtPid, _staffActor);
+          if (mRes.merged) mergedFromPersonId = mRes.srcPid;
+        }
+        await db.prepare("UPDATE person_sources SET status = 'approved', person_id = ? WHERE id = ?").bind(tgtPid, id).run();
+        return jsonNoCache({ ok: true, status: 'approved', mergedFromPersonId, intoPersonId: tgtPid });
+      }
+      return jsonNoCache({ error: 'Невідома дія' }, 400);
+    }
+
     // 0a3b2c. POST /api/persons/:id/events*, POST /api/persons/:id/sources* (Крок 2C)
     const personEventsMatch = path.match(/^persons\/(\d+)\/events$/);
     if (personEventsMatch && request.method === 'POST') {
@@ -5975,14 +6096,38 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       else if (et === 'grave') exists = await db.prepare('SELECT row_id AS id FROM graves WHERE row_id = ? OR id = ? LIMIT 1').bind(eid, eid).first();
       if (!exists) return jsonNoCache({ error: 'Запис із таким ID не знайдено в базі' }, 404);
 
+      const otherLink = await db.prepare(`
+        SELECT ps.person_id
+        FROM person_sources ps
+        JOIN persons p ON p.id = ps.person_id
+        WHERE ps.entry_type = ? AND ps.entry_id = ? AND ps.entry_role = ?
+          AND ps.status = 'approved' AND p.status != 'merged' AND ps.person_id != ?
+        LIMIT 1
+      `).bind(et, eid, role, pid).first();
+      const otherPid = otherLink ? await resolveActivePersonId(db, otherLink.person_id) : null;
+
       const isStaff = user.role === 'admin' || user.role === 'moderator';
       const status = isStaff ? 'approved' : 'pending';
+      let mergedFromPersonId = null;
+
+      if (isStaff && otherPid && otherPid !== pid) {
+        const mRes = await mergePersonsSafe(db, otherPid, pid, user);
+        if (mRes.merged) mergedFromPersonId = mRes.srcPid;
+      }
+
       await db.prepare(`
         INSERT OR IGNORE INTO person_sources (person_id, entry_type, entry_id, entry_role, is_primary, status, source, created_by_user_id)
         VALUES (?, ?, ?, ?, 0, ?, ?, ?)
       `).bind(pid, et, eid, role, status, isStaff ? 'admin' : 'user', user.id).run();
+
       const bundle = await loadCanonicalPersonBundle(db, pid);
-      return jsonNoCache({ ok: true, status, ...bundle });
+      return jsonNoCache({
+        ok: true,
+        status,
+        mergedFromPersonId,
+        willMergeFromPersonId: (!isStaff && otherPid && otherPid !== pid) ? otherPid : null,
+        ...bundle
+      });
     }
 
     const personSourcesDelMatch = path.match(/^persons\/(\d+)\/sources\/delete$/);
