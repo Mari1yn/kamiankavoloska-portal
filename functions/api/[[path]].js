@@ -10713,6 +10713,100 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
           await enrichAncestorCoupleViaMarriage(db, vocab, spAnc.father, spAnc.mother, 1, 3);
         }
         sp.ancestors = spAnc;
+        // v25.28: Інші шлюби активного партнера (щоб при переході на картку 2-ї дружини 1-ша дружина та її діти не зникали)
+        sp.otherMarriages = [];
+        try {
+          const otherMMap = new Map();
+          const spRole = sp.role === 'bride' ? 'bride' : 'groom';
+          if (sp.birthId) {
+            const omByB = await db.prepare('SELECT * FROM marriages WHERE groom_birth_id = ? OR bride_birth_id = ? ORDER BY year ASC LIMIT 6')
+              .bind(String(sp.birthId), String(sp.birthId)).all().then(r => r.results || []).catch(() => []);
+            for (const om of omByB) if (om && !seenM.has(String(om.id))) otherMMap.set(String(om.id), om);
+          }
+          if (sp.personId) {
+            const omSrcs = await db.prepare("SELECT entry_id FROM person_sources WHERE person_id = ? AND entry_type = 'marriage' AND status = 'approved' LIMIT 8")
+              .bind(Number(sp.personId)).all().then(r => r.results || []).catch(() => []);
+            const needIds = omSrcs.map(x => String(x.entry_id)).filter(x => x && !seenM.has(x) && !otherMMap.has(x));
+            if (needIds.length) {
+              const omRows = await db.prepare(`SELECT * FROM marriages WHERE id IN (${needIds.map(() => '?').join(',')}) ORDER BY year ASC`)
+                .bind(...needIds).all().then(r => r.results || []).catch(() => []);
+              for (const om of omRows) if (om && !seenM.has(String(om.id))) otherMMap.set(String(om.id), om);
+            }
+          }
+          if (otherMMap.size === 0 && sp._marriage) {
+            const omAuto = await findExtraMarriagesWithoutBirth(db, sp._marriage, {
+              entryType: 'marriage',
+              role: spRole,
+              canonicalPerson: null,
+            });
+            for (const om of omAuto) if (om && !seenM.has(String(om.id))) otherMMap.set(String(om.id), om);
+          }
+          const otherMList = [...otherMMap.values()].sort((a, b) => (Number(a.year) || 9999) - (Number(b.year) || 9999)).slice(0, 4);
+          for (const om of otherMList) {
+            const coIsBride = spRole === 'groom';
+            const coName = String((coIsBride ? om.bride_name : om.groom_name) || '').trim();
+            const coSurname = String((coIsBride ? om.bride_surname : om.groom_surname) || '').trim();
+            const coBid = (coIsBride ? om.bride_birth_id : om.groom_birth_id) ? String(coIsBride ? om.bride_birth_id : om.groom_birth_id) : null;
+            const coVillage = String((coIsBride ? om.bride_village : om.groom_village) || '').trim();
+            const coAge = parseAgeYears(coIsBride ? om.bride_age : om.groom_age);
+            const coEstBy = (om.year && coAge !== null && coAge >= 14 && coAge <= 85) ? (Number(om.year) - coAge) : null;
+            const [coBirthRow, coPidRow, rawKids] = await Promise.all([
+              coBid ? db.prepare('SELECT id, birth_date, year, village FROM births WHERE id = ?').bind(coBid).first().catch(() => null) : Promise.resolve(null),
+              coBid
+                ? db.prepare("SELECT person_id FROM person_sources WHERE entry_type = 'birth' AND entry_id = ? AND status = 'approved' LIMIT 1").bind(coBid).first().catch(() => null)
+                : db.prepare("SELECT person_id FROM person_sources WHERE entry_type = 'marriage' AND entry_id = ? AND entry_role = ? AND status = 'approved' LIMIT 1").bind(String(om.id), coIsBride ? 'bride' : 'groom').first().catch(() => null),
+              fetchChildrenForMarriage(db, om, 18).catch(() => []),
+            ]);
+            const kidIds = rawKids.map(k => String(k.id)).filter(Boolean);
+            const kidPidMap = new Map();
+            if (kidIds.length) {
+              const kpRows = await db.prepare(`SELECT entry_id, person_id FROM person_sources WHERE entry_type = 'birth' AND status = 'approved' AND entry_id IN (${kidIds.map(() => '?').join(',')})`)
+                .bind(...kidIds).all().then(r => r.results || []).catch(() => []);
+              for (const kp of kpRows) kidPidMap.set(String(kp.entry_id), String(kp.person_id));
+            }
+            const coKids = rawKids.map(k => ({
+              id: String(k.id),
+              personId: kidPidMap.get(String(k.id)) || null,
+              name: k.name || '',
+              surname: k.surname || '',
+              birthDate: k.birth_date || (k.year ? String(k.year) : ''),
+              year: k.year || null,
+              village: k.village || '',
+              children: [],
+              edgeProvenance: {
+                level: 'metric',
+                code: 'М',
+                label: 'З метрики народження',
+                detail: `Дитина зі шлюбу #${om.id}${om.year ? ` (${om.year} р.)` : ''}.`,
+              },
+            }));
+            sp.otherMarriages.push({
+              marriageId: String(om.id),
+              marriageDate: om.marriage_date || (om.year ? String(om.year) : ''),
+              marriageYear: om.year || null,
+              role: coIsBride ? 'bride' : 'groom',
+              birthId: coBid,
+              personId: coPidRow?.person_id ? String(coPidRow.person_id) : null,
+              name: coName,
+              surname: coSurname,
+              birthDate: coBirthRow?.birth_date || (coBirthRow?.year ? String(coBirthRow.year) : ''),
+              estBirthYear: !coBirthRow ? coEstBy : null,
+              village: coBirthRow?.village || coVillage,
+              relationType: 'spouse_of',
+              relationStatus: 'married',
+              eventYear: om.year ? String(om.year) : '',
+              confirmedRelation: false,
+              childrenCount: coKids.length,
+              edgeProvenance: {
+                level: 'metric',
+                code: 'М',
+                label: 'З метрики шлюбу',
+                detail: `Прямий запис у книзі шлюбів #${om.id}${om.marriage_date ? ` (${om.marriage_date})` : (om.year ? ` (${om.year} р.)` : '')}.`,
+              },
+              children: coKids,
+            });
+          }
+        } catch (_) {}
         delete sp._marriage;
         delete sp._isBride;
       }));

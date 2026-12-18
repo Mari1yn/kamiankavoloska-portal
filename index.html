@@ -3209,9 +3209,13 @@
       const visibleDesc = showDual
         ? (kidsBySpouse[activeIdx] || [])
         : (tree.descendants || []);
-      const extraSpouses = (showDual && spouses.length > 1)
-        ? spouses.map((sp, idx) => ({ sp, idx, kids: kidsBySpouse[idx] || [] })).filter(x => x.idx !== activeIdx)
+      const ownExtraSpouses = (showDual && spouses.length > 1)
+        ? spouses.map((sp, idx) => ({ sp, idx, kids: kidsBySpouse[idx] || [], fromActiveSpouse: false })).filter(x => x.idx !== activeIdx)
         : [];
+      const partnerExtraSpouses = (!ownExtraSpouses.length && showDual && Array.isArray(activeSpouse?.otherMarriages) && activeSpouse.otherMarriages.length)
+        ? activeSpouse.otherMarriages.map((om, j) => ({ sp: om, idx: 100 + j, kids: om.children || [], fromActiveSpouse: true }))
+        : [];
+      const extraSpouses = ownExtraSpouses.length ? ownExtraSpouses : partnerExtraSpouses;
       const spHasAncestors = Boolean(showDual && activeSpouse?.ancestors && (activeSpouse.ancestors.father || activeSpouse.ancestors.mother));
 
       const formatSpouseBadge = (sp) => {
@@ -3228,6 +3232,10 @@
       };
 
       const rootIsWife = Boolean(activeSpouse && activeSpouse.role === 'groom');
+      // Додаткові дружини завжди праворуч, додаткові чоловіки — ліворуч (як у MyHeritage)
+      const extraOnLeft = partnerExtraSpouses.length
+        ? Boolean(activeSpouse && activeSpouse.role === 'bride')
+        : rootIsWife;
 
       const rootDispId = r.personId || r.id || '';
       const rootMemId = r.personId || rootBid || r.id || '';
@@ -3451,7 +3459,7 @@
             <div id="ft-sizer" class="ft-sizer">
               <div id="ft-canvas" class="ft-canvas" style="transform: scale(${state.treeZoom || 1});">
                 <div id="ft-canvas-inner" class="ft-canvas-inner ${state.treeAnimDir === 'up' ? 'ft-anim-up' : (state.treeAnimDir === 'down' ? 'ft-anim-down' : (state.treeAnimDir === 'side' ? 'ft-anim-side' : ''))}">
-              ${extraSpouses.length ? `<div id="ft-multi-unions" class="ft-multi-unions" data-root-is-wife="${rootIsWife ? '1' : '0'}">${rootIsWife ? extraUnionsHtml : ''}<div id="ft-union-active" class="ft-union-active">` : ''}
+              ${extraSpouses.length ? `<div id="ft-multi-unions" class="ft-multi-unions" data-root-is-wife="${extraOnLeft ? '1' : '0'}">${extraOnLeft ? extraUnionsHtml : ''}<div id="ft-union-active" class="ft-union-active">` : ''}
               ${showDual ? (() => {
                 const maxUp = state.treeDepthUp || 2;
                 const leftHasAnc = rootIsWife ? spHasAncestors : hasAncestors;
@@ -3565,7 +3573,7 @@
                   </div>
                 </div>`;
               })() : ''}
-              ${extraSpouses.length ? `</div>${!rootIsWife ? extraUnionsHtml : ''}${extraBridgesHtml}</div>` : ''}
+              ${extraSpouses.length ? `</div>${!extraOnLeft ? extraUnionsHtml : ''}${extraBridgesHtml}</div>` : ''}
 
               ${(!hasAncestors && !spHasAncestors && !hasDescendants && !spouses.length) ? `
                 <p class="text-xs text-muted mt-4">Для цієї особи поки немає прив'язаних батьків або нащадків — скористайтеся пошуком, щоб знайти пов'язані записи.</p>
