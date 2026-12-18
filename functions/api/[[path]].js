@@ -5624,7 +5624,9 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         return jsonNoCache({ ok: true, created: true, ...bundle });
       }
 
-      // Створення автономної/ручної особи взагалі без прив'язаних метрик
+      // Створення автономних/ручних осіб без архівного запису вимкнено (v25.16)
+      return jsonNoCache({ error: 'Створення нових осіб без архівного запису вимкнено. Використовуйте наявні записи бази.' }, 403);
+      // (вимкнено)
       const name = String(body.name || '').trim().slice(0, 120);
       const surname = String(body.surname || '').trim().slice(0, 120);
       if (!name && !surname) return jsonNoCache({ error: 'Вкажіть ім’я або прізвище особи' }, 400);
@@ -5814,7 +5816,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       const body = await request.json().catch(() => null);
       if (!body || typeof body !== 'object') return jsonNoCache({ error: 'Некоректний запит' }, 400);
 
-      const allowedEvTypes = new Set(['birth', 'baptism', 'marriage', 'child_birth', 'death', 'burial', 'migration', 'other']);
+      const allowedEvTypes = new Set(['birth', 'baptism', 'marriage', 'death', 'burial', 'migration', 'other']);
       const evType = allowedEvTypes.has(String(body.event_type || '').toLowerCase()) ? String(body.event_type).toLowerCase() : 'other';
       const evDate = String(body.event_date || '').trim().slice(0, 60);
       const evYearRaw = parseInt(String(body.event_year ?? ''), 10);
@@ -5830,141 +5832,6 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       const isStaff = user.role === 'admin' || user.role === 'moderator';
       const status = isStaff ? 'approved' : 'pending';
 
-      // Подія «Народження дитини» (v25.14): створення нової дитини АБО вибір запропонованої існуючої особи
-      if (evType === 'child_birth') {
-        await ensureRelationsTable(db);
-        const parentBundle = await loadCanonicalPersonBundle(db, pid);
-        const parentP = parentBundle?.person || {};
-        const parentBirthSrc = (parentBundle?.sources || []).find(s => s.entry_type === 'birth' && s.status === 'approved');
-        const fromType = parentBirthSrc ? 'birth' : 'person';
-        const fromId = parentBirthSrc ? String(parentBirthSrc.entry_id) : String(pid);
-
-        const reqRole = String(body.parent_role || '').toLowerCase();
-        const relType = reqRole === 'mother'
-          ? 'mother_of'
-          : (reqRole === 'father' ? 'father_of' : (parentP.gender === 'F' ? 'mother_of' : 'father_of'));
-        const oppRelType = relType === 'father_of' ? 'mother_of' : 'father_of';
-
-        const fromLabel = [parentP.name, parentP.surname].filter(Boolean).join(' ').trim() || `Особа #${pid}`;
-        const fromMeta = [parentP.birth_date || parentP.birth_year || '', parentP.village || ''].filter(Boolean).join(' · ');
-
-        const partnerMode = String(body.partner_mode || 'unknown').toLowerCase();
-        const partnerLabel = String(body.partner_label || '').trim().slice(0, 160);
-        const partnerBirthId = String(body.partner_birth_id || '').trim();
-        const partnerPersonId = parseInt(String(body.partner_person_id || ''), 10) || 0;
-
-        let toType = 'person';
-        let toId = '';
-        let toLabel = '';
-        let toMeta = '';
-        let childYrStr = evYear ? String(evYear) : '';
-        let createdChildPersonId = null;
-
-        const existingChildPid = parseInt(String(body.existing_child_person_id || ''), 10) || 0;
-        if (existingChildPid > 0) {
-          const resolvedChildPid = await resolveActivePersonId(db, existingChildPid);
-          if (!resolvedChildPid) return jsonNoCache({ error: 'Обрану дитину не знайдено в базі' }, 404);
-          const chBundle = await loadCanonicalPersonBundle(db, resolvedChildPid);
-          const chP = chBundle?.person || {};
-          const chBirthSrc = (chBundle?.sources || []).find(s => s.entry_type === 'birth' && s.status === 'approved');
-          toType = chBirthSrc ? 'birth' : 'person';
-          toId = chBirthSrc ? String(chBirthSrc.entry_id) : String(resolvedChildPid);
-          toLabel = [chP.name, chP.surname].filter(Boolean).join(' ').trim() || `Особа #${resolvedChildPid}`;
-          toMeta = [chP.birth_date || chP.birth_year || '', chP.village || ''].filter(Boolean).join(' · ');
-          if (!childYrStr && chP.birth_year) childYrStr = String(chP.birth_year);
-        } else {
-          const childName = String(body.child_name || '').trim().slice(0, 120);
-          const childSurname = String(body.child_surname || '').trim().slice(0, 120);
-          if (!childName || !childSurname) {
-            return jsonNoCache({ error: 'Вкажіть обов’язкові поля: ім’я та прізвище дитини' }, 400);
-          }
-          const childGender = ['M', 'F', 'U'].includes(String(body.child_gender || '').toUpperCase())
-            ? String(body.child_gender).toUpperCase()
-            : 'U';
-          const childVillage = place || parentP.village || '';
-          const childStatus = isStaff ? 'active' : 'pending';
-          const chIns = await db.prepare(`
-            INSERT INTO persons (
-              name, surname, gender, village, house,
-              birth_date, birth_year, is_birth_approx, bio_note,
-              origin, status, created_by_user_id, updated_by_user_id
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'manual', ?, ?, ?)
-          `).bind(
-            childName, childSurname, childGender, childVillage, house,
-            evDate, evYear, isApprox, description,
-            childStatus, user.id, user.id
-          ).run();
-          createdChildPersonId = Number(chIns.meta?.last_row_id || 0);
-          if (!createdChildPersonId) return jsonNoCache({ error: 'Не вдалося створити картку дитини' }, 500);
-          toType = 'person';
-          toId = String(createdChildPersonId);
-          toLabel = `${childName} ${childSurname}`.trim();
-          toMeta = [evDate || (evYear ? String(evYear) : ''), childVillage].filter(Boolean).join(' · ');
-        }
-
-        const pairNote = partnerMode === 'existing' && partnerLabel
-          ? `Пара: ${fromLabel} + ${partnerLabel}`
-          : 'Партнер невідомий';
-        const relNote = [description, pairNote].filter(Boolean).join(' · ').slice(0, 480);
-
-        const insertParentRel = async (fType, fId, fLbl, fMet, rType) => {
-          await db.prepare(`
-            INSERT OR IGNORE INTO person_relations (
-              from_entry_type, from_entry_id, from_label, from_meta,
-              to_entry_type, to_entry_id, to_label, to_meta,
-              relation_type, relation_status, event_year, note, status, source,
-              submitted_by_user_id, submitted_by_name, submitted_by_email,
-              reviewed_by, reviewed_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'biological', ?, ?, ?, 'person_event', ?, ?, ?, ?, ?)
-          `).bind(
-            fType, fId, fLbl, fMet,
-            toType, toId, toLabel, toMeta,
-            rType, childYrStr, relNote, status,
-            user.id || 0, String(user.name || '').slice(0, 120), String(user.email || '').slice(0, 160),
-            isStaff ? String(user.name || 'Адміністратор').slice(0, 120) : '',
-            isStaff ? new Date().toISOString() : ''
-          ).run();
-          if (isStaff) {
-            await db.prepare(`
-              UPDATE person_relations
-              SET status = 'approved', reviewed_by = ?, reviewed_at = datetime('now')
-              WHERE from_entry_type = ? AND from_entry_id = ? AND to_entry_type = ? AND to_entry_id = ? AND relation_type = ?
-            `).bind(String(user.name || 'Адміністратор').slice(0, 120), fType, fId, toType, toId, rType).run();
-          }
-        };
-
-        await insertParentRel(fromType, fromId, fromLabel, fromMeta, relType);
-
-        // Якщо обрано існуючу пару батьків — створюємо симетричний зв'язок і для другого з батьків
-        if (partnerMode === 'existing' && (partnerBirthId || partnerPersonId)) {
-          let pFromType = partnerBirthId ? 'birth' : 'person';
-          let pFromId = partnerBirthId || String(partnerPersonId);
-          let pFromLabel = partnerLabel || `Особа #${pFromId}`;
-          let pFromMeta = '';
-          if (!partnerBirthId && partnerPersonId) {
-            const pBundle = await loadCanonicalPersonBundle(db, partnerPersonId).catch(() => null);
-            const pBSrc = (pBundle?.sources || []).find(s => s.entry_type === 'birth' && s.status === 'approved');
-            if (pBSrc) {
-              pFromType = 'birth';
-              pFromId = String(pBSrc.entry_id);
-            }
-            if (pBundle?.person) {
-              pFromLabel = [pBundle.person.name, pBundle.person.surname].filter(Boolean).join(' ').trim() || pFromLabel;
-              pFromMeta = [pBundle.person.birth_date || pBundle.person.birth_year || '', pBundle.person.village || ''].filter(Boolean).join(' · ');
-            }
-          }
-          await insertParentRel(pFromType, pFromId, pFromLabel, pFromMeta, oppRelType);
-        }
-
-        const evDescFull = [toLabel, description].filter(Boolean).join(' — ').slice(0, 800);
-        await db.prepare(`
-          INSERT INTO person_events (person_id, event_type, event_date, event_year, is_approx, place, house, description, source_entry_type, source_entry_id, status, created_by_user_id)
-          VALUES (?, 'child_birth', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        `).bind(pid, evDate, evYear, isApprox, place || parentP.village || '', house, evDescFull, toType, toId, status, user.id).run();
-
-        const bundle = await loadCanonicalPersonBundle(db, pid);
-        return jsonNoCache({ ok: true, status, relationCreated: true, createdChildPersonId, ...bundle });
-      }
       const ins = await db.prepare(`
         INSERT INTO person_events (person_id, event_type, event_date, event_year, is_approx, place, house, description, source_entry_type, source_entry_id, status, created_by_user_id)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
