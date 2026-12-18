@@ -3119,7 +3119,7 @@
       const activeSpouse = spouses.length ? spouses[activeIdx] : null;
       const showDual = Boolean(activeSpouse);
       const visibleDesc = showDual
-        ? (tree.descendants || []).filter(d => (d.spouseIdx === undefined || d.spouseIdx === null) ? spouses.length <= 1 : Number(d.spouseIdx) === activeIdx)
+        ? (tree.descendants || []).filter(d => (d.spouseIdx === undefined || d.spouseIdx === null) ? (spouses.length <= 1 || d.unknownPartner) : Number(d.spouseIdx) === activeIdx)
         : (tree.descendants || []);
       const spHasAncestors = Boolean(showDual && activeSpouse?.ancestors && (activeSpouse.ancestors.father || activeSpouse.ancestors.mother));
 
@@ -16663,6 +16663,22 @@ ${_shareCtx.url}`;
         return data.person;
       }
 
+      async function loadCurrentPersonSpousesForModal() {
+        const pd = state.personData;
+        if (!pd) return [];
+        const expectedKey = `${pd.entryType}:${pd.entryId}:${pd.role || ''}`;
+        if (state.treeData && state.treeKey === expectedKey && Array.isArray(state.treeData.spouses)) {
+          return state.treeData.spouses;
+        }
+        try {
+          const qs = new URLSearchParams({ type: pd.entryType || 'birth', id: String(pd.entryId || '') });
+          if (pd.role) qs.set('role', pd.role);
+          const data = await apiGet(`tree?${qs.toString()}`);
+          if (data && Array.isArray(data.spouses)) return data.spouses;
+        } catch (_) {}
+        return [];
+      }
+
       function openAddPersonEventModal(cp) {
         const old = document.getElementById('person-event-modal');
         if (old) old.remove();
@@ -16684,9 +16700,12 @@ ${_shareCtx.url}`;
         ];
         let selectedType = 'birth';
         let parentRole = cp.gender === 'F' ? 'mother' : 'father';
-        let pickedChild = null;
-        let childSearchTimer = null;
-        let childReqSeq = 0;
+        let childGender = 'U';
+        let spousesList = [];
+        let selectedPartnerIdx = 'unknown'; // 'unknown' or index in spousesList
+        let pickedExistingPerson = null;
+        let dupTimer = null;
+        let dupSeq = 0;
 
         const modal = document.createElement('div');
         modal.id = 'person-event-modal';
@@ -16708,27 +16727,55 @@ ${_shareCtx.url}`;
                 </div>
               </div>
 
-              <div id="pev-child-section" class="hidden rounded-xl border border-borderwarm bg-parchment/50 p-3 space-y-2.5">
+              <div id="pev-child-section" class="hidden rounded-xl border border-borderwarm bg-parchment/50 p-3.5 space-y-3">
                 <div class="flex flex-wrap items-center justify-between gap-2">
-                  <span class="font-semibold text-ink">${tr('Оберіть запис народження дитини в базі', 'Select child birth record in archive', 'Wybierz akt urodzenia dziecka w bazie')}</span>
+                  <span class="font-semibold text-ink">${tr('Нова дитина', 'New child', 'Nowe dziecko')}</span>
                   <div class="inline-flex items-center gap-1">
+                    <span class="text-[11px] text-muted mr-0.5">${tr('Роль:', 'Role:', 'Rola:')}</span>
                     <button type="button" data-p-role="father" class="pev-role-btn px-2 py-1 rounded-lg border text-[11px] font-semibold ${parentRole === 'father' ? 'bg-burgundy text-white border-burgundy' : 'bg-white text-ink border-borderwarm'}">${tr('Батько', 'Father', 'Ojciec')}</button>
                     <button type="button" data-p-role="mother" class="pev-role-btn px-2 py-1 rounded-lg border text-[11px] font-semibold ${parentRole === 'mother' ? 'bg-burgundy text-white border-burgundy' : 'bg-white text-ink border-borderwarm'}">${tr('Мати', 'Mother', 'Matka')}</button>
                   </div>
                 </div>
-                <div class="flex gap-2">
-                  <input id="pev-child-q" type="text" value="${esc(cp.surname || '')}" placeholder="${tr('Прізвище, ім’я дитини або #ID…', 'Child surname, name or #ID…', 'Nazwisko, imię dziecka lub #ID…')}" class="flex-1 rounded-xl border border-borderwarm bg-white px-3 py-1.5 text-sm focus:border-burgundy focus:outline-none">
-                  <input id="pev-child-yr" type="number" placeholder="${tr('Рік', 'Year', 'Rok')}" class="w-20 rounded-xl border border-borderwarm bg-white px-2 py-1.5 text-sm focus:border-burgundy focus:outline-none">
+
+                <div>
+                  <span class="font-semibold text-muted block mb-1">${tr('Пара батьків', 'Parent couple', 'Para rodziców')}</span>
+                  <div id="pev-pair-list" class="space-y-1.5">
+                    <p class="text-[11px] text-muted">${tr('Завантаження партнерів…', 'Loading partners…', 'Ładowanie partnerów…')}</p>
+                  </div>
                 </div>
-                <div id="pev-child-results" class="space-y-1 max-h-40 overflow-y-auto pr-0.5"></div>
-                <div id="pev-child-picked" class="hidden rounded-xl border border-sage/40 bg-sageLight/60 px-3 py-2 flex items-center justify-between gap-2">
+
+                <div id="pev-new-child-fields" class="space-y-2.5">
+                  <div class="grid grid-cols-2 gap-2">
+                    <label class="block">
+                      <span class="font-semibold text-muted">${tr('Ім’я дитини', 'Child’s given name', 'Imię dziecka')} <span class="text-burgundy">*</span></span>
+                      <input id="pev-child-name" type="text" placeholder="${tr('Напр.: Іван', 'e.g. Ivan', 'np. Jan')}" class="mt-1 w-full rounded-xl border border-borderwarm bg-white px-3 py-1.5 text-sm focus:border-burgundy focus:outline-none">
+                    </label>
+                    <label class="block">
+                      <span class="font-semibold text-muted">${tr('Прізвище дитини', 'Child’s surname', 'Nazwisko dziecka')} <span class="text-burgundy">*</span></span>
+                      <input id="pev-child-surname" type="text" value="${esc(cp.surname || '')}" placeholder="${tr('Прізвище батька', 'Father’s surname', 'Nazwisko ojca')}" class="mt-1 w-full rounded-xl border border-borderwarm bg-white px-3 py-1.5 text-sm focus:border-burgundy focus:outline-none">
+                    </label>
+                  </div>
+                  <div class="flex items-center gap-1.5">
+                    <span class="font-semibold text-muted mr-1">${tr('Стать:', 'Sex:', 'Płeć:')}</span>
+                    <button type="button" data-cg="U" class="pev-cg-btn px-2 py-1 rounded-lg border text-[11px] font-semibold bg-burgundy text-white border-burgundy">${tr('Невідомо', 'Unknown', 'Nieznana')}</button>
+                    <button type="button" data-cg="M" class="pev-cg-btn px-2 py-1 rounded-lg border text-[11px] font-semibold bg-white text-ink border-borderwarm">${tr('Чоловік', 'Male', 'Mężczyzna')}</button>
+                    <button type="button" data-cg="F" class="pev-cg-btn px-2 py-1 rounded-lg border text-[11px] font-semibold bg-white text-ink border-borderwarm">${tr('Жінка', 'Female', 'Kobieta')}</button>
+                  </div>
+                </div>
+
+                <div id="pev-child-dup-box" class="hidden rounded-xl border border-ochre/40 bg-ochreLight/40 p-2.5 space-y-1.5">
+                  <p class="text-[11px] font-bold text-ochre">${tr('Можливо, ця дитина вже є в базі? (народження, шлюб або смерть)', 'This child may already exist in the database (birth, marriage, or death):', 'To dziecko może już istnieć w bazie (urodzenie, ślub lub zgon):')}</p>
+                  <div id="pev-child-dup-list" class="space-y-1 max-h-36 overflow-y-auto"></div>
+                </div>
+
+                <div id="pev-child-picked" class="hidden rounded-xl border border-sage/40 bg-sageLight/70 px-3 py-2 flex items-center justify-between gap-2">
                   <div class="min-w-0">
-                    <p class="text-[10px] font-bold uppercase text-sage">${tr('Обрана дитина (з архіву)', 'Selected child (from archive)', 'Wybrane dziecko (z archiwum)')}</p>
+                    <p class="text-[10px] font-bold uppercase text-sage">${tr('Обрано існуючу особу з бази (замість створення дубля)', 'Existing person selected (no duplicate will be created)', 'Wybrano istniejącą osobę z bazy (bez duplikatu)')}</p>
                     <p id="pev-child-picked-lbl" class="text-xs font-bold text-ink truncate"></p>
                   </div>
                   <button type="button" id="pev-child-clear" class="text-xs text-muted hover:text-burgundy px-1">&times;</button>
                 </div>
-                <p class="text-[11px] text-muted leading-snug">${tr('Після схвалення дитина з’явиться в хронології обох батьків, а другий із батьків із метрики дитини автоматично додасться як партнер у дереві (якщо ще не прив’язаний). Якщо запису в архіві немає — просто заповніть поля нижче вручну.', 'Once approved, the child appears in both parents’ timelines, and the co-parent from the birth record is automatically added as a partner in the tree if not linked yet. If the record is not in the archive, fill in the fields below manually.', 'Po zatwierdzeniu dziecko pojawi się w chronologii obojga rodziców, a drugi rodzic z aktu urodzenia zostanie automatycznie dodany jako partner w drzewie (jeśli jeszcze nie jest powiązany). Jeśli aktu nie ma w bazie — wypełnij pola poniżej ręcznie.')}</p>
+                <p class="text-[11px] text-muted leading-snug">${tr('Щоб прив’язати вже існуючий архівний запис народження дитини (включно зі створенням нової пари з метрики), скористайтесь кнопкою «Прив’язати запис».', 'To link an existing archival birth record of a child (including creating a new couple from the metric), use the “Link record” button.', 'Aby powiązać istniejący akt urodzenia dziecka (w tym utworzyć nową parę z metryki), użyj przycisku „Powiąż rekord”.')}</p>
               </div>
 
               <div class="grid grid-cols-3 gap-2">
@@ -16758,56 +16805,123 @@ ${_shareCtx.url}`;
         document.getElementById('pev-close')?.addEventListener('click', close);
         document.getElementById('pev-cancel')?.addEventListener('click', close);
 
-        const runChildPickSearch = async () => {
-          const box = document.getElementById('pev-child-results');
+        const syncChildSurnameDefault = () => {
+          const surEl = document.getElementById('pev-child-surname');
+          if (!surEl || surEl.dataset.userEdited === '1') return;
+          if (parentRole === 'father') {
+            surEl.value = cp.surname || '';
+          } else if (selectedPartnerIdx !== 'unknown' && spousesList[Number(selectedPartnerIdx)]) {
+            surEl.value = spousesList[Number(selectedPartnerIdx)].surname || cp.surname || '';
+          } else {
+            surEl.value = cp.surname || '';
+          }
+        };
+
+        const renderPairList = () => {
+          const box = document.getElementById('pev-pair-list');
           if (!box) return;
-          const q = (document.getElementById('pev-child-q')?.value || '').trim();
-          const yr = (document.getElementById('pev-child-yr')?.value || '').trim();
-          const seq = ++childReqSeq;
-          box.innerHTML = `<p class="text-center text-muted py-2">${tr('Шукаємо…', 'Searching…', 'Szukanie…')}</p>`;
+          const opts = [];
+          spousesList.forEach((sp, idx) => {
+            const spName = trPickTxt([sp.name, sp.surname].filter(Boolean).join(' ').trim());
+            const yrTag = sp.marriageYear ? ` (${tr('шл.', 'm.', 'śl.')} ${sp.marriageYear})` : '';
+            opts.push({
+              val: String(idx),
+              title: `${cpDispName} + ${spName}${yrTag}`,
+              sub: sp.relationStatus === 'marriage_not_found'
+                ? tr('Існуюча пара (з метрики дітей)', 'Existing couple (from children’s records)', 'Istniejąca para (z metryk dzieci)')
+                : tr('Існуюча пара батьків', 'Existing parent couple', 'Istniejąca para rodziców')
+            });
+          });
+          opts.push({
+            val: 'unknown',
+            title: tr(`Лише ${cpDispName} (партнер невідомий)`, `${cpDispName} only (partner unknown)`, `Tylko ${cpDispName} (partner nieznany)`),
+            sub: tr('Дитина додається без прив’язки другого з батьків', 'Child will be added without linking a co-parent', 'Dziecko zostanie dodane bez wskazania drugiego rodzica')
+          });
+          box.innerHTML = opts.map(o => {
+            const act = String(selectedPartnerIdx) === o.val;
+            return `
+              <button type="button" data-pair-val="${esc(o.val)}" class="pev-pair-opt w-full text-left px-3 py-2 rounded-xl border transition-colors ${act ? 'border-burgundy bg-burgundyLight/30 ring-1 ring-burgundy' : 'border-borderwarm bg-white hover:border-burgundy/60'}">
+                <p class="text-xs font-semibold text-ink">${esc(o.title)}</p>
+                <p class="text-[10.5px] text-muted">${esc(o.sub)}</p>
+              </button>
+            `;
+          }).join('');
+          box.querySelectorAll('.pev-pair-opt').forEach(btn => btn.addEventListener('click', () => {
+            selectedPartnerIdx = btn.dataset.pairVal || 'unknown';
+            renderPairList();
+            syncChildSurnameDefault();
+          }));
+        };
+
+        const runChildDupCheck = async () => {
+          const dupBox = document.getElementById('pev-child-dup-box');
+          const dupList = document.getElementById('pev-child-dup-list');
+          if (!dupBox || !dupList || pickedExistingPerson) return;
+          const nm = (document.getElementById('pev-child-name')?.value || '').trim();
+          const sur = (document.getElementById('pev-child-surname')?.value || '').trim();
+          if (nm.length < 2 || sur.length < 2) {
+            dupBox.classList.add('hidden');
+            return;
+          }
+          const mySeq = ++dupSeq;
           try {
-            const qs = new URLSearchParams({ type: 'birth', q, limit: '20' });
-            if (yr) qs.set('year', yr);
-            const data = await apiGet(`records/pick?${qs.toString()}`);
-            if (seq !== childReqSeq) return;
-            const items = data.items || [];
+            const qs = new URLSearchParams({ q: `${sur} ${nm}`, limit: '6' });
+            const data = await apiGet(`people?${qs.toString()}`);
+            if (mySeq !== dupSeq) return;
+            const items = (data.items || []).filter(it => String(it.id) !== String(cp.id));
             if (!items.length) {
-              box.innerHTML = `<p class="text-center text-muted py-2">${tr('Записів не знайдено.', 'No records found.', 'Nie znaleziono rekordów.')}</p>`;
+              dupBox.classList.add('hidden');
               return;
             }
-            box.innerHTML = items.map((it, idx) => `
-              <button type="button" data-ch-idx="${idx}" class="pev-ch-item w-full text-left px-2.5 py-2 rounded-lg border border-borderwarm bg-white hover:border-burgundy transition-colors ${pickedChild && pickedChild.id === it.id ? 'ring-2 ring-burgundy bg-burgundyLight/20' : ''}">
-                <div class="flex items-center justify-between gap-2">
-                  <span class="font-semibold text-xs text-ink truncate">${esc(trPickTxt(it.title))}</span>
-                  <span class="text-[10px] font-mono text-muted shrink-0">#${esc(it.id)}</span>
+            dupBox.classList.remove('hidden');
+            dupList.innerHTML = items.map((it, idx) => {
+              const full = trPickTxt([it.name, it.surname].filter(Boolean).join(' '));
+              const yrs = [it.birth_year ? `*${it.birth_year}` : '', it.death_year ? `†${it.death_year}` : ''].filter(Boolean).join(' – ');
+              const vil = it.village ? trPickTxt(it.village) : '';
+              return `
+                <div class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-white border border-borderwarm">
+                  <div class="min-w-0">
+                    <p class="text-xs font-semibold text-ink truncate">${esc(full)} <span class="font-mono text-[10px] text-muted">#${esc(it.id)}</span></p>
+                    <p class="text-[10.5px] text-muted truncate">${esc([yrs, vil].filter(Boolean).join(' · ') || tr('Запис у базі', 'Database record', 'Rekord w bazie'))}</p>
+                  </div>
+                  <button type="button" data-dup-idx="${idx}" class="pev-pick-dup shrink-0 px-2.5 py-1 rounded-lg bg-sage text-white text-[11px] font-semibold hover:bg-sage/90">${tr('Обрати цю особу', 'Select person', 'Wybierz osobę')}</button>
                 </div>
-                <p class="text-[11px] text-muted truncate">${esc(trPickTxt(it.subtitle || ''))}</p>
-              </button>
-            `).join('');
-            box.querySelectorAll('.pev-ch-item').forEach(el => el.addEventListener('click', () => {
-              const it = items[Number(el.dataset.chIdx)];
+              `;
+            }).join('');
+            dupList.querySelectorAll('.pev-pick-dup').forEach(b => b.addEventListener('click', () => {
+              const it = items[Number(b.dataset.dupIdx)];
               if (!it) return;
-              pickedChild = it;
-              box.querySelectorAll('.pev-ch-item').forEach(x => x.classList.remove('ring-2', 'ring-burgundy', 'bg-burgundyLight/20'));
-              el.classList.add('ring-2', 'ring-burgundy', 'bg-burgundyLight/20');
+              pickedExistingPerson = it;
+              dupBox.classList.add('hidden');
               const pk = document.getElementById('pev-child-picked');
               const pkLbl = document.getElementById('pev-child-picked-lbl');
               if (pk && pkLbl) {
                 pk.classList.remove('hidden');
-                pkLbl.textContent = `${trPickTxt(it.title)} · ${trPickTxt(it.date || '')} (#${it.id})`;
+                pkLbl.textContent = `${trPickTxt([it.name, it.surname].filter(Boolean).join(' '))} (#${it.id})`;
               }
               const dEl = document.getElementById('pev-date');
               const yEl = document.getElementById('pev-year');
               const pEl = document.getElementById('pev-place');
-              if (dEl && it.date) dEl.value = it.date;
-              if (yEl && it.year) yEl.value = it.year;
+              if (dEl && it.birth_date) dEl.value = it.birth_date;
+              if (yEl && it.birth_year) yEl.value = it.birth_year;
               if (pEl && it.village) pEl.value = L !== 'ua' ? translitCyr(it.village, L, 'village') : it.village;
             }));
-          } catch (err) {
-            if (seq !== childReqSeq) return;
-            box.innerHTML = `<p class="text-center text-red-700 py-2">${esc(err.message || tr('Помилка', 'Error', 'Błąd'))}</p>`;
+          } catch (_) {
+            dupBox.classList.add('hidden');
           }
         };
+
+        const schedDupCheck = () => { clearTimeout(dupTimer); dupTimer = setTimeout(runChildDupCheck, 320); };
+        document.getElementById('pev-child-name')?.addEventListener('input', schedDupCheck);
+        document.getElementById('pev-child-surname')?.addEventListener('input', (e) => {
+          e.target.dataset.userEdited = '1';
+          schedDupCheck();
+        });
+        document.getElementById('pev-child-clear')?.addEventListener('click', () => {
+          pickedExistingPerson = null;
+          document.getElementById('pev-child-picked')?.classList.add('hidden');
+          runChildDupCheck();
+        });
 
         modal.querySelectorAll('.pev-role-btn').forEach(b => b.addEventListener('click', () => {
           parentRole = b.dataset.pRole || 'father';
@@ -16815,17 +16929,18 @@ ${_shareCtx.url}`;
             const act = x.dataset.pRole === parentRole;
             x.className = `pev-role-btn px-2 py-1 rounded-lg border text-[11px] font-semibold ${act ? 'bg-burgundy text-white border-burgundy' : 'bg-white text-ink border-borderwarm'}`;
           });
+          syncChildSurnameDefault();
         }));
-        document.getElementById('pev-child-clear')?.addEventListener('click', () => {
-          pickedChild = null;
-          document.getElementById('pev-child-picked')?.classList.add('hidden');
-          modal.querySelectorAll('.pev-ch-item').forEach(x => x.classList.remove('ring-2', 'ring-burgundy', 'bg-burgundyLight/20'));
-        });
-        const schedChildSearch = () => { clearTimeout(childSearchTimer); childSearchTimer = setTimeout(runChildPickSearch, 280); };
-        document.getElementById('pev-child-q')?.addEventListener('input', schedChildSearch);
-        document.getElementById('pev-child-yr')?.addEventListener('input', schedChildSearch);
+        modal.querySelectorAll('.pev-cg-btn').forEach(b => b.addEventListener('click', () => {
+          childGender = b.dataset.cg || 'U';
+          modal.querySelectorAll('.pev-cg-btn').forEach(x => {
+            const act = x.dataset.cg === childGender;
+            x.className = `pev-cg-btn px-2 py-1 rounded-lg border text-[11px] font-semibold ${act ? 'bg-burgundy text-white border-burgundy' : 'bg-white text-ink border-borderwarm'}`;
+          });
+        }));
 
-        modal.querySelectorAll('.pev-type-chip').forEach(ch => ch.addEventListener('click', () => {
+        let spousesLoaded = false;
+        modal.querySelectorAll('.pev-type-chip').forEach(ch => ch.addEventListener('click', async () => {
           selectedType = ch.dataset.evType || 'other';
           modal.querySelectorAll('.pev-type-chip').forEach(b => {
             const act = b === ch;
@@ -16834,7 +16949,13 @@ ${_shareCtx.url}`;
           const chSec = document.getElementById('pev-child-section');
           if (selectedType === 'child_birth') {
             chSec?.classList.remove('hidden');
-            runChildPickSearch();
+            if (!spousesLoaded) {
+              spousesLoaded = true;
+              spousesList = await loadCurrentPersonSpousesForModal();
+              selectedPartnerIdx = spousesList.length ? '0' : 'unknown';
+              renderPairList();
+              syncChildSurnameDefault();
+            }
           } else {
             chSec?.classList.add('hidden');
           }
@@ -16847,6 +16968,15 @@ ${_shareCtx.url}`;
         document.getElementById('pev-save')?.addEventListener('click', async () => {
           const btn = document.getElementById('pev-save');
           const msg = document.getElementById('pev-msg');
+          if (selectedType === 'child_birth' && !pickedExistingPerson) {
+            const cName = (document.getElementById('pev-child-name')?.value || '').trim();
+            const cSur = (document.getElementById('pev-child-surname')?.value || '').trim();
+            if (!cName || !cSur) {
+              msg.className = 'rounded-xl px-3 py-2 text-xs font-semibold bg-red-50 text-red-700';
+              msg.textContent = tr('Заповніть обов’язкові поля: ім’я та прізвище дитини.', 'Please fill in the required fields: child’s name and surname.', 'Wypełnij wymagane pola: imię i nazwisko dziecka.');
+              return;
+            }
+          }
           btn.disabled = true;
           try {
             const payload = {
@@ -16860,9 +16990,21 @@ ${_shareCtx.url}`;
             };
             if (selectedType === 'child_birth') {
               payload.parent_role = parentRole;
-              if (pickedChild && pickedChild.id) {
-                payload.source_entry_type = 'birth';
-                payload.source_entry_id = pickedChild.id;
+              if (selectedPartnerIdx !== 'unknown' && spousesList[Number(selectedPartnerIdx)]) {
+                const sp = spousesList[Number(selectedPartnerIdx)];
+                payload.partner_mode = 'existing';
+                payload.partner_label = [sp.name, sp.surname].filter(Boolean).join(' ').trim();
+                if (sp.birthId) payload.partner_birth_id = String(sp.birthId);
+                if (sp.personId) payload.partner_person_id = Number(sp.personId);
+              } else {
+                payload.partner_mode = 'unknown';
+              }
+              if (pickedExistingPerson && pickedExistingPerson.id) {
+                payload.existing_child_person_id = Number(pickedExistingPerson.id);
+              } else {
+                payload.child_name = (document.getElementById('pev-child-name')?.value || '').trim();
+                payload.child_surname = (document.getElementById('pev-child-surname')?.value || '').trim();
+                payload.child_gender = childGender;
               }
             }
             const resp = await fetch(`/api/persons/${cp.id}/events`, {
@@ -16896,7 +17038,8 @@ ${_shareCtx.url}`;
           { id: 'birth', label: tr('Народження', 'Birth', 'Urodzenie') },
           { id: 'marriage', label: tr('Шлюб', 'Marriage', 'Ślub') },
           { id: 'death', label: tr('Смерть', 'Death', 'Zgon') },
-          { id: 'grave', label: tr("Пам'ятник", 'Grave', 'Grób') }
+          { id: 'grave', label: tr("Пам'ятник", 'Grave', 'Grób') },
+          { id: 'child_birth', label: tr('Народження дитини', 'Child birth', 'Urodzenie dziecka') }
         ];
         const cpDispName = [L !== 'ua' ? translitCyr(cp.name || '', L, 'name') : (cp.name || ''), L !== 'ua' ? translitCyr(cp.surname || '', L, 'surname') : (cp.surname || '')].filter(Boolean).join(' ');
         const trPickTxt = (s) => (L !== 'ua' && s) ? translitCyr(String(s), L) : String(s || '');
@@ -16905,6 +17048,10 @@ ${_shareCtx.url}`;
         let activeType = 'birth';
         let selectedItem = null;
         let selectedRole = cp.gender === 'F' ? 'bride' : 'groom';
+        let childParentRole = cp.gender === 'F' ? 'mother' : 'father';
+        let spousesList = [];
+        let spousesLoaded = false;
+        let childPairChoice = 'new_from_metric'; // 'new_from_metric' or index string '0','1',...
         let debounceTimer = null;
         let reqSeq = 0;
 
@@ -16921,8 +17068,8 @@ ${_shareCtx.url}`;
               <button type="button" id="psr-close" class="w-8 h-8 rounded-lg border border-borderwarm bg-white text-muted hover:text-ink">&times;</button>
             </div>
             <div class="p-4 sm:p-5 space-y-3 overflow-y-auto flex-1 text-xs">
-              <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5" id="psr-type-tabs">
-                ${tabs.map((tb, i) => `<button type="button" data-src-type="${tb.id}" class="psr-tab-btn px-2.5 py-2 rounded-xl border text-xs font-semibold transition-colors ${i === 0 ? 'bg-burgundy text-white border-burgundy' : 'bg-parchment/60 text-ink border-borderwarm hover:border-burgundy'}">${esc(tb.label)}</button>`).join('')}
+              <div class="flex flex-wrap gap-1.5" id="psr-type-tabs">
+                ${tabs.map((tb, i) => `<button type="button" data-src-type="${tb.id}" class="psr-tab-btn px-3 py-1.5 rounded-xl border text-xs font-semibold transition-colors ${i === 0 ? 'bg-burgundy text-white border-burgundy' : 'bg-parchment/60 text-ink border-borderwarm hover:border-burgundy'}">${esc(tb.label)}</button>`).join('')}
               </div>
               <div class="flex gap-2">
                 <div class="relative flex-1">
@@ -16930,10 +17077,10 @@ ${_shareCtx.url}`;
                 </div>
                 <input id="psr-year" type="number" placeholder="${tr('Рік (±5)', 'Year (±5)', 'Rok (±5)')}" class="w-24 sm:w-28 rounded-xl border border-borderwarm px-2.5 py-2 text-sm focus:border-burgundy focus:outline-none">
               </div>
-              <div id="psr-results" class="space-y-1.5 max-h-64 overflow-y-auto pr-0.5">
+              <div id="psr-results" class="space-y-1.5 max-h-56 overflow-y-auto pr-0.5">
                 <p class="text-center text-muted py-6">${tr('Шукаємо відповідні записи…', 'Searching matching records…', 'Szukanie pasujących rekordów…')}</p>
               </div>
-              <div id="psr-selected-bar" class="hidden rounded-xl border border-burgundy/30 bg-burgundyLight/30 p-3 space-y-2">
+              <div id="psr-selected-bar" class="hidden rounded-xl border border-burgundy/30 bg-burgundyLight/30 p-3 space-y-2.5">
                 <div class="flex items-start justify-between gap-2">
                   <div class="min-w-0">
                     <p class="text-[10px] font-bold uppercase tracking-wider text-burgundy">${tr('Обраний запис', 'Selected record', 'Wybrany rekord')}</p>
@@ -16946,6 +17093,19 @@ ${_shareCtx.url}`;
                   <span class="text-[11px] font-semibold text-muted mr-1">${tr('Роль у шлюбі:', 'Role in marriage:', 'Rola w ślubie:')}</span>
                   <button type="button" data-pick-role="groom" class="psr-role-btn px-2.5 py-1 rounded-lg border text-xs font-semibold">${tr('Наречений', 'Groom', 'Pan młody')}</button>
                   <button type="button" data-pick-role="bride" class="psr-role-btn px-2.5 py-1 rounded-lg border text-xs font-semibold">${tr('Наречена', 'Bride', 'Panna młoda')}</button>
+                </div>
+                <div id="psr-child-bar" class="hidden pt-1 space-y-2 border-t border-burgundy/15">
+                  <div class="flex flex-wrap items-center justify-between gap-1.5 pt-1">
+                    <span class="text-[11px] font-semibold text-muted">${tr('Роль цієї особи для дитини:', 'Role of this person for the child:', 'Rola tej osoby dla dziecka:')}</span>
+                    <div class="inline-flex gap-1">
+                      <button type="button" data-ch-role="father" class="psr-ch-role-btn px-2.5 py-1 rounded-lg border text-[11px] font-semibold">${tr('Батько', 'Father', 'Ojciec')}</button>
+                      <button type="button" data-ch-role="mother" class="psr-ch-role-btn px-2.5 py-1 rounded-lg border text-[11px] font-semibold">${tr('Мати', 'Mother', 'Matka')}</button>
+                    </div>
+                  </div>
+                  <div>
+                    <span class="text-[11px] font-semibold text-muted block mb-1">${tr('Пара батьків', 'Parent couple', 'Para rodziców')}</span>
+                    <div id="psr-child-pair-list" class="space-y-1.5"></div>
+                  </div>
                 </div>
               </div>
               <div id="psr-msg" class="hidden rounded-xl px-3 py-2 text-xs font-semibold"></div>
@@ -16972,10 +17132,72 @@ ${_shareCtx.url}`;
           });
         };
 
+        const syncChildRoleBtns = () => {
+          modal.querySelectorAll('.psr-ch-role-btn').forEach(b => {
+            const act = b.dataset.chRole === childParentRole;
+            b.className = `psr-ch-role-btn px-2.5 py-1 rounded-lg border text-[11px] font-semibold transition-colors ${act ? 'bg-burgundy text-white border-burgundy' : 'bg-white text-ink border-borderwarm hover:border-burgundy'}`;
+          });
+        };
+
+        const renderChildPairOptions = () => {
+          const box = document.getElementById('psr-child-pair-list');
+          if (!box || !selectedItem) return;
+          const otherFromMetric = childParentRole === 'father'
+            ? [selectedItem.motherName, selectedItem.motherMaiden].filter(Boolean).join(' ').trim()
+            : [selectedItem.fatherName, selectedItem.childSurname].filter(Boolean).join(' ').trim();
+          const otherDisp = otherFromMetric ? trPickTxt(otherFromMetric) : tr('другий із батьків із метрики', 'co-parent from record', 'drugi rodzic z metryki');
+
+          const opts = [];
+          spousesList.forEach((sp, idx) => {
+            const spName = trPickTxt([sp.name, sp.surname].filter(Boolean).join(' ').trim());
+            const yrTag = sp.marriageYear ? ` (${tr('шл.', 'm.', 'śl.')} ${sp.marriageYear})` : '';
+            opts.push({
+              val: String(idx),
+              title: `${tr('Існуюча пара:', 'Existing couple:', 'Istniejąca para:')} ${cpDispName} + ${spName}${yrTag}`,
+              sub: tr('Прив’язати дитину до цієї вже існуючої пари батьків', 'Attach child to this existing parent couple', 'Przypisz dziecko do tej istniejącej pary rodziców')
+            });
+          });
+          opts.push({
+            val: 'new_from_metric',
+            title: `${tr('Створити нову пару з метрики:', 'Create new couple from record:', 'Utwórz nową parę z metryki:')} ${cpDispName} + ${otherDisp}`,
+            sub: tr('Після схвалення встановиться зв’язок між батьками як взятий із метрики народження дитини (підтримує 2-й, 3-й шлюб/партнера).', 'After approval, a partner link will be created from the child’s birth record (supports 2nd/3rd marriages/partners).', 'Po zatwierdzeniu powstanie powiązanie rodziców na podstawie aktu urodzenia dziecka (obsługuje 2., 3. małżeństwo/partnera).')
+          });
+
+          box.innerHTML = opts.map(o => {
+            const act = String(childPairChoice) === o.val;
+            return `
+              <button type="button" data-cpair="${esc(o.val)}" class="psr-cpair-opt w-full text-left px-3 py-2 rounded-xl border transition-colors ${act ? 'border-burgundy bg-white ring-1 ring-burgundy' : 'border-borderwarm bg-white/80 hover:border-burgundy/60'}">
+                <p class="text-xs font-semibold text-ink">${esc(o.title)}</p>
+                <p class="text-[10.5px] text-muted leading-snug">${esc(o.sub)}</p>
+              </button>
+            `;
+          }).join('');
+          box.querySelectorAll('.psr-cpair-opt').forEach(btn => btn.addEventListener('click', () => {
+            childPairChoice = btn.dataset.cpair || 'new_from_metric';
+            renderChildPairOptions();
+          }));
+        };
+
+        const autoSelectChildPair = () => {
+          if (!selectedItem || !spousesList.length) {
+            childPairChoice = 'new_from_metric';
+            return;
+          }
+          const mName = String(childParentRole === 'father' ? (selectedItem.motherName || '') : (selectedItem.fatherName || '')).toLowerCase();
+          const mSur = String(childParentRole === 'father' ? (selectedItem.motherMaiden || '') : (selectedItem.childSurname || '')).toLowerCase();
+          const idx = spousesList.findIndex(sp => {
+            const sn = String(sp.name || '').toLowerCase();
+            const ss = String(sp.surname || '').toLowerCase();
+            return mName && mSur && sn && ss && (sn.includes(mName.slice(0, 4)) || mName.includes(sn.slice(0, 4))) && (ss.includes(mSur.slice(0, 4)) || mSur.includes(ss.slice(0, 4)));
+          });
+          childPairChoice = idx >= 0 ? String(idx) : 'new_from_metric';
+        };
+
         const updateSelectedUI = () => {
           const bar = document.getElementById('psr-selected-bar');
           const saveBtn = document.getElementById('psr-save');
           const roleBar = document.getElementById('psr-role-bar');
+          const childBar = document.getElementById('psr-child-bar');
           if (!selectedItem) {
             bar?.classList.add('hidden');
             if (saveBtn) saveBtn.disabled = true;
@@ -16984,9 +17206,9 @@ ${_shareCtx.url}`;
           bar?.classList.remove('hidden');
           document.getElementById('psr-sel-title').textContent = `${trPickTxt(selectedItem.title)} (#${selectedItem.id})`;
           document.getElementById('psr-sel-sub').textContent = trPickTxt(selectedItem.subtitle || '');
-          if (selectedItem.type === 'marriage') {
+          if (activeType === 'marriage') {
             roleBar?.classList.remove('hidden');
-            // Автовизначення ролі за ім'ям/прізвищем або статтю
+            childBar?.classList.add('hidden');
             const pn = String(cp.name || '').toLowerCase();
             const gMatch = pn && String(selectedItem.groomName || '').toLowerCase().includes(pn);
             const bMatch = pn && String(selectedItem.brideName || '').toLowerCase().includes(pn);
@@ -16994,8 +17216,21 @@ ${_shareCtx.url}`;
             else if (gMatch && !bMatch) selectedRole = 'groom';
             else selectedRole = cp.gender === 'F' ? 'bride' : 'groom';
             syncRoleBtns();
+          } else if (activeType === 'child_birth') {
+            roleBar?.classList.add('hidden');
+            childBar?.classList.remove('hidden');
+            const pn = String(cp.name || '').toLowerCase();
+            const fMatch = pn && String(selectedItem.fatherName || '').toLowerCase().includes(pn.slice(0, 4));
+            const mMatch = pn && String(selectedItem.motherName || '').toLowerCase().includes(pn.slice(0, 4));
+            if (mMatch && !fMatch) childParentRole = 'mother';
+            else if (fMatch && !mMatch) childParentRole = 'father';
+            else childParentRole = cp.gender === 'F' ? 'mother' : 'father';
+            syncChildRoleBtns();
+            autoSelectChildPair();
+            renderChildPairOptions();
           } else {
             roleBar?.classList.add('hidden');
+            childBar?.classList.add('hidden');
           }
           if (saveBtn) saveBtn.disabled = false;
         };
@@ -17003,6 +17238,12 @@ ${_shareCtx.url}`;
         modal.querySelectorAll('.psr-role-btn').forEach(b => b.addEventListener('click', () => {
           selectedRole = b.dataset.pickRole || 'groom';
           syncRoleBtns();
+        }));
+        modal.querySelectorAll('.psr-ch-role-btn').forEach(b => b.addEventListener('click', () => {
+          childParentRole = b.dataset.chRole || 'father';
+          syncChildRoleBtns();
+          autoSelectChildPair();
+          renderChildPairOptions();
         }));
         document.getElementById('psr-sel-clear')?.addEventListener('click', () => {
           selectedItem = null;
@@ -17016,9 +17257,10 @@ ${_shareCtx.url}`;
           const q = (document.getElementById('psr-q')?.value || '').trim();
           const yr = (document.getElementById('psr-year')?.value || '').trim();
           const mySeq = ++reqSeq;
+          const apiType = activeType === 'child_birth' ? 'birth' : activeType;
           resBox.innerHTML = `<p class="text-center text-muted py-5">${tr('Шукаємо…', 'Searching…', 'Szukanie…')}</p>`;
           try {
-            const qs = new URLSearchParams({ type: activeType, q, limit: '25' });
+            const qs = new URLSearchParams({ type: apiType, q, limit: '25' });
             if (yr) qs.set('year', yr);
             const data = await apiGet(`records/pick?${qs.toString()}`);
             if (mySeq !== reqSeq) return;
@@ -17028,7 +17270,7 @@ ${_shareCtx.url}`;
               return;
             }
             resBox.innerHTML = items.map((it, idx) => {
-              const alreadyHere = existingSrcSet.has(`${it.type}:${it.id}`) || (it.links || []).some(l => String(l.personId) === String(cp.id));
+              const alreadyHere = activeType !== 'child_birth' && (existingSrcSet.has(`${it.type}:${it.id}`) || (it.links || []).some(l => String(l.personId) === String(cp.id)));
               const otherLinks = (it.links || []).filter(l => String(l.personId) !== String(cp.id));
               const isSel = selectedItem && selectedItem.type === it.type && selectedItem.id === it.id;
               return `
@@ -17065,14 +17307,25 @@ ${_shareCtx.url}`;
           debounceTimer = setTimeout(runPickSearch, 280);
         };
 
-        modal.querySelectorAll('.psr-tab-btn').forEach(tb => tb.addEventListener('click', () => {
+        modal.querySelectorAll('.psr-tab-btn').forEach(tb => tb.addEventListener('click', async () => {
+          const prevType = activeType;
           activeType = tb.dataset.srcType || 'birth';
           selectedItem = null;
           updateSelectedUI();
           modal.querySelectorAll('.psr-tab-btn').forEach(b => {
             const act = b === tb;
-            b.className = `psr-tab-btn px-2.5 py-2 rounded-xl border text-xs font-semibold transition-colors ${act ? 'bg-burgundy text-white border-burgundy' : 'bg-parchment/60 text-ink border-borderwarm hover:border-burgundy'}`;
+            b.className = `psr-tab-btn px-3 py-1.5 rounded-xl border text-xs font-semibold transition-colors ${act ? 'bg-burgundy text-white border-burgundy' : 'bg-parchment/60 text-ink border-borderwarm hover:border-burgundy'}`;
           });
+          const qEl = document.getElementById('psr-q');
+          if (activeType === 'child_birth') {
+            if (qEl && qEl.value.trim() === initialQ) qEl.value = cp.surname || '';
+            if (!spousesLoaded) {
+              spousesLoaded = true;
+              spousesList = await loadCurrentPersonSpousesForModal();
+            }
+          } else if (prevType === 'child_birth' && qEl && qEl.value.trim() === (cp.surname || '').trim()) {
+            qEl.value = initialQ;
+          }
           runPickSearch();
         }));
         document.getElementById('psr-q')?.addEventListener('input', scheduleSearch);
@@ -17085,14 +17338,31 @@ ${_shareCtx.url}`;
           const msg = document.getElementById('psr-msg');
           btn.disabled = true;
           try {
+            const payload = activeType === 'child_birth'
+              ? (() => {
+                  const p = {
+                    entry_type: 'child_birth',
+                    entry_id: selectedItem.id,
+                    parent_role: childParentRole,
+                    pair_mode: childPairChoice === 'new_from_metric' ? 'new_from_metric' : 'existing'
+                  };
+                  if (childPairChoice !== 'new_from_metric' && spousesList[Number(childPairChoice)]) {
+                    const sp = spousesList[Number(childPairChoice)];
+                    p.partner_label = [sp.name, sp.surname].filter(Boolean).join(' ').trim();
+                    if (sp.birthId) p.partner_birth_id = String(sp.birthId);
+                    if (sp.personId) p.partner_person_id = Number(sp.personId);
+                  }
+                  return p;
+                })()
+              : {
+                  entry_type: selectedItem.type,
+                  entry_id: selectedItem.id,
+                  entry_role: selectedItem.type === 'marriage' ? selectedRole : ''
+                };
             const resp = await fetch(`/api/persons/${cp.id}/sources`, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                entry_type: selectedItem.type,
-                entry_id: selectedItem.id,
-                entry_role: selectedItem.type === 'marriage' ? selectedRole : ''
-              })
+              body: JSON.stringify(payload)
             });
             const data = await resp.json().catch(() => ({}));
             if (!resp.ok || data.error) throw new Error(data.error || tr('Помилка', 'Error', 'Błąd'));
@@ -17100,6 +17370,7 @@ ${_shareCtx.url}`;
             msg.textContent = data.status === 'approved'
               ? tr('Запис прив’язано!', 'Record linked!', 'Rekord powiązano!')
               : tr('Запит надіслано на модерацію!', 'Link submitted for moderation!', 'Prośba wysłana do moderacji!');
+            state.treeKey = '';
             setTimeout(() => { close(); if (typeof loadPersonPage === 'function') loadPersonPage(state.personData.entryType, state.personData.entryId, state.personData.role || ''); }, 700);
           } catch (err) {
             msg.className = 'rounded-xl px-3 py-2 text-xs font-semibold bg-red-50 text-red-700';
