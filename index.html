@@ -9929,6 +9929,73 @@ ${_shareCtx.url}`;
             </section>
           </div>
 
+          <!-- 2b. Автоматична дедуплікація шлюбів і смертей (М1-А + М1-Б ±3 р. + М2) -->
+          <section class="bg-white rounded-2xl border border-borderwarm p-5 space-y-3 shadow-sm">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h3 class="font-serif text-lg font-bold text-ink">${esc(tr('Автоматична дедуплікація шлюбів і смертей', 'Automatic Marriage & Death Deduplication', 'Automatyczna deduplikacja małżeństw i zgonów'))}</h3>
+                <p class="text-xs text-muted">${esc(tr('Об’єднує повторні шлюби без запису про народження та смерті, підтверджені приміткою про подружжя, через безпечний механізм злиття.', 'Merges remarriages without a birth record and death records confirmed by spouse notes using safe canonical merging.', 'Łączy ponowne małżeństwa bez aktu urodzenia oraz zgony potwierdzone adnotacją o małżonku za pomocą bezpiecznego scalania.'))}</p>
+              </div>
+              <span class="px-2.5 py-1 rounded-full bg-amber-50 border border-amber-200 text-[11px] font-semibold text-amber-800 whitespace-nowrap">v25.26 · М1-А + М1-Б (±3 р.) + М2</span>
+            </div>
+            <div class="flex flex-wrap gap-4 text-xs text-ink">
+              <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                <input id="admin-dedup-m1a" type="checkbox" ${(a.dedupRules?.m1a ?? true) ? 'checked' : ''} class="rounded border-borderwarm text-burgundy">
+                <span><strong>М1-А</strong>: ${esc(tr('повторні шлюби за збігом обох батьків (±5 р.)', 'remarriages matching both parents (±5y)', 'ponowne małżeństwa zgodne po obojgu rodzicach (±5 l.)'))}</span>
+              </label>
+              <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                <input id="admin-dedup-m1b" type="checkbox" ${(a.dedupRules?.m1b ?? true) ? 'checked' : ''} class="rounded border-borderwarm text-burgundy">
+                <span><strong>М1-Б</strong>: ${esc(tr('повторні шлюби за селом + буд. № (±3 р., без конфлікту батьків)', 'remarriages by village + house # (±3y, no parent conflict)', 'ponowne małżeństwa po wsi + nr domu (±3 l., bez konfliktu rodziców)'))}</span>
+              </label>
+              <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                <input id="admin-dedup-m2" type="checkbox" ${(a.dedupRules?.m2 ?? true) ? 'checked' : ''} class="rounded border-borderwarm text-burgundy">
+                <span><strong>М2</strong>: ${esc(tr('смерті з приміткою про подружжя → одружена особа', 'deaths with spouse note → married person', 'zgony z adnotacją o małżonku → osoba zamężna/żonata'))}</span>
+              </label>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <button type="button" id="admin-dedup-dry-btn" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-parchment border border-borderwarm text-xs font-semibold text-ink hover:border-burgundy">
+                <i data-lucide="search-check" class="w-3.5 h-3.5"></i>${esc(tr('Перевірити (Dry-run)', 'Preview (Dry-run)', 'Sprawdź (Dry-run)'))}
+              </button>
+              <button type="button" id="admin-dedup-apply-btn" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy/90 disabled:opacity-50" ${a.dedupRunning ? 'disabled' : ''}>
+                <i data-lucide="git-merge" class="w-3.5 h-3.5"></i>${esc(tr('Запустити злиття', 'Run Deduplication', 'Uruchom scalanie'))}
+              </button>
+              <span id="admin-dedup-status" class="text-xs text-muted">${esc(a.dedupStatus || '')}</span>
+            </div>
+            <div id="admin-dedup-result">
+              ${a.dedupReport ? `
+                <div class="rounded-xl border border-borderwarm/80 bg-parchment/30 p-3 space-y-2.5 text-xs">
+                  <div class="flex flex-wrap items-center gap-2 font-semibold">
+                    <span class="px-2 py-0.5 rounded-lg bg-white border border-borderwarm">М1-А: ${Number(a.dedupReport.counts?.m1a || 0)}</span>
+                    <span class="px-2 py-0.5 rounded-lg bg-white border border-borderwarm">М1-Б (±3 р.): ${Number(a.dedupReport.counts?.m1b || 0)}</span>
+                    <span class="px-2 py-0.5 rounded-lg bg-white border border-borderwarm">М2: ${Number(a.dedupReport.counts?.m2 || 0)}</span>
+                    <span class="px-2 py-0.5 rounded-lg bg-burgundy/10 text-burgundy border border-burgundy/20">${esc(tr('Разом', 'Total', 'Razem'))}: ${Number(a.dedupReport.counts?.total || 0)}</span>
+                    ${a.dedupReport.appliedTotal ? `<span class="px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200">${esc(tr('Об’єднано', 'Merged', 'Scalono'))}: ${Number(a.dedupReport.appliedTotal)}</span>` : ''}
+                  </div>
+                  ${(a.dedupReport.preview || []).length ? `
+                    <div class="max-h-72 overflow-y-auto divide-y divide-borderwarm/50 border border-borderwarm/60 rounded-lg bg-white">
+                      ${a.dedupReport.preview.map(it => `
+                        <div class="px-3 py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
+                          <div class="space-y-0.5">
+                            <div class="flex flex-wrap items-center gap-1.5">
+                              <span class="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase ${it.rule === 'm1a' ? 'bg-emerald-50 text-emerald-800' : (it.rule === 'm1b' ? 'bg-amber-50 text-amber-800' : 'bg-sky-50 text-sky-800')}">${esc(it.rule)}</span>
+                              <span class="font-semibold text-ink">${esc(it.label || '')}</span>
+                            </div>
+                            <p class="text-[11px] text-muted">${esc(it.reason || '')}${it.source_info ? ` · ${esc(it.source_info)}` : ''}</p>
+                          </div>
+                          <div class="flex items-center gap-1.5 shrink-0">
+                            <a href="#person?type=person&id=${encodeURIComponent(it.source_id)}" target="_blank" class="px-2 py-0.5 rounded border border-borderwarm text-[11px] hover:border-burgundy">#${esc(it.source_id)}</a>
+                            <span class="text-muted">→</span>
+                            <a href="#person?type=person&id=${encodeURIComponent(it.target_id)}" target="_blank" class="px-2 py-0.5 rounded border border-burgundy/40 text-[11px] font-semibold text-burgundy hover:bg-burgundy/5">#${esc(it.target_id)}</a>
+                          </div>
+                        </div>
+                      `).join('')}
+                    </div>
+                  ` : `<p class="text-muted italic">${esc(tr('Кандидатів на злиття за обраними правилами не знайдено.', 'No deduplication candidates found for the selected rules.', 'Nie znaleziono kandydatów do scalenia dla wybranych reguł.'))}</p>`}
+                </div>
+              ` : ''}
+            </div>
+          </section>
+
           <!-- 3. Реєстр активних канонічних осіб -->
           <section class="bg-white rounded-2xl border border-borderwarm p-5 space-y-3 shadow-sm">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -10590,6 +10657,74 @@ ${_shareCtx.url}`;
         if (e.key === 'Enter') {
           state.admin.personsQuery = (e.target.value || '').trim();
           loadAdminReports();
+        }
+      });
+
+      const readDedupRules = () => {
+        const m1a = !!document.getElementById('admin-dedup-m1a')?.checked;
+        const m1b = !!document.getElementById('admin-dedup-m1b')?.checked;
+        const m2 = !!document.getElementById('admin-dedup-m2')?.checked;
+        state.admin.dedupRules = { m1a, m1b, m2 };
+        const arr = [];
+        if (m1a) arr.push('m1a');
+        if (m1b) arr.push('m1b');
+        if (m2) arr.push('m2');
+        return arr;
+      };
+      document.getElementById('admin-dedup-dry-btn')?.addEventListener('click', async () => {
+        const rules = readDedupRules();
+        if (!rules.length) { showToast(tr('Оберіть хоча б одне правило', 'Select at least one rule', 'Wybierz co najmniej jedną regułę')); return; }
+        const stEl = document.getElementById('admin-dedup-status');
+        if (stEl) stEl.textContent = tr('Аналізую базу…', 'Scanning database…', 'Analizuję bazę…');
+        try {
+          const res = await apiPost('/api/admin/dedup/marriage-death', { mode: 'dry_run', rules }, adminHeaders());
+          state.admin.dedupReport = res;
+          state.admin.dedupStatus = `${tr('Знайдено', 'Found', 'Znaleziono')}: ${Number(res?.counts?.total || 0)}`;
+          document.getElementById('app-root').innerHTML = renderAdminPage();
+          bindAdminEvents();
+          lucide.createIcons();
+        } catch (err) {
+          if (stEl) stEl.textContent = '';
+          showToast(tr('Помилка: ', 'Error: ', 'Błąd: ') + err.message);
+        }
+      });
+      document.getElementById('admin-dedup-apply-btn')?.addEventListener('click', async () => {
+        const rules = readDedupRules();
+        if (!rules.length) { showToast(tr('Оберіть хоча б одне правило', 'Select at least one rule', 'Wybierz co najmniej jedną regułę')); return; }
+        if (!confirm(tr(
+          'Запустити автоматичне пакетне злиття за обраними правилами (' + rules.join(', ').toUpperCase() + ')? Усі джерела та зв’язки будуть безпечно перенесені.',
+          'Run automatic batched deduplication for selected rules (' + rules.join(', ').toUpperCase() + ')? All sources and links will be safely preserved.',
+          'Uruchomić automatyczne scalanie pakietowe dla wybranych reguł (' + rules.join(', ').toUpperCase() + ')? Wszystkie źródła i powiązania zostaną bezpiecznie zachowane.'
+        ))) return;
+        state.admin.dedupRunning = true;
+        const btn = document.getElementById('admin-dedup-apply-btn');
+        const stEl = document.getElementById('admin-dedup-status');
+        if (btn) btn.disabled = true;
+        let totalApplied = 0;
+        let totalErrors = 0;
+        let rounds = 0;
+        let lastRes = null;
+        try {
+          while (rounds < 60) {
+            rounds++;
+            if (stEl) stEl.textContent = `${tr('Пакет', 'Batch', 'Pakiet')} #${rounds} · ${tr('об’єднано', 'merged', 'scalono')}: ${totalApplied}…`;
+            const res = await apiPost('/api/admin/dedup/marriage-death', { mode: 'apply', rules, limit: 25 }, adminHeaders());
+            lastRes = res;
+            const batchApplied = Number(res?.applied || 0);
+            const batchErrors = (res?.errors || []).length;
+            totalApplied += batchApplied;
+            totalErrors += batchErrors;
+            if (!res?.remaining || batchApplied === 0) break;
+          }
+          state.admin.dedupRunning = false;
+          state.admin.dedupReport = { ...(lastRes || {}), appliedTotal: totalApplied, preview: [] };
+          state.admin.dedupStatus = `${tr('Готово! Об’єднано', 'Done! Merged', 'Gotowe! Scalono')}: ${totalApplied}` + (totalErrors ? ` (${tr('помилок', 'errors', 'błędów')}: ${totalErrors})` : '');
+          showToast(state.admin.dedupStatus);
+          await loadAdminReports();
+        } catch (err) {
+          state.admin.dedupRunning = false;
+          if (btn) btn.disabled = false;
+          showToast(tr('Помилка: ', 'Error: ', 'Błąd: ') + err.message);
         }
       });
 
