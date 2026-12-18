@@ -762,6 +762,10 @@
       return String(v == null ? '' : v)
         .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
     }
+    function tr(ua, en, pl) {
+      const L = state.lang === 'en' ? 'en' : (state.lang === 'pl' ? 'pl' : 'ua');
+      return L === 'en' ? (en ?? ua) : (L === 'pl' ? (pl ?? en ?? ua) : ua);
+    }
     function fmtNum(n) { return Number(n || 0).toLocaleString('uk-UA'); }
     function splitIds(s) { return s ? String(s).split(',').map(x => x.trim()).filter(Boolean) : []; }
 
@@ -10714,7 +10718,7 @@ ${_shareCtx.url}`;
         const stEl = document.getElementById('admin-dedup-status');
         if (stEl) stEl.textContent = tr('Аналізую базу…', 'Scanning database…', 'Analizuję bazę…');
         try {
-          const res = await apiPost('/api/admin/dedup/marriage-death', { mode: 'dry_run', rules }, adminHeaders());
+          const res = await apiPost('admin/dedup/marriage-death', { mode: 'dry_run', rules }, adminHeaders());
           state.admin.dedupReport = res;
           state.admin.dedupStatus = `${tr('Знайдено', 'Found', 'Znaleziono')}: ${Number(res?.counts?.total || 0)}`;
           document.getElementById('app-root').innerHTML = renderAdminPage();
@@ -10745,7 +10749,7 @@ ${_shareCtx.url}`;
           while (rounds < 250) {
             rounds++;
             if (stEl) stEl.textContent = `${tr('Пакет', 'Batch', 'Pakiet')} #${rounds} · ${tr('об’єднано', 'merged', 'scalono')}: ${totalApplied}…`;
-            const res = await apiPost('/api/admin/dedup/marriage-death', { mode: 'apply', rules, limit: 25 }, adminHeaders());
+            const res = await apiPost('admin/dedup/marriage-death', { mode: 'apply', rules, limit: 25 }, adminHeaders());
             lastRes = res;
             const batchApplied = Number(res?.applied || 0);
             const batchErrors = (res?.errors || []).length;
