@@ -1302,6 +1302,10 @@ async function mergePersonsSafe(db, rawSrcPid, rawTgtPid, actor) {
   const tgtStr = String(tgtPid);
 
   await db.batch([
+    // Якщо цільова особа вже має is_primary=1 такого ж entry_type, знімаємо is_primary на перенесених записах
+    db.prepare(`UPDATE person_sources SET is_primary = 0
+                WHERE person_id = ? AND is_primary = 1
+                  AND entry_type IN (SELECT entry_type FROM person_sources WHERE person_id = ? AND is_primary = 1 AND status = 'approved')`).bind(srcPid, tgtPid),
     db.prepare('UPDATE OR IGNORE person_sources SET person_id = ? WHERE person_id = ?').bind(tgtPid, srcPid),
     db.prepare('DELETE FROM person_sources WHERE person_id = ?').bind(srcPid),
     db.prepare('UPDATE person_events SET person_id = ? WHERE person_id = ?').bind(tgtPid, srcPid),
@@ -1310,12 +1314,27 @@ async function mergePersonsSafe(db, rawSrcPid, rawTgtPid, actor) {
     db.prepare("DELETE FROM person_relations WHERE from_entry_type = 'person' AND from_entry_id = ?").bind(srcStr),
     db.prepare("UPDATE OR IGNORE person_relations SET to_entry_id = ? WHERE to_entry_type = 'person' AND to_entry_id = ?").bind(tgtStr, srcStr),
     db.prepare("DELETE FROM person_relations WHERE to_entry_type = 'person' AND to_entry_id = ?").bind(srcStr),
+    // Прибираємо можливі самопосилання (self-loops) та дублікати зв'язків після злиття
+    db.prepare("DELETE FROM person_relations WHERE from_entry_type = 'person' AND to_entry_type = 'person' AND from_entry_id = to_entry_id"),
+    db.prepare(`DELETE FROM person_relations
+                WHERE ((from_entry_type = 'person' AND from_entry_id = ?) OR (to_entry_type = 'person' AND to_entry_id = ?))
+                  AND id NOT IN (
+                    SELECT MIN(id) FROM person_relations
+                    GROUP BY from_entry_type, from_entry_id, to_entry_type, to_entry_id, relation_type
+                  )`).bind(tgtStr, tgtStr),
     db.prepare("UPDATE persons SET status = 'merged', merged_into_id = ?, updated_by_user_id = ?, updated_at = datetime('now') WHERE id = ?").bind(tgtPid, actor?.id || 0, srcPid),
     db.prepare(`UPDATE persons SET ${enrichSets.join(', ')} WHERE id = ?`).bind(...enrichBinds)
   ]);
 
   try {
     await db.prepare("UPDATE family_memories SET target_id = ? WHERE target_type = 'person' AND target_id = ?").bind(tgtStr, srcStr).run();
+  } catch (_) {}
+  try {
+    await db.batch([
+      db.prepare("UPDATE OR IGNORE user_bookmarks SET entry_id = ? WHERE entry_type = 'person' AND entry_id = ?").bind(tgtStr, srcStr),
+      db.prepare("DELETE FROM user_bookmarks WHERE entry_type = 'person' AND entry_id = ?").bind(srcStr),
+      db.prepare("UPDATE user_notes SET entry_id = ? WHERE entry_type = 'person' AND entry_id = ?").bind(tgtStr, srcStr)
+    ]);
   } catch (_) {}
 
   try {
@@ -6532,22 +6551,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       if (!srcPid || !tgtPid) return jsonNoCache({ error: 'Вкажіть обидві існуючі картки осіб' }, 400);
       if (srcPid === tgtPid) return jsonNoCache({ error: 'Неможливо об’єднати особу саму з собою' }, 400);
 
-      const srcStr = String(srcPid);
-      const tgtStr = String(tgtPid);
-
-      await db.batch([
-        db.prepare('UPDATE OR IGNORE person_sources SET person_id = ? WHERE person_id = ?').bind(tgtPid, srcPid),
-        db.prepare('DELETE FROM person_sources WHERE person_id = ?').bind(srcPid),
-        db.prepare('UPDATE person_events SET person_id = ? WHERE person_id = ?').bind(tgtPid, srcPid),
-        db.prepare('UPDATE person_edit_suggestions SET person_id = ? WHERE person_id = ?').bind(tgtPid, srcPid),
-        db.prepare("UPDATE OR IGNORE person_relations SET from_entry_id = ? WHERE from_entry_type = 'person' AND from_entry_id = ?").bind(tgtStr, srcStr),
-        db.prepare("DELETE FROM person_relations WHERE from_entry_type = 'person' AND from_entry_id = ?").bind(srcStr),
-        db.prepare("UPDATE OR IGNORE person_relations SET to_entry_id = ? WHERE to_entry_type = 'person' AND to_entry_id = ?").bind(tgtStr, srcStr),
-        db.prepare("DELETE FROM person_relations WHERE to_entry_type = 'person' AND to_entry_id = ?").bind(srcStr),
-        db.prepare("UPDATE persons SET status = 'merged', merged_into_id = ?, updated_by_user_id = ?, updated_at = datetime('now') WHERE id = ?").bind(tgtPid, _staffActor.id || 0, srcPid),
-        db.prepare("UPDATE persons SET updated_by_user_id = ?, updated_at = datetime('now') WHERE id = ?").bind(_staffActor.id || 0, tgtPid)
-      ]);
-      try { await logAudit(db, _staffActor, 'person_merge', `#${srcPid} → #${tgtPid}`, `Об’єднано особу #${srcPid} у #${tgtPid}`); } catch (_) {}
+      await mergePersonsSafe(db, srcPid, tgtPid, _staffActor);
 
       const bundle = await loadCanonicalPersonBundle(db, tgtPid);
       return jsonNoCache({ ok: true, mergedId: srcPid, intoId: tgtPid, ...bundle });
@@ -10894,6 +10898,41 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
           applyAncPid(sp.ancestors?.mother);
         }
         applyDescPid(cleanDesc);
+
+        // Дедуплікація нащадків за personId (після злиття дублів записів народження) + захист від самопосилань
+        const rPidStr = rootPersonId ? String(rootPersonId) : '';
+        if (rPidStr) {
+          for (let i = spouses.length - 1; i >= 0; i--) {
+            if (spouses[i]?.personId && String(spouses[i].personId) === rPidStr) spouses.splice(i, 1);
+          }
+          if (ancestors.father?.personId && String(ancestors.father.personId) === rPidStr) ancestors.father = null;
+          if (ancestors.mother?.personId && String(ancestors.mother.personId) === rPidStr) ancestors.mother = null;
+        }
+        const dedupDescByPid = (list, excludePid) => {
+          if (!Array.isArray(list)) return [];
+          const out = [];
+          const byPid = new Map();
+          for (const d of list) {
+            const dp = d?.personId ? String(d.personId) : '';
+            if (excludePid && dp && dp === excludePid) continue;
+            if (d.children?.length) d.children = dedupDescByPid(d.children, dp || excludePid);
+            if (dp && byPid.has(dp)) {
+              const prev = byPid.get(dp);
+              if (!prev.spouseObj && d.spouseObj) prev.spouseObj = d.spouseObj;
+              if (!prev.confirmedRelation && d.confirmedRelation) prev.confirmedRelation = d.confirmedRelation;
+              if (d.children?.length) {
+                prev.children = dedupDescByPid([...(prev.children || []), ...d.children], dp);
+              }
+              continue;
+            }
+            if (dp) byPid.set(dp, d);
+            out.push(d);
+          }
+          return out;
+        };
+        const deduped = dedupDescByPid(cleanDesc, rPidStr);
+        cleanDesc.length = 0;
+        cleanDesc.push(...deduped);
       } catch (_) {}
 
       return jsonResp({
