@@ -1059,7 +1059,7 @@ async function fetchChildrenForMarriage(db, m, limit = 18) {
     binds.push(Number(m.year) - 2, Number(m.year) + 38);
   }
   const fetchLimit = Math.max(limit * 2, 36);
-  const sql = `SELECT id, name, surname, birth_date, year, village, house, father_name, mother_name, mother_maiden, marriage_ids, death_ids FROM births WHERE ${conds.join(' AND ')} ORDER BY year ASC LIMIT ${fetchLimit}`;
+  const sql = `SELECT id, name, surname, birth_date, year, village, house, father_name, mother_name, mother_maiden, ff_name, fm_name, fm_maiden, mf_name, mm_name, mm_maiden, marriage_ids, death_ids FROM births WHERE ${conds.join(' AND ')} ORDER BY year ASC LIMIT ${fetchLimit}`;
   const res = await db.prepare(sql).bind(...binds).all();
   const rows = res.results || [];
   // Перевіряємо також ім'я матері (через namesMatch для підтримки варіантів на кшталт Ганна/Анна),
@@ -10537,7 +10537,229 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       for (const ch of (cleanDesc || [])) {
         if (rootConfChildIds.has(String(ch.id))) ch.confirmedRelation = true;
       }
-      const markDescProv = (nodes) => {
+      // Правила автоматичної верифікації зв'язків «батьки → дитина» (v25.22: стоп-правила + критерії А / Б / В)
+      const ruleGen1RawById = new Map((gen1Raw || []).map(r => [String(r.id), r]));
+      const normRuleTxt = (s) => String(s || '').trim().toLowerCase().replace(/['’`\-]/g, '');
+      const rootIsMother = Boolean(role === 'bride' || (spouses.length && spouses[0].role === 'groom'));
+      const rootBirthYr = birth?.year ? Number(birth.year) : (canonicalPerson?.birth_year ? Number(canonicalPerson.birth_year) : (rootEstBirthYear ? Number(rootEstBirthYear) : null));
+      const rootDeathYr = death0?.year ? Number(death0.year) : (canonicalPerson?.death_year ? Number(canonicalPerson.death_year) : null);
+      const rootVillagesSet = new Set([
+        normRuleTxt(birth?.village),
+        normRuleTxt(canonicalPerson?.village),
+        ...(marriages || []).flatMap(m => [normRuleTxt(m.groom_village), normRuleTxt(m.bride_village)])
+      ].filter(Boolean));
+      const rootHousesSet = new Set([
+        String(birth?.house || '').trim(),
+        String(canonicalPerson?.house || '').trim(),
+        ...(marriages || []).flatMap(m => [String(m.groom_house || '').trim(), String(m.bride_house || '').trim()])
+      ].filter(Boolean));
+
+      let ownFatherName = birth?.father_name || '';
+      let ownMotherName = birth?.mother_name || '';
+      let ownMotherMaiden = birth?.mother_maiden || '';
+      if (!ownFatherName && marriages && marriages.length) {
+        const m0 = marriages[0];
+        if (!rootIsMother) {
+          ownFatherName = m0.groom_father_name || '';
+          ownMotherName = m0.groom_mother_name || '';
+          ownMotherMaiden = m0.groom_mother_maiden || '';
+        } else {
+          ownFatherName = m0.bride_father_name || '';
+          ownMotherName = m0.bride_mother_name || '';
+          ownMotherMaiden = m0.bride_mother_maiden || '';
+        }
+      }
+
+      const confirmedHouses = [];
+      const pendingB2Checks = [];
+      const pendingGen1 = [];
+
+      for (const d of (cleanDesc || [])) {
+        if (d.confirmedRelation) {
+          d.edgeProvenance = {
+            level: 'verified',
+            code: '✓',
+            label: 'Підтверджено вручну',
+            detail: 'Батьківство підтверджено дослідником та схвалено модератором.'
+          };
+          const cb = ruleGen1RawById.get(String(d.id));
+          if (cb && cb.village && cb.house && cb.year && cb.father_name && cb.mother_name && cb.mother_maiden) {
+            confirmedHouses.push({ v: normRuleTxt(cb.village), h: String(cb.house).trim(), y: Number(cb.year), fn: cb.father_name, mn: cb.mother_name, mm: cb.mother_maiden });
+          }
+          continue;
+        }
+        const cb = ruleGen1RawById.get(String(d.id));
+        if (!cb) {
+          d.edgeProvenance = {
+            level: 'auto',
+            code: '~',
+            label: 'Ймовірний зв’язок',
+            detail: 'Дитину підтягнуто алгоритмічно — варто перевірити запис.'
+          };
+          continue;
+        }
+        const cy = cb.year ? Number(cb.year) : (d.year ? Number(d.year) : null);
+        const cVil = normRuleTxt(cb.village || d.village);
+        const cHouse = String(cb.house || '').trim();
+        const cFn = cb.father_name || '';
+        const cMn = cb.mother_name || '';
+        const cMm = cb.mother_maiden || '';
+        const cSur = cb.surname || d.surname || '';
+
+        // 1. Жорсткі стоп-правила
+        let vetoReason = '';
+        if (rootBirthYr && cy) {
+          const diff = cy - rootBirthYr;
+          if (rootIsMother && (diff < 14 || diff > 50)) vetoReason = `вік матері ${diff} р.`;
+          else if (!rootIsMother && (diff < 15 || diff > 68)) vetoReason = `вік батька ${diff} р.`;
+        }
+        if (!vetoReason && rootDeathYr && cy) {
+          if (rootIsMother && cy > rootDeathYr) vetoReason = `мати померла (${rootDeathYr}) до народження (${cy})`;
+          else if (!rootIsMother && cy > rootDeathYr + 1) vetoReason = `батько помер (${rootDeathYr}) до народження (${cy})`;
+        }
+        const cGpF = rootIsMother ? (cb.mf_name || '') : (cb.ff_name || '');
+        const cGpM = rootIsMother ? (cb.mm_name || '') : (cb.fm_name || '');
+        const cGpMm = rootIsMother ? (cb.mm_maiden || '') : (cb.fm_maiden || '');
+        let gpMatch = false;
+        let gpConflict = false;
+        if (ownFatherName && cGpF) {
+          const fOk = namesMatch(ownFatherName, cGpF);
+          const mOk = (!ownMotherName || !cGpM) || namesMatch(ownMotherName, cGpM);
+          const mmOk = (!ownMotherMaiden || !cGpMm) || surnamesMatch(ownMotherMaiden, cGpMm);
+          if (fOk && mOk && mmOk) gpMatch = true;
+          else if (!fOk || (ownMotherMaiden && cGpMm && !mmOk)) gpConflict = true;
+        }
+        if (!vetoReason && gpConflict) {
+          vetoReason = `розбіжність дідів (${ownFatherName} vs ${cGpF})`;
+        }
+        if (vetoReason) {
+          d.edgeProvenance = {
+            level: 'auto',
+            code: '~',
+            label: 'Потребує перевірки',
+            detail: `Автоматичне підтвердження заблоковано: ${vetoReason}.`
+          };
+          continue;
+        }
+
+        const hasBothParents = Boolean(cFn && cMn && cMm);
+        let matchedM = null;
+        for (const m of (marriages || [])) {
+          const my = m.year ? Number(m.year) : null;
+          if (my && cy && (cy < my - 1 || cy > my + 30)) continue;
+          const gOk = namesMatch(m.groom_name, cFn) && surnamesMatch(m.groom_surname, cSur);
+          const bOk = namesMatch(m.bride_name, cMn) && surnamesMatch(m.bride_surname, cMm);
+          if (gOk && bOk) { matchedM = m; break; }
+        }
+        const addrMatch = Boolean(cVil && rootVillagesSet.has(cVil) && cHouse && rootHousesSet.has(cHouse));
+
+        // 2. Критерій А: Збіг 3 поколінь (батьки + діди/баби)
+        if (gpMatch && hasBothParents) {
+          d.edgeProvenance = {
+            level: 'verified',
+            code: '✓',
+            label: 'Вірний зв’язок (3 покоління)',
+            detail: `Автоматично підтверджено: збіг обох батьків та діда/баби (${cGpF}${cGpM ? ' і ' + cGpM : ''}) у метриці народження.`
+          };
+          if (cVil && cHouse && cy) confirmedHouses.push({ v: cVil, h: cHouse, y: cy, fn: cFn, mn: cMn, mm: cMm });
+          continue;
+        }
+
+        // 3. Критерій Б1: Підтверджений шлюб + обидва батьки + той самий будинок
+        if (matchedM && hasBothParents && addrMatch) {
+          d.edgeProvenance = {
+            level: 'verified',
+            code: '✓',
+            label: 'Вірний зв’язок (шлюб + адреса)',
+            detail: `Автоматично підтверджено: шлюб${matchedM.year ? ` ${matchedM.year} р.` : ''}, збіг обох батьків і буд. №${cHouse}.`
+          };
+          if (cVil && cHouse && cy) confirmedHouses.push({ v: cVil, h: cHouse, y: cy, fn: cFn, mn: cMn, mm: cMm });
+          continue;
+        }
+
+        // Кандидат на Критерій Б2 (унікальна пара в селі ±25 р.) або Критерій В (кластер будинку)
+        if (matchedM && hasBothParents && matchedM.year) {
+          pendingB2Checks.push({ d, cb, matchedM, cy, cVil, cHouse, cFn, cMn, cMm, cSur });
+        } else {
+          pendingGen1.push({ d, cb, matchedM, cy, cVil, cHouse, cFn, cMn, cMm });
+        }
+      }
+
+      // Критерій Б2: перевіряємо унікальність шлюбної пари в селі (±25 р.) одним швидким запитом на пару
+      if (pendingB2Checks.length) {
+        const uniqCache = new Map();
+        for (const item of pendingB2Checks) {
+          const m = item.matchedM;
+          const my = Number(m.year);
+          const key = `${normRuleTxt(m.groom_name)}|${normRuleTxt(m.groom_surname)}|${normRuleTxt(m.bride_name)}|${normRuleTxt(m.bride_surname)}|${my}`;
+          let isUnique = uniqCache.get(key);
+          if (isUnique === undefined) {
+            try {
+              const gStem = String(m.groom_surname || '').trim().slice(0, 5);
+              const bStem = String(m.bride_surname || '').trim().slice(0, 5);
+              const rows = await db.prepare(
+                `SELECT id, groom_name, groom_surname, bride_name, bride_surname FROM marriages
+                 WHERE year BETWEEN ? AND ? AND groom_surname LIKE ? AND bride_surname LIKE ? LIMIT 10`
+              ).bind(my - 25, my + 25, `${gStem}%`, `${bStem}%`).all();
+              const sameCouples = (rows.results || []).filter(r =>
+                String(r.id) !== String(m.id)
+                && namesMatch(r.groom_name, m.groom_name) && surnamesMatch(r.groom_surname, m.groom_surname)
+                && namesMatch(r.bride_name, m.bride_name) && surnamesMatch(r.bride_surname, m.bride_surname)
+              );
+              isUnique = sameCouples.length === 0;
+            } catch (_) {
+              isUnique = false;
+            }
+            uniqCache.set(key, isUnique);
+          }
+          if (isUnique) {
+            item.d.edgeProvenance = {
+              level: 'verified',
+              code: '✓',
+              label: 'Вірний зв’язок (унікальна пара)',
+              detail: `Автоматично підтверджено: шлюб ${my} р., збіг обох батьків і відсутність пар-тезок у базі (±25 р.).`
+            };
+            if (item.cVil && item.cHouse && item.cy) {
+              confirmedHouses.push({ v: item.cVil, h: item.cHouse, y: item.cy, fn: item.cFn, mn: item.cMn, mm: item.cMm });
+            }
+          } else {
+            pendingGen1.push(item);
+          }
+        }
+      }
+
+      // Критерій В: кластер братів/сестер у тому ж будинку (±20 р.)
+      for (const item of pendingGen1) {
+        const { d, cy, cVil, cHouse, cFn, cMn, cMm, matchedM } = item;
+        const hasBothParents = Boolean(cFn && cMn && cMm);
+        const clusterHit = hasBothParents && cVil && cHouse && cy && confirmedHouses.some(h =>
+          h.v === cVil && h.h === cHouse && Math.abs(cy - h.y) <= 20
+          && namesMatch(h.fn, cFn) && namesMatch(h.mn, cMn) && surnamesMatch(h.mm, cMm)
+        );
+        if (clusterHit) {
+          d.edgeProvenance = {
+            level: 'verified',
+            code: '✓',
+            label: 'Вірний зв’язок (дім сім’ї)',
+            detail: `Автоматично підтверджено: спільний буд. №${cHouse} та повний збіг обох батьків із підтвердженою дитиною цієї пари.`
+          };
+        } else {
+          const reason = !cMm
+            ? 'У метриці не вказано дівоче прізвище матері — варто перевірити скан.'
+            : (matchedM
+              ? 'У базі є можливі тезки або інший номер будинку — варто звірити запис.'
+              : 'Окремого запису про шлюб і збігу дідів не знайдено — ймовірний автозбіг за іменами батьків.');
+          d.edgeProvenance = {
+            level: 'auto',
+            code: '~',
+            label: 'Ймовірний зв’язок',
+            detail: reason
+          };
+        }
+      }
+
+      // Для онуків/правнуків (2–3 рівні вниз)
+      const markSubDescProv = (nodes) => {
         for (const d of (nodes || [])) {
           if (d.confirmedRelation) {
             d.edgeProvenance = {
@@ -10553,25 +10775,20 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
               label: 'З метрики народження',
               detail: 'У записі народження дитини збігаються імена обох батьків та дівоче прізвище матері.'
             };
-          } else if (spouses.some(s => s.marriageId)) {
-            d.edgeProvenance = {
-              level: 'metric',
-              code: 'М',
-              label: 'З метрики народження',
-              detail: 'У записі народження дитини збігаються обидва батьки з підтвердженої шлюбної пари.'
-            };
           } else {
             d.edgeProvenance = {
               level: 'auto',
               code: '~',
-              label: 'Автозбіг за батьками',
-              detail: 'Дитину підтягнуто за збігом імен батьків і дідів у таблиці народжень — варто звірити номер будинку на скані.'
+              label: 'Ймовірний зв’язок',
+              detail: 'Автозбіг за батьками у таблиці народжень — варто звірити номер будинку на скані.'
             };
           }
-          if (d.children && d.children.length) markDescProv(d.children);
+          if (d.children && d.children.length) markSubDescProv(d.children);
         }
       };
-      markDescProv(cleanDesc);
+      for (const d of (cleanDesc || [])) {
+        if (d.children && d.children.length) markSubDescProv(d.children);
+      }
 
       // Універсальна звірка підтверджених зв'язків (person_relations) для ВСЬОГО видимого дерева:
       // root, ancestors (будь-яка глибина), spouses[].ancestors та descendants.
