@@ -1,0 +1,59 @@
+name: Portal QA Audit (API + Browser E2E)
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'index.html'
+      - 'functions/**'
+      - 'scripts/qa_*'
+  workflow_dispatch:
+    inputs:
+      base_url:
+        description: 'Target portal URL'
+        required: false
+        default: 'https://kamiankavoloska.org'
+
+jobs:
+  qa-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Wait for Cloudflare Pages deploy (on push)
+        if: github.event_name == 'push'
+        run: sleep 75
+
+      - name: Setup Node.js 20 & Python 3
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install Playwright Chromium
+        run: |
+          npm init -y >/dev/null 2>&1 || true
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+
+      - name: Run API & Tree Anomaly Audit
+        env:
+          QA_BASE_URL: ${{ github.event.inputs.base_url || 'https://kamiankavoloska.org' }}
+          QA_API_REPORT: qa_api_report.json
+        run: python3 scripts/qa_api_audit.py
+
+      - name: Run Browser E2E, i18n & Mobile Audit
+        env:
+          QA_BASE_URL: ${{ github.event.inputs.base_url || 'https://kamiankavoloska.org' }}
+          QA_BROWSER_REPORT: qa_browser_report.json
+        run: node scripts/qa_browser_audit.mjs
+
+      - name: Upload QA Reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-audit-reports
+          path: |
+            qa_api_report.json
+            qa_browser_report.json
+          retention-days: 14

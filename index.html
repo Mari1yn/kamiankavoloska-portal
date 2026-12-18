@@ -2594,7 +2594,7 @@
           <div class="flex items-center justify-between gap-1">
             <span class="ft-role">${roleLab}</span>
             <span class="inline-flex items-center gap-1">
-              ${node.confirmedRelation ? `<span class="px-1.5 py-0.5 rounded text-[9px] font-semibold ${node.relationStatus === 'out_of_wedlock' ? 'bg-ochreLight text-ochre' : 'bg-sageLight text-sage'}">${node.relationStatus === 'out_of_wedlock' ? 'поза шлюбом' : (node.relationStatus === 'adoptive' ? 'прийомні' : 'підтвердж.')}</span>` : ''}
+              ${node.confirmedRelation ? `<span class="px-1.5 py-0.5 rounded text-[9px] font-semibold ${node.relationStatus === 'out_of_wedlock' ? 'bg-ochreLight text-ochre' : 'bg-sageLight text-sage'}">${node.relationStatus === 'out_of_wedlock' ? (state.lang === 'en' ? 'out of wedlock' : (state.lang === 'pl' ? 'poza małżeństwem' : 'поза шлюбом')) : (node.relationStatus === 'adoptive' ? (state.lang === 'en' ? 'adoptive' : (state.lang === 'pl' ? 'adopcyjni' : 'прийомні')) : (state.lang === 'en' ? 'verified' : (state.lang === 'pl' ? 'potwierdz.' : 'підтвердж.')))}</span>` : ''}
               <span class="text-[9.5px] font-mono font-semibold text-sage">#${esc(descDispId)}</span>
             </span>
           </div>
@@ -3148,8 +3148,11 @@
         if (st === 'marriage_not_found') return { icon: 'help-circle', text: 'Шлюб не знайдено', dashed: true, ochre: true };
         if (st === 'divorced') return { icon: 'heart-off', text: yr ? `Розлучені · ${yr}` : 'Розлучені', dashed: true, ochre: true };
         if (st === 'unmarried_partners' || sp.relationType === 'partner_of') return { icon: 'users', text: yr ? `Неодружені · ${yr}` : 'Неодружені', dashed: true, ochre: true };
-        if (st === 'widowed') return { icon: 'heart', text: yr ? `Удівство · ${yr}` : 'Удівство', dashed: false, ochre: false };
-        return { icon: 'heart', text: yr ? `Шлюб ${yr}` : 'Шлюб', dashed: false, ochre: false };
+        const _el = state.lang === 'en' ? 'en' : (state.lang === 'pl' ? 'pl' : 'ua');
+        const _widT = _el === 'en' ? 'Widowed' : (_el === 'pl' ? 'Wdowieństwo' : 'Удівство');
+        const _marT = _el === 'en' ? 'Marriage' : (_el === 'pl' ? 'Ślub' : 'Шлюб');
+        if (st === 'widowed') return { icon: 'heart', text: yr ? `${_widT} · ${yr}` : _widT, dashed: false, ochre: false };
+        return { icon: 'heart', text: yr ? `${_marT} ${yr}` : _marT, dashed: false, ochre: false };
       };
 
       const rootIsWife = Boolean(activeSpouse && activeSpouse.role === 'groom');
@@ -14848,6 +14851,10 @@ ${_shareCtx.url}`;
         "З метрики народження": "From birth register",
         "Автозбіг за батьками": "Matched by parents",
         "Достовірність зв’язків на лініях дерева": "Link confidence on tree connectors",
+        "Наведіть на будь-яку мітку на лінії (✓, М, ~, ?), щоб побачити джерело зв’язку, або натисніть, щоб переглянути деталі чи повідомити про помилку.": "Hover over any badge on a line (✓, M, ~, ?) to see the source of the link, or click to view details or report an error.",
+        "визначено із запису про шлюб": "determined from marriage record",
+        "XX ст.": "20th c.",
+        "підтвердж.": "verified",
         "Наведіть на будь-яку мітку на лінії (✓, М, ~, ?), щоб побачити джерело зв’язку, або натисніть на неї для уточнення.": "Hover over any badge on a line (✓, M, ~, ?) to see the source of the link, or click it to refine.",
         "Шлюб не знайдено": "Marriage not found",
         "Зрозуміло": "Got it",
@@ -15520,6 +15527,10 @@ ${_shareCtx.url}`;
         "З метрики народження": "Z metryki urodzenia",
         "Автозбіг за батьками": "Dopasowanie po rodzicach",
         "Достовірність зв’язків на лініях дерева": "Wiarygodność powiązań na liniach drzewa",
+        "Наведіть на будь-яку мітку на лінії (✓, М, ~, ?), щоб побачити джерело зв’язку, або натисніть, щоб переглянути деталі чи повідомити про помилку.": "Najedź na dowolny znacznik na linii (✓, M, ~, ?), aby zobaczyć źródło powiązania, lub kliknij, aby zobaczyć szczegóły albo zgłosić błąd.",
+        "визначено із запису про шлюб": "ustalono na podstawie aktu ślubu",
+        "XX ст.": "XX w.",
+        "підтвердж.": "potwierdz.",
         "Наведіть на будь-яку мітку на лінії (✓, М, ~, ?), щоб побачити джерело зв’язку, або натисніть на неї для уточнення.": "Najedź na dowolny znacznik na linii (✓, M, ~, ?), aby zobaczyć źródło powiązania, lub kliknij go, aby poprawić.",
         "Шлюб не знайдено": "Nie znaleziono ślubu",
         "Зрозуміло": "Rozumiem",
@@ -16223,7 +16234,7 @@ ${_shareCtx.url}`;
         const L = state.lang === 'en' ? 'en' : (state.lang === 'pl' ? 'pl' : 'ua');
         const tr = (ua, en, pl) => L === 'en' ? en : (L === 'pl' ? pl : ua);
         if (!state.auth?.user) {
-          toast(tr('Увійдіть через Google, щоб додати особу.', 'Sign in with Google to add a person.', 'Zaloguj się przez Google, aby dodać osobę.'), true);
+          showToast(tr('Увійдіть через Google, щоб додати особу.', 'Sign in with Google to add a person.', 'Zaloguj się przez Google, aby dodać osobę.'), true);
           return;
         }
         const old = document.getElementById('create-person-modal');
@@ -16755,7 +16766,7 @@ ${_shareCtx.url}`;
         const L = state.lang === 'en' ? 'en' : (state.lang === 'pl' ? 'pl' : 'ua');
         const tr = (ua, en, pl) => L === 'en' ? en : (L === 'pl' ? pl : ua);
         if (!state.auth?.user) {
-          toast(tr('Увійдіть через Google, щоб створювати або редагувати картки осіб.', 'Sign in with Google to create or edit person cards.', 'Zaloguj się przez Google, aby tworzyć lub edytować karty osób.'), true);
+          showToast(tr('Увійдіть через Google, щоб створювати або редагувати картки осіб.', 'Sign in with Google to create or edit person cards.', 'Zaloguj się przez Google, aby tworzyć lub edytować karty osób.'), true);
           return;
         }
         const pd = state.personData;
@@ -16781,7 +16792,7 @@ ${_shareCtx.url}`;
           }
           openCanonicalPersonEditModal(cp);
         } catch (err) {
-          toast(err.message || tr('Помилка відкриття форми.', 'Error opening form.', 'Błąd otwierania formularza.'), true);
+          showToast(err.message || tr('Помилка відкриття форми.', 'Error opening form.', 'Błąd otwierania formularza.'), true);
         } finally {
           if (btn) btn.disabled = false;
         }
@@ -16792,7 +16803,7 @@ ${_shareCtx.url}`;
         const L = state.lang === 'en' ? 'en' : (state.lang === 'pl' ? 'pl' : 'ua');
         const tr = (ua, en, pl) => L === 'en' ? en : (L === 'pl' ? pl : ua);
         if (!state.auth?.user) {
-          toast(tr('Увійдіть через Google, щоб редагувати особу.', 'Sign in with Google to edit this person.', 'Zaloguj się przez Google, aby edytować tę osobę.'), true);
+          showToast(tr('Увійдіть через Google, щоб редагувати особу.', 'Sign in with Google to edit this person.', 'Zaloguj się przez Google, aby edytować tę osobę.'), true);
           return null;
         }
         const pd = state.personData;
@@ -17377,7 +17388,7 @@ ${_shareCtx.url}`;
         try {
           const cp = await ensureCanonicalPersonForUi();
           if (cp) openAddPersonEventModal(cp, opts);
-        } catch (err) { toast(err.message, true); }
+        } catch (err) { showToast(err.message, true); }
       };
 
       document.getElementById('open-add-event-btn')?.addEventListener('click', () => {
@@ -17388,7 +17399,7 @@ ${_shareCtx.url}`;
         try {
           const cp = await ensureCanonicalPersonForUi();
           if (cp) openLinkPersonSourceModal(cp);
-        } catch (err) { toast(err.message, true); }
+        } catch (err) { showToast(err.message, true); }
       });
 
       document.querySelectorAll('.person-del-ev-btn').forEach(btn => {
