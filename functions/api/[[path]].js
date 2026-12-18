@@ -12064,9 +12064,14 @@ async function findExtraMarriagesWithoutBirth(db, m0, { entryType, role, canonic
   const pLow = prefix.toLowerCase();
   const pCap = pLow.charAt(0).toUpperCase() + pLow.slice(1);
   const pUp = pLow.toUpperCase();
-  const rows = await db.prepare(
-    `SELECT * FROM marriages WHERE id != ? AND (${surCol} LIKE ? OR ${surCol} LIKE ? OR ${surCol} LIKE ?) ORDER BY year ASC LIMIT 60`
-  ).bind(String(m0.id), `${pCap}%`, `${pLow}%`, `${pUp}%`).all().then(r => r.results || []).catch(() => []);
+  const y0 = Number(m0.year) || null;
+  const rows = y0
+    ? await db.prepare(
+        `SELECT * FROM marriages WHERE id != ? AND year >= ? AND year <= ? AND (${surCol} LIKE ? OR ${surCol} LIKE ? OR ${surCol} LIKE ?) ORDER BY year ASC LIMIT 400`
+      ).bind(String(m0.id), y0 - 35, y0 + 35, `${pCap}%`, `${pLow}%`, `${pUp}%`).all().then(r => r.results || []).catch(() => [])
+    : await db.prepare(
+        `SELECT * FROM marriages WHERE id != ? AND (${surCol} LIKE ? OR ${surCol} LIKE ? OR ${surCol} LIKE ?) ORDER BY year ASC LIMIT 400`
+      ).bind(String(m0.id), `${pCap}%`, `${pLow}%`, `${pUp}%`).all().then(r => r.results || []).catch(() => []);
 
   const out = [];
   for (const cand of rows) {
