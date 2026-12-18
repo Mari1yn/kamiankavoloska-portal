@@ -10252,17 +10252,16 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       const childMarriagesById = new Map(childMarriagesList.map(m => [String(m.id), m]));
       const gen1Nodes = gen1Raw.map(ch => {
         const cmIds = splitIds(ch.marriage_ids);
-        const cm = cmIds.map(id => childMarriagesById.get(id)).find(Boolean) || null;
-        let spouseLabel = '';
-        let spouseObj = null;
+        const cms = cmIds.map(id => childMarriagesById.get(id)).filter(Boolean)
+          .sort((a, b) => (Number(a.year) || 9999) - (Number(b.year) || 9999));
         let isFemale = false;
-        if (cm) {
+        const spousesList = cms.map(cm => {
           const isGr = String(cm.groom_birth_id) === String(ch.id) || (namesMatch(cm.groom_name, ch.name) && surnamesMatch(cm.groom_surname, ch.surname));
           isFemale = !isGr;
           const spName = isGr ? (cm.bride_name || '') : (cm.groom_name || '');
           const spSur = isGr ? (cm.bride_surname || '') : (cm.groom_surname || '');
-          spouseLabel = `${spName} ${spSur}${cm.year ? ` (${cm.year})` : ''}`.trim();
-          spouseObj = {
+          return {
+            spouseKey: `m:${cm.id}`,
             name: spName,
             surname: spSur,
             birthId: isGr ? (cm.bride_birth_id ? String(cm.bride_birth_id) : null) : (cm.groom_birth_id ? String(cm.groom_birth_id) : null),
@@ -10272,7 +10271,9 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
             village: isGr ? (cm.bride_village || ch.village || '') : (cm.groom_village || ch.village || ''),
             relationStatus: 'married'
           };
-        }
+        });
+        const firstSp = spousesList[0] || null;
+        const spouseLabel = firstSp ? `${firstSp.name} ${firstSp.surname}${firstSp.marriageYear ? ` (${firstSp.marriageYear})` : ''}`.trim() : '';
         return {
           id: String(ch.id),
           name: ch.name,
@@ -10282,28 +10283,37 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
           village: ch.village || '',
           isFemale,
           spouse: spouseLabel,
-          spouseObj,
-          spouseMarriageId: cm ? String(cm.id) : null,
-          _marriage: cm,
+          spouseObj: firstSp,
+          spouses: spousesList,
+          spouseMarriageId: firstSp ? firstSp.marriageId : null,
+          _marriage: cms[0] || null,
+          _marriages: cms,
+          _marriageKids: [],
           children: []
         };
       });
 
-      const marriedGen1 = gen1Nodes.filter(n => n._marriage).slice(0, 10);
-      const gen2FromMarriages = await Promise.all(marriedGen1.map(n => fetchChildrenForMarriage(db, n._marriage, 15)));
+      const gen1MarriageJobs = [];
+      for (const n of gen1Nodes) {
+        for (const cm of (n._marriages || [])) {
+          if (gen1MarriageJobs.length < 16) gen1MarriageJobs.push({ pNode: n, cm, spouseKey: `m:${cm.id}` });
+        }
+      }
+      const gen2FromMarriages = await Promise.all(gen1MarriageJobs.map(j => fetchChildrenForMarriage(db, j.cm, 15)));
       const gen2Seen = new Set();
       const allGen2Nodes = [];
 
-      marriedGen1.forEach((pNode, idx) => {
+      gen1MarriageJobs.forEach(({ pNode, spouseKey }, idx) => {
         for (const gc of gen2FromMarriages[idx]) {
           const gid = String(gc.id);
           if (gen2Seen.has(gid)) continue;
           gen2Seen.add(gid);
+          pNode._marriageKids.push(gc);
           const gcNode = {
             id: gid, name: gc.name, surname: gc.surname,
             birthDate: gc.birth_date || (gc.year ? String(gc.year) : ''),
             year: gc.year || null, village: gc.village || '',
-            spouse: '', spouseMarriageId: null,
+            spouse: '', spouseMarriageId: null, spouseKey,
             _marriageIds: splitIds(gc.marriage_ids),
             children: []
           };
@@ -10311,6 +10321,74 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
           allGen2Nodes.push(gcNode);
         }
       });
+
+      const parseDayGen2 = (ds) => {
+        const m = String(ds || '').match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/);
+        if (!m) return null;
+        return Math.floor(Date.UTC(Number(m[3]), Number(m[2]) - 1, Number(m[1])) / 86400000);
+      };
+      const hasMaternalConflictGen2 = (pNode, gc) => {
+        const mKids = pNode._marriageKids || [];
+        if (!mKids.length) return false;
+        const gcDay = parseDayGen2(gc.birth_date);
+        const spans = new Map();
+        for (const mk of mKids) {
+          const sameFather = surnamesMatch(gc.surname, mk.surname) && namesMatch(gc.father_name, mk.father_name);
+          if (!sameFather) {
+            const mkDay = parseDayGen2(mk.birth_date);
+            if (gcDay !== null && mkDay !== null && Math.abs(gcDay - mkDay) < 240) return true;
+          }
+          const yr = Number(mk.year || 0);
+          if (yr) {
+            const fk = `${String(mk.surname || '').toLowerCase()}|${String(mk.father_name || '').toLowerCase()}`;
+            const sp = spans.get(fk) || { min: yr, max: yr, sur: mk.surname || '', fn: mk.father_name || '' };
+            if (yr < sp.min) sp.min = yr;
+            if (yr > sp.max) sp.max = yr;
+            spans.set(fk, sp);
+          }
+        }
+        if (gc.year) {
+          const cy = Number(gc.year);
+          for (const sp of spans.values()) {
+            if (surnamesMatch(gc.surname, sp.sur) && namesMatch(gc.father_name, sp.fn)) continue;
+            if (sp.max > sp.min && cy >= sp.min && cy <= sp.max) return true;
+          }
+        }
+        return false;
+      };
+      const findOrAddGen1Spouse = (pNode, cpFirst, cpLast, spRole, village, hints) => {
+        const f = String(cpFirst || '').trim();
+        const l = String(cpLast || '').trim();
+        if (!f && !l) return null;
+        if (!Array.isArray(pNode.spouses)) pNode.spouses = pNode.spouseObj ? [pNode.spouseObj] : [];
+        const existing = pNode.spouses.find(s =>
+          (!f || !s.name || namesMatch(s.name, f)) &&
+          (!l || !s.surname || surnamesMatch(s.surname, l)) &&
+          ((f && s.name && namesMatch(s.name, f)) || (l && s.surname && surnamesMatch(s.surname, l)))
+        );
+        if (existing) {
+          if (!existing.spouseKey) existing.spouseKey = existing.marriageId ? `m:${existing.marriageId}` : `u:${pNode.spouses.indexOf(existing)}`;
+          if (!existing.name && f) existing.name = f;
+          if (!existing.surname && l) existing.surname = l;
+          return existing.spouseKey;
+        }
+        const sk = `u:${pNode.spouses.length}`;
+        const newSp = {
+          spouseKey: sk,
+          name: f, surname: l, birthId: null, birthDate: '', marriageId: null, marriageYear: null,
+          role: spRole,
+          village: village || pNode.village || '',
+          relationStatus: 'marriage_not_found',
+          _hints: hints || {}
+        };
+        pNode.spouses.push(newSp);
+        if (spRole === 'groom') pNode.isFemale = true;
+        if (!pNode.spouseObj) {
+          pNode.spouseObj = newSp;
+          pNode.spouse = `${[f, l].filter(Boolean).join(' ')} (шлюб не знайдено)`.trim();
+        }
+        return sk;
+      };
 
       const gen1RawLookup = new Map(gen1Raw.map(c => [String(c.id), c]));
       for (const res of gpResults) {
@@ -10335,32 +10413,26 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
             }
           });
           if (targetParent) {
-            if (!targetParent.spouseObj) {
-              const cpFirst = res.side === 'pat' ? (gc.mother_name || '') : (gc.father_name || '');
-              const cpLast = res.side === 'pat' ? (gc.mother_maiden || '') : (gc.surname || '');
-              if (cpFirst || cpLast) {
-                targetParent.isFemale = (res.side === 'mat');
-                targetParent.spouse = `${[cpFirst, cpLast].filter(Boolean).join(' ')} (шлюб не знайдено)`;
-                targetParent.spouseObj = {
-                  name: cpFirst, surname: cpLast, birthId: null, birthDate: '', marriageId: null, marriageYear: null,
-                  role: res.side === 'pat' ? 'bride' : 'groom',
-                  village: gc.village || targetParent.village || '',
-                  relationStatus: 'marriage_not_found',
-                  _hints: {
-                    fatherName: res.side === 'pat' ? (gc.mf_name || '') : (gc.ff_name || ''),
-                    motherName: res.side === 'pat' ? (gc.mm_name || '') : (gc.fm_name || ''),
-                    motherMaiden: res.side === 'pat' ? (gc.mm_maiden || '') : (gc.fm_maiden || ''),
-                    childYear: gc.year || null
-                  }
-                };
+            if (res.side === 'mat' && hasMaternalConflictGen2(targetParent, gc)) continue;
+            const cpFirst = res.side === 'pat' ? (gc.mother_name || '') : (gc.father_name || '');
+            const cpLast = res.side === 'pat' ? (gc.mother_maiden || '') : (gc.surname || '');
+            const spKey = findOrAddGen1Spouse(
+              targetParent, cpFirst, cpLast,
+              res.side === 'pat' ? 'bride' : 'groom',
+              gc.village || targetParent.village || '',
+              {
+                fatherName: res.side === 'pat' ? (gc.mf_name || '') : (gc.ff_name || ''),
+                motherName: res.side === 'pat' ? (gc.mm_name || '') : (gc.fm_name || ''),
+                motherMaiden: res.side === 'pat' ? (gc.mm_maiden || '') : (gc.fm_maiden || ''),
+                childYear: gc.year || null
               }
-            }
+            );
             gen2Seen.add(gid);
             const gcNode = {
               id: gid, name: gc.name, surname: gc.surname,
               birthDate: gc.birth_date || (gc.year ? String(gc.year) : ''),
               year: gc.year || null, village: gc.village || '',
-              spouse: '', spouseMarriageId: null,
+              spouse: '', spouseMarriageId: null, spouseKey: spKey,
               _marriageIds: splitIds(gc.marriage_ids),
               children: []
             };
@@ -10515,6 +10587,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
               relationStatus: 'married'
             };
             gc.spouseMarriageId = String(cm.id);
+            gc.extraSpousesCount = Math.max(0, (gc._marriageIds || []).filter(id => gcMMap.has(id)).length - 1);
             gc._marriage = cm;
             marriedGen2.push(gc);
           }
@@ -10530,12 +10603,19 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         });
       }
 
-      // Підтягуємо birthId і/або шлюб для партнерів дітей (рівень 1): спершу births, а якщо шлюб не прив'язаний — marriages (v25.30.3)
+      // Підтягуємо birthId і/або шлюб для ВСІХ партнерів дітей (рівень 1, до 12 на дерево) — v25.31.0
       const gen1RawForSp = new Map((gen1Raw || []).map(ch => [String(ch.id), ch]));
-      const spNodesToResolve = gen1Nodes.filter(n => n.spouseObj && (!n.spouseObj.birthId || !n.spouseObj.marriageId) && n.spouseObj.name && n.spouseObj.surname).slice(0, 10);
-      if (spNodesToResolve.length) {
-        await Promise.all(spNodesToResolve.map(async (n) => {
-          const sp = n.spouseObj;
+      const spEntriesToResolve = [];
+      for (const n of gen1Nodes) {
+        const list = Array.isArray(n.spouses) && n.spouses.length ? n.spouses : (n.spouseObj ? [n.spouseObj] : []);
+        for (const sp of list) {
+          if (sp && (!sp.birthId || !sp.marriageId) && sp.name && sp.surname && spEntriesToResolve.length < 12) {
+            spEntriesToResolve.push({ n, sp });
+          }
+        }
+      }
+      if (spEntriesToResolve.length) {
+        await Promise.all(spEntriesToResolve.map(async ({ n, sp }) => {
           const h = sp._hints || {};
           const estChildYr = h.childYear || (sp.marriageYear ? sp.marriageYear + 2 : (n.year ? n.year + 25 : null));
           let res = null;
@@ -10581,8 +10661,6 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
               sp.marriageId = String(fm.id);
               sp.marriageYear = fm.year || null;
               sp.relationStatus = 'married';
-              n.spouseMarriageId = String(fm.id);
-              n.spouse = `${sp.name} ${sp.surname}${fm.year ? ` (${fm.year})` : ''}`.trim();
               if (!sp.village) sp.village = (spIsGroom ? fm.groom_village : fm.bride_village) || sp.village || '';
               if (!sp.birthId) {
                 const mBid = spIsGroom ? fm.groom_birth_id : fm.bride_birth_id;
@@ -10607,14 +10685,41 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
           delete sp._hints;
         }));
       }
+      // Хронологічне сортування шлюбів дитини gen1 + ліміт до 3 у дереві (v25.31.0)
+      for (const n of gen1Nodes) {
+        const list = Array.isArray(n.spouses) && n.spouses.length ? n.spouses : (n.spouseObj ? [n.spouseObj] : []);
+        const minKidYrByKey = new Map();
+        for (const gc of (n.children || [])) {
+          if (gc.spouseKey && gc.year) {
+            const prev = minKidYrByKey.get(gc.spouseKey);
+            if (!prev || gc.year < prev) minKidYrByKey.set(gc.spouseKey, gc.year);
+          }
+        }
+        list.sort((a, b) => {
+          const ya = Number(a.marriageYear || minKidYrByKey.get(a.spouseKey) || 9999);
+          const yb = Number(b.marriageYear || minKidYrByKey.get(b.spouseKey) || 9999);
+          return ya - yb;
+        });
+        n.extraSpousesCount = Math.max(0, list.length - 3);
+        n.spouses = list.slice(0, 3);
+        n.spouseObj = n.spouses[0] || null;
+        if (n.spouseObj) {
+          n.spouseMarriageId = n.spouseObj.marriageId || null;
+          n.spouse = `${n.spouseObj.name || ''} ${n.spouseObj.surname || ''}${n.spouseObj.marriageYear ? ` (${n.spouseObj.marriageYear})` : ''}`.trim();
+        }
+      }
 
       const cleanDesc = gen1Nodes.map(n => ({
         id: n.id, name: n.name, surname: n.surname, birthDate: n.birthDate, year: n.year, village: n.village,
-        isFemale: !!n.isFemale, spouse: n.spouse, spouseObj: n.spouseObj || null, spouseMarriageId: n.spouseMarriageId,
+        isFemale: !!n.isFemale, spouse: n.spouse, spouseObj: n.spouseObj || null,
+        spouses: (n.spouses || []).map(s => { const { _hints, ...rest } = s; return rest; }),
+        extraSpousesCount: n.extraSpousesCount || 0,
+        spouseMarriageId: n.spouseMarriageId,
         confirmedRelation: false, relationStatus: '',
         children: n.children.sort((a, b) => (a.year || 9999) - (b.year || 9999)).map(gc => ({
           id: gc.id, name: gc.name, surname: gc.surname, birthDate: gc.birthDate, year: gc.year, village: gc.village,
           isFemale: !!gc.isFemale, spouse: gc.spouse, spouseObj: gc.spouseObj || null, spouseMarriageId: gc.spouseMarriageId,
+          spouseKey: gc.spouseKey || null, extraSpousesCount: gc.extraSpousesCount || 0,
           confirmedRelation: !!gc.confirmedRelation, relationStatus: gc.relationStatus || '',
           children: gc.children || []
         }))
@@ -11932,6 +12037,10 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
             if (d.id && dt !== 'person') addPs(dt, d.id);
             if (d.spouseObj?.birthId) addPs('birth', d.spouseObj.birthId);
             if (d.spouseObj?.marriageId) addPs('marriage', d.spouseObj.marriageId);
+            for (const s of (d.spouses || [])) {
+              if (s?.birthId) addPs('birth', s.birthId);
+              if (s?.marriageId) addPs('marriage', s.marriageId);
+            }
             if (d.spouse && typeof d.spouse === 'object') {
               if (d.spouse.birthId) addPs('birth', d.spouse.birthId);
               if (d.spouse.marriageId) addPs('marriage', d.spouse.marriageId);
@@ -12014,6 +12123,13 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
               d.spouseObj.personId =
                 (d.spouseObj.birthId ? lookupPid('birth', d.spouseObj.birthId) : null) ||
                 (d.spouseObj.marriageId ? lookupPid('marriage', d.spouseObj.marriageId, d.spouseObj.role || 'bride') : null) ||
+                null;
+            }
+            for (const s of (d.spouses || [])) {
+              if (!s) continue;
+              s.personId =
+                (s.birthId ? lookupPid('birth', s.birthId) : null) ||
+                (s.marriageId ? lookupPid('marriage', s.marriageId, s.role || 'bride') : null) ||
                 null;
             }
             if (d.spouse && typeof d.spouse === 'object') {

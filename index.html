@@ -278,6 +278,11 @@
     .ft-mini-pill { position: relative; z-index: 1; background: #FBF5E8; border: 1px solid #D9BE87; color: #7A561B; font-size: 9px; font-weight: 700; padding: 1px 5px; border-radius: 999px; white-space: nowrap; }
     .ft-mini-stem-from-couple { width: 2px; height: 46px; margin-top: -36px; background: #C59F59; position: relative; z-index: 0; flex-shrink: 0; }
     .ft-mini-stem-from-couple.is-dashed { width: 0; background: none; border-left: 2px dashed #A36B1E; }
+    .ft-multi-child-wrap { display: inline-flex; align-items: flex-start; gap: 56px; position: relative; }
+    .ft-mc-union, .ft-mc-center { display: flex; flex-direction: column; align-items: center; position: relative; z-index: 2; }
+    .ft-mc-bridge { position: absolute; height: 24px; display: flex; align-items: center; justify-content: center; transform: translateY(-50%); z-index: 1; pointer-events: none; opacity: 0; }
+    .ft-mc-bridge::before { content: ''; position: absolute; left: 0; right: 0; top: 50%; border-top: 2px solid #C59F59; transform: translateY(-50%); z-index: 0; }
+    .ft-mc-bridge.is-dashed::before { border-top: 2px dashed #A36B1E; }
 
     /* Центральний вузол + подружжя */
     .ft-center-row { display: flex; align-items: center; justify-content: center; gap: 0; }
@@ -2615,12 +2620,14 @@
       const descDispId = node.personId || node.id;
       const descMemTitle = tUi('Додати фото або спогад');
       const descSearchTitle = tUi('Шукати всі записи цієї особи');
+      const extraSpSuffix = state.lang === 'en' ? 'm.' : (state.lang === 'pl' ? 'śl.' : 'шл.');
       const mainCard = `
         <div class="ft-node ft-node-linked ft-node-clickable ft-tree-nav-card ${sm}" data-blood="1" ${descNavAttr} data-tree-dir="down" title="Натисніть, щоб перейти вниз до дерева цієї особи">
           <div class="flex items-center justify-between gap-1">
             <span class="ft-role">${roleLab}</span>
             <span class="inline-flex items-center gap-1">
               ${node.confirmedRelation ? `<span class="px-1.5 py-0.5 rounded text-[9px] font-semibold ${node.relationStatus === 'out_of_wedlock' ? 'bg-ochreLight text-ochre' : 'bg-sageLight text-sage'}">${node.relationStatus === 'out_of_wedlock' ? (state.lang === 'en' ? 'out of wedlock' : (state.lang === 'pl' ? 'poza małżeństwem' : 'поза шлюбом')) : (node.relationStatus === 'adoptive' ? (state.lang === 'en' ? 'adoptive' : (state.lang === 'pl' ? 'adopcyjni' : 'прийомні')) : (state.lang === 'en' ? 'verified' : (state.lang === 'pl' ? 'potwierdz.' : 'підтвердж.')))}</span>` : ''}
+              ${Number(node.extraSpousesCount || 0) > 0 ? `<span class="px-1.5 py-0.5 rounded bg-ochreLight text-ochre text-[9px] font-bold" title="${esc(tUi('Відкрийте картку, щоб переглянути всі шлюби'))}">+${Number(node.extraSpousesCount)} ${extraSpSuffix}</span>` : ''}
               <span class="text-[9.5px] font-mono font-semibold text-sage">#${esc(descDispId)}</span>
             </span>
           </div>
@@ -2634,34 +2641,111 @@
         </div>
       `;
 
-      let topBlock = mainCard;
-      let dropStem = hasKids ? `<div class="ft-down-stem"></div>` : '';
-
-      if (sp) {
-        const spRoleTxt = sp.role === 'bride' ? 'Дружина' : 'Чоловік';
-        const spNav = sp.personId
-          ? `data-tree-nav-person="${esc(sp.personId)}" data-tree-nav-type="person" data-tree-dir="down"`
-          : (sp.birthId
-            ? `data-tree-nav-person="${esc(sp.birthId)}" data-tree-nav-type="birth" data-tree-dir="down"`
-            : (sp.marriageId ? `data-tree-nav-marriage="${esc(sp.marriageId)}" data-role="${esc(sp.role || 'bride')}" data-tree-dir="down"` : ''));
-        const spDispId = sp.personId || sp.birthId || '';
-        const spMemId = sp.personId || sp.birthId || sp.marriageId || '';
+      const renderInlawCard = (spItem) => {
+        const spRoleTxt = spItem.role === 'bride' ? 'Дружина' : 'Чоловік';
+        const spNav = spItem.personId
+          ? `data-tree-nav-person="${esc(spItem.personId)}" data-tree-nav-type="person" data-tree-dir="down"`
+          : (spItem.birthId
+            ? `data-tree-nav-person="${esc(spItem.birthId)}" data-tree-nav-type="birth" data-tree-dir="down"`
+            : (spItem.marriageId ? `data-tree-nav-marriage="${esc(spItem.marriageId)}" data-role="${esc(spItem.role || 'bride')}" data-tree-dir="down"` : ''));
+        const spDispId = spItem.personId || spItem.birthId || '';
+        const spMemId = spItem.personId || spItem.birthId || spItem.marriageId || '';
         const inlawEstPref = state.lang === 'en' ? 'est. ~' : (state.lang === 'pl' ? 'ok. ~' : 'ор. ~');
-        const inlawDateTxt = sp.birthDate || (sp.marriageYear ? (state.lang === 'pl' ? 'śl. ' : (state.lang === 'en' ? 'm. ' : 'шл. ')) + sp.marriageYear : (sp.estBirthYear ? `${inlawEstPref}${sp.estBirthYear}` : ''));
+        const inlawDateTxt = spItem.birthDate || (spItem.marriageYear ? (state.lang === 'pl' ? 'śl. ' : (state.lang === 'en' ? 'm. ' : 'шл. ')) + spItem.marriageYear : (spItem.estBirthYear ? `${inlawEstPref}${spItem.estBirthYear}` : ''));
         const inlawFindTxt = state.lang === 'en' ? 'Find' : (state.lang === 'pl' ? 'Szukaj' : 'Знайти');
-        const spCard = `
+        return `
           <div class="ft-node ft-node-inlaw ${spNav ? 'ft-node-clickable ft-tree-nav-card' : 'ft-node-inlaw-unlinked'} ${sm}" ${spNav} ${spNav ? 'title="Натисніть, щоб перейти до картки подружжя"' : ''}>
             <div class="flex items-center justify-between gap-1">
               <span class="ft-role text-ochre">${spRoleTxt}</span>
               ${spDispId ? `<span class="text-[9.5px] font-mono font-semibold text-ochre">#${esc(spDispId)}</span>` : ''}
             </div>
-            <p class="ft-name">${esc(sp.name || '—')} ${esc(sp.surname || '')}</p>
-            <p class="ft-meta">${esc([inlawDateTxt, sp.village ? ((state.lang && state.lang !== 'ua') ? translitCyr(sp.village, state.lang, 'village') : sp.village) : ''].filter(Boolean).join(' · '))}</p>
+            <p class="ft-name">${esc(spItem.name || '—')} ${esc(spItem.surname || '')}</p>
+            <p class="ft-meta">${esc([inlawDateTxt, spItem.village ? ((state.lang && state.lang !== 'ua') ? translitCyr(spItem.village, state.lang, 'village') : spItem.village) : ''].filter(Boolean).join(' · '))}</p>
             ${spNav
-              ? `<div class="ft-actions justify-end"><button type="button" data-find-sur="${esc(sp.surname || '')}" data-find-name="${esc(sp.name || '')}" data-find-year="${esc(sp.year || (sp.marriageYear ? sp.marriageYear - 23 : (node.year || '')))}" class="ft-find-person-btn ft-btn ft-btn-icon" title="${esc(descSearchTitle)}"><i data-lucide="search" class="w-3 h-3"></i></button>${spMemId ? `<button type="button" class="ft-add-mem-btn ft-btn ft-btn-icon" data-mem-id="${esc(spMemId)}" data-mem-name="${esc((sp.name || '') + ' ' + (sp.surname || ''))}" data-mem-surname="${esc(sp.surname || '')}" data-mem-village="${esc(sp.village || '')}" title="${esc(descMemTitle)}"><i data-lucide="camera" class="w-3 h-3"></i></button>` : ''}<button type="button" class="ft-report-err-btn ft-btn ft-btn-icon" data-err-type="${spDispId ? 'person' : 'tree'}" data-err-id="${esc(spDispId || descDispId)}" data-err-label="${esc(`${spRoleTxt}: ${(sp.name || '')} ${(sp.surname || '')}`.trim())}" data-err-cat="Не той чоловік / дружина" title="${esc(tUi('Повідомити про помилку'))}"><i data-lucide="flag" class="w-3 h-3"></i></button></div>`
-              : `<div class="ft-actions justify-between"><button type="button" data-find-sur="${esc(sp.surname || '')}" data-find-name="${esc(sp.name || '')}" data-find-year="${esc(sp.estBirthYear || node.year || '')}" class="ft-find-person-btn ft-btn ft-btn-find"><i data-lucide="search" class="w-3 h-3"></i>${esc(inlawFindTxt)}${sp.candidatesCount ? ` (${sp.candidatesCount})` : ''}</button><button type="button" class="ft-report-err-btn ft-btn ft-btn-icon" data-err-type="tree" data-err-id="${esc(descDispId)}" data-err-label="${esc(`${spRoleTxt}: ${(sp.name || '')} ${(sp.surname || '')}`.trim())}" data-err-cat="Не той чоловік / дружина" title="${esc(tUi('Повідомити про помилку'))}"><i data-lucide="flag" class="w-3 h-3"></i></button></div>`}
+              ? `<div class="ft-actions justify-end"><button type="button" data-find-sur="${esc(spItem.surname || '')}" data-find-name="${esc(spItem.name || '')}" data-find-year="${esc(spItem.year || (spItem.marriageYear ? spItem.marriageYear - 23 : (node.year || '')))}" class="ft-find-person-btn ft-btn ft-btn-icon" title="${esc(descSearchTitle)}"><i data-lucide="search" class="w-3 h-3"></i></button>${spMemId ? `<button type="button" class="ft-add-mem-btn ft-btn ft-btn-icon" data-mem-id="${esc(spMemId)}" data-mem-name="${esc((spItem.name || '') + ' ' + (spItem.surname || ''))}" data-mem-surname="${esc(spItem.surname || '')}" data-mem-village="${esc(spItem.village || '')}" title="${esc(descMemTitle)}"><i data-lucide="camera" class="w-3 h-3"></i></button>` : ''}<button type="button" class="ft-report-err-btn ft-btn ft-btn-icon" data-err-type="${spDispId ? 'person' : 'tree'}" data-err-id="${esc(spDispId || descDispId)}" data-err-label="${esc(`${spRoleTxt}: ${(spItem.name || '')} ${(spItem.surname || '')}`.trim())}" data-err-cat="Не той чоловік / дружина" title="${esc(tUi('Повідомити про помилку'))}"><i data-lucide="flag" class="w-3 h-3"></i></button></div>`
+              : `<div class="ft-actions justify-between"><button type="button" data-find-sur="${esc(spItem.surname || '')}" data-find-name="${esc(spItem.name || '')}" data-find-year="${esc(spItem.estBirthYear || node.year || '')}" class="ft-find-person-btn ft-btn ft-btn-find"><i data-lucide="search" class="w-3 h-3"></i>${esc(inlawFindTxt)}${spItem.candidatesCount ? ` (${spItem.candidatesCount})` : ''}</button><button type="button" class="ft-report-err-btn ft-btn ft-btn-icon" data-err-type="tree" data-err-id="${esc(descDispId)}" data-err-label="${esc(`${spRoleTxt}: ${(spItem.name || '')} ${(spItem.surname || '')}`.trim())}" data-err-cat="Не той чоловік / дружина" title="${esc(tUi('Повідомити про помилку'))}"><i data-lucide="flag" class="w-3 h-3"></i></button></div>`}
           </div>
         `;
+      };
+
+      const renderKidsList = (kidsArr) => kidsArr.map(ch => {
+        const ep = ch.edgeProvenance || null;
+        const eCls = ep && ep.level ? `ft-edge-${ep.level}` : '';
+        const badge = ep ? renderEdgeBadge(ep, 'ft-edge-badge-down', {
+          relType: node.isFemale ? 'mother_of' : 'father_of',
+          childId: String(ch.id || ''),
+          currentId: String(node.id || ''),
+          label: `${ch.name || ''} ${ch.surname || ''}`.trim(),
+          role: 'Дитина',
+          query: `${ch.surname || ''} ${ch.name || ''}`.trim(),
+          subject: `${(node.name || '') + ' ' + (node.surname || '')} → ${(ch.name || '') + ' ' + (ch.surname || '')}`.trim()
+        }) : '';
+        return `<div class="ft-down-col ${eCls}">${badge}${renderDescendantSubtree(ch, level + 1, maxDepth)}</div>`;
+      }).join('');
+
+      // Варіант А (v25.31.0): якщо дитина gen1 має 2-3 шлюби — кровна дитина в центрі, партнери обабіч зі своїми гілками онуків
+      const multiSp = (level === 1 && Array.isArray(node.spouses) && node.spouses.length >= 2)
+        ? node.spouses.filter(s => s && (s.name || s.surname)).slice(0, 3)
+        : [];
+      if (multiSp.length >= 2) {
+        const kidsByKey = new Map(multiSp.map(s => [s.spouseKey, []]));
+        const unassignedKids = [];
+        if (hasKids) {
+          for (const ch of node.children) {
+            if (ch.spouseKey && kidsByKey.has(ch.spouseKey)) {
+              kidsByKey.get(ch.spouseKey).push(ch);
+            } else {
+              unassignedKids.push(ch);
+            }
+          }
+        }
+        const spInfo = (s) => {
+          const isDashed = s.relationStatus === 'marriage_not_found' || s.relationStatus === 'divorced' || s.relationStatus === 'unmarried_partners';
+          const pillText = s.marriageYear ? `♡ ${s.marriageYear}` : (isDashed ? '?' : '♡');
+          return { isDashed, pillText };
+        };
+        const renderUnionBlock = (s, slotId, sideCls) => {
+          const { isDashed } = spInfo(s);
+          const uKids = kidsByKey.get(s.spouseKey) || [];
+          return `
+            <div class="ft-mc-union ${sideCls}" data-mc-slot="${slotId}">
+              ${renderInlawCard(s)}
+              ${uKids.length > 0 ? `
+                <div class="ft-down-stem ${isDashed ? 'is-dashed' : ''}"></div>
+                <div class="ft-down-children">${renderKidsList(uKids)}</div>
+              ` : ''}
+            </div>
+          `;
+        };
+        const b0 = spInfo(multiSp[0]);
+        const b1 = spInfo(multiSp[1]);
+        const b2 = multiSp[2] ? spInfo(multiSp[2]) : null;
+        return `
+          <div class="ft-down-wrap">
+            <div class="ft-multi-child-wrap">
+              ${renderUnionBlock(multiSp[0], '0', 'ft-mc-left')}
+              <div class="ft-mc-center" data-mc-slot="center">
+                ${mainCard}
+                ${unassignedKids.length > 0 ? `
+                  <div class="ft-down-stem"></div>
+                  <div class="ft-down-children">${renderKidsList(unassignedKids)}</div>
+                ` : ''}
+              </div>
+              ${renderUnionBlock(multiSp[1], '1', 'ft-mc-right')}
+              ${multiSp[2] ? renderUnionBlock(multiSp[2], '2', 'ft-mc-right') : ''}
+              <div class="ft-mc-bridge ${b0.isDashed ? 'is-dashed' : ''}" data-mc-from="0" data-mc-to="center"><span class="ft-mini-pill">${esc(b0.pillText)}</span></div>
+              <div class="ft-mc-bridge ${b1.isDashed ? 'is-dashed' : ''}" data-mc-from="center" data-mc-to="1"><span class="ft-mini-pill">${esc(b1.pillText)}</span></div>
+              ${b2 ? `<div class="ft-mc-bridge ${b2.isDashed ? 'is-dashed' : ''}" data-mc-from="1" data-mc-to="2"><span class="ft-mini-pill">${esc(b2.pillText)}</span></div>` : ''}
+            </div>
+          </div>
+        `;
+      }
+
+      let topBlock = mainCard;
+      let dropStem = hasKids ? `<div class="ft-down-stem"></div>` : '';
+
+      if (sp) {
+        const spCard = renderInlawCard(sp);
         const isDashed = sp.relationStatus === 'marriage_not_found' || sp.relationStatus === 'divorced' || sp.relationStatus === 'unmarried_partners';
         const pillText = sp.marriageYear ? `♡ ${sp.marriageYear}` : (isDashed ? '?' : '♡');
         const bridge = `<div class="ft-mini-bridge ${isDashed ? 'is-dashed' : ''}"><span class="ft-mini-pill">${esc(pillText)}</span></div>`;
@@ -2678,20 +2762,7 @@
           ${hasKids ? `
             ${dropStem}
             <div class="ft-down-children">
-              ${node.children.map(ch => {
-                const ep = ch.edgeProvenance || null;
-                const eCls = ep && ep.level ? `ft-edge-${ep.level}` : '';
-                const badge = ep ? renderEdgeBadge(ep, 'ft-edge-badge-down', {
-                  relType: node.isFemale ? 'mother_of' : 'father_of',
-                  childId: String(ch.id || ''),
-                  currentId: String(node.id || ''),
-                  label: `${ch.name || ''} ${ch.surname || ''}`.trim(),
-                  role: 'Дитина',
-                  query: `${ch.surname || ''} ${ch.name || ''}`.trim(),
-                  subject: `${(node.name || '') + ' ' + (node.surname || '')} → ${(ch.name || '') + ' ' + (ch.surname || '')}`.trim()
-                }) : '';
-                return `<div class="ft-down-col ${eCls}">${badge}${renderDescendantSubtree(ch, level + 1, maxDepth)}</div>`;
-              }).join('')}
+              ${renderKidsList(node.children)}
             </div>
           ` : ''}
         </div>
@@ -3625,8 +3696,28 @@
       if (stem) { stem.style.marginTop = ''; stem.style.height = ''; }
       cv.style.transform = `scale(${z})`;
 
+      document.querySelectorAll('#ft-canvas .ft-multi-child-wrap').forEach(mcw => {
+        const wR = mcw.getBoundingClientRect();
+        mcw.querySelectorAll(':scope > .ft-mc-bridge').forEach(br => {
+          const fromEl = mcw.querySelector(`:scope > [data-mc-slot="${br.dataset.mcFrom}"] > .ft-node`);
+          const toEl = mcw.querySelector(`:scope > [data-mc-slot="${br.dataset.mcTo}"] > .ft-node`);
+          if (!fromEl || !toEl) return;
+          const fR = fromEl.getBoundingClientRect();
+          const tR = toEl.getBoundingClientRect();
+          const x1 = (fR.right - wR.left) / z;
+          const x2 = (tR.left - wR.left) / z;
+          const yMid = ((fR.top + fR.height / 2) - wR.top) / z;
+          if (x2 > x1) {
+            br.style.left = `${x1.toFixed(1)}px`;
+            br.style.top = `${yMid.toFixed(1)}px`;
+            br.style.width = `${(x2 - x1).toFixed(1)}px`;
+            br.style.opacity = '1';
+          }
+        });
+      });
+
       document.querySelectorAll('#ft-canvas .ft-down-col').forEach(col => {
-        const blood = col.querySelector(':scope > .ft-down-wrap > .ft-mini-couple > [data-blood="1"]');
+        const blood = col.querySelector(':scope > .ft-down-wrap > .ft-mini-couple > [data-blood="1"], :scope > .ft-down-wrap > .ft-multi-child-wrap > .ft-mc-center > [data-blood="1"]');
         if (blood) {
           const colR = col.getBoundingClientRect();
           const bR = blood.getBoundingClientRect();
