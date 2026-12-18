@@ -6682,22 +6682,48 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       await ensureRelationsTable(db);
       const body = await request.json().catch(() => ({}));
       const mode = body?.mode === 'apply' ? 'apply' : 'dry_run';
-      const rawRules = Array.isArray(body?.rules) ? body.rules.map(r => String(r).toLowerCase().trim()) : ['m1a', 'm1b', 'm2'];
-      const ruleSet = new Set(rawRules.filter(r => r === 'm1a' || r === 'm1b' || r === 'm2'));
-      if (!ruleSet.size) return jsonNoCache({ error: 'Оберіть хоча б одне правило (m1a, m1b, m2)' }, 400);
+      const ALLOWED_RULES = ['b0', 'd1', 'm1a', 'm1b', 'm3', 'b1', 'b2', 'm2', 'g2', 'g1'];
+      const rawRules = Array.isArray(body?.rules) ? body.rules.map(r => String(r).toLowerCase().trim()) : ALLOWED_RULES;
+      const ruleSet = new Set(rawRules.filter(r => ALLOWED_RULES.includes(r)));
+      if (!ruleSet.size) return jsonNoCache({ error: 'Оберіть хоча б одне правило дедуплікації' }, 400);
       const limit = Math.min(Math.max(parseInt(body?.limit, 10) || 25, 1), 40);
 
       const dedupPlan = await planMarriageDeathDedup(db, {
+        enableB0: ruleSet.has('b0'),
+        enableD1: ruleSet.has('d1'),
         enableM1A: ruleSet.has('m1a'),
         enableM1B: ruleSet.has('m1b'),
+        enableM3: ruleSet.has('m3'),
+        enableB1: ruleSet.has('b1'),
+        enableB2: ruleSet.has('b2'),
         enableM2: ruleSet.has('m2'),
+        enableG2: ruleSet.has('g2'),
+        enableG1: ruleSet.has('g1'),
       });
 
-      const allOps = [...dedupPlan.m1a, ...dedupPlan.m1b, ...dedupPlan.m2];
+      const allOps = [
+        ...dedupPlan.b0,
+        ...dedupPlan.d1,
+        ...dedupPlan.m1a,
+        ...dedupPlan.m1b,
+        ...dedupPlan.m3,
+        ...dedupPlan.b1,
+        ...dedupPlan.b2,
+        ...dedupPlan.m2,
+        ...dedupPlan.g2,
+        ...dedupPlan.g1,
+      ];
       const counts = {
+        b0: dedupPlan.b0.length,
+        d1: dedupPlan.d1.length,
         m1a: dedupPlan.m1a.length,
         m1b: dedupPlan.m1b.length,
+        m3: dedupPlan.m3.length,
+        b1: dedupPlan.b1.length,
+        b2: dedupPlan.b2.length,
         m2: dedupPlan.m2.length,
+        g2: dedupPlan.g2.length,
+        g1: dedupPlan.g1.length,
         total: allOps.length,
       };
 
@@ -12082,11 +12108,46 @@ async function findExtraMarriagesWithoutBirth(db, m0, { entryType, role, canonic
   return out;
 }
 
-async function planMarriageDeathDedup(db, { enableM1A = true, enableM1B = true, enableM2 = true } = {}) {
+function isPlaceholderPersonName(name) {
+  const s = String(name || '').toLowerCase().trim();
+  if (!s || s.length < 2) return true;
+  if (/^[-—?.\s]+$/.test(s)) return true;
+  if (/(мертвонар|невідом|безімен|невизнач|nn\b|n\.n\.|stillborn|nieznan)/i.test(s)) return true;
+  return false;
+}
+
+function isTwinNote(note) {
+  return /(близн|двійн|gemell|twin|bliźni)/i.test(String(note || ''));
+}
+
+function isFullDateStr(d) {
+  const s = String(d || '').trim();
+  return /^\d{1,2}\.\d{1,2}\.\d{4}$/.test(s) || /^\d{4}-\d{2}-\d{2}$/.test(s);
+}
+
+async function planMarriageDeathDedup(db, {
+  enableB0 = false,
+  enableD1 = false,
+  enableM1A = true,
+  enableM1B = true,
+  enableM3 = false,
+  enableB1 = false,
+  enableB2 = false,
+  enableM2 = true,
+  enableG2 = false,
+  enableG1 = false,
+} = {}) {
+  const b0 = [];
+  const d1 = [];
   const m1a = [];
   const m1b = [];
+  const m3 = [];
+  const b1 = [];
+  const b2 = [];
   const m2 = [];
-  const redirectMap = new Map(); // srcPid -> canonical tgtPid (для резолюції М2 поверх М1)
+  const g2 = [];
+  const g1 = [];
+  const redirectMap = new Map(); // srcPid -> canonical tgtPid
 
   const resolveRedirect = (pid) => {
     let cur = Number(pid);
@@ -12098,7 +12159,139 @@ async function planMarriageDeathDedup(db, { enableM1A = true, enableM1B = true, 
     return cur;
   };
 
-  // --- КРОК 1: М1-А та М1-Б (шлюбні картки без народження) ---
+  const scheduleMerge = (arr, op) => {
+    const rSrc = resolveRedirect(op.source_id);
+    const rTgt = resolveRedirect(op.target_id);
+    if (!rSrc || !rTgt || rSrc === rTgt) return false;
+    redirectMap.set(rSrc, rTgt);
+    arr.push({ ...op, source_id: rSrc, target_id: rTgt });
+    return true;
+  };
+
+  // --- B0: Точні дублі народжень (повна дата + село + буд. № + без конфлікту батьків, без близнюків/мертвонароджених) ---
+  if (enableB0) {
+    const rows = await db.prepare(`
+      SELECT p.id AS person_id, p.name AS p_name, p.surname AS p_surname,
+             b.id AS birth_id, b.birth_date, b.year, b.name AS b_name, b.surname AS b_surname,
+             b.village, b.house, b.father_name, b.mother_name, b.mother_maiden, b.note,
+             (SELECT COUNT(*) FROM person_sources s WHERE s.person_id = p.id AND s.status = 'approved') AS src_cnt
+      FROM persons p
+      JOIN person_sources ps ON ps.person_id = p.id AND ps.entry_type = 'birth' AND ps.status = 'approved'
+      JOIN births b ON CAST(b.id AS TEXT) = CAST(ps.entry_id AS TEXT)
+      WHERE p.status != 'merged'
+        AND b.birth_date IS NOT NULL AND LENGTH(TRIM(b.birth_date)) >= 8
+    `).all().then(r => r.results || []);
+
+    const groups = new Map();
+    for (const r of rows) {
+      const name = String(r.b_name || r.p_name || '').trim();
+      const sur = String(r.b_surname || r.p_surname || '').trim();
+      const bd = String(r.birth_date || '').trim();
+      const vill = stripVillagePrefix(r.village);
+      const house = normDedupHouse(r.house);
+      if (isPlaceholderPersonName(name) || !sur || !isFullDateStr(bd) || !vill || !house) continue;
+      if (isTwinNote(r.note)) continue;
+      const key = `${bd}|${vill}|${house}|${normPhonetic(surnameStem(sur)).slice(0, 4)}`;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push({ ...r, _name: name, _sur: sur, _bd: bd, _house: house });
+    }
+
+    for (const list of groups.values()) {
+      if (list.length < 2) continue;
+      // Дедуплікуємо по унікальним person_id
+      const byPid = new Map();
+      for (const it of list) {
+        if (!byPid.has(Number(it.person_id))) byPid.set(Number(it.person_id), it);
+      }
+      const uniq = [...byPid.values()];
+      if (uniq.length < 2) continue;
+      uniq.sort((a, b) => (Number(b.src_cnt || 0) - Number(a.src_cnt || 0)) || (Number(a.person_id) - Number(b.person_id)));
+      for (let i = 0; i < uniq.length; i++) {
+        for (let j = i + 1; j < uniq.length; j++) {
+          const A = uniq[i], B = uniq[j];
+          if (!namesMatch(A._name, B._name) || !surnamesMatch(A._sur, B._sur)) continue;
+          if (A.father_name && B.father_name && !namesMatch(A.father_name, B.father_name)) continue;
+          if (A.mother_maiden && B.mother_maiden && !surnamesMatch(A.mother_maiden, B.mother_maiden)) continue;
+          if (A.mother_name && B.mother_name && !namesMatch(A.mother_name, B.mother_name)) continue;
+          scheduleMerge(b0, {
+            rule: 'b0',
+            source_id: Number(B.person_id),
+            target_id: Number(A.person_id),
+            reason: `Ідентична дата нар. ${A._bd}, ${A.village}, буд. №${A._house}` + (A.father_name ? ` (батько ${A.father_name})` : ''),
+            label: `${A._name} ${A._sur} (#${B.person_id} → #${A.person_id} нар. ${A._bd})`,
+            source_info: `нар. ${B._bd}, ${B.village} №${B._house}`,
+            target_info: `нар. ${A._bd}, ${A.village} №${A._house}`,
+          });
+        }
+      }
+    }
+  }
+
+  // --- D1: Точні дублі за датою смерті та будинком (повна дата ДД.ММ.РРРР + село + буд. №) ---
+  if (enableD1) {
+    const rows = await db.prepare(`
+      SELECT p.id AS person_id, p.name AS p_name, p.surname AS p_surname, p.birth_year AS p_birth_year,
+             d.id AS death_id, d.death_date, d.year AS death_year, d.name AS d_name, d.surname AS d_surname,
+             d.village, d.house, d.age, d.note,
+             EXISTS (SELECT 1 FROM person_sources s WHERE s.person_id = p.id AND s.entry_type = 'birth' AND s.status = 'approved') AS has_birth,
+             EXISTS (SELECT 1 FROM person_sources s WHERE s.person_id = p.id AND s.entry_type = 'marriage' AND s.status = 'approved') AS has_marriage,
+             (SELECT COUNT(*) FROM person_sources s WHERE s.person_id = p.id AND s.status = 'approved') AS src_cnt
+      FROM persons p
+      JOIN person_sources ps ON ps.person_id = p.id AND ps.entry_type = 'death' AND ps.status = 'approved'
+      JOIN deaths d ON CAST(d.id AS TEXT) = CAST(ps.entry_id AS TEXT)
+      WHERE p.status != 'merged'
+        AND d.death_date IS NOT NULL AND LENGTH(TRIM(d.death_date)) >= 8
+    `).all().then(r => r.results || []);
+
+    const groups = new Map();
+    for (const r of rows) {
+      const name = String(r.d_name || r.p_name || '').trim();
+      const sur = String(r.d_surname || r.p_surname || '').trim();
+      const dd = String(r.death_date || '').trim();
+      const vill = stripVillagePrefix(r.village);
+      const house = normDedupHouse(r.house);
+      if (isPlaceholderPersonName(name) || !sur || !isFullDateStr(dd) || !vill || !house) continue;
+      if (isTwinNote(r.note)) continue;
+      const key = `${dd}|${vill}|${house}|${normPhonetic(surnameStem(sur)).slice(0, 4)}`;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push({ ...r, _name: name, _sur: sur, _dd: dd, _house: house });
+    }
+
+    for (const list of groups.values()) {
+      const byPid = new Map();
+      for (const it of list) {
+        const pid = resolveRedirect(Number(it.person_id));
+        if (!byPid.has(pid)) byPid.set(pid, { ...it, person_id: pid });
+      }
+      const uniq = [...byPid.values()];
+      if (uniq.length < 2) continue;
+      uniq.sort((a, b) =>
+        (Number(b.has_birth || 0) - Number(a.has_birth || 0))
+        || (Number(b.has_marriage || 0) - Number(a.has_marriage || 0))
+        || (Number(b.src_cnt || 0) - Number(a.src_cnt || 0))
+        || (Number(a.person_id) - Number(b.person_id))
+      );
+      for (let i = 0; i < uniq.length; i++) {
+        for (let j = i + 1; j < uniq.length; j++) {
+          const A = uniq[i], B = uniq[j];
+          if (!namesMatch(A._name, B._name) || !surnamesMatch(A._sur, B._sur)) continue;
+          // Не зливаємо два різних birth+death, якщо їх роки народження розходяться > 3 р.
+          if (A.has_birth && B.has_birth && A.p_birth_year && B.p_birth_year && Math.abs(Number(A.p_birth_year) - Number(B.p_birth_year)) > 3) continue;
+          scheduleMerge(d1, {
+            rule: 'd1',
+            source_id: Number(B.person_id),
+            target_id: Number(A.person_id),
+            reason: `Точна дата смерті ${A._dd}, ${A.village}, буд. №${A._house}`,
+            label: `${A._name} ${A._sur} (#${B.person_id} → #${A.person_id} см. ${A._dd})`,
+            source_info: `см. ${B._dd}, ${B.village} №${B._house}`,
+            target_info: `см. ${A._dd}, ${A.village} №${A._house}`,
+          });
+        }
+      }
+    }
+  }
+
+  // --- М1-А та М1-Б (шлюбні картки без народження) ---
   if (enableM1A || enableM1B) {
     const mRows = await db.prepare(`
       SELECT p.id AS person_id, p.name AS p_name, p.surname AS p_surname, p.birth_year AS p_birth_year,
@@ -12115,10 +12308,9 @@ async function planMarriageDeathDedup(db, { enableM1A = true, enableM1B = true, 
         AND NOT EXISTS (SELECT 1 FROM person_sources b WHERE b.person_id = p.id AND b.entry_type = 'birth' AND b.status = 'approved')
     `).all().then(r => r.results || []);
 
-    // Групуємо по (role + перші 3 літери фонетичного прізвища) для швидкого O(N) порівняння
     const byPerson = new Map();
     for (const r of mRows) {
-      const pid = Number(r.person_id);
+      const pid = resolveRedirect(Number(r.person_id));
       const role = r.source_role === 'bride' ? 'bride' : 'groom';
       const side = extractMarriageSide(r, role);
       if (!side.name) side.name = String(r.p_name || '').trim();
@@ -12136,6 +12328,7 @@ async function planMarriageDeathDedup(db, { enableM1A = true, enableM1B = true, 
     for (const [pid, sides] of byPerson.entries()) {
       sides.sort((a, b) => (a.year || 9999) - (b.year || 9999));
       const rep = sides[0];
+      if (isPlaceholderPersonName(rep.name) || !rep.surname) continue;
       const stem = surnameStem(rep.surname);
       const key = `${rep.role}|${normPhonetic(stem).slice(0, 3)}`;
       if (!buckets.has(key)) buckets.set(key, []);
@@ -12147,24 +12340,19 @@ async function planMarriageDeathDedup(db, { enableM1A = true, enableM1B = true, 
       if (list.length < 2) continue;
       for (let i = 0; i < list.length; i++) {
         for (let j = i + 1; j < list.length; j++) {
-          const A = list[i];
-          const B = list[j];
+          const A = list[i], B = list[j];
           let bestHit = null;
           for (const sa of A.sides) {
             for (const sb of B.sides) {
               const hit = matchMarriagePairRule(sa, sb);
-              if (hit) {
-                if (!bestHit || (bestHit.rule === 'm1b' && hit.rule === 'm1a')) {
-                  bestHit = { ...hit, sa, sb };
-                }
+              if (hit && (!bestHit || (bestHit.rule === 'm1b' && hit.rule === 'm1a'))) {
+                bestHit = { ...hit, sa, sb };
               }
             }
           }
           if (!bestHit) continue;
           if (bestHit.rule === 'm1a' && !enableM1A) continue;
           if (bestHit.rule === 'm1b' && !enableM1B) continue;
-
-          // Старіший шлюб стає цільовою карткою (target), новіший вливається в нього (source)
           const yA = A.rep.year || 9999;
           const yB = B.rep.year || 9999;
           const [tgt, src] = (yA < yB || (yA === yB && A.pid < B.pid)) ? [A, B] : [B, A];
@@ -12180,24 +12368,187 @@ async function planMarriageDeathDedup(db, { enableM1A = true, enableM1B = true, 
         }
       }
     }
-
-    // Спочатку М1-А, потім М1-Б, уникаючи циклів через Union-Find (redirectMap)
     plannedPairs.sort((a, b) => (a.rule === b.rule ? a.target_id - b.target_id : (a.rule === 'm1a' ? -1 : 1)));
     for (const op of plannedPairs) {
-      const rSrc = resolveRedirect(op.source_id);
-      const rTgt = resolveRedirect(op.target_id);
-      if (rSrc === rTgt) continue;
-      // Напрямок: менший/старіший канонічний ID зберігається
-      const finalTgt = rTgt;
-      const finalSrc = rSrc;
-      redirectMap.set(finalSrc, finalTgt);
-      const entry = { ...op, source_id: finalSrc, target_id: finalTgt };
-      if (entry.rule === 'm1a') m1a.push(entry);
-      else m1b.push(entry);
+      scheduleMerge(op.rule === 'm1a' ? m1a : m1b, op);
     }
   }
 
-  // --- КРОК 2: М2 (смерті без народження і шлюбу → одружені особи без смерті, підтверджені приміткою) ---
+  // --- Загальний індекс народжень для M3, B1, B2 ---
+  if (enableM3 || enableB1 || enableB2) {
+    const birthRows = await db.prepare(`
+      SELECT p.id AS person_id, p.name AS p_name, p.surname AS p_surname, p.gender AS p_gender,
+             b.id AS birth_id, b.year AS b_year, b.birth_date, b.name AS b_name, b.surname AS b_surname,
+             b.village, b.house, b.father_name, b.mother_name, b.mother_maiden,
+             EXISTS (SELECT 1 FROM person_sources s WHERE s.person_id = p.id AND s.entry_type = 'marriage' AND s.status = 'approved') AS has_marriage,
+             EXISTS (SELECT 1 FROM person_sources s WHERE s.person_id = p.id AND s.entry_type = 'death' AND s.status = 'approved') AS has_death
+      FROM persons p
+      JOIN person_sources ps ON ps.person_id = p.id AND ps.entry_type = 'birth' AND ps.status = 'approved'
+      JOIN births b ON CAST(b.id AS TEXT) = CAST(ps.entry_id AS TEXT)
+      WHERE p.status != 'merged' AND b.year IS NOT NULL
+    `).all().then(r => r.results || []);
+
+    const birthsByKey = new Map();
+    for (const r of birthRows) {
+      const pid = resolveRedirect(Number(r.person_id));
+      const name = String(r.b_name || r.p_name || '').trim();
+      const sur = String(r.b_surname || r.p_surname || '').trim();
+      if (isPlaceholderPersonName(name) || !sur) continue;
+      const item = {
+        pid,
+        name,
+        surname: sur,
+        year: Number(r.b_year),
+        birthDate: String(r.birth_date || '').trim(),
+        village: String(r.village || '').trim(),
+        house: normDedupHouse(r.house),
+        father: String(r.father_name || '').trim(),
+        motherName: String(r.mother_name || '').trim(),
+        motherMaiden: String(r.mother_maiden || '').trim(),
+        hasMarriage: !!r.has_marriage,
+        hasDeath: !!r.has_death,
+      };
+      const k = normPhonetic(surnameStem(sur)).slice(0, 3);
+      if (!k) continue;
+      if (!birthsByKey.has(k)) birthsByKey.set(k, []);
+      birthsByKey.get(k).push(item);
+    }
+
+    // --- M3: Шлюб без народження → Народження без шлюбу (обидва батьки ±5 р. АБО село+буд.№ ±2 р.) ---
+    if (enableM3) {
+      const mOnlyRows = await db.prepare(`
+        SELECT p.id AS person_id, p.name AS p_name, p.surname AS p_surname, p.birth_year AS p_birth_year,
+               ps.entry_role AS source_role,
+               m.id AS marriage_id, m.year, m.groom_name, m.groom_surname, m.groom_age, m.groom_village, m.groom_house,
+               m.groom_father_name, m.groom_mother_name, m.groom_mother_maiden,
+               m.bride_name, m.bride_surname, m.bride_age, m.bride_village, m.bride_house,
+               m.bride_father_name, m.bride_mother_name, m.bride_mother_maiden
+        FROM persons p
+        JOIN person_sources ps ON ps.person_id = p.id AND ps.entry_type = 'marriage' AND ps.status = 'approved'
+        JOIN marriages m ON CAST(m.id AS TEXT) = CAST(ps.entry_id AS TEXT)
+        WHERE p.status != 'merged'
+          AND NOT EXISTS (SELECT 1 FROM person_sources b WHERE b.person_id = p.id AND b.entry_type = 'birth' AND b.status = 'approved')
+      `).all().then(r => r.results || []);
+
+      const usedBirthForM3 = new Set();
+      const seenM3Src = new Set();
+      for (const r of mOnlyRows) {
+        const srcPid = resolveRedirect(Number(r.person_id));
+        if (seenM3Src.has(srcPid)) continue;
+        const role = r.source_role === 'bride' ? 'bride' : 'groom';
+        const side = extractMarriageSide(r, role);
+        if (!side.name) side.name = String(r.p_name || '').trim();
+        if (!side.surname) side.surname = String(r.p_surname || '').trim();
+        if (side.estBy === null && r.p_birth_year) side.estBy = Number(r.p_birth_year);
+        if (isPlaceholderPersonName(side.name) || !side.surname || !side.year) continue;
+
+        const k = normPhonetic(surnameStem(side.surname)).slice(0, 3);
+        const cands = birthsByKey.get(k) || [];
+        const sHouse = normDedupHouse(side.house);
+        const hits = new Map();
+        for (const b of cands) {
+          if (b.hasMarriage || b.pid === srcPid) continue;
+          if (!namesMatch(side.name, b.name) || !surnamesMatch(side.surname, b.surname)) continue;
+          const ageAtM = side.year - b.year;
+          if (ageAtM < 14 || ageAtM > 75) continue;
+          // Перевірка відсутності конфлікту батьків
+          if (side.father && b.father && !namesMatch(side.father, b.father)) continue;
+          if (side.motherMaiden && b.motherMaiden && !surnamesMatch(side.motherMaiden, b.motherMaiden)) continue;
+          if (side.motherName && b.motherName && !namesMatch(side.motherName, b.motherName)) continue;
+
+          const estDiff = side.estBy !== null ? Math.abs(side.estBy - b.year) : null;
+          const sameVill = !!(side.village && b.village && dedupVillagesMatch(side.village, b.village));
+          const sameHouse = !!(sHouse && b.house && sHouse === b.house);
+          const bothParents = !!(side.father && b.father && side.motherMaiden && b.motherMaiden);
+
+          let reason = '';
+          if (bothParents && (estDiff === null || estDiff <= 5) && (!side.village || !b.village || sameVill || sameHouse)) {
+            reason = `Збіг обох батьків (${b.father} і ${b.motherName ? b.motherName + ' ' : ''}${b.motherMaiden})` + (estDiff !== null ? `, нар. ±${estDiff} р.` : '');
+          } else if (sameVill && sameHouse && estDiff !== null && estDiff <= 2) {
+            reason = `${b.village}, буд. №${b.house}, нар. ±${estDiff} р. (без конфлікту батьків)`;
+          } else {
+            continue;
+          }
+          if (!hits.has(b.pid)) hits.set(b.pid, { b, reason });
+        }
+        if (hits.size !== 1) continue;
+        const [[tgtPid, info]] = hits.entries();
+        if (usedBirthForM3.has(tgtPid)) continue;
+        seenM3Src.add(srcPid);
+        usedBirthForM3.add(tgtPid);
+        scheduleMerge(m3, {
+          rule: 'm3',
+          source_id: srcPid,
+          target_id: tgtPid,
+          reason: info.reason,
+          label: `${info.b.name} ${info.b.surname} (#${srcPid} шл. ${side.year} → #${tgtPid} нар. ${info.b.birthDate || info.b.year})`,
+          source_info: `шл. ${side.year} (${side.spouseName} ${side.spouseSurname})`.trim(),
+          target_info: `нар. ${info.b.birthDate || info.b.year}, ${info.b.village}`,
+        });
+      }
+    }
+
+    // --- B1 (дитячі смерті 0–15 р. ±1 р.) та B2 (дорослі смерті >15 р. ±2 р.) → Народження без смерті ---
+    if (enableB1 || enableB2) {
+      const dOnlyRows = await db.prepare(`
+        SELECT p.id AS person_id, p.name AS p_name, p.surname AS p_surname, p.birth_year AS p_birth_year,
+               d.id AS death_id, d.year AS death_year, d.death_date, d.name AS d_name, d.surname AS d_surname,
+               d.age AS d_age, d.village, d.house, d.note
+        FROM persons p
+        JOIN person_sources ps ON ps.person_id = p.id AND ps.entry_type = 'death' AND ps.status = 'approved'
+        JOIN deaths d ON CAST(d.id AS TEXT) = CAST(ps.entry_id AS TEXT)
+        WHERE p.status != 'merged'
+          AND NOT EXISTS (SELECT 1 FROM person_sources s WHERE s.person_id = p.id AND s.entry_type IN ('birth', 'marriage') AND s.status = 'approved')
+      `).all().then(r => r.results || []);
+
+      const usedBirthForDeath = new Set();
+      for (const d of dOnlyRows) {
+        const srcPid = resolveRedirect(Number(d.person_id));
+        const dName = String(d.d_name || d.p_name || '').trim();
+        const dSur = String(d.d_surname || d.p_surname || '').trim();
+        const dYear = Number(d.death_year) || null;
+        const dVill = String(d.village || '').trim();
+        const dHouse = normDedupHouse(d.house);
+        if (isPlaceholderPersonName(dName) || !dSur || !dYear || !dVill || !dHouse) continue;
+        const dAge = parseAgeYears(d.d_age);
+        const dEstBy = dAge !== null ? (dYear - dAge) : (d.p_birth_year ? Number(d.p_birth_year) : null);
+        if (dEstBy === null) continue;
+        const ageSpan = dYear - dEstBy;
+        const isChild = ageSpan >= 0 && ageSpan <= 15;
+        if (isChild && !enableB1) continue;
+        if (!isChild && !enableB2) continue;
+        const maxDiff = isChild ? 1 : 2;
+
+        const k = normPhonetic(surnameStem(dSur)).slice(0, 3);
+        const cands = birthsByKey.get(k) || [];
+        const hits = new Map();
+        for (const b of cands) {
+          if (b.hasDeath || b.pid === srcPid) continue;
+          if (dYear < b.year) continue;
+          if (Math.abs(dEstBy - b.year) > maxDiff) continue;
+          if (!namesMatch(dName, b.name) || !surnamesMatch(dSur, b.surname)) continue;
+          if (!b.house || b.house !== dHouse || !dedupVillagesMatch(dVill, b.village)) continue;
+          if (!hits.has(b.pid)) hits.set(b.pid, b);
+        }
+        if (hits.size !== 1) continue;
+        const [[tgtPid, b]] = hits.entries();
+        if (usedBirthForDeath.has(tgtPid)) continue;
+        usedBirthForDeath.add(tgtPid);
+        const ruleCode = isChild ? 'b1' : 'b2';
+        scheduleMerge(isChild ? b1 : b2, {
+          rule: ruleCode,
+          source_id: srcPid,
+          target_id: tgtPid,
+          reason: `${b.village}, буд. №${b.house}, ${isChild ? 'дитина' : 'дорослий'}, нар. ±${Math.abs(dEstBy - b.year)} р. (унікальний збіг)`,
+          label: `${b.name} ${b.surname} (#${srcPid} см. ${d.death_date || dYear} → #${tgtPid} нар. ${b.birthDate || b.year})`,
+          source_info: `см. ${d.death_date || dYear} (вік ${d.d_age || '?'})`,
+          target_info: `нар. ${b.birthDate || b.year}, ${b.village} №${b.house}`,
+        });
+      }
+    }
+  }
+
+  // --- М2: Смерті без народження і шлюбу → одружені особи без смерті, підтверджені приміткою ---
   if (enableM2) {
     const SPOUSE_CUE_RE = /(вдів|вдов|дружин|жінк|чоловік|муж|жона|з дому|по\s+[А-ЯІЇЄҐ])/i;
     const [dRows, pRows] = await Promise.all([
@@ -12227,7 +12578,6 @@ async function planMarriageDeathDedup(db, { enableM1A = true, enableM1B = true, 
       `).all().then(r => r.results || []),
     ]);
 
-    // Індексуємо одружених осіб за фонетичним префіксом прізвища (для жінок — за прізвищем чоловіка та дівочим)
     const marriedByKey = new Map();
     const addMarriedKey = (sur, item) => {
       const st = surnameStem(sur);
@@ -12255,13 +12605,13 @@ async function planMarriageDeathDedup(db, { enableM1A = true, enableM1B = true, 
         house: side.house || String(r.p_house || '').trim(),
       };
       addMarriedKey(item.surname, item);
-      if (item.husbandSurname && item.husbandSurname !== item.surname) {
-        addMarriedKey(item.husbandSurname, item);
-      }
+      if (item.husbandSurname && item.husbandSurname !== item.surname) addMarriedKey(item.husbandSurname, item);
     }
 
     const usedTargets = new Set();
     for (const d of dRows) {
+      const srcPid = resolveRedirect(Number(d.person_id));
+      if (redirectMap.has(Number(d.person_id))) continue; // вже заплановано в D1/B1/B2
       const note = String(d.d_note || '').trim();
       if (!SPOUSE_CUE_RE.test(note)) continue;
       const noteLower = note.toLowerCase().replace(/[’`ʼ]/g, "'");
@@ -12276,7 +12626,7 @@ async function planMarriageDeathDedup(db, { enableM1A = true, enableM1B = true, 
 
       const k = normPhonetic(surnameStem(dSurname)).slice(0, 3);
       const cands = marriedByKey.get(k) || [];
-      const matchedTargetMap = new Map(); // canonical pid -> best match info
+      const matchedTargetMap = new Map();
 
       for (const c of cands) {
         if (!namesMatch(dName, c.name)) continue;
@@ -12286,8 +12636,6 @@ async function planMarriageDeathDedup(db, { enableM1A = true, enableM1B = true, 
         if (!surOk) continue;
         if (dYear && c.mYear && dYear < c.mYear) continue;
         if (dEstBy !== null && c.estBy !== null && Math.abs(dEstBy - c.estBy) > 5) continue;
-
-        // Перевірка імені дружини/чоловіка в примітці смерті
         if (!noteContainsName(noteLower, c.spouseName)) continue;
 
         const cHouse = normDedupHouse(c.house);
@@ -12295,37 +12643,159 @@ async function planMarriageDeathDedup(db, { enableM1A = true, enableM1B = true, 
         const sameVillage = !!(dVillage && c.village && dedupVillagesMatch(dVillage, c.village));
         const villageCore = stripVillagePrefix(c.village);
         const villageInNote = !!(villageCore && villageCore.length >= 4 && noteLower.includes(villageCore.slice(0, Math.min(villageCore.length, 6))));
-
-        // Місце: або той самий дім, або те саме село, або село зі шлюбу згадане в примітці
         if (!sameHouse && !sameVillage && !villageInNote) continue;
-
-        // Якщо будинок не збігся — вимагаємо ще й дівоче прізвище дружини в примітці (для чоловіків)
-        if (!sameHouse && c.role === 'groom' && c.spouseSurname) {
-          if (!noteContainsSurname(noteLower, notePhon, c.spouseSurname)) continue;
-        }
+        if (!sameHouse && c.role === 'groom' && c.spouseSurname && !noteContainsSurname(noteLower, notePhon, c.spouseSurname)) continue;
 
         const cPid = resolveRedirect(c.pid);
-        if (!matchedTargetMap.has(cPid)) {
-          matchedTargetMap.set(cPid, { c, sameHouse, sameVillage, villageInNote });
-        }
+        if (!matchedTargetMap.has(cPid)) matchedTargetMap.set(cPid, { c, sameHouse });
       }
 
-      // Зливаємо лише якщо знайдено РІВНО ОДНУ унікальну канонічну особу (після врахування М1)
       if (matchedTargetMap.size !== 1) continue;
       const [[tgtPid, info]] = matchedTargetMap.entries();
       if (usedTargets.has(tgtPid)) continue;
       usedTargets.add(tgtPid);
-      m2.push({
+      scheduleMerge(m2, {
         rule: 'm2',
-        source_id: Number(d.person_id),
+        source_id: srcPid,
         target_id: tgtPid,
         reason: `Примітка смерті підтверджує подружжя (${info.c.spouseName} ${info.c.spouseSurname})` + (info.sameHouse ? `, буд. №${dHouse}` : ''),
-        label: `${dName} ${dSurname} (#${d.person_id} см. ${dYear || '?'} → #${tgtPid} шл. ${info.c.mYear || '?'})`,
+        label: `${dName} ${dSurname} (#${srcPid} см. ${dYear || '?'} → #${tgtPid} шл. ${info.c.mYear || '?'})`,
         source_info: `см. ${d.death_date || dYear || '?'} — «${note.slice(0, 75)}${note.length > 75 ? '…' : ''}»`,
         target_info: `шл. ${info.c.mYear || '?'} (${info.c.spouseName} ${info.c.spouseSurname})`.trim(),
       });
     }
   }
 
-  return { m1a, m1b, m2 };
+  // --- G2 (дублі пам'ятників) та G1 (пам'ятник → особа в базі за точними датами / обома роками + перевірка по батькові) ---
+  if (enableG2 || enableG1) {
+    const graveRows = await db.prepare(`
+      SELECT p.id AS person_id, p.name AS p_name, p.surname AS p_surname, p.patronymic AS p_patronymic,
+             p.birth_date AS p_bd, p.death_date AS p_dd, p.birth_year AS p_by, p.death_year AS p_dy,
+             g.name AS g_name, g.surname AS g_surname, g.patronymic AS g_patronymic,
+             g.birth_date AS g_bd, g.death_date AS g_dd, g.cemetery
+      FROM persons p
+      JOIN person_sources ps ON ps.person_id = p.id AND ps.entry_type = 'grave' AND ps.status = 'approved'
+      LEFT JOIN graves g ON (CAST(g.id AS TEXT) = CAST(ps.entry_id AS TEXT) OR CAST(g.row_id AS TEXT) = CAST(ps.entry_id AS TEXT))
+      WHERE p.status != 'merged'
+        AND NOT EXISTS (SELECT 1 FROM person_sources s WHERE s.person_id = p.id AND s.entry_type IN ('birth', 'marriage', 'death') AND s.status = 'approved')
+    `).all().then(r => r.results || []);
+
+    const graves = [];
+    const seenGPid = new Set();
+    for (const r of graveRows) {
+      const pid = resolveRedirect(Number(r.person_id));
+      if (seenGPid.has(pid)) continue;
+      seenGPid.add(pid);
+      const name = String(r.g_name || r.p_name || '').trim();
+      const sur = String(r.g_surname || r.p_surname || '').trim();
+      if (isPlaceholderPersonName(name) || !sur) continue;
+      const bd = String(r.g_bd || r.p_bd || '').trim();
+      const dd = String(r.g_dd || r.p_dd || '').trim();
+      const by = Number(r.p_by) || extractYearSimple(bd) || null;
+      const dy = Number(r.p_dy) || extractYearSimple(dd) || null;
+      const pat = String(r.g_patronymic || r.p_patronymic || '').trim();
+      const inferredFather = pat ? fatherNameFromPatronymic(pat) : '';
+      graves.push({ pid, name, surname: sur, bd, dd, by, dy, pat, inferredFather, cemetery: String(r.cemetery || '').trim() });
+    }
+
+    if (enableG2) {
+      const gBuckets = new Map();
+      for (const g of graves) {
+        const k = normPhonetic(surnameStem(g.surname)).slice(0, 3);
+        if (!gBuckets.has(k)) gBuckets.set(k, []);
+        gBuckets.get(k).push(g);
+      }
+      for (const list of gBuckets.values()) {
+        if (list.length < 2) continue;
+        list.sort((a, b) => a.pid - b.pid);
+        for (let i = 0; i < list.length; i++) {
+          for (let j = i + 1; j < list.length; j++) {
+            const A = list[i], B = list[j];
+            if (!namesMatch(A.name, B.name) || !surnamesMatch(A.surname, B.surname)) continue;
+            if (A.inferredFather && B.inferredFather && !namesMatch(A.inferredFather, B.inferredFather)) continue;
+            if (A.cemetery && B.cemetery && !dedupVillagesMatch(A.cemetery, B.cemetery)) continue;
+            const exactBd = isFullDateStr(A.bd) && isFullDateStr(B.bd) && A.bd === B.bd;
+            const exactDd = isFullDateStr(A.dd) && isFullDateStr(B.dd) && A.dd === B.dd;
+            const bothYrs = !!(A.by && B.by && A.by === B.by && A.dy && B.dy && A.dy === B.dy);
+            if (!exactBd && !exactDd && !bothYrs) continue;
+            scheduleMerge(g2, {
+              rule: 'g2',
+              source_id: B.pid,
+              target_id: A.pid,
+              reason: `Дубль пам’ятника (${exactBd ? 'нар. ' + A.bd : (exactDd ? 'см. ' + A.dd : A.by + '–' + A.dy)})`,
+              label: `${A.name} ${A.surname} (#${B.pid} → #${A.pid} пам’ятник)`,
+              source_info: `${B.bd || B.by || '?'} — ${B.dd || B.dy || '?'}`,
+              target_info: `${A.bd || A.by || '?'} — ${A.dd || A.dy || '?'}`,
+            });
+          }
+        }
+      }
+    }
+
+    if (enableG1) {
+      const targetRows = await db.prepare(`
+        SELECT p.id AS person_id, p.name, p.surname, p.birth_date, p.death_date, p.birth_year, p.death_year,
+               (SELECT b.father_name FROM person_sources ps2 JOIN births b ON CAST(b.id AS TEXT) = CAST(ps2.entry_id AS TEXT)
+                WHERE ps2.person_id = p.id AND ps2.entry_type = 'birth' AND ps2.status = 'approved' LIMIT 1) AS father_name
+        FROM persons p
+        WHERE p.status != 'merged'
+          AND EXISTS (SELECT 1 FROM person_sources s WHERE s.person_id = p.id AND s.entry_type IN ('birth', 'marriage', 'death') AND s.status = 'approved')
+          AND NOT EXISTS (SELECT 1 FROM person_sources s WHERE s.person_id = p.id AND s.entry_type = 'grave' AND s.status = 'approved')
+      `).all().then(r => r.results || []);
+
+      const tByKey = new Map();
+      for (const r of targetRows) {
+        const pid = resolveRedirect(Number(r.person_id));
+        const name = String(r.name || '').trim();
+        const sur = String(r.surname || '').trim();
+        if (isPlaceholderPersonName(name) || !sur) continue;
+        const k = normPhonetic(surnameStem(sur)).slice(0, 3);
+        if (!k) continue;
+        if (!tByKey.has(k)) tByKey.set(k, []);
+        tByKey.get(k).push({
+          pid, name, surname: sur,
+          bd: String(r.birth_date || '').trim(),
+          dd: String(r.death_date || '').trim(),
+          by: Number(r.birth_year) || null,
+          dy: Number(r.death_year) || null,
+          father: String(r.father_name || '').trim(),
+        });
+      }
+
+      const usedForG1 = new Set();
+      for (const g of graves) {
+        if (redirectMap.has(g.pid)) continue;
+        if (!isFullDateStr(g.bd) && !isFullDateStr(g.dd) && !(g.by && g.dy)) continue;
+        const k = normPhonetic(surnameStem(g.surname)).slice(0, 3);
+        const cands = tByKey.get(k) || [];
+        const hits = new Map();
+        for (const t of cands) {
+          if (t.pid === g.pid) continue;
+          if (!namesMatch(g.name, t.name) || !surnamesMatch(g.surname, t.surname)) continue;
+          if (g.inferredFather && t.father && !namesMatch(g.inferredFather, t.father)) continue;
+          const exactBd = isFullDateStr(g.bd) && isFullDateStr(t.bd) && g.bd === t.bd;
+          const exactDd = isFullDateStr(g.dd) && isFullDateStr(t.dd) && g.dd === t.dd;
+          const bothYrs = !!(g.by && t.by && g.by === t.by && g.dy && t.dy && g.dy === t.dy);
+          if (!exactBd && !exactDd && !bothYrs) continue;
+          const reason = exactBd ? `Точна дата нар. ${g.bd}` : (exactDd ? `Точна дата см. ${g.dd}` : `Збіг обох років (${g.by}–${g.dy})`);
+          if (!hits.has(t.pid)) hits.set(t.pid, { t, reason });
+        }
+        if (hits.size !== 1) continue;
+        const [[tgtPid, info]] = hits.entries();
+        if (usedForG1.has(tgtPid)) continue;
+        usedForG1.add(tgtPid);
+        scheduleMerge(g1, {
+          rule: 'g1',
+          source_id: g.pid,
+          target_id: tgtPid,
+          reason: `Пам’ятник → картка: ${info.reason}` + (g.pat ? ` (${g.pat})` : ''),
+          label: `${g.name} ${g.surname} (#${g.pid} пам’ятник → #${tgtPid})`,
+          source_info: `${g.bd || g.by || '?'} — ${g.dd || g.dy || '?'}`,
+          target_info: `${info.t.bd || info.t.by || '?'} — ${info.t.dd || info.t.dy || '?'}`,
+        });
+      }
+    }
+  }
+
+  return { b0, d1, m1a, m1b, m3, b1, b2, m2, g2, g1 };
 }
