@@ -958,8 +958,8 @@ async function enrichAncestorCoupleViaMarriage(db, vocab, fatherNode, motherNode
           const fmd = fb?.mother_maiden || matchedM.groom_mother_maiden || '';
           if (ff || fm || fmd) {
             const nextChildYear = fatherNode.year || fatherNode.estBirthYear || null;
-            const fLabel = node.father?.label || (level === 0 ? 'Батько' : (level === 1 ? 'Дід (по батьку)' : 'Прадід'));
-            const mLabel = node.mother?.label || (level === 0 ? 'Мати' : (level === 1 ? 'Баба (по батьку)' : 'Прабаба'));
+            const fLabel = level === 0 ? 'Батько' : (level === 1 ? 'Дід (по батьку)' : 'Прадід');
+            const mLabel = level === 0 ? 'Мати' : (level === 1 ? 'Баба (по батьку)' : 'Прабаба');
             const [fn, mn] = await Promise.all([
               ff ? buildAncestorBranch(db, vocab, { label: fLabel, name: ff, surname: fatherNode.surname, fatherName: fb?.ff_name || '', motherName: fb?.fm_name || '', motherMaiden: fb?.fm_maiden || '', childYear: nextChildYear, village: fatherNode.village, isMother: false }, level + 1, maxLevel) : Promise.resolve(null),
               (fm || fmd) ? buildAncestorBranch(db, vocab, { label: mLabel, name: fm, surname: fmd, fatherName: fb?.mf_name || '', motherName: fb?.mm_name || '', motherMaiden: fb?.mm_maiden || '', childYear: nextChildYear, village: fatherNode.village, isMother: true }, level + 1, maxLevel) : Promise.resolve(null)
@@ -969,6 +969,97 @@ async function enrichAncestorCoupleViaMarriage(db, vocab, fatherNode, motherNode
             if (fn && mn) await enrichAncestorCoupleViaMarriage(db, vocab, fn, mn, level + 1, maxLevel);
           }
         }
+      }
+    }
+
+    // Case C (v25.30.1): якщо батько або мати досі без birthId і без marriageId (немає запису в births або в marriages порожній *_birth_id),
+    // шукаємо їхній спільний шлюб за іменами й прізвищами обох подружжів (з перевіркою віку та veto по дідах/бабах)
+    const needFatherM = !fatherNode.birthId && !fatherNode.marriageId;
+    const needMotherM = !motherNode.birthId && !motherNode.marriageId;
+    if ((needFatherM || needMotherM) && fatherNode.name && fatherNode.surname && motherNode.name && motherNode.surname) {
+      const fSur = String(fatherNode.surname || '').trim();
+      const fNam = String(fatherNode.name || '').trim();
+      const mSur = String(motherNode.surname || '').trim();
+      const mNam = String(motherNode.name || '').trim();
+      const cYr = Number(fatherNode._childYear || motherNode._childYear || 0) || null;
+      let mCandRows = (await db.prepare(
+        'SELECT * FROM marriages WHERE groom_surname = ? AND groom_name = ? ORDER BY year ASC LIMIT 20'
+      ).bind(fSur, fNam).all()).results || [];
+      if (!mCandRows.length) {
+        mCandRows = (await db.prepare(
+          'SELECT * FROM marriages WHERE bride_surname = ? AND bride_name = ? ORDER BY year ASC LIMIT 20'
+        ).bind(mSur, mNam).all()).results || [];
+      }
+      const scored = [];
+      for (const m of mCandRows) {
+        if (!namesMatch(m.groom_name, fNam) || !surnamesMatch(m.groom_surname, fSur)) continue;
+        if (!namesMatch(m.bride_name, mNam) || !surnamesMatch(m.bride_surname, mSur)) continue;
+        if (cYr && m.year && (Number(m.year) > cYr + 2 || (cYr - Number(m.year)) > 38)) continue;
+        // Жорсткий veto при конфлікті по діду/бабі
+        const fff = fatherNode.father?.name || '';
+        const fmm = fatherNode.mother?.surname || '';
+        const mff = motherNode.father?.name || '';
+        const mmm = motherNode.mother?.surname || '';
+        if (fff && m.groom_father_name && !namesMatch(fff, m.groom_father_name)) continue;
+        if (fmm && m.groom_mother_maiden && !surnamesMatch(fmm, m.groom_mother_maiden)) continue;
+        if (mff && m.bride_father_name && !namesMatch(mff, m.bride_father_name)) continue;
+        if (mmm && m.bride_mother_maiden && !surnamesMatch(mmm, m.bride_mother_maiden)) continue;
+        let sc = 10;
+        let gpHits = 0;
+        if (fff && m.groom_father_name && namesMatch(fff, m.groom_father_name)) { sc += 15; gpHits++; }
+        if (fmm && m.groom_mother_maiden && surnamesMatch(fmm, m.groom_mother_maiden)) { sc += 15; gpHits++; }
+        if (mff && m.bride_father_name && namesMatch(mff, m.bride_father_name)) { sc += 15; gpHits++; }
+        if (mmm && m.bride_mother_maiden && surnamesMatch(mmm, m.bride_mother_maiden)) { sc += 15; gpHits++; }
+        if (cYr && m.year && Number(m.year) <= cYr && (cYr - Number(m.year)) <= 12) sc += 5;
+        scored.push({ m, sc, gpHits });
+      }
+      scored.sort((a, b) => b.sc - a.sc);
+      const bestC = scored[0] || null;
+      const confidentC = bestC && (scored.length === 1 || bestC.sc >= (scored[1].sc + 10));
+      if (confidentC) {
+        const matchedM = bestC.m;
+        const applyMarriageToAnc = async (targetNode, isBrideSide) => {
+          targetNode.marriageId = String(matchedM.id);
+          targetNode.marriageRole = isBrideSide ? 'bride' : 'groom';
+          const bIdCol = isBrideSide ? matchedM.bride_birth_id : matchedM.groom_birth_id;
+          let tb = null;
+          if (bIdCol) {
+            tb = await db.prepare('SELECT * FROM births WHERE id = ?').bind(String(bIdCol).trim()).first();
+          }
+          if (tb) {
+            targetNode.birthId = String(tb.id);
+            targetNode.name = tb.name || targetNode.name;
+            targetNode.surname = tb.surname || targetNode.surname;
+            targetNode.birthDate = tb.birth_date || targetNode.birthDate;
+            targetNode.year = tb.year || targetNode.year;
+            targetNode.estBirthYear = tb.year || targetNode.estBirthYear;
+            targetNode.village = tb.village || targetNode.village;
+          } else {
+            const mVil = isBrideSide ? matchedM.bride_village : matchedM.groom_village;
+            if (mVil && !targetNode.village) targetNode.village = mVil;
+            const ageStr = isBrideSide ? matchedM.bride_age : matchedM.groom_age;
+            const ageNum = parseInt(String(ageStr || '').replace(/[^\d]/g, ''), 10);
+            if (matchedM.year && ageNum >= 14 && ageNum <= 70) targetNode.estBirthYear = Number(matchedM.year) - ageNum;
+          }
+          targetNode.matchStatus = 'marriage_link';
+          targetNode.edgeProvenance = bestC.gpHits >= 1
+            ? {
+                level: 'verified',
+                code: '✓',
+                label: 'Вірний зв’язок (зі шлюбу)',
+                score: 100 + bestC.sc,
+                detail: `Підтверджено через шлюб батьків (${matchedM.marriage_date || matchedM.year || '#' + matchedM.id}) зі збігом імен обох подружжів та дідів.`
+              }
+            : {
+                level: 'metric',
+                code: 'М',
+                label: 'Зі шлюбу батьків',
+                score: 85 + bestC.sc,
+                detail: `Прив’язано до картки зі шлюбу батьків (${matchedM.marriage_date || matchedM.year || '#' + matchedM.id}) за збігом обох подружжів.`
+              };
+        };
+        if (needFatherM) await applyMarriageToAnc(fatherNode, false);
+        if (needMotherM) await applyMarriageToAnc(motherNode, true);
       }
     }
 
