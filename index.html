@@ -16663,16 +16663,34 @@ ${_shareCtx.url}`;
         return data.person;
       }
 
-      async function loadCurrentPersonSpousesForModal() {
-        const pd = state.personData;
-        if (!pd) return [];
-        const expectedKey = `${pd.entryType}:${pd.entryId}:${pd.role || ''}`;
+      function inferPersonGenderForModal(cp) {
+        const g = String(cp?.gender || '').toUpperCase();
+        if (g === 'M' || g === 'F') return g;
+        if (state.treeData?.root && typeof state.treeData.root.isFemale === 'boolean') {
+          return state.treeData.root.isFemale ? 'F' : 'M';
+        }
+        const nm = String(cp?.name || '').trim().toLowerCase().split(/\s+/)[0] || '';
+        if (!nm) return 'U';
+        const maleA = new Set(['микола', 'ілля', 'кузьма', 'лука', 'сава', 'фома', 'хома', 'микита', 'олекса', 'козьма', 'ілько', 'данило', 'михайло', 'павло', 'петро', 'дмитро', 'федір', 'іван', 'василь', 'григорій', 'йосип', 'антон', 'степан', 'андрій', 'семен', 'олексій', 'яків', 'матвій', 'тома', 'тимофій', 'олександр']);
+        if (maleA.has(nm)) return 'M';
+        if (/[ая]$/.test(nm)) return 'F';
+        return 'M';
+      }
+
+      async function loadCurrentPersonSpousesForModal(cp) {
+        const pt = state.profileTarget || {};
+        const pd = state.personData || {};
+        const t = pt.type || (cp && cp.id ? 'person' : (pd.entryType || 'birth'));
+        const id = pt.id || (cp && cp.id ? String(cp.id) : String(pd.entryId || ''));
+        const role = pt.role || pd.role || '';
+        if (!id) return [];
+        const expectedKey = `${t}:${id}:${role}`;
         if (state.treeData && state.treeKey === expectedKey && Array.isArray(state.treeData.spouses)) {
           return state.treeData.spouses;
         }
         try {
-          const qs = new URLSearchParams({ type: pd.entryType || 'birth', id: String(pd.entryId || '') });
-          if (pd.role) qs.set('role', pd.role);
+          const qs = new URLSearchParams({ type: t, id: String(id) });
+          if (role) qs.set('role', role);
           const data = await apiGet(`tree?${qs.toString()}`);
           if (data && Array.isArray(data.spouses)) return data.spouses;
         } catch (_) {}
@@ -16699,7 +16717,8 @@ ${_shareCtx.url}`;
           { id: 'other', label: tr('Інше', 'Other', 'Inne') }
         ];
         let selectedType = 'birth';
-        let parentRole = cp.gender === 'F' ? 'mother' : 'father';
+        const inferredGender = inferPersonGenderForModal(cp);
+        let parentRole = inferredGender === 'F' ? 'mother' : 'father';
         let childGender = 'U';
         let spousesList = [];
         let selectedPartnerIdx = 'unknown'; // 'unknown' or index in spousesList
@@ -16730,8 +16749,8 @@ ${_shareCtx.url}`;
               <div id="pev-child-section" class="hidden rounded-xl border border-borderwarm bg-parchment/50 p-3.5 space-y-3">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                   <span class="font-semibold text-ink">${tr('Нова дитина', 'New child', 'Nowe dziecko')}</span>
-                  <div class="inline-flex items-center gap-1">
-                    <span class="text-[11px] text-muted mr-0.5">${tr('Роль:', 'Role:', 'Rola:')}</span>
+                  <div class="${inferredGender === 'U' ? 'inline-flex' : 'hidden'} items-center gap-1">
+                    <span class="text-[11px] text-muted mr-0.5">${tr(`Ким є ${cpDispName}:`, `${cpDispName} is:`, `Kim jest ${cpDispName}:`)}</span>
                     <button type="button" data-p-role="father" class="pev-role-btn px-2 py-1 rounded-lg border text-[11px] font-semibold ${parentRole === 'father' ? 'bg-burgundy text-white border-burgundy' : 'bg-white text-ink border-borderwarm'}">${tr('Батько', 'Father', 'Ojciec')}</button>
                     <button type="button" data-p-role="mother" class="pev-role-btn px-2 py-1 rounded-lg border text-[11px] font-semibold ${parentRole === 'mother' ? 'bg-burgundy text-white border-burgundy' : 'bg-white text-ink border-borderwarm'}">${tr('Мати', 'Mother', 'Matka')}</button>
                   </div>
@@ -16951,7 +16970,7 @@ ${_shareCtx.url}`;
             chSec?.classList.remove('hidden');
             if (!spousesLoaded) {
               spousesLoaded = true;
-              spousesList = await loadCurrentPersonSpousesForModal();
+              spousesList = await loadCurrentPersonSpousesForModal(cp);
               selectedPartnerIdx = spousesList.length ? '0' : 'unknown';
               renderPairList();
               syncChildSurnameDefault();
@@ -17048,7 +17067,8 @@ ${_shareCtx.url}`;
         let activeType = 'birth';
         let selectedItem = null;
         let selectedRole = cp.gender === 'F' ? 'bride' : 'groom';
-        let childParentRole = cp.gender === 'F' ? 'mother' : 'father';
+        const inferredLinkGender = inferPersonGenderForModal(cp);
+        let childParentRole = inferredLinkGender === 'F' ? 'mother' : 'father';
         let spousesList = [];
         let spousesLoaded = false;
         let childPairChoice = 'new_from_metric'; // 'new_from_metric' or index string '0','1',...
@@ -17095,8 +17115,8 @@ ${_shareCtx.url}`;
                   <button type="button" data-pick-role="bride" class="psr-role-btn px-2.5 py-1 rounded-lg border text-xs font-semibold">${tr('Наречена', 'Bride', 'Panna młoda')}</button>
                 </div>
                 <div id="psr-child-bar" class="hidden pt-1 space-y-2 border-t border-burgundy/15">
-                  <div class="flex flex-wrap items-center justify-between gap-1.5 pt-1">
-                    <span class="text-[11px] font-semibold text-muted">${tr('Роль цієї особи для дитини:', 'Role of this person for the child:', 'Rola tej osoby dla dziecka:')}</span>
+                  <div class="${inferredLinkGender === 'U' ? 'flex' : 'hidden'} flex-wrap items-center justify-between gap-1.5 pt-1">
+                    <span class="text-[11px] font-semibold text-muted">${tr(`Ким є ${cpDispName} для дитини:`, `${cpDispName} is for the child:`, `Kim jest ${cpDispName} dla dziecka:`)}</span>
                     <div class="inline-flex gap-1">
                       <button type="button" data-ch-role="father" class="psr-ch-role-btn px-2.5 py-1 rounded-lg border text-[11px] font-semibold">${tr('Батько', 'Father', 'Ojciec')}</button>
                       <button type="button" data-ch-role="mother" class="psr-ch-role-btn px-2.5 py-1 rounded-lg border text-[11px] font-semibold">${tr('Мати', 'Mother', 'Matka')}</button>
@@ -17321,7 +17341,7 @@ ${_shareCtx.url}`;
             if (qEl && qEl.value.trim() === initialQ) qEl.value = cp.surname || '';
             if (!spousesLoaded) {
               spousesLoaded = true;
-              spousesList = await loadCurrentPersonSpousesForModal();
+              spousesList = await loadCurrentPersonSpousesForModal(cp);
             }
           } else if (prevType === 'child_birth' && qEl && qEl.value.trim() === (cp.surname || '').trim()) {
             qEl.value = initialQ;
