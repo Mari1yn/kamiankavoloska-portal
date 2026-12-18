@@ -3767,7 +3767,7 @@
       state.treeData = null;
       state.treeError = '';
       state.treeLoading = true;
-      state.treeZoom = 1;
+      if (!state.treeZoom) state.treeZoom = 1;
       state.treeSpouseIdx = 0;
       const mount = document.getElementById('family-tree-mount');
       if (mount) { mount.innerHTML = renderFamilyTreeBlock(); lucide.createIcons(); }
@@ -3819,7 +3819,7 @@
         state.treeError = '';
         state.treeLoading = false;
         state.treeSpouseIdx = 0;
-        state.treeZoom = 1;
+        if (!state.treeZoom) state.treeZoom = 1;
         state.treeAnimDir = dir || 'side';
         const newHash = type === 'birth'
           ? `#/person/${encodeURIComponent(id)}`
