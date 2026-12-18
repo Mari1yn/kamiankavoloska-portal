@@ -3358,13 +3358,15 @@
             ` : ''}
           </div>`;
       }).join('');
-      const extraBridgesHtml = extraSpouses.map(({ sp, idx }) => {
+      const extraBridgesHtml = extraSpouses.map(({ sp, idx, fromActiveSpouse }) => {
         const eb = formatSpouseBadge(sp);
         const ep = sp.edgeProvenance || null;
         const verCls = ep && ep.level === 'verified' ? 'is-verified' : '';
         const spLabel = `${sp.name || ''} ${sp.surname || ''}`.trim();
-        const rootLbl = `${r.name || ''} ${r.surname || ''}`.trim();
-        const epAttrs = ep ? `data-ep-level="${esc(ep.level || '')}" data-ep-code="${esc(ep.code || '')}" data-ep-label="${esc(ep.label || '')}" data-ep-detail="${esc(ep.detail || '')}" data-ep-subject="Подружжя: ${esc(rootLbl)} ↔ ${esc(spLabel)}"` : '';
+        const ownerLbl = (fromActiveSpouse && activeSpouse)
+          ? `${activeSpouse.name || ''} ${activeSpouse.surname || ''}`.trim()
+          : `${r.name || ''} ${r.surname || ''}`.trim();
+        const epAttrs = ep ? `data-ep-level="${esc(ep.level || '')}" data-ep-code="${esc(ep.code || '')}" data-ep-label="${esc(ep.label || '')}" data-ep-detail="${esc(ep.detail || '')}" data-ep-subject="Подружжя: ${esc(ownerLbl)} ↔ ${esc(spLabel)}"` : '';
         return `
           <div class="ft-extra-bridge ${eb.dashed ? 'is-dashed' : ''} ${verCls}" data-extra-bridge="${idx}">
             <span class="ft-bridge-dot ft-bridge-dot-l"></span>

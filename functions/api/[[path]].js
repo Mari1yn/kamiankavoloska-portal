@@ -11152,6 +11152,10 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
             for (const om of omAuto) if (om && !seenM.has(String(om.id))) otherMMap.set(String(om.id), om);
           }
           const otherMList = [...otherMMap.values()].sort((a, b) => (Number(a.year) || 9999) - (Number(b.year) || 9999)).slice(0, 4);
+          const spKnownMarriageKids = [];
+          if (sp.marriageId) {
+            for (const ch of (gen1Raw || [])) spKnownMarriageKids.push(ch);
+          }
           for (const om of otherMList) {
             const coIsBride = spRole === 'groom';
             const coName = String((coIsBride ? om.bride_name : om.groom_name) || '').trim();
@@ -11215,6 +11219,193 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
               },
               children: coKids,
             });
+            for (const rk of rawKids) spKnownMarriageKids.push(rk);
+          }
+          // v25.30.6: Пошук "безшлюбних" інших союзів активного партнера через метрики дітей (births)
+          // Запускаємо лише коли в root немає власних інших шлюбів (spouses.length === 1) і в партнера є запис народження з батьками
+          if (spouses.length === 1 && sp.otherMarriages.length < 4 && spBirth && spBirth.name && spBirth.surname && (spBirth.father_name || spBirth.mother_maiden)) {
+            const spIsBride = spRole === 'bride';
+            const sExpSp = expandTerms([spBirth.surname], 'surname', 'variants', vocab, 12);
+            const nExpSp = expandTerms([spBirth.name], 'name', 'variants', vocab, 12);
+            if (sExpSp.values.length && nExpSp.values.length) {
+              const minYSp = spBirth.year ? spBirth.year + 14 : 1750;
+              const maxYSp = spBirth.year ? spBirth.year + 60 : 1945;
+              const bSp = [];
+              const spKidRows = spIsBride
+                ? await db.prepare(`SELECT id, name, surname, birth_date, year, village, father_name, mother_name, mother_maiden, ff_name, fm_name, fm_maiden, mf_name, mm_name, mm_maiden FROM births WHERE ${buildInClause('mother_maiden', sExpSp.values, bSp)} AND ${buildInClause('mother_name', nExpSp.values, bSp)} AND year >= ? AND year <= ? ORDER BY year ASC LIMIT 35`)
+                    .bind(...bSp, minYSp, maxYSp).all().then(r => r.results || []).catch(() => [])
+                : await db.prepare(`SELECT id, name, surname, birth_date, year, village, father_name, mother_name, mother_maiden, ff_name, fm_name, fm_maiden, mf_name, mm_name, mm_maiden FROM births WHERE ${buildInClause('surname', sExpSp.values, bSp)} AND ${buildInClause('father_name', nExpSp.values, bSp)} AND year >= ? AND year <= ? ORDER BY year ASC LIMIT 35`)
+                    .bind(...bSp, minYSp, maxYSp).all().then(r => r.results || []).catch(() => []);
+
+              const knownPartners = [{ name: rootName || '', surname: rootSurname || '' }];
+              for (const omEx of sp.otherMarriages) {
+                knownPartners.push({ name: omEx.name || '', surname: omEx.surname || '' });
+              }
+              const isKnownPartner = (cName, cSur) => knownPartners.some(kp =>
+                kp.name && kp.surname && namesMatch(cName, kp.name) && surnamesMatch(cSur, kp.surname)
+              );
+              const parseDaySp = (ds) => {
+                const m = String(ds || '').match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/);
+                if (!m) return null;
+                return Math.floor(Date.UTC(Number(m[3]), Number(m[2]) - 1, Number(m[1])) / 86400000);
+              };
+              const mSpansSp = new Map();
+              for (const mk of spKnownMarriageKids) {
+                const pNam = spIsBride ? (mk.father_name || '') : (mk.mother_name || '');
+                const pSur = spIsBride ? (mk.surname || '') : (mk.mother_maiden || '');
+                const yr = Number(mk.year || 0);
+                if (yr && (pNam || pSur)) {
+                  const fk = `${pSur.toLowerCase()}|${pNam.toLowerCase()}`;
+                  const span = mSpansSp.get(fk) || { min: yr, max: yr, sur: pSur, fn: pNam };
+                  if (yr < span.min) span.min = yr;
+                  if (yr > span.max) span.max = yr;
+                  mSpansSp.set(fk, span);
+                }
+              }
+              const spMotherMaidenIsMarried = Boolean(spBirth.mother_maiden && spBirth.surname && surnamesMatch(spBirth.mother_maiden, spBirth.surname));
+              const coGroupsSp = new Map();
+              for (const ch of spKidRows) {
+                if (String(ch.id) === String(spBirth.id)) continue;
+                const coFirst = String(spIsBride ? (ch.father_name || '') : (ch.mother_name || '')).trim();
+                const coLast = String(spIsBride ? (ch.surname || '') : (ch.mother_maiden || '')).trim();
+                if (!coFirst || !coLast) continue;
+                if (isKnownPartner(coFirst, coLast)) continue;
+
+                let gpBothOk = false;
+                if (spIsBride) {
+                  const mfOk = spBirth.father_name && ch.mf_name ? namesMatch(ch.mf_name, spBirth.father_name) : null;
+                  const mmNameOk = spBirth.mother_name && ch.mm_name ? namesMatch(ch.mm_name, spBirth.mother_name) : null;
+                  const mmOk = spBirth.mother_maiden && ch.mm_maiden ? surnamesMatch(ch.mm_maiden, spBirth.mother_maiden) : null;
+                  if (mfOk === false || mmNameOk === false) continue;
+                  if (mmOk === false && !(spMotherMaidenIsMarried && mfOk === true && mmNameOk !== false)) continue;
+                  if (!(mfOk === true || mmOk === true)) continue;
+                  gpBothOk = (mfOk === true && mmOk === true);
+                } else {
+                  const ffOk = spBirth.father_name && ch.ff_name ? namesMatch(ch.ff_name, spBirth.father_name) : null;
+                  const fmNameOk = spBirth.mother_name && ch.fm_name ? namesMatch(ch.fm_name, spBirth.mother_name) : null;
+                  const fmOk = spBirth.mother_maiden && ch.fm_maiden ? surnamesMatch(ch.fm_maiden, spBirth.mother_maiden) : null;
+                  if (ffOk === false || fmNameOk === false) continue;
+                  if (fmOk === false && !(spMotherMaidenIsMarried && ffOk === true && fmNameOk !== false)) continue;
+                  if (!(ffOk === true || fmOk === true)) continue;
+                  gpBothOk = (ffOk === true && fmOk === true);
+                }
+
+                // Захист від тезок: для матері < 240 днів або перетин активного шлюбу; для чоловіка перетин активного шлюбу без збігу обох діда й баби
+                let conflict = false;
+                if (spIsBride) {
+                  const chDay = parseDaySp(ch.birth_date);
+                  for (const mk of spKnownMarriageKids) {
+                    if (surnamesMatch(coLast, mk.surname) && namesMatch(coFirst, mk.father_name)) continue;
+                    const mkDay = parseDaySp(mk.birth_date);
+                    if (chDay !== null && mkDay !== null && Math.abs(chDay - mkDay) < 240) {
+                      conflict = true;
+                      break;
+                    }
+                  }
+                }
+                if (!conflict && ch.year) {
+                  const cy = Number(ch.year);
+                  for (const span of mSpansSp.values()) {
+                    if (surnamesMatch(coLast, span.sur) && namesMatch(coFirst, span.fn)) continue;
+                    if (span.max > span.min && cy >= span.min && cy <= span.max) {
+                      if (spIsBride || !gpBothOk) {
+                        conflict = true;
+                        break;
+                      }
+                    }
+                  }
+                }
+                if (conflict) continue;
+
+                // Групуємо дітей за другим із батьків
+                let gKey = null;
+                for (const [k, g] of coGroupsSp.entries()) {
+                  if (namesMatch(g.name, coFirst) && surnamesMatch(g.surname, coLast)) { gKey = k; break; }
+                }
+                if (!gKey) {
+                  gKey = `${coLast.toLowerCase()}|${coFirst.toLowerCase()}`;
+                  coGroupsSp.set(gKey, { name: coFirst, surname: coLast, kids: [] });
+                }
+                coGroupsSp.get(gKey).kids.push(ch);
+              }
+
+              const extraGroups = [...coGroupsSp.values()].slice(0, Math.max(0, 4 - sp.otherMarriages.length));
+              for (const g of extraGroups) {
+                g.kids.sort((a, b) => (Number(a.year) || 9999) - (Number(b.year) || 9999));
+                const firstK = g.kids[0];
+                const minKYr = Number(firstK?.year || 0) || null;
+                const hintF = spIsBride ? (firstK?.ff_name || '') : (firstK?.mf_name || '');
+                const hintM = spIsBride ? (firstK?.fm_name || '') : (firstK?.mm_name || '');
+                const hintMm = spIsBride ? (firstK?.fm_maiden || '') : (firstK?.mm_maiden || '');
+                const coRes = await resolveAncestorBirth(db, vocab, {
+                  name: g.name,
+                  surname: g.surname,
+                  fatherName: hintF,
+                  motherName: hintM,
+                  motherMaiden: hintMm,
+                  childYear: minKYr,
+                  village: firstK?.village || sp.village || ''
+                });
+                const coB = coRes?.birth || null;
+                const kidIdsSp = g.kids.map(k => String(k.id)).filter(Boolean);
+                const [coPidRow, kpRowsSp] = await Promise.all([
+                  coB?.id
+                    ? db.prepare("SELECT COALESCE(p.merged_into_id, ps.person_id) AS person_id FROM person_sources ps LEFT JOIN persons p ON p.id = ps.person_id WHERE ps.entry_type = 'birth' AND ps.entry_id = ? AND ps.status = 'approved' LIMIT 1").bind(String(coB.id)).first().catch(() => null)
+                    : Promise.resolve(null),
+                  kidIdsSp.length
+                    ? db.prepare(`SELECT ps.entry_id, COALESCE(p.merged_into_id, ps.person_id) AS person_id FROM person_sources ps LEFT JOIN persons p ON p.id = ps.person_id WHERE ps.entry_type = 'birth' AND ps.status = 'approved' AND ps.entry_id IN (${kidIdsSp.map(() => '?').join(',')})`).bind(...kidIdsSp).all().then(r => r.results || []).catch(() => [])
+                    : Promise.resolve([])
+                ]);
+                const kidPidMapSp = new Map(kpRowsSp.map(kp => [String(kp.entry_id), String(kp.person_id)]));
+                const coKidsSp = g.kids.map(k => ({
+                  id: String(k.id),
+                  personId: kidPidMapSp.get(String(k.id)) || null,
+                  name: k.name || '',
+                  surname: k.surname || '',
+                  birthDate: k.birth_date || (k.year ? String(k.year) : ''),
+                  year: k.year || null,
+                  village: k.village || '',
+                  children: [],
+                  edgeProvenance: {
+                    level: 'metric',
+                    code: 'М',
+                    label: 'З метрики народження',
+                    detail: `Дитина від іншого союзу партнера (метрика народження #${k.id}).`,
+                  },
+                }));
+                sp.otherMarriages.push({
+                  marriageId: null,
+                  marriageDate: '',
+                  marriageYear: null,
+                  role: spIsBride ? 'groom' : 'bride',
+                  birthId: coB ? String(coB.id) : null,
+                  personId: coPidRow?.person_id ? String(coPidRow.person_id) : null,
+                  name: g.name,
+                  surname: g.surname,
+                  birthDate: coB?.birth_date || (coB?.year ? String(coB.year) : ''),
+                  estBirthYear: !coB && minKYr ? (minKYr - 24) : null,
+                  candidatesCount: !coB ? (coRes?.candidatesCount || 0) : 0,
+                  village: coB?.village || firstK?.village || sp.village || '',
+                  relationType: 'spouse_of',
+                  relationStatus: 'marriage_not_found',
+                  eventYear: '',
+                  confirmedRelation: false,
+                  childrenCount: coKidsSp.length,
+                  edgeProvenance: {
+                    level: 'inferred',
+                    code: '?',
+                    label: 'За метриками дітей',
+                    detail: `Союз відновлено за метриками спільних дітей (${coKidsSp.length}); запис про шлюб у базі не знайдено.`,
+                  },
+                  children: coKidsSp,
+                });
+              }
+              sp.otherMarriages.sort((a, b) => {
+                const ya = Number(a.marriageYear || a.children?.[0]?.year || 9999);
+                const yb = Number(b.marriageYear || b.children?.[0]?.year || 9999);
+                return ya - yb;
+              });
+            }
           }
         } catch (_) {}
         delete sp._marriage;
