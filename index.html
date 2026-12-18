@@ -2782,6 +2782,7 @@
           .replace(/^Окремого запису про шлюб і збігу дідів не знайдено — ймовірний автозбіг за іменами батьків\./i, 'No separate marriage record or grandparent match found — probable match by parent names.')
           .replace(/^Автозбіг за батьками у таблиці народжень — варто звірити номер будинку на скані\./i, 'Algorithmic match by parents in the birth register — please verify the house number on the scan.');
       }
+      if (/[А-Яа-яІіЇїЄєҐґ]/.test(s) && typeof translitCyr === 'function') s = translitCyr(s, lang);
       return s;
     }
 
