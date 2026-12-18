@@ -869,6 +869,52 @@ async function buildAncestorBranch(db, vocab, info, level, maxLevel) {
   return node;
 }
 
+// Спільний хелпер пошуку шлюбу пари за іменами й прізвищами обох подружжів (v25.30.2)
+async function findMarriageForCouple(db, opts) {
+  const gNam = String(opts?.groomName || '').trim();
+  const gSur = String(opts?.groomSurname || '').trim();
+  const bNam = String(opts?.brideName || '').trim();
+  const bSur = String(opts?.brideSurname || '').trim();
+  if (!gNam || !gSur || !bNam || !bSur) return null;
+  const cYr = Number(opts?.childYear || 0) || null;
+  const gF = String(opts?.groomFather || '').trim();
+  const gMm = String(opts?.groomMotherMaiden || '').trim();
+  const bF = String(opts?.brideFather || '').trim();
+  const bMm = String(opts?.brideMotherMaiden || '').trim();
+
+  let mCandRows = (await db.prepare(
+    'SELECT * FROM marriages WHERE groom_surname = ? AND groom_name = ? ORDER BY year ASC LIMIT 20'
+  ).bind(gSur, gNam).all()).results || [];
+  if (!mCandRows.length) {
+    mCandRows = (await db.prepare(
+      'SELECT * FROM marriages WHERE bride_surname = ? AND bride_name = ? ORDER BY year ASC LIMIT 20'
+    ).bind(bSur, bNam).all()).results || [];
+  }
+  const scored = [];
+  for (const m of mCandRows) {
+    if (!namesMatch(m.groom_name, gNam) || !surnamesMatch(m.groom_surname, gSur)) continue;
+    if (!namesMatch(m.bride_name, bNam) || !surnamesMatch(m.bride_surname, bSur)) continue;
+    if (cYr && m.year && (Number(m.year) > cYr + 2 || (cYr - Number(m.year)) > 38)) continue;
+    if (gF && m.groom_father_name && !namesMatch(gF, m.groom_father_name)) continue;
+    if (gMm && m.groom_mother_maiden && !surnamesMatch(gMm, m.groom_mother_maiden)) continue;
+    if (bF && m.bride_father_name && !namesMatch(bF, m.bride_father_name)) continue;
+    if (bMm && m.bride_mother_maiden && !surnamesMatch(bMm, m.bride_mother_maiden)) continue;
+    let sc = 10;
+    let gpHits = 0;
+    if (gF && m.groom_father_name && namesMatch(gF, m.groom_father_name)) { sc += 15; gpHits++; }
+    if (gMm && m.groom_mother_maiden && surnamesMatch(gMm, m.groom_mother_maiden)) { sc += 15; gpHits++; }
+    if (bF && m.bride_father_name && namesMatch(bF, m.bride_father_name)) { sc += 15; gpHits++; }
+    if (bMm && m.bride_mother_maiden && surnamesMatch(bMm, m.bride_mother_maiden)) { sc += 15; gpHits++; }
+    if (cYr && m.year && Number(m.year) <= cYr && (cYr - Number(m.year)) <= 12) sc += 5;
+    scored.push({ m, sc, gpHits });
+  }
+  scored.sort((a, b) => b.sc - a.sc);
+  const best = scored[0] || null;
+  if (!best) return null;
+  if (scored.length > 1 && best.sc < (scored[1].sc + 10)) return null;
+  return best;
+}
+
 async function enrichAncestorCoupleViaMarriage(db, vocab, fatherNode, motherNode, level, maxLevel) {
   if (!fatherNode || !motherNode) return;
   try {
@@ -977,46 +1023,18 @@ async function enrichAncestorCoupleViaMarriage(db, vocab, fatherNode, motherNode
     const needFatherM = !fatherNode.birthId && !fatherNode.marriageId;
     const needMotherM = !motherNode.birthId && !motherNode.marriageId;
     if ((needFatherM || needMotherM) && fatherNode.name && fatherNode.surname && motherNode.name && motherNode.surname) {
-      const fSur = String(fatherNode.surname || '').trim();
-      const fNam = String(fatherNode.name || '').trim();
-      const mSur = String(motherNode.surname || '').trim();
-      const mNam = String(motherNode.name || '').trim();
-      const cYr = Number(fatherNode._childYear || motherNode._childYear || 0) || null;
-      let mCandRows = (await db.prepare(
-        'SELECT * FROM marriages WHERE groom_surname = ? AND groom_name = ? ORDER BY year ASC LIMIT 20'
-      ).bind(fSur, fNam).all()).results || [];
-      if (!mCandRows.length) {
-        mCandRows = (await db.prepare(
-          'SELECT * FROM marriages WHERE bride_surname = ? AND bride_name = ? ORDER BY year ASC LIMIT 20'
-        ).bind(mSur, mNam).all()).results || [];
-      }
-      const scored = [];
-      for (const m of mCandRows) {
-        if (!namesMatch(m.groom_name, fNam) || !surnamesMatch(m.groom_surname, fSur)) continue;
-        if (!namesMatch(m.bride_name, mNam) || !surnamesMatch(m.bride_surname, mSur)) continue;
-        if (cYr && m.year && (Number(m.year) > cYr + 2 || (cYr - Number(m.year)) > 38)) continue;
-        // Жорсткий veto при конфлікті по діду/бабі
-        const fff = fatherNode.father?.name || '';
-        const fmm = fatherNode.mother?.surname || '';
-        const mff = motherNode.father?.name || '';
-        const mmm = motherNode.mother?.surname || '';
-        if (fff && m.groom_father_name && !namesMatch(fff, m.groom_father_name)) continue;
-        if (fmm && m.groom_mother_maiden && !surnamesMatch(fmm, m.groom_mother_maiden)) continue;
-        if (mff && m.bride_father_name && !namesMatch(mff, m.bride_father_name)) continue;
-        if (mmm && m.bride_mother_maiden && !surnamesMatch(mmm, m.bride_mother_maiden)) continue;
-        let sc = 10;
-        let gpHits = 0;
-        if (fff && m.groom_father_name && namesMatch(fff, m.groom_father_name)) { sc += 15; gpHits++; }
-        if (fmm && m.groom_mother_maiden && surnamesMatch(fmm, m.groom_mother_maiden)) { sc += 15; gpHits++; }
-        if (mff && m.bride_father_name && namesMatch(mff, m.bride_father_name)) { sc += 15; gpHits++; }
-        if (mmm && m.bride_mother_maiden && surnamesMatch(mmm, m.bride_mother_maiden)) { sc += 15; gpHits++; }
-        if (cYr && m.year && Number(m.year) <= cYr && (cYr - Number(m.year)) <= 12) sc += 5;
-        scored.push({ m, sc, gpHits });
-      }
-      scored.sort((a, b) => b.sc - a.sc);
-      const bestC = scored[0] || null;
-      const confidentC = bestC && (scored.length === 1 || bestC.sc >= (scored[1].sc + 10));
-      if (confidentC) {
+      const bestC = await findMarriageForCouple(db, {
+        groomName: fatherNode.name,
+        groomSurname: fatherNode.surname,
+        brideName: motherNode.name,
+        brideSurname: motherNode.surname,
+        childYear: fatherNode._childYear || motherNode._childYear || null,
+        groomFather: fatherNode.father?.name || '',
+        groomMotherMaiden: fatherNode.mother?.surname || '',
+        brideFather: motherNode.father?.name || '',
+        brideMotherMaiden: motherNode.mother?.surname || ''
+      });
+      if (bestC) {
         const matchedM = bestC.m;
         const applyMarriageToAnc = async (targetNode, isBrideSide) => {
           targetNode.marriageId = String(matchedM.id);
@@ -10798,13 +10816,47 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         }
         // Повторна перевірка, чи не збігається знайдений birthId із вже наявним у spouses
         if (sb && spouses.some(s => s.birthId && String(s.birthId) === String(sb.id))) continue;
+        // v25.30.2: шукаємо спільний шлюб пари в marriages (напр. коли в чоловіка немає births, але є шлюб + канонічна картка)
+        let matchedCoupleM = null;
+        if (rootName && rootSurname && (sb?.name || grp.name) && (sb?.surname || grp.surname)) {
+          const spN = sb?.name || grp.name;
+          const spS = sb?.surname || grp.surname;
+          const rootF = birth?.father_name || ancestors?.father?.name || '';
+          const rootMm = birth?.mother_maiden || ancestors?.mother?.surname || '';
+          const foundM = await findMarriageForCouple(db, rootLooksFemale
+            ? {
+                groomName: spN, groomSurname: spS,
+                brideName: rootName, brideSurname: rootSurname,
+                childYear: grp.childYear,
+                groomFather: grp.fatherName, groomMotherMaiden: grp.motherMaiden,
+                brideFather: rootF, brideMotherMaiden: rootMm
+              }
+            : {
+                groomName: rootName, groomSurname: rootSurname,
+                brideName: spN, brideSurname: spS,
+                childYear: grp.childYear,
+                groomFather: rootF, groomMotherMaiden: rootMm,
+                brideFather: grp.fatherName, brideMotherMaiden: grp.motherMaiden
+              });
+          if (foundM?.m && !seenM.has(String(foundM.m.id))) {
+            matchedCoupleM = foundM.m;
+            seenM.add(String(matchedCoupleM.id));
+            // Якщо у знайденому шлюбі прив'язаний birth_id партнера, а sb ще не було — підтягуємо
+            const spBidFromM = rootLooksFemale ? matchedCoupleM.groom_birth_id : matchedCoupleM.bride_birth_id;
+            if (!sb && spBidFromM) {
+              sb = await db.prepare('SELECT * FROM births WHERE id = ?').bind(String(spBidFromM).trim()).first().catch(() => null);
+            }
+          }
+        }
+        const mSpAge = matchedCoupleM ? parseAgeYears(rootLooksFemale ? matchedCoupleM.groom_age : matchedCoupleM.bride_age) : null;
+        const estSpFromM = (matchedCoupleM?.year && mSpAge !== null && mSpAge >= 14 && mSpAge <= 85) ? (Number(matchedCoupleM.year) - mSpAge) : null;
         const estSpBirthYr = sb?.year
           ? null
-          : (grp.childYear ? (grp.childYear - 23) : (birth?.year ? (birth.year + (rootLooksFemale ? -3 : 3)) : null));
+          : (estSpFromM || (grp.childYear ? (grp.childYear - 23) : (birth?.year ? (birth.year + (rootLooksFemale ? -3 : 3)) : null)));
         spouses.push({
-          marriageId: null,
-          marriageDate: '',
-          marriageYear: null,
+          marriageId: matchedCoupleM ? String(matchedCoupleM.id) : null,
+          marriageDate: matchedCoupleM?.marriage_date || '',
+          marriageYear: matchedCoupleM?.year || null,
           role: rootLooksFemale ? 'groom' : 'bride',
           birthId: sb ? String(sb.id) : null,
           name: sb?.name || grp.name,
@@ -10813,14 +10865,16 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
           year: sb?.year || null,
           estBirthYear: estSpBirthYr,
           candidatesCount: spCandCount,
-          village: sb?.village || grp.village || '',
-          house: sb?.house || '',
+          village: sb?.village || (matchedCoupleM ? (rootLooksFemale ? matchedCoupleM.groom_village : matchedCoupleM.bride_village) : '') || grp.village || '',
+          house: sb?.house || (matchedCoupleM ? (rootLooksFemale ? matchedCoupleM.groom_house : matchedCoupleM.bride_house) : '') || '',
           relationType: 'spouse_of',
-          relationStatus: 'marriage_not_found',
-          eventYear: '',
+          relationStatus: matchedCoupleM ? 'married' : 'marriage_not_found',
+          eventYear: matchedCoupleM?.year ? String(matchedCoupleM.year) : '',
           confirmedRelation: Boolean(grp.birthId),
-          note: 'Взято з метрики народження дитини (запис про шлюб у базі відсутній)',
-          _marriage: null,
+          note: matchedCoupleM
+            ? 'Шлюб знайдено за збігом обох подружжів та батьків'
+            : 'Взято з метрики народження дитини (запис про шлюб у базі відсутній)',
+          _marriage: matchedCoupleM || null,
           _isBride: !rootLooksFemale,
           _sortYear: grp.childYear ? (grp.childYear - 1) : 9999,
           _inferredParents: (grp.fatherName || grp.motherName || grp.motherMaiden)
@@ -10956,11 +11010,23 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
           await enrichAncestorCoupleViaMarriage(db, vocab, spAnc.father, spAnc.mother, 1, 3);
         }
         sp.ancestors = spAnc;
-        // v25.28: Інші шлюби активного партнера (щоб при переході на картку 2-ї дружини 1-ша дружина та її діти не зникали)
+        // v25.28 + v25.30.2: Інші шлюби активного партнера (резолвимо sp.personId заздалегідь, щоб підтягнути всі його шлюби)
         sp.otherMarriages = [];
         try {
           const otherMMap = new Map();
           const spRole = sp.role === 'bride' ? 'bride' : 'groom';
+          if (sp.marriageId) seenM.add(String(sp.marriageId));
+          if (!sp.personId) {
+            if (sp.birthId) {
+              const pr = await db.prepare("SELECT COALESCE(p.merged_into_id, ps.person_id) AS person_id FROM person_sources ps LEFT JOIN persons p ON p.id = ps.person_id WHERE ps.entry_type = 'birth' AND ps.entry_id = ? AND ps.status = 'approved' LIMIT 1")
+                .bind(String(sp.birthId)).first().catch(() => null);
+              if (pr?.person_id) sp.personId = String(pr.person_id);
+            } else if (sp.marriageId) {
+              const pr = await db.prepare("SELECT COALESCE(p.merged_into_id, ps.person_id) AS person_id FROM person_sources ps LEFT JOIN persons p ON p.id = ps.person_id WHERE ps.entry_type = 'marriage' AND ps.entry_id = ? AND ps.entry_role = ? AND ps.status = 'approved' LIMIT 1")
+                .bind(String(sp.marriageId), spRole).first().catch(() => null);
+              if (pr?.person_id) sp.personId = String(pr.person_id);
+            }
+          }
           if (sp.birthId) {
             const omByB = await db.prepare('SELECT * FROM marriages WHERE groom_birth_id = ? OR bride_birth_id = ? ORDER BY year ASC LIMIT 6')
               .bind(String(sp.birthId), String(sp.birthId)).all().then(r => r.results || []).catch(() => []);
