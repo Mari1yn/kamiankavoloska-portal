@@ -5814,7 +5814,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       const body = await request.json().catch(() => null);
       if (!body || typeof body !== 'object') return jsonNoCache({ error: 'Некоректний запит' }, 400);
 
-      const allowedEvTypes = new Set(['birth', 'baptism', 'marriage', 'death', 'burial', 'migration', 'other']);
+      const allowedEvTypes = new Set(['birth', 'baptism', 'marriage', 'child_birth', 'death', 'burial', 'migration', 'other']);
       const evType = allowedEvTypes.has(String(body.event_type || '').toLowerCase()) ? String(body.event_type).toLowerCase() : 'other';
       const evDate = String(body.event_date || '').trim().slice(0, 60);
       const evYearRaw = parseInt(String(body.event_year ?? ''), 10);
@@ -5824,11 +5824,65 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       const place = String(body.place || '').trim().slice(0, 160);
       const house = String(body.house || '').trim().slice(0, 40);
       const description = String(body.description || '').trim().slice(0, 800);
-      const srcType = String(body.source_entry_type || '').trim().slice(0, 30);
+      const srcType = String(body.source_entry_type || '').trim().slice(0, 30).toLowerCase();
       const srcId = String(body.source_entry_id || '').trim().slice(0, 80);
 
       const isStaff = user.role === 'admin' || user.role === 'moderator';
       const status = isStaff ? 'approved' : 'pending';
+
+      // Якщо додається «Народження дитини» з прив'язкою до архівного запису народження дитини —
+      // створюємо родинний зв'язок (father_of / mother_of) у person_relations, щоб після схвалення
+      // дитина з'явилася у хронології обох батьків, а другий із батьків автоматично додався як партнер у дереві!
+      if (evType === 'child_birth' && srcType === 'birth' && srcId) {
+        const chRow = await db.prepare('SELECT id, name, surname, birth_date, year, village FROM births WHERE id = ?').bind(srcId).first();
+        if (!chRow) return jsonNoCache({ error: 'Запис народження дитини не знайдено в базі' }, 404);
+
+        await ensureRelationsTable(db);
+        const parentBundle = await loadCanonicalPersonBundle(db, pid);
+        const parentP = parentBundle?.person || {};
+        const parentBirthSrc = (parentBundle?.sources || []).find(s => s.entry_type === 'birth' && s.status === 'approved');
+        const fromType = parentBirthSrc ? 'birth' : 'person';
+        const fromId = parentBirthSrc ? String(parentBirthSrc.entry_id) : String(pid);
+
+        const reqRole = String(body.parent_role || '').toLowerCase();
+        const relType = reqRole === 'mother'
+          ? 'mother_of'
+          : (reqRole === 'father' ? 'father_of' : (parentP.gender === 'F' ? 'mother_of' : 'father_of'));
+
+        const fromLabel = [parentP.name, parentP.surname].filter(Boolean).join(' ').trim() || `Особа #${pid}`;
+        const fromMeta = [parentP.birth_date || parentP.birth_year || '', parentP.village || ''].filter(Boolean).join(' · ');
+        const toLabel = [chRow.name, chRow.surname].filter(Boolean).join(' ').trim() || `Запис #${chRow.id}`;
+        const toMeta = [chRow.birth_date || chRow.year || '', chRow.village || ''].filter(Boolean).join(' · ');
+        const relNote = description || 'Додано як народження дитини у картці особи';
+
+        await db.prepare(`
+          INSERT OR IGNORE INTO person_relations (
+            from_entry_type, from_entry_id, from_label, from_meta,
+            to_entry_type, to_entry_id, to_label, to_meta,
+            relation_type, relation_status, event_year, note, status, source,
+            submitted_by_user_id, submitted_by_name, submitted_by_email,
+            reviewed_by, reviewed_at
+          ) VALUES (?, ?, ?, ?, 'birth', ?, ?, ?, ?, 'biological', ?, ?, ?, 'person_event', ?, ?, ?, ?, ?)
+        `).bind(
+          fromType, fromId, fromLabel, fromMeta,
+          String(chRow.id), toLabel, toMeta,
+          relType, chRow.year ? String(chRow.year) : '', relNote, status,
+          user.id || 0, String(user.name || '').slice(0, 120), String(user.email || '').slice(0, 160),
+          isStaff ? String(user.name || 'Адміністратор').slice(0, 120) : '',
+          isStaff ? new Date().toISOString() : ''
+        ).run();
+
+        if (isStaff) {
+          await db.prepare(`
+            UPDATE person_relations
+            SET status = 'approved', reviewed_by = ?, reviewed_at = datetime('now')
+            WHERE from_entry_type = ? AND from_entry_id = ? AND to_entry_type = 'birth' AND to_entry_id = ? AND relation_type = ?
+          `).bind(String(user.name || 'Адміністратор').slice(0, 120), fromType, fromId, String(chRow.id), relType).run();
+        }
+
+        const bundle = await loadCanonicalPersonBundle(db, pid);
+        return jsonNoCache({ ok: true, status, relationCreated: true, childBirthId: String(chRow.id), ...bundle });
+      }
       const ins = await db.prepare(`
         INSERT INTO person_events (person_id, event_type, event_date, event_year, is_approx, place, house, description, source_entry_type, source_entry_id, status, created_by_user_id)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -9585,8 +9639,9 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
             continue;
           }
           if (kidType === 'birth') {
-            const kRow = await db.prepare('SELECT id, name, surname, birth_date, year, village FROM births WHERE id = ?').bind(kidId).first();
+            const kRow = await db.prepare('SELECT id, name, surname, birth_date, year, village, father_name, mother_name, mother_maiden, ff_name, fm_name, fm_maiden, mf_name, mm_name, mm_maiden FROM births WHERE id = ?').bind(kidId).first();
             if (kRow) {
+              gen1Raw.push(kRow);
               const kNode = {
                 id: String(kRow.id), entryType: 'birth', name: kRow.name || '', surname: kRow.surname || '',
                 birthDate: kRow.birth_date || (kRow.year ? String(kRow.year) : ''),
@@ -9870,7 +9925,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
           relationStatus: 'marriage_not_found',
           eventYear: '',
           confirmedRelation: Boolean(grp.birthId),
-          note: 'Визначено за записами про народження дітей (запис про шлюб у базі відсутній)',
+          note: 'Взято з метрики народження дитини (запис про шлюб у базі відсутній)',
           _marriage: null,
           _isBride: !rootLooksFemale,
           _sortYear: grp.childYear ? (grp.childYear - 1) : 9999,
