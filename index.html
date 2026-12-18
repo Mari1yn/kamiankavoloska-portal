@@ -16855,6 +16855,16 @@ ${_shareCtx.url}`;
         const cpDispVillage = cp.village ? (L !== 'ua' ? translitCyr(cp.village, L, 'village') : cp.village) : '';
         const trPickTxt = (s) => (L !== 'ua' && s) ? translitCyr(String(s), L) : String(s || '');
         const existingSrcSet = new Set((state.personData?.canonicalPerson?.sources || []).map(s => `${s.entry_type}:${s.entry_id}`));
+        const existingChildBirthIds = new Set([
+          ...(state.personData?.children || []).map(ch => String(ch.id || '')),
+          ...(state.treeData?.descendants || []).map(d => String(d.birthId || '')),
+          ...(state.personData?.birth?.id ? [String(state.personData.birth.id)] : [])
+        ].filter(Boolean));
+        const existingChildPersonIds = new Set([
+          String(cp.id),
+          ...(state.personData?.children || []).map(ch => ch.personId ? String(ch.personId) : ''),
+          ...(state.treeData?.descendants || []).map(d => d.personId ? String(d.personId) : '')
+        ].filter(Boolean));
         const initialQ = [cp.surname, cp.name].filter(Boolean).join(' ').trim();
         const inferredGender = inferPersonGenderForModal(cp);
 
@@ -17148,11 +17158,18 @@ ${_shareCtx.url}`;
             if (cp.surname) qs.set('person_surname', cp.surname);
             if (cp.maiden_surname) qs.set('person_maiden', cp.maiden_surname);
             if (inferredGender) qs.set('person_gender', inferredGender);
-            if (activeCfg.id === 'child_birth') qs.set('parent_role', childParentRole);
+            if (activeCfg.id === 'child_birth') {
+              qs.set('parent_role', childParentRole);
+              qs.set('exclude_person_id', String(cp.id));
+              if (existingChildBirthIds.size) qs.set('exclude_birth_ids', [...existingChildBirthIds].slice(0, 80).join(','));
+            }
             if (yr) qs.set('year', yr);
             const data = await apiGet(`records/pick?${qs.toString()}`);
             if (mySeq !== reqSeq) return;
-            const items = data.items || [];
+            const rawItems = data.items || [];
+            const items = activeCfg.id === 'child_birth'
+              ? rawItems.filter(it => !existingChildBirthIds.has(String(it.id)) && !(it.links || []).some(l => existingChildPersonIds.has(String(l.personId))))
+              : rawItems;
             if (!items.length) {
               resBox.innerHTML = `<p class="text-center text-muted py-5">${tr('Записів не знайдено. Спробуйте змінити запит або перемкніться на «Додати вручну».', 'No records found. Try another query or switch to “Add manually”.', 'Nie znaleziono rekordów. Zmień zapytanie lub przełącz na „Dodaj ręcznie”.')}</p>`;
               return;

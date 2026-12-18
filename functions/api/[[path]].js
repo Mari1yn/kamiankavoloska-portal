@@ -6219,6 +6219,37 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
           conds.push('id = ?');
           binds.push(cleanId);
         } else if (mode === 'child') {
+          const exclSet = new Set(
+            String(url.searchParams.get('exclude_birth_ids') || '')
+              .split(',')
+              .map(x => x.trim())
+              .filter(x => /^\d{1,12}$/.test(x))
+              .slice(0, 80)
+          );
+          const exclPid = String(url.searchParams.get('exclude_person_id') || '').trim();
+          if (/^\d{1,12}$/.test(exclPid)) {
+            try {
+              const pSrcRes = await db.prepare(
+                `SELECT entry_id FROM person_sources WHERE person_id = ? AND entry_type = 'birth' AND status IN ('approved','pending')`
+              ).bind(Number(exclPid)).all();
+              const ownBirthIds = (pSrcRes.results || []).map(r => String(r.entry_id)).filter(Boolean);
+              ownBirthIds.forEach(bid => exclSet.add(bid));
+              const relRes = await db.prepare(
+                `SELECT to_entry_type, to_entry_id FROM person_relations
+                 WHERE status IN ('approved','pending')
+                   AND relation_type IN ('father_of','mother_of','parent_of')
+                   AND ((from_entry_type = 'person' AND from_entry_id = ?) ${ownBirthIds.length ? `OR (from_entry_type = 'birth' AND from_entry_id IN (${ownBirthIds.map(() => '?').join(',')}))` : ''})`
+              ).bind(exclPid, ...ownBirthIds).all();
+              for (const rr of (relRes.results || [])) {
+                if (rr.to_entry_type === 'birth' && rr.to_entry_id) exclSet.add(String(rr.to_entry_id));
+              }
+            } catch (_) {}
+          }
+          if (exclSet.size) {
+            const arr = [...exclSet].slice(0, 100);
+            conds.push(`id NOT IN (${arr.map(() => '?').join(',')})`);
+            binds.push(...arr);
+          }
           if (useStrict) {
             if (parentRole === 'mother') {
               const mnCond = buildExactFirstNameCond('mother_name', personName, binds);
