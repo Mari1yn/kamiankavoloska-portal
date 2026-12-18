@@ -10152,6 +10152,23 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
               inferredChildrenRole = 'father';
             }
           }
+          const parseDayNum = (ds) => {
+            const m = String(ds || '').match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/);
+            if (!m) return null;
+            return Math.floor(Date.UTC(Number(m[3]), Number(m[2]) - 1, Number(m[1])) / 86400000);
+          };
+          const marriageKids = [...gen1Map.values()];
+          const mSpansByFather = new Map();
+          for (const mk of marriageKids) {
+            const fk = `${String(mk.surname || '').toLowerCase()}|${String(mk.father_name || '').toLowerCase()}`;
+            const yr = Number(mk.year || 0);
+            if (yr) {
+              const sp = mSpansByFather.get(fk) || { min: yr, max: yr, sur: mk.surname || '', fn: mk.father_name || '' };
+              if (yr < sp.min) sp.min = yr;
+              if (yr > sp.max) sp.max = yr;
+              mSpansByFather.set(fk, sp);
+            }
+          }
           for (const ch of candM) {
             if (String(ch.id) === String(birth.id) || gen1Map.has(String(ch.id))) continue;
             const mfOk = birth.father_name && ch.mf_name ? namesMatch(ch.mf_name, birth.father_name) : null;
@@ -10160,6 +10177,29 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
             if (mfOk === false || mmNameOk === false) continue;
             if (mmOk === false && !(rootMotherMaidenIsMarried && mfOk === true && mmNameOk !== false)) continue;
             if (mfOk === true || mmOk === true) {
+              // Біологічний захист від тезок для матері: інший батько не може мати дитину < 240 днів від дитини з шлюбу або всередині активного діапазону іншого шлюбу
+              let maternalConflict = false;
+              const chDay = parseDayNum(ch.birth_date);
+              for (const mk of marriageKids) {
+                const sameFather = surnamesMatch(ch.surname, mk.surname) && namesMatch(ch.father_name, mk.father_name);
+                if (sameFather) continue;
+                const mkDay = parseDayNum(mk.birth_date);
+                if (chDay !== null && mkDay !== null && Math.abs(chDay - mkDay) < 240) {
+                  maternalConflict = true;
+                  break;
+                }
+              }
+              if (!maternalConflict && ch.year) {
+                const cy = Number(ch.year);
+                for (const sp of mSpansByFather.values()) {
+                  if (surnamesMatch(ch.surname, sp.sur) && namesMatch(ch.father_name, sp.fn)) continue;
+                  if (sp.max > sp.min && cy >= sp.min && cy <= sp.max) {
+                    maternalConflict = true;
+                    break;
+                  }
+                }
+              }
+              if (maternalConflict) continue;
               gen1Map.set(String(ch.id), ch);
               inferredChildrenRole = 'mother';
             }
@@ -10272,15 +10312,27 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         }
       });
 
+      const gen1RawLookup = new Map(gen1Raw.map(c => [String(c.id), c]));
       for (const res of gpResults) {
         for (const gc of res.rows) {
           const gid = String(gc.id);
           if (gen2Seen.has(gid)) continue;
           const targetParent = gen1Nodes.find(p => {
             if (p.year && gc.year && (gc.year - p.year < 15 || gc.year - p.year > 55)) return false;
-            return res.side === 'pat'
-              ? namesMatch(p.name, gc.father_name)
-              : namesMatch(p.name, gc.mother_name);
+            const rawP = gen1RawLookup.get(String(p.id));
+            if (res.side === 'pat') {
+              if (!namesMatch(p.name, gc.father_name)) return false;
+              if (p.surname && gc.surname && !surnamesMatch(p.surname, gc.surname)) return false;
+              if (rawP?.father_name && gc.ff_name && !namesMatch(rawP.father_name, gc.ff_name)) return false;
+              if (rawP?.mother_name && gc.fm_name && !namesMatch(rawP.mother_name, gc.fm_name)) return false;
+              return true;
+            } else {
+              if (!namesMatch(p.name, gc.mother_name)) return false;
+              if (p.surname && gc.mother_maiden && !surnamesMatch(p.surname, gc.mother_maiden)) return false;
+              if (rawP?.father_name && gc.mf_name && !namesMatch(rawP.father_name, gc.mf_name)) return false;
+              if (rawP?.mother_name && gc.mm_name && !namesMatch(rawP.mother_name, gc.mm_name)) return false;
+              return true;
+            }
           });
           if (targetParent) {
             if (!targetParent.spouseObj) {
@@ -10320,7 +10372,6 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
 
       // Запасний пошук онуків для дітей gen1 без шлюбу (коли в метриці онука не записано дівоче прізвище баби),
       // плюс підтягування підтверджених онуків із person_relations
-      const gen1RawLookup = new Map(gen1Raw.map(c => [String(c.id), c]));
       const unfoundGen1 = gen1Nodes.filter(n => !n._marriage && n.children.length === 0 && n.name && n.surname).slice(0, 8);
       if (unfoundGen1.length && rootName && rootSurname) {
         const rootBirthYr = birth?.year || null;
