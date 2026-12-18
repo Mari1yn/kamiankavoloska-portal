@@ -641,6 +641,154 @@ function namesMatch(a, b) {
   return false;
 }
 
+// Контекстно-захищені групи близьких/варіативних імен у галицьких метриках (v25.32.0).
+// Використовуються ТІЛЬКИ разом із жорсткими запобіжниками (збіг прізвища, відсутність конфлікту батьків і біологічного конфлікту < 240 днів).
+// ВАЖЛИВО: Параскевія і Пелагія — у РІЗНИХ групах; Іван і Яків, Михайло і Микола — окремо.
+const NAME_NEAR_GROUPS = [
+  ['марія', 'марина', 'маріана', 'маріанна', 'маруся', "мар'яна", 'маряна'],
+  ['анна', 'ганна', 'анеля', 'гануся'],
+  ['олена', 'єлена', 'гелена', 'олеся', 'ільона'],
+  ['катерина', 'екатерина', 'катажина', 'кася', 'кароліна'],
+  ['параскевія', 'параскева', 'параска', 'параня', 'прасковія'],
+  ['пелагія', 'пелагея', 'палагна', 'полагія'],
+  ['євдокія', 'єва', 'євка', 'ева', 'євва', 'явдоха', 'авдотья'],
+  ['євфросинія', 'фросина', 'єфросинія', 'єфросина'],
+  ['євфимія', 'єфимія', 'юхимія', 'євфемія'],
+  ['анастасія', 'настя', 'настасія', 'настася'],
+  ['тетяна', 'татіана', 'татьяна', 'таня', 'таїсія'],
+  ['агафія', 'гафія', 'агата', 'агапія'],
+  ['марта', 'марфа', 'марцела'],
+  ['уляна', 'юліана', 'юліанна', 'уля', 'юлія'],
+  ['софія', 'зофія', 'зося'],
+  ['сусанна', 'зузанна', 'зузана'],
+  ['ксенія', 'оксана', 'аксенія', 'аксинія'],
+  ['наталія', 'наталя', 'наталка'],
+  ['феодосія', 'теодозія', 'федосія', 'федоська', 'теодора', 'федора', 'феодора'],
+  ['степан', 'стефан', 'стефко', 'щепан', 'стефанко'],
+  ['федір', 'теодор', 'федько', 'федор', 'тодор', 'феодосій', 'теодозій', 'федосій'],
+  ['ігнатій', 'гнат', 'ігнат', 'інокентій'],
+  ['йосип', 'йосиф', 'осип', 'юзеф'],
+  ['євстахій', 'остап'],
+  ['дем\'ян', 'даміан', 'демко'],
+  ['яким', 'йоаким', 'аким'],
+  ['антон', 'антоній', 'антонін'],
+  ['магдалина', 'магдалена', 'магда'],
+  ['францішка', 'франциска', 'франка'],
+  ['францішек', 'франциск', 'франко'],
+  ['юзефа', 'йосифа', 'йосипа', 'юзя'],
+  ['павлина', 'пауліна', 'паула'],
+  ['стефанія', 'степанія', 'стефанида', 'степанида'],
+  ['меланія', 'маланка', 'мелашка', 'маланія'],
+  ['домініка', 'домна', 'домніка', 'доміцела'],
+  ['аполонія', 'полонія', 'аполінарія'],
+  ['ірина', 'ярина', 'орися', 'орина'],
+  ['дарія', "дар'я", 'дарина', 'одарка'],
+  ['варвара', 'барбара', 'вара'],
+  ['єлизавета', 'ельжбета', 'лисавета', 'лизавета'],
+  ['розалія', 'роза', 'рузя', 'розаліна'],
+  ['цецилія', 'цесилія', 'циля'],
+  ['людвіка', 'людвіга'],
+  ['людвік', 'людвіг'],
+  ['августин', 'август'],
+  ['августина', 'августа'],
+  ['василина', 'василіса', 'василиса'],
+  ['михалина', 'михайлина', 'міхаліна'],
+  ['іванна', 'іоанна', 'йоанна', 'янна', 'яніна'],
+  ['антоніна', 'антонія', 'тося'],
+  ['казимир', 'казімєж'],
+  ['казимира', 'казімєра'],
+  ['станіслав', 'стась'],
+  ['станіслава', 'стася'],
+  ['броніслав', 'бронек'],
+  ['броніслава', 'броня'],
+  ['владислав', 'ладіслав'],
+  ['владислава', 'ладіслава'],
+  ['ядвіга', 'ядзя'],
+  ['геновефа', 'геня'],
+  ['леокадія', 'льодя'],
+  ['схоластика', 'схолястика'],
+  ['ольга', 'оля'],
+  ['вероніка', 'вераніка']
+];
+
+const NAME_NEAR_MAP = new Map();
+for (const grp of NAME_NEAR_GROUPS) {
+  for (const w of grp) {
+    if (!NAME_NEAR_MAP.has(w)) NAME_NEAR_MAP.set(w, new Set());
+    for (const v of grp) NAME_NEAR_MAP.get(w).add(v);
+    const ph = normPhonetic(w);
+    if (ph) {
+      if (!NAME_NEAR_MAP.has(ph)) NAME_NEAR_MAP.set(ph, new Set());
+      for (const v of grp) NAME_NEAR_MAP.get(ph).add(v);
+    }
+  }
+}
+
+function splitNameTokens(s) {
+  return String(s || '')
+    .toLowerCase()
+    .trim()
+    .split(/[\s\-\/,]+/)
+    .map(t => t.replace(/^[^a-zа-яіїєґ']+|[^a-zа-яіїєґ']+$/g, ''))
+    .filter(t => t.length >= 2);
+}
+
+function tokensNearMatch(ta, tb) {
+  if (!ta || !tb) return false;
+  if (namesMatch(ta, tb)) return true;
+  const setA = NAME_NEAR_MAP.get(ta) || NAME_NEAR_MAP.get(normPhonetic(ta));
+  if (setA && (setA.has(tb) || setA.has(normPhonetic(tb)))) return true;
+  const setB = NAME_NEAR_MAP.get(tb) || NAME_NEAR_MAP.get(normPhonetic(tb));
+  if (setB && (setB.has(ta) || setB.has(normPhonetic(ta)))) return true;
+  return false;
+}
+
+function namesNearMatch(a, b) {
+  if (!a || !b) return false;
+  if (namesMatch(a, b)) return true;
+  const na = String(a).toLowerCase().trim();
+  const nb = String(b).toLowerCase().trim();
+  if (tokensNearMatch(na, nb)) return true;
+  const toksA = splitNameTokens(na);
+  const toksB = splitNameTokens(nb);
+  if (toksA.length > 1 || toksB.length > 1) {
+    for (const ta of toksA) {
+      for (const tb of toksB) {
+        if (tokensNearMatch(ta, tb)) return true;
+      }
+    }
+  }
+  return false;
+}
+
+function getNearNameVariants(name) {
+  const out = new Set();
+  const raw = String(name || '').trim();
+  if (!raw) return [];
+  const low = raw.toLowerCase();
+  out.add(raw);
+  const addFromTok = (tok) => {
+    if (!tok) return;
+    out.add(tok);
+    const syn = NAME_SYNONYM_MAP.get(tok);
+    if (syn) syn.forEach(v => out.add(v));
+    const near = NAME_NEAR_MAP.get(tok) || NAME_NEAR_MAP.get(normPhonetic(tok));
+    if (near) near.forEach(v => out.add(v));
+  };
+  addFromTok(low);
+  const toks = splitNameTokens(low);
+  if (toks.length > 1) {
+    for (const t of toks) addFromTok(t);
+  }
+  return [...out];
+}
+
+function parseBirthDayUtc(ds) {
+  const m = String(ds || '').match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/);
+  if (!m) return null;
+  return Math.floor(Date.UTC(Number(m[3]), Number(m[2]) - 1, Number(m[1])) / 86400000);
+}
+
 function surnamesMatch(a, b) {
   if (!a || !b) return false;
   const sa = String(a).toLowerCase().trim();
@@ -706,11 +854,85 @@ async function resolveAncestorBirth(db, vocab, { name, surname, fatherName, moth
   }
 
   const confident = best && (bestScore >= 70 || (bestScore >= 60 && bestScore - secondScore >= 15));
+  if (confident) {
+    return {
+      birth: best,
+      candidatesCount: rows.length,
+      matchScore: bestScore,
+      matchReasons: bestReasons
+    };
+  }
+
+  // v25.32.0: Захищений 2-й прохід по близьких варіантах імені (напр. Марина ↔ Марія, Марія Анна ↔ Марія)
+  // ТІЛЬКИ якщо є принаймні один підтверджувальний батьківський якір (fatherName або motherMaiden)
+  if (fatherName || motherMaiden) {
+    const nearTerms = getNearNameVariants(name);
+    const nearExp = expandTerms(nearTerms, 'name', 'variants', vocab, 24);
+    const triedSet = new Set(nExp.values.map(v => String(v).toLowerCase()));
+    const extraNames = nearExp.values.filter(v => !triedSet.has(String(v).toLowerCase()));
+    if (extraNames.length) {
+      const nConds = [];
+      const nBinds = [];
+      nConds.push(buildInClause('surname', sExp.values, nBinds));
+      nConds.push(buildInClause('name', extraNames, nBinds));
+      if (childYear && !Number.isNaN(childYear)) {
+        nConds.push('year >= ? AND year <= ?');
+        nBinds.push(childYear - 58, childYear - 14);
+      }
+      const nSql = `SELECT id, name, surname, birth_date, year, village, house, father_name, mother_name, mother_maiden, ff_name, fm_name, fm_maiden, mf_name, mm_name, mm_maiden, death_ids FROM births WHERE ${nConds.join(' AND ')} ORDER BY year ASC LIMIT 30`;
+      const nRows = (await db.prepare(nSql).bind(...nBinds).all()).results || [];
+      let nBest = null;
+      let nBestScore = -1;
+      let nSecondScore = -1;
+      let nBestReasons = [];
+      for (const r of nRows) {
+        if (!namesNearMatch(name, r.name)) continue;
+        let score = 0;
+        const reasons = ["близьке ім'я"];
+        if (fatherName) {
+          if (namesMatch(fatherName, r.father_name)) { score += 50; reasons.push("ім'я батька (+50)"); }
+          else if (namesNearMatch(fatherName, r.father_name) && motherMaiden && surnamesMatch(motherMaiden, r.mother_maiden)) { score += 35; reasons.push("близьке ім'я батька (+35)"); }
+          else if (r.father_name) continue;
+        }
+        if (motherMaiden) {
+          if (surnamesMatch(motherMaiden, r.mother_maiden)) { score += 45; reasons.push("дівоче прізв. матері (+45)"); }
+          else if (r.mother_maiden) continue;
+        }
+        if (motherName) {
+          if (namesMatch(motherName, r.mother_name)) { score += 25; reasons.push("ім'я матері (+25)"); }
+          else if (namesNearMatch(motherName, r.mother_name)) { score += 12; reasons.push("близьке ім'я матері (+12)"); }
+          else if (r.mother_name) score -= 20;
+        }
+        if (village && r.village && String(village).toLowerCase() === String(r.village).toLowerCase()) { score += 12; reasons.push("село (+12)"); }
+        if (childYear && r.year) {
+          const gap = childYear - r.year;
+          if (gap >= 18 && gap <= 42) { score += 10; reasons.push("вік батьківства (+10)"); }
+        }
+        if (score > nBestScore) {
+          nSecondScore = nBestScore;
+          nBestScore = score;
+          nBest = r;
+          nBestReasons = reasons;
+        } else if (score > nSecondScore) {
+          nSecondScore = score;
+        }
+      }
+      if (nBest && nBestScore >= 75 && (nSecondScore < 0 || nBestScore - nSecondScore >= 15)) {
+        return {
+          birth: nBest,
+          candidatesCount: rows.length + nRows.length,
+          matchScore: nBestScore,
+          matchReasons: nBestReasons
+        };
+      }
+    }
+  }
+
   return {
-    birth: confident ? best : null,
+    birth: null,
     candidatesCount: rows.length,
-    matchScore: confident ? bestScore : 0,
-    matchReasons: confident ? bestReasons : []
+    matchScore: 0,
+    matchReasons: []
   };
 }
 
@@ -882,28 +1104,39 @@ async function findMarriageForCouple(db, opts) {
   const bF = String(opts?.brideFather || '').trim();
   const bMm = String(opts?.brideMotherMaiden || '').trim();
 
-  let mCandRows = (await db.prepare(
+  const candById = new Map();
+  const q1 = (await db.prepare(
     'SELECT * FROM marriages WHERE groom_surname = ? AND groom_name = ? ORDER BY year ASC LIMIT 20'
   ).bind(gSur, gNam).all()).results || [];
-  if (!mCandRows.length) {
-    mCandRows = (await db.prepare(
+  for (const m of q1) candById.set(String(m.id), m);
+  // Якщо шукаємо за нареченим і немає точного збігу за іменем нареченої (або навпаки — близьке ім'я в нареченого), підтягуємо також за нареченою
+  const hasExactInQ1 = q1.some(m => namesMatch(m.bride_name, bNam) && surnamesMatch(m.bride_surname, bSur));
+  if (!hasExactInQ1) {
+    const q2 = (await db.prepare(
       'SELECT * FROM marriages WHERE bride_surname = ? AND bride_name = ? ORDER BY year ASC LIMIT 20'
     ).bind(bSur, bNam).all()).results || [];
+    for (const m of q2) if (!candById.has(String(m.id))) candById.set(String(m.id), m);
   }
+  const mCandRows = [...candById.values()];
   const scored = [];
   for (const m of mCandRows) {
-    if (!namesMatch(m.groom_name, gNam) || !surnamesMatch(m.groom_surname, gSur)) continue;
-    if (!namesMatch(m.bride_name, bNam) || !surnamesMatch(m.bride_surname, bSur)) continue;
+    if (!surnamesMatch(m.groom_surname, gSur) || !surnamesMatch(m.bride_surname, bSur)) continue;
+    const gExact = namesMatch(m.groom_name, gNam);
+    const gNear = !gExact && namesNearMatch(m.groom_name, gNam);
+    const bExact = namesMatch(m.bride_name, bNam);
+    const bNear = !bExact && namesNearMatch(m.bride_name, bNam);
+    // Допускаємо близьке ім'я щонайбільше в ОДНОГО з подружжів, коли інший збігається точно (v25.32.0)
+    if (!((gExact && (bExact || bNear)) || (bExact && gNear))) continue;
     if (cYr && m.year && (Number(m.year) > cYr + 2 || (cYr - Number(m.year)) > 38)) continue;
-    if (gF && m.groom_father_name && !namesMatch(gF, m.groom_father_name)) continue;
+    if (gF && m.groom_father_name && !namesNearMatch(gF, m.groom_father_name)) continue;
     if (gMm && m.groom_mother_maiden && !surnamesMatch(gMm, m.groom_mother_maiden)) continue;
-    if (bF && m.bride_father_name && !namesMatch(bF, m.bride_father_name)) continue;
+    if (bF && m.bride_father_name && !namesNearMatch(bF, m.bride_father_name)) continue;
     if (bMm && m.bride_mother_maiden && !surnamesMatch(bMm, m.bride_mother_maiden)) continue;
-    let sc = 10;
+    let sc = (gExact && bExact) ? 20 : 8;
     let gpHits = 0;
-    if (gF && m.groom_father_name && namesMatch(gF, m.groom_father_name)) { sc += 15; gpHits++; }
+    if (gF && m.groom_father_name && namesNearMatch(gF, m.groom_father_name)) { sc += namesMatch(gF, m.groom_father_name) ? 15 : 10; gpHits++; }
     if (gMm && m.groom_mother_maiden && surnamesMatch(gMm, m.groom_mother_maiden)) { sc += 15; gpHits++; }
-    if (bF && m.bride_father_name && namesMatch(bF, m.bride_father_name)) { sc += 15; gpHits++; }
+    if (bF && m.bride_father_name && namesNearMatch(bF, m.bride_father_name)) { sc += namesMatch(bF, m.bride_father_name) ? 15 : 10; gpHits++; }
     if (bMm && m.bride_mother_maiden && surnamesMatch(bMm, m.bride_mother_maiden)) { sc += 15; gpHits++; }
     if (cYr && m.year && Number(m.year) <= cYr && (cYr - Number(m.year)) <= 12) sc += 5;
     scored.push({ m, sc, gpHits });
@@ -925,7 +1158,10 @@ async function enrichAncestorCoupleViaMarriage(db, vocab, fatherNode, motherNode
       const matchedM = mList.find(m =>
         (!motherNode.name || namesMatch(m.bride_name, motherNode.name)) &&
         (!motherNode.surname || surnamesMatch(m.bride_surname, motherNode.surname))
-      ) || (mList.length === 1 && (!motherNode.name || namesMatch(mList[0].bride_name, motherNode.name)) ? mList[0] : null);
+      ) || mList.find(m =>
+        motherNode.name && motherNode.surname &&
+        namesNearMatch(m.bride_name, motherNode.name) && surnamesMatch(m.bride_surname, motherNode.surname)
+      ) || (mList.length === 1 && (!motherNode.name || namesNearMatch(mList[0].bride_name, motherNode.name)) ? mList[0] : null);
       if (matchedM) {
         motherNode.marriageId = String(matchedM.id);
         motherNode.marriageRole = 'bride';
@@ -975,7 +1211,10 @@ async function enrichAncestorCoupleViaMarriage(db, vocab, fatherNode, motherNode
       const matchedM = mList.find(m =>
         (!fatherNode.name || namesMatch(m.groom_name, fatherNode.name)) &&
         (!fatherNode.surname || surnamesMatch(m.groom_surname, fatherNode.surname))
-      ) || (mList.length === 1 && (!fatherNode.name || namesMatch(mList[0].groom_name, fatherNode.name)) ? mList[0] : null);
+      ) || mList.find(m =>
+        fatherNode.name && fatherNode.surname &&
+        namesNearMatch(m.groom_name, fatherNode.name) && surnamesMatch(m.groom_surname, fatherNode.surname)
+      ) || (mList.length === 1 && (!fatherNode.name || namesNearMatch(mList[0].groom_name, fatherNode.name)) ? mList[0] : null);
       if (matchedM) {
         fatherNode.marriageId = String(matchedM.id);
         fatherNode.marriageRole = 'groom';
@@ -1288,11 +1527,36 @@ async function fetchChildrenForMarriage(db, m, limit = 18) {
   const sql = `SELECT id, name, surname, birth_date, year, village, house, father_name, mother_name, mother_maiden, ff_name, fm_name, fm_maiden, mf_name, mm_name, mm_maiden, marriage_ids, death_ids FROM births WHERE ${conds.join(' AND ')} ORDER BY year ASC LIMIT ${fetchLimit}`;
   const res = await db.prepare(sql).bind(...binds).all();
   const rows = res.results || [];
-  // Перевіряємо також ім'я матері (через namesMatch для підтримки варіантів на кшталт Ганна/Анна),
-  // щоб не підмішувати дітей іншої жінки з тим самим дівочим прізвищем (напр. Пелагія Саламаха замість Марія Саламаха)
-  const filtered = mName
-    ? rows.filter(r => !r.mother_name || namesMatch(r.mother_name, mName))
-    : rows;
+  // Перевіряємо ім'я матері: точний збіг (namesMatch) або контекстно-захищений близький варіант (namesNearMatch — напр. Марина ↔ Марія)
+  // з обов'язковою перевіркою батьків нареченої та біологічним захистом < 240 днів від дітей з точним іменем (v25.32.0)
+  if (!mName) return rows.slice(0, limit);
+  const exactRows = [];
+  const nearCand = [];
+  for (const r of rows) {
+    if (!r.mother_name || namesMatch(r.mother_name, mName)) {
+      exactRows.push(r);
+    } else if (namesNearMatch(r.mother_name, mName)) {
+      // Перевірка батьків нареченої (якщо вказані в обох метриках — не мають суперечити)
+      if (m.bride_father_name && r.mf_name && !namesNearMatch(r.mf_name, m.bride_father_name)) continue;
+      if (m.bride_mother_maiden && r.mm_maiden && !surnamesMatch(r.mm_maiden, m.bride_mother_maiden)) continue;
+      if (m.bride_mother_name && r.mm_name && !namesNearMatch(r.mm_name, m.bride_mother_name)) continue;
+      nearCand.push(r);
+    }
+  }
+  const exactDays = exactRows.map(r => parseBirthDayUtc(r.birth_date)).filter(d => d !== null);
+  const acceptedNear = nearCand.filter(r => {
+    const rd = parseBirthDayUtc(r.birth_date);
+    if (rd !== null && exactDays.length) {
+      for (const ed of exactDays) {
+        const diff = Math.abs(rd - ed);
+        if (diff > 2 && diff < 240) return false;
+      }
+    }
+    return true;
+  });
+  const filtered = acceptedNear.length
+    ? [...exactRows, ...acceptedNear].sort((a, b) => (a.year || 9999) - (b.year || 9999))
+    : exactRows;
   return filtered.slice(0, limit);
 }
 
@@ -10142,9 +10406,14 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
           const rootMotherMaidenIsMarried = Boolean(birth.mother_maiden && birth.surname && surnamesMatch(birth.mother_maiden, birth.surname));
           for (const ch of candF) {
             if (String(ch.id) === String(birth.id) || gen1Map.has(String(ch.id))) continue;
-            const ffOk = birth.father_name && ch.ff_name ? namesMatch(ch.ff_name, birth.father_name) : null;
-            const fmNameOk = birth.mother_name && ch.fm_name ? namesMatch(ch.fm_name, birth.mother_name) : null;
             const fmOk = birth.mother_maiden && ch.fm_maiden ? surnamesMatch(ch.fm_maiden, birth.mother_maiden) : null;
+            let ffOk = birth.father_name && ch.ff_name ? namesMatch(ch.ff_name, birth.father_name) : null;
+            let fmNameOk = birth.mother_name && ch.fm_name ? namesMatch(ch.fm_name, birth.mother_name) : null;
+            // v25.32.0: якщо дівоче прізвище баби й ім'я одного з діда/баби вже збігаються точно — допускаємо близький варіант для іншого
+            if (fmOk === true) {
+              if (ffOk === true && fmNameOk === false && namesNearMatch(ch.fm_name, birth.mother_name)) fmNameOk = true;
+              else if (fmNameOk === true && ffOk === false && namesNearMatch(ch.ff_name, birth.father_name)) ffOk = true;
+            }
             if (ffOk === false || fmNameOk === false) continue;
             if (fmOk === false && !(rootMotherMaidenIsMarried && ffOk === true && fmNameOk !== false)) continue;
             if (ffOk === true || fmOk === true) {
@@ -10171,9 +10440,13 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
           }
           for (const ch of candM) {
             if (String(ch.id) === String(birth.id) || gen1Map.has(String(ch.id))) continue;
-            const mfOk = birth.father_name && ch.mf_name ? namesMatch(ch.mf_name, birth.father_name) : null;
-            const mmNameOk = birth.mother_name && ch.mm_name ? namesMatch(ch.mm_name, birth.mother_name) : null;
             const mmOk = birth.mother_maiden && ch.mm_maiden ? surnamesMatch(ch.mm_maiden, birth.mother_maiden) : null;
+            let mfOk = birth.father_name && ch.mf_name ? namesMatch(ch.mf_name, birth.father_name) : null;
+            let mmNameOk = birth.mother_name && ch.mm_name ? namesMatch(ch.mm_name, birth.mother_name) : null;
+            if (mmOk === true) {
+              if (mfOk === true && mmNameOk === false && namesNearMatch(ch.mm_name, birth.mother_name)) mmNameOk = true;
+              else if (mmNameOk === true && mfOk === false && namesNearMatch(ch.mf_name, birth.father_name)) mfOk = true;
+            }
             if (mfOk === false || mmNameOk === false) continue;
             if (mmOk === false && !(rootMotherMaidenIsMarried && mfOk === true && mmNameOk !== false)) continue;
             if (mfOk === true || mmOk === true) {
@@ -10365,7 +10638,16 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
           (!f || !s.name || namesMatch(s.name, f)) &&
           (!l || !s.surname || surnamesMatch(s.surname, l)) &&
           ((f && s.name && namesMatch(s.name, f)) || (l && s.surname && surnamesMatch(s.surname, l)))
-        );
+        ) || pNode.spouses.find(s => {
+          if (!f || !l || !s.name || !s.surname) return false;
+          if (!namesNearMatch(s.name, f) || !surnamesMatch(s.surname, l)) return false;
+          if (s.marriageYear && hints?.childYear && Number(hints.childYear) < Number(s.marriageYear) - 1) return false;
+          const sf = s._hints?.fatherName || '';
+          const smm = s._hints?.motherMaiden || '';
+          if (sf && hints?.fatherName && !namesNearMatch(sf, hints.fatherName)) return false;
+          if (smm && hints?.motherMaiden && !surnamesMatch(smm, hints.motherMaiden)) return false;
+          return true;
+        });
         if (existing) {
           if (!existing.spouseKey) existing.spouseKey = existing.marriageId ? `m:${existing.marriageId}` : `u:${pNode.spouses.indexOf(existing)}`;
           if (!existing.name && f) existing.name = f;
@@ -10399,16 +10681,26 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
             if (p.year && gc.year && (gc.year - p.year < 15 || gc.year - p.year > 55)) return false;
             const rawP = gen1RawLookup.get(String(p.id));
             if (res.side === 'pat') {
-              if (!namesMatch(p.name, gc.father_name)) return false;
+              const pExact = namesMatch(p.name, gc.father_name);
+              const pNear = !pExact && namesNearMatch(p.name, gc.father_name);
+              if (!pExact && !pNear) return false;
               if (p.surname && gc.surname && !surnamesMatch(p.surname, gc.surname)) return false;
-              if (rawP?.father_name && gc.ff_name && !namesMatch(rawP.father_name, gc.ff_name)) return false;
-              if (rawP?.mother_name && gc.fm_name && !namesMatch(rawP.mother_name, gc.fm_name)) return false;
+              const ffEx = rawP?.father_name && gc.ff_name ? namesMatch(rawP.father_name, gc.ff_name) : null;
+              const fmEx = rawP?.mother_name && gc.fm_name ? namesMatch(rawP.mother_name, gc.fm_name) : null;
+              if (pNear && !(ffEx === true || fmEx === true)) return false;
+              if (ffEx === false && !(fmEx === true && namesNearMatch(rawP.father_name, gc.ff_name))) return false;
+              if (fmEx === false && !(ffEx === true && namesNearMatch(rawP.mother_name, gc.fm_name))) return false;
               return true;
             } else {
-              if (!namesMatch(p.name, gc.mother_name)) return false;
+              const pExact = namesMatch(p.name, gc.mother_name);
+              const pNear = !pExact && namesNearMatch(p.name, gc.mother_name);
+              if (!pExact && !pNear) return false;
               if (p.surname && gc.mother_maiden && !surnamesMatch(p.surname, gc.mother_maiden)) return false;
-              if (rawP?.father_name && gc.mf_name && !namesMatch(rawP.father_name, gc.mf_name)) return false;
-              if (rawP?.mother_name && gc.mm_name && !namesMatch(rawP.mother_name, gc.mm_name)) return false;
+              const mfEx = rawP?.father_name && gc.mf_name ? namesMatch(rawP.father_name, gc.mf_name) : null;
+              const mmEx = rawP?.mother_name && gc.mm_name ? namesMatch(rawP.mother_name, gc.mm_name) : null;
+              if (pNear && !(mfEx === true || mmEx === true)) return false;
+              if (mfEx === false && !(mmEx === true && namesNearMatch(rawP.father_name, gc.mf_name))) return false;
+              if (mmEx === false && !(mfEx === true && namesNearMatch(rawP.mother_name, gc.mm_name))) return false;
               return true;
             }
           });
@@ -10975,11 +11267,25 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         }
         if (cBirthId || cName || cSur) {
           kidCoInfo.set(kk, { birthId: cBirthId, name: cName, surname: cSur });
-          // Перевіряємо, чи вже є таке подружжя в spouses
+          // Перевіряємо, чи вже є таке подружжя в spouses (спочатку точний збіг, потім контекстно-захищений близький — v25.32.0)
+          const cFather = raw ? (rootLooksFemale ? (raw.ff_name || '') : (raw.mf_name || '')) : '';
+          const cMotherMaiden = raw ? (rootLooksFemale ? (raw.fm_maiden || '') : (raw.mm_maiden || '')) : '';
           const matchedExisting = spouses.find(s =>
             (cBirthId && s.birthId && String(s.birthId) === cBirthId) ||
             (cName && cSur && namesMatch(s.name, cName) && surnamesMatch(s.surname, cSur))
-          );
+          ) || spouses.find(s => {
+            if (!cName || !cSur || !s.name || !s.surname) return false;
+            if (!namesNearMatch(s.name, cName) || !surnamesMatch(s.surname, cSur)) return false;
+            if (s.marriageYear && d.year && Number(d.year) < Number(s.marriageYear) - 1) return false;
+            const sm = s._marriage;
+            if (sm) {
+              const sF = s._isBride ? (sm.bride_father_name || '') : (sm.groom_father_name || '');
+              const sMm = s._isBride ? (sm.bride_mother_maiden || '') : (sm.groom_mother_maiden || '');
+              if (cFather && sF && !namesNearMatch(cFather, sF)) return false;
+              if (cMotherMaiden && sMm && !surnamesMatch(cMotherMaiden, sMm)) return false;
+            }
+            return true;
+          });
           if (!matchedExisting) {
             const gKey = cBirthId ? `bid:${cBirthId}` : `${normPhonetic(cName)}|${surnameStem(cSur)}`;
             if (!coGroups.has(gKey)) {
@@ -11099,10 +11405,16 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         const kk = `${d.entryType || 'birth'}:${String(d.id)}`;
         const info = kidCoInfo.get(kk);
         if (info && spouses.length) {
-          const idx = spouses.findIndex(s =>
+          let idx = spouses.findIndex(s =>
             (info.birthId && s.birthId && String(s.birthId) === info.birthId) ||
             (info.name && info.surname && namesMatch(s.name, info.name) && surnamesMatch(s.surname, info.surname))
           );
+          if (idx < 0 && info.name && info.surname) {
+            idx = spouses.findIndex(s =>
+              s.name && s.surname && namesNearMatch(s.name, info.name) && surnamesMatch(s.surname, info.surname) &&
+              (!s.marriageYear || !d.year || Number(d.year) >= Number(s.marriageYear) - 1)
+            );
+          }
           d.spouseIdx = idx;
         } else if (spouses.length === 1 && !(d.entryType === 'person' && !kidOtherParentRel.has(kk))) {
           d.spouseIdx = 0;
@@ -11342,13 +11654,33 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
                 : await db.prepare(`SELECT id, name, surname, birth_date, year, village, father_name, mother_name, mother_maiden, ff_name, fm_name, fm_maiden, mf_name, mm_name, mm_maiden FROM births WHERE ${buildInClause('surname', sExpSp.values, bSp)} AND ${buildInClause('father_name', nExpSp.values, bSp)} AND year >= ? AND year <= ? ORDER BY year ASC LIMIT 35`)
                     .bind(...bSp, minYSp, maxYSp).all().then(r => r.results || []).catch(() => []);
 
-              const knownPartners = [{ name: rootName || '', surname: rootSurname || '' }];
+              const knownPartners = [{
+                name: rootName || '',
+                surname: rootSurname || '',
+                fatherName: birth?.father_name || ancestors?.father?.name || (sp._marriage ? (spRole === 'bride' ? sp._marriage.groom_father_name : sp._marriage.bride_father_name) : '') || '',
+                motherMaiden: birth?.mother_maiden || ancestors?.mother?.surname || (sp._marriage ? (spRole === 'bride' ? sp._marriage.groom_mother_maiden : sp._marriage.bride_mother_maiden) : '') || '',
+                marriageYear: sp.marriageYear || null
+              }];
               for (const omEx of sp.otherMarriages) {
-                knownPartners.push({ name: omEx.name || '', surname: omEx.surname || '' });
+                knownPartners.push({
+                  name: omEx.name || '',
+                  surname: omEx.surname || '',
+                  fatherName: '',
+                  motherMaiden: '',
+                  marriageYear: omEx.marriageYear || null
+                });
               }
-              const isKnownPartner = (cName, cSur) => knownPartners.some(kp =>
-                kp.name && kp.surname && namesMatch(cName, kp.name) && surnamesMatch(cSur, kp.surname)
-              );
+              const isKnownPartner = (cName, cSur, chRow) => knownPartners.some(kp => {
+                if (!kp.name || !kp.surname || !surnamesMatch(cSur, kp.surname)) return false;
+                if (namesMatch(cName, kp.name)) return true;
+                if (!namesNearMatch(cName, kp.name)) return false;
+                if (kp.marriageYear && chRow?.year && Number(chRow.year) < Number(kp.marriageYear) - 1) return false;
+                const chCoF = chRow ? (spIsBride ? (chRow.ff_name || '') : (chRow.mf_name || '')) : '';
+                const chCoMm = chRow ? (spIsBride ? (chRow.fm_maiden || '') : (chRow.mm_maiden || '')) : '';
+                if (kp.fatherName && chCoF && !namesNearMatch(chCoF, kp.fatherName)) return false;
+                if (kp.motherMaiden && chCoMm && !surnamesMatch(chCoMm, kp.motherMaiden)) return false;
+                return true;
+              });
               const parseDaySp = (ds) => {
                 const m = String(ds || '').match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/);
                 if (!m) return null;
@@ -11374,21 +11706,29 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
                 const coFirst = String(spIsBride ? (ch.father_name || '') : (ch.mother_name || '')).trim();
                 const coLast = String(spIsBride ? (ch.surname || '') : (ch.mother_maiden || '')).trim();
                 if (!coFirst || !coLast) continue;
-                if (isKnownPartner(coFirst, coLast)) continue;
+                if (isKnownPartner(coFirst, coLast, ch)) continue;
 
                 let gpBothOk = false;
                 if (spIsBride) {
-                  const mfOk = spBirth.father_name && ch.mf_name ? namesMatch(ch.mf_name, spBirth.father_name) : null;
-                  const mmNameOk = spBirth.mother_name && ch.mm_name ? namesMatch(ch.mm_name, spBirth.mother_name) : null;
                   const mmOk = spBirth.mother_maiden && ch.mm_maiden ? surnamesMatch(ch.mm_maiden, spBirth.mother_maiden) : null;
+                  let mfOk = spBirth.father_name && ch.mf_name ? namesMatch(ch.mf_name, spBirth.father_name) : null;
+                  let mmNameOk = spBirth.mother_name && ch.mm_name ? namesMatch(ch.mm_name, spBirth.mother_name) : null;
+                  if (mmOk === true) {
+                    if (mfOk === true && mmNameOk === false && namesNearMatch(ch.mm_name, spBirth.mother_name)) mmNameOk = true;
+                    else if (mmNameOk === true && mfOk === false && namesNearMatch(ch.mf_name, spBirth.father_name)) mfOk = true;
+                  }
                   if (mfOk === false || mmNameOk === false) continue;
                   if (mmOk === false && !(spMotherMaidenIsMarried && mfOk === true && mmNameOk !== false)) continue;
                   if (!(mfOk === true || mmOk === true)) continue;
                   gpBothOk = (mfOk === true && mmOk === true);
                 } else {
-                  const ffOk = spBirth.father_name && ch.ff_name ? namesMatch(ch.ff_name, spBirth.father_name) : null;
-                  const fmNameOk = spBirth.mother_name && ch.fm_name ? namesMatch(ch.fm_name, spBirth.mother_name) : null;
                   const fmOk = spBirth.mother_maiden && ch.fm_maiden ? surnamesMatch(ch.fm_maiden, spBirth.mother_maiden) : null;
+                  let ffOk = spBirth.father_name && ch.ff_name ? namesMatch(ch.ff_name, spBirth.father_name) : null;
+                  let fmNameOk = spBirth.mother_name && ch.fm_name ? namesMatch(ch.fm_name, spBirth.mother_name) : null;
+                  if (fmOk === true) {
+                    if (ffOk === true && fmNameOk === false && namesNearMatch(ch.fm_name, spBirth.mother_name)) fmNameOk = true;
+                    else if (fmNameOk === true && ffOk === false && namesNearMatch(ch.ff_name, spBirth.father_name)) ffOk = true;
+                  }
                   if (ffOk === false || fmNameOk === false) continue;
                   if (fmOk === false && !(spMotherMaidenIsMarried && ffOk === true && fmNameOk !== false)) continue;
                   if (!(ffOk === true || fmOk === true)) continue;
@@ -11425,7 +11765,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
                 // Групуємо дітей за другим із батьків
                 let gKey = null;
                 for (const [k, g] of coGroupsSp.entries()) {
-                  if (namesMatch(g.name, coFirst) && surnamesMatch(g.surname, coLast)) { gKey = k; break; }
+                  if (namesNearMatch(g.name, coFirst) && surnamesMatch(g.surname, coLast)) { gKey = k; break; }
                 }
                 if (!gKey) {
                   gKey = `${coLast.toLowerCase()}|${coFirst.toLowerCase()}`;
