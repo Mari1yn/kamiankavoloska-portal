@@ -8707,32 +8707,6 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         siblings = sibRes.results || [];
       }
 
-      // Автопошук дітей (за першим шлюбом — працює навіть якщо немає запису про народження!)
-      let children = [];
-      const refM = primaryMarriage || marriages[0] || null;
-      if (refM) {
-        const fName = refM.groom_name;
-        const fSur = refM.groom_surname;
-        const mMaiden = refM.bride_surname;
-        if (fName && mMaiden && fSur) {
-          const chRes = await db.prepare(`
-            SELECT id, name, surname, birth_date, year, village, house, book, page, scan_url
-            FROM births
-            WHERE surname = ? AND father_name = ? AND mother_maiden = ?
-            ORDER BY year ASC LIMIT 20
-          `).bind(fSur, fName, mMaiden).all();
-          children = chRes.results || [];
-        } else if (fName && mMaiden) {
-          const chRes = await db.prepare(`
-            SELECT id, name, surname, birth_date, year, village, house, book, page, scan_url
-            FROM births
-            WHERE father_name = ? AND mother_maiden = ?
-            ORDER BY year ASC LIMIT 20
-          `).bind(fName, mMaiden).all();
-          children = chRes.results || [];
-        }
-      }
-
       // Узагальнена шапка особи
       const d0 = deaths[0] || null;
       const g0 = graves[0] || null;
@@ -8751,6 +8725,150 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       if (!canonicalPersonBundle) {
         const linkedPid = await resolveCanonicalPersonId(db, entryType, entryId, role).catch(() => null);
         if (linkedPid) canonicalPersonBundle = await loadCanonicalPersonBundle(db, linkedPid).catch(() => null);
+      }
+
+      // Автопошук дітей за шлюбами (із перевіркою mother_name) + схвалені діти з person_relations (для обох батьків!)
+      const childMap = new Map();
+      const marriagesForKids = marriages.slice(0, 3);
+      for (const refM of marriagesForKids) {
+        const fName = (refM.groom_name || '').trim();
+        const fSur = (refM.groom_surname || '').trim();
+        const mName = (refM.bride_name || '').trim();
+        const mMaiden = (refM.bride_surname || '').trim();
+        if (!fName || !mMaiden) continue;
+        const chRes = fSur
+          ? await db.prepare(`
+              SELECT id, name, surname, birth_date, year, village, house, book, page, scan_url, mother_name
+              FROM births
+              WHERE surname = ? AND father_name = ? AND mother_maiden = ?
+              ORDER BY year ASC LIMIT 35
+            `).bind(fSur, fName, mMaiden).all()
+          : await db.prepare(`
+              SELECT id, name, surname, birth_date, year, village, house, book, page, scan_url, mother_name
+              FROM births
+              WHERE father_name = ? AND mother_maiden = ?
+              ORDER BY year ASC LIMIT 35
+            `).bind(fName, mMaiden).all();
+        for (const ch of (chRes.results || [])) {
+          if (mName && ch.mother_name && !namesMatch(ch.mother_name, mName)) continue;
+          const k = String(ch.id);
+          if (!childMap.has(k)) childMap.set(k, ch);
+        }
+      }
+
+      // Підтягуємо підтверджених дітей (status = 'approved') із person_relations — як напряму, так і для другого з батьків!
+      try {
+        await ensureRelationsTable(db);
+        const selfKeys = new Set();
+        if (birth?.id) selfKeys.add(`birth:${String(birth.id)}`);
+        if (canonicalPersonBundle?.person?.id) selfKeys.add(`person:${String(canonicalPersonBundle.person.id)}`);
+        if (entryType && entryId) selfKeys.add(`${entryType}:${String(entryId)}`);
+        marriages.forEach(m => { if (m?.id) selfKeys.add(`marriage:${String(m.id)}`); });
+        deaths.forEach(d => { if (d?.id) selfKeys.add(`death:${String(d.id)}`); });
+
+        const relRes = await db.prepare(`
+          SELECT from_entry_type, from_entry_id, to_entry_type, to_entry_id, relation_type, relation_status
+          FROM person_relations
+          WHERE status = 'approved' AND relation_type IN ('father_of', 'mother_of') AND to_entry_type = 'birth'
+        `).all();
+        const approvedParentRels = relRes.results || [];
+        if (approvedParentRels.length) {
+          const directKidIds = new Set();
+          const directRelMap = new Map();
+          const otherKidIds = new Set();
+          const otherRelMap = new Map();
+
+          for (const rel of approvedParentRels) {
+            const fk = `${rel.from_entry_type}:${String(rel.from_entry_id)}`;
+            const tid = String(rel.to_entry_id || '').trim();
+            if (!tid) continue;
+            if (selfKeys.has(fk)) {
+              directKidIds.add(tid);
+              if (!directRelMap.has(tid)) directRelMap.set(tid, rel);
+            } else {
+              otherKidIds.add(tid);
+              if (!otherRelMap.has(tid)) otherRelMap.set(tid, rel);
+            }
+          }
+
+          const pName = canonicalPersonBundle?.person?.name || display.name || '';
+          const pSur = canonicalPersonBundle?.person?.surname || display.surname || '';
+          const pBirthYr = birth?.year || canonicalPersonBundle?.person?.birth_year || null;
+
+          // 1) Прямі підтверджені діти цього з батьків
+          if (directKidIds.size) {
+            const arr = Array.from(directKidIds).slice(0, 40);
+            const ph = arr.map(() => '?').join(',');
+            const dKids = await db.prepare(`
+              SELECT id, name, surname, birth_date, year, village, house, book, page, scan_url, father_name, mother_name, mother_maiden
+              FROM births WHERE id IN (${ph})
+            `).bind(...arr).all();
+            for (const ch of (dKids.results || [])) {
+              const k = String(ch.id);
+              const ex = childMap.get(k) || ch;
+              ex.confirmedRelation = true;
+              ex.relationStatus = directRelMap.get(k)?.relation_status || 'biological';
+              childMap.set(k, ex);
+            }
+          }
+
+          // 2) Симетрія для другого з батьків: якщо дитину підтверджено для матері (mother_of) — показати в хронології батька, і навпаки!
+          if (otherKidIds.size && pName && pSur) {
+            const arr = Array.from(otherKidIds).filter(id => !directKidIds.has(id)).slice(0, 80);
+            if (arr.length) {
+              const ph = arr.map(() => '?').join(',');
+              const oKids = await db.prepare(`
+                SELECT id, name, surname, birth_date, year, village, house, book, page, scan_url,
+                       father_name, mother_name, mother_maiden, ff_name, fm_name, fm_maiden, mf_name, mm_name, mm_maiden
+                FROM births WHERE id IN (${ph})
+              `).bind(...arr).all();
+              for (const ch of (oKids.results || [])) {
+                const k = String(ch.id);
+                const rel = otherRelMap.get(k);
+                if (!rel) continue;
+                let matchesCoParent = false;
+                if (rel.relation_type === 'mother_of') {
+                  // Підтверджено матір -> перевіряємо, чи поточна особа є батьком цієї дитини
+                  const fOk = ch.father_name && ch.surname && namesMatch(ch.father_name, pName) && surnamesMatch(ch.surname, pSur);
+                  const ageOk = (!pBirthYr || !ch.year) || (ch.year - pBirthYr >= 14 && ch.year - pBirthYr <= 65);
+                  const gpOk = !(birth?.father_name && ch.ff_name && !namesMatch(ch.ff_name, birth.father_name));
+                  if (fOk && ageOk && gpOk) matchesCoParent = true;
+                } else if (rel.relation_type === 'father_of') {
+                  // Підтверджено батька -> перевіряємо, чи поточна особа є матір'ю цієї дитини
+                  const mOk = ch.mother_name && ch.mother_maiden && namesMatch(ch.mother_name, pName) && surnamesMatch(ch.mother_maiden, pSur);
+                  const ageOk = (!pBirthYr || !ch.year) || (ch.year - pBirthYr >= 14 && ch.year - pBirthYr <= 55);
+                  const gpOk = !(birth?.father_name && ch.mf_name && !namesMatch(ch.mf_name, birth.father_name));
+                  if (mOk && ageOk && gpOk) matchesCoParent = true;
+                }
+                if (matchesCoParent) {
+                  const ex = childMap.get(k) || ch;
+                  ex.confirmedRelation = true;
+                  ex.relationStatus = rel.relation_status || 'biological';
+                  childMap.set(k, ex);
+                }
+              }
+            }
+          }
+        }
+      } catch (_) {}
+
+      let children = Array.from(childMap.values()).sort((a, b) => (a.year || 9999) - (b.year || 9999));
+
+      // Підтягуємо канонічні personId для дітей, щоб кнопка у Хронології відкривала картку особи
+      if (children.length) {
+        try {
+          await ensurePersonsSchema(db);
+          const cIds = children.map(c => String(c.id));
+          const ph = cIds.map(() => '?').join(',');
+          const psRes = await db.prepare(`
+            SELECT ps.entry_id, COALESCE(p.merged_into_id, ps.person_id) AS person_id
+            FROM person_sources ps
+            LEFT JOIN persons p ON p.id = ps.person_id
+            WHERE ps.entry_type = 'birth' AND ps.entry_id IN (${ph}) AND ps.status = 'approved'
+          `).bind(...cIds).all();
+          const pidByBirth = new Map((psRes.results || []).map(r => [String(r.entry_id), String(r.person_id)]));
+          children.forEach(c => { c.personId = pidByBirth.get(String(c.id)) || null; });
+        } catch (_) {}
       }
       const cp = canonicalPersonBundle?.person || null;
       const finalDisplay = cp ? {

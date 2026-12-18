@@ -3728,15 +3728,20 @@
 
       // 3) Діти
       children.forEach(ch => {
+        const verLbl = pLang === 'pl' ? 'Potwierdzono' : (pLang === 'en' ? 'Verified' : 'Підтверджено');
+        const verBadge = ch.confirmedRelation ? ` <span class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-sageLight text-sage text-[10.5px] font-semibold align-middle ml-1">✓ ${verLbl}</span>` : '';
+        const openChildBtn = ch.personId
+          ? `<button type="button" data-open-canonical-person="${esc(ch.personId)}" class="open-canonical-person-btn px-2.5 py-1 rounded-lg bg-ivory text-ink text-xs font-semibold hover:bg-burgundy hover:text-white transition-colors">${pLang === 'pl' ? 'Karta dziecka →' : (pLang === 'en' ? 'Open child card →' : 'Відкрити картку дитини →')}</button>`
+          : `<button type="button" data-open-person="${esc(ch.id)}" class="open-person-btn px-2.5 py-1 rounded-lg bg-ivory text-ink text-xs font-semibold hover:bg-burgundy hover:text-white transition-colors">${pLang === 'pl' ? 'Karta dziecka →' : (pLang === 'en' ? 'Open child card →' : 'Відкрити картку дитини →')}</button>`;
         events.push({
-          icon: 'sparkles', color: 'bg-ochre text-white', date: ch.birth_date || ch.year || tUi('Дитина'),
+          icon: 'sparkles', color: ch.confirmedRelation ? 'bg-sage text-white' : 'bg-ochre text-white', date: ch.birth_date || ch.year || tUi('Дитина'),
           title: `${pLang === 'pl' ? 'Urodzenie dziecka:' : (pLang === 'en' ? 'Child birth:' : 'Народження дитини:')} ${trFull(ch.name, ch.surname)}`,
           details: [
-            `${esc(trV(ch.village) || '—')}${ch.house ? `, ${hPref}${esc(ch.house)}` : ''}`
+            `${esc(trV(ch.village) || '—')}${ch.house ? `, ${hPref}${esc(ch.house)}` : ''}${verBadge}`
           ],
           actions: [
-            `<button type="button" data-open-person="${esc(ch.id)}" class="open-person-btn px-2.5 py-1 rounded-lg bg-ivory text-ink text-xs font-semibold hover:bg-burgundy hover:text-white transition-colors">Відкрити картку дитини →</button>`,
-            `<button type="button" data-ev-type="birth" data-ev-id="${esc(ch.id)}" class="open-event-btn px-2.5 py-1 rounded-lg bg-sageLight text-sage text-xs font-semibold hover:bg-sage hover:text-white transition-colors">Картка події →</button>`
+            openChildBtn,
+            `<button type="button" data-ev-type="birth" data-ev-id="${esc(ch.id)}" class="open-event-btn px-2.5 py-1 rounded-lg bg-sageLight text-sage text-xs font-semibold hover:bg-sage hover:text-white transition-colors">${pLang === 'pl' ? 'Karta zdarzenia →' : (pLang === 'en' ? 'Event card →' : 'Картка події →')}</button>`
           ],
           ref: `${bkLbl} ${ch.book || '—'}${ch.page ? `, ${pgLbl} ${ch.page}` : ''} · ${cdLbl} ${ch.id}`,
           url: ch.scan_url, urlLabel: 'Скан народження дитини'
