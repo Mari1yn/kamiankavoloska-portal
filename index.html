@@ -3669,8 +3669,13 @@
 
       // 1) Народження (повні дані)
       if (b) {
-        const gpPat = [trN(b.ff_name), trN(b.fm_name), b.fm_maiden ? `(${trS(b.fm_maiden)})` : ''].filter(Boolean).join(' ');
-        const gpMat = [trN(b.mf_name), trN(b.mm_name), b.mm_maiden ? `(${trS(b.mm_maiden)})` : ''].filter(Boolean).join(' ');
+        const fmtGp = (fn, mn, mm) => {
+          const fStr = trN(fn);
+          const mStr = [trN(mn), mm ? `(${neeW} ${trS(mm)})` : ''].filter(Boolean).join(' ');
+          return [fStr, mStr].filter(Boolean).join(` ${andW} `);
+        };
+        const gpPat = fmtGp(b.ff_name, b.fm_name, b.fm_maiden);
+        const gpMat = fmtGp(b.mf_name, b.mm_name, b.mm_maiden);
         events.push({
           icon: 'baby', color: 'bg-sage text-white', date: b.birth_date || b.year || tUi('Народження'),
           title: `${pLang === 'pl' ? 'Urodzenie' : (pLang === 'en' ? 'Birth' : 'Народження')} — ${trFull(b.name, b.surname)}${b.village ? ` (${trV(b.village)})` : ''}`,
@@ -6787,8 +6792,13 @@ function renderPersonEventsAndSourcesBlock() {
         const father = [trN(b.father_name), trS(toMaleSurname(b.surname || ''))].filter(Boolean).join(' ');
         const mother = [trN(b.mother_name), b.mother_maiden ? `(${neeW} ${trS(b.mother_maiden)})` : ''].filter(Boolean).join(' ');
         if (father || mother) lines.push(`${l === 'pl' ? 'Rodzice' : (l === 'en' ? 'Parents' : 'Батьки')}: ${father || '—'} ${andW} ${mother || '—'}`);
-        const gpPat = [trN(b.ff_name), trN(b.fm_name), b.fm_maiden ? `(${trS(b.fm_maiden)})` : ''].filter(Boolean).join(' ');
-        const gpMat = [trN(b.mf_name), trN(b.mm_name), b.mm_maiden ? `(${trS(b.mm_maiden)})` : ''].filter(Boolean).join(' ');
+        const fmtGp = (fn, mn, mm) => {
+          const fStr = trN(fn);
+          const mStr = [trN(mn), mm ? `(${neeW} ${trS(mm)})` : ''].filter(Boolean).join(' ');
+          return [fStr, mStr].filter(Boolean).join(` ${andW} `);
+        };
+        const gpPat = fmtGp(b.ff_name, b.fm_name, b.fm_maiden);
+        const gpMat = fmtGp(b.mf_name, b.mm_name, b.mm_maiden);
         if (gpPat) lines.push(`${l === 'pl' ? 'Dziadkowie ze strony ojca' : (l === 'en' ? 'Paternal grandparents' : 'Дід і баба по батькові')}: ${gpPat}`);
         if (gpMat) lines.push(`${l === 'pl' ? 'Dziadkowie ze strony matki' : (l === 'en' ? 'Maternal grandparents' : 'Дід і баба по матері')}: ${gpMat}`);
         if (b.scan_url) lines.push(`${l === 'pl' ? 'Skan urodzenia' : (l === 'en' ? 'Birth scan' : 'Скан народження')}: ${b.scan_url}`);
@@ -16644,6 +16654,8 @@ ${_shareCtx.url}`;
         const L = state.lang === 'en' ? 'en' : (state.lang === 'pl' ? 'pl' : 'ua');
         const tr = (ua, en, pl) => L === 'en' ? en : (L === 'pl' ? pl : ua);
         const isStaff = state.auth?.user?.role === 'admin' || state.auth?.user?.role === 'moderator';
+        const cpDispName = [L !== 'ua' ? translitCyr(cp.name || '', L, 'name') : (cp.name || ''), L !== 'ua' ? translitCyr(cp.surname || '', L, 'surname') : (cp.surname || '')].filter(Boolean).join(' ');
+        const cpDispVillage = cp.village ? (L !== 'ua' ? translitCyr(cp.village, L, 'village') : cp.village) : '';
         const evTypes = [
           { id: 'birth', label: tr('Народження', 'Birth', 'Urodzenie') },
           { id: 'baptism', label: tr('Хрещення', 'Baptism', 'Chrzest') },
@@ -16661,7 +16673,7 @@ ${_shareCtx.url}`;
           <div class="bg-white rounded-2xl border border-borderwarm shadow-2xl w-full max-w-md max-h-[92vh] flex flex-col overflow-hidden">
             <div class="px-5 py-3.5 border-b border-borderwarm bg-parchment/60 flex items-center justify-between gap-2">
               <div>
-                <p class="text-[10px] font-bold uppercase tracking-wider text-burgundy">${esc((cp.name || '') + ' ' + (cp.surname || ''))} · #${esc(cp.id)}</p>
+                <p class="text-[10px] font-bold uppercase tracking-wider text-burgundy">${esc(cpDispName)} · #${esc(cp.id)}</p>
                 <h3 class="font-serif text-lg font-bold text-ink">${isStaff ? tr('Додати подію життя', 'Add life event', 'Dodaj wydarzenie życiowe') : tr('Запропонувати подію життя', 'Suggest life event', 'Zaproponuj wydarzenie życiowe')}</h3>
               </div>
               <button type="button" id="pev-close" class="w-8 h-8 rounded-lg border border-borderwarm bg-white text-muted hover:text-ink">&times;</button>
@@ -16679,7 +16691,7 @@ ${_shareCtx.url}`;
               </div>
               <label class="inline-flex items-center gap-2 cursor-pointer"><input id="pev-approx" type="checkbox" class="accent-burgundy"><span class="font-semibold text-muted">${tr('Орієнтовна дата (~)', 'Approximate date (~)', 'Przybliżona data (~)')}</span></label>
               <div class="grid grid-cols-3 gap-2">
-                <label class="block col-span-2"><span class="font-semibold text-muted">${tr('Місце / село', 'Place / village', 'Miejsce')}</span><input id="pev-place" type="text" placeholder="${esc(cp.village || tr("Кам'янка Волоська", 'Kamianka Voloska', 'Kamionka Wołoska'))}" class="mt-1 w-full rounded-xl border border-borderwarm px-3 py-2 text-sm focus:border-burgundy focus:outline-none"></label>
+                <label class="block col-span-2"><span class="font-semibold text-muted">${tr('Місце / село', 'Place / village', 'Miejsce')}</span><input id="pev-place" type="text" placeholder="${esc(cpDispVillage || tr("Кам'янка Волоська", 'Kamianka Voloska', 'Kamionka Wołoska'))}" class="mt-1 w-full rounded-xl border border-borderwarm px-3 py-2 text-sm focus:border-burgundy focus:outline-none"></label>
                 <label class="block"><span class="font-semibold text-muted">${tr('Буд. №', 'House #', 'Dom nr')}</span><input id="pev-house" type="text" class="mt-1 w-full rounded-xl border border-borderwarm px-2.5 py-2 text-sm focus:border-burgundy focus:outline-none"></label>
               </div>
               <label class="block"><span class="font-semibold text-muted">${tr('Опис / джерело', 'Description / source', 'Opis / źródło')}</span><textarea id="pev-desc" rows="2" placeholder="${tr('Напр.: сімейний архів, спогади або метрика', 'e.g. family archive, memories, or parish record', 'np. archiwum rodzinne, wspomnienia lub metryka')}" class="mt-1 w-full rounded-xl border border-borderwarm px-3 py-2 text-sm focus:border-burgundy focus:outline-none"></textarea></label>
@@ -16756,6 +16768,8 @@ ${_shareCtx.url}`;
           { id: 'death', label: tr('Смерть', 'Death', 'Zgon') },
           { id: 'grave', label: tr("Пам'ятник", 'Grave', 'Grób') }
         ];
+        const cpDispName = [L !== 'ua' ? translitCyr(cp.name || '', L, 'name') : (cp.name || ''), L !== 'ua' ? translitCyr(cp.surname || '', L, 'surname') : (cp.surname || '')].filter(Boolean).join(' ');
+        const trPickTxt = (s) => (L !== 'ua' && s) ? translitCyr(String(s), L) : String(s || '');
         const existingSrcSet = new Set((state.personData?.canonicalPerson?.sources || []).map(s => `${s.entry_type}:${s.entry_id}`));
         const initialQ = [cp.surname, cp.name].filter(Boolean).join(' ').trim();
         let activeType = 'birth';
@@ -16771,7 +16785,7 @@ ${_shareCtx.url}`;
           <div class="bg-white rounded-2xl border border-borderwarm shadow-2xl w-full max-w-xl max-h-[92vh] flex flex-col overflow-hidden">
             <div class="px-5 py-3.5 border-b border-borderwarm bg-parchment/60 flex items-center justify-between gap-2">
               <div>
-                <p class="text-[10px] font-bold uppercase tracking-wider text-burgundy">${esc((cp.name || '') + ' ' + (cp.surname || ''))} · #${esc(cp.id)}</p>
+                <p class="text-[10px] font-bold uppercase tracking-wider text-burgundy">${esc(cpDispName)} · #${esc(cp.id)}</p>
                 <h3 class="font-serif text-lg font-bold text-ink">${isStaff ? tr('Прив’язати архівний запис', 'Link archival record', 'Powiąż rekord archiwalny') : tr('Запропонувати прив’язку запису', 'Suggest record link', 'Zaproponuj powiązanie rekordu')}</h3>
               </div>
               <button type="button" id="psr-close" class="w-8 h-8 rounded-lg border border-borderwarm bg-white text-muted hover:text-ink">&times;</button>
@@ -16838,8 +16852,8 @@ ${_shareCtx.url}`;
             return;
           }
           bar?.classList.remove('hidden');
-          document.getElementById('psr-sel-title').textContent = `${selectedItem.title} (#${selectedItem.id})`;
-          document.getElementById('psr-sel-sub').textContent = selectedItem.subtitle || '';
+          document.getElementById('psr-sel-title').textContent = `${trPickTxt(selectedItem.title)} (#${selectedItem.id})`;
+          document.getElementById('psr-sel-sub').textContent = trPickTxt(selectedItem.subtitle || '');
           if (selectedItem.type === 'marriage') {
             roleBar?.classList.remove('hidden');
             // Автовизначення ролі за ім'ям/прізвищем або статтю
@@ -16890,13 +16904,13 @@ ${_shareCtx.url}`;
               return `
                 <button type="button" data-pick-idx="${idx}" ${alreadyHere ? 'disabled' : ''} class="psr-res-item w-full text-left px-3 py-2.5 rounded-xl border border-borderwarm transition-colors ${alreadyHere ? 'bg-sageLight/40 opacity-75 cursor-default' : 'bg-white hover:border-burgundy hover:bg-parchment/40'} ${isSel ? 'ring-2 ring-burgundy bg-burgundyLight/20' : ''}">
                   <div class="flex items-center justify-between gap-2">
-                    <span class="font-semibold text-sm text-ink truncate">${esc(it.title)}</span>
+                    <span class="font-semibold text-sm text-ink truncate">${esc(trPickTxt(it.title))}</span>
                     <span class="flex items-center gap-1.5 shrink-0">
                       ${alreadyHere ? `<span class="px-1.5 py-0.5 rounded bg-sageLight text-sage text-[10px] font-semibold">✓ ${tr('Вже прив’язано', 'Already linked', 'Już powiązano')}</span>` : (otherLinks.length ? `<span class="px-1.5 py-0.5 rounded bg-ochreLight text-ochre text-[10px] font-semibold">${tr('Особа', 'Person', 'Osoba')} #${esc(otherLinks[0].personId)}</span>` : '')}
                       <span class="text-[10.5px] font-mono text-muted">#${esc(it.id)}</span>
                     </span>
                   </div>
-                  <p class="text-[11.5px] text-muted mt-0.5 truncate">${esc(it.subtitle || '')}</p>
+                  <p class="text-[11.5px] text-muted mt-0.5 truncate">${esc(trPickTxt(it.subtitle || ''))}</p>
                 </button>
               `;
             }).join('');

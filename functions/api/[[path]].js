@@ -1048,6 +1048,7 @@ async function fetchChildrenForMarriage(db, m, limit = 18) {
   if (!m) return [];
   const fName = (m.groom_name || '').trim();
   const fSur = (m.groom_surname || '').trim();
+  const mName = (m.bride_name || '').trim();
   const mMaiden = (m.bride_surname || '').trim();
   if (!fName || !mMaiden) return [];
   const conds = ['father_name = ?', 'mother_maiden = ?'];
@@ -1057,9 +1058,16 @@ async function fetchChildrenForMarriage(db, m, limit = 18) {
     conds.push('year >= ? AND year <= ?');
     binds.push(Number(m.year) - 2, Number(m.year) + 38);
   }
-  const sql = `SELECT id, name, surname, birth_date, year, village, house, father_name, mother_name, mother_maiden, marriage_ids, death_ids FROM births WHERE ${conds.join(' AND ')} ORDER BY year ASC LIMIT ${limit}`;
+  const fetchLimit = Math.max(limit * 2, 36);
+  const sql = `SELECT id, name, surname, birth_date, year, village, house, father_name, mother_name, mother_maiden, marriage_ids, death_ids FROM births WHERE ${conds.join(' AND ')} ORDER BY year ASC LIMIT ${fetchLimit}`;
   const res = await db.prepare(sql).bind(...binds).all();
-  return res.results || [];
+  const rows = res.results || [];
+  // Перевіряємо також ім'я матері (через namesMatch для підтримки варіантів на кшталт Ганна/Анна),
+  // щоб не підмішувати дітей іншої жінки з тим самим дівочим прізвищем (напр. Пелагія Саламаха замість Марія Саламаха)
+  const filtered = mName
+    ? rows.filter(r => !r.mother_name || namesMatch(r.mother_name, mName))
+    : rows;
+  return filtered.slice(0, limit);
 }
 
 
