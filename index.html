@@ -2627,7 +2627,7 @@
               ${spDispId ? `<span class="text-[9.5px] font-mono font-semibold text-ochre">#${esc(spDispId)}</span>` : ''}
             </div>
             <p class="ft-name">${esc(sp.name || '—')} ${esc(sp.surname || '')}</p>
-            <p class="ft-meta">${esc([sp.birthDate || (sp.marriageYear ? 'шл. ' + sp.marriageYear : ''), sp.village ? ((state.lang && state.lang !== 'ua') ? translitCyr(sp.village, state.lang, 'village') : sp.village) : ''].filter(Boolean).join(' · '))}</p>
+            <p class="ft-meta">${esc([sp.birthDate || (sp.marriageYear ? (state.lang === 'pl' ? 'śl. ' : (state.lang === 'en' ? 'm. ' : 'шл. ')) + sp.marriageYear : ''), sp.village ? ((state.lang && state.lang !== 'ua') ? translitCyr(sp.village, state.lang, 'village') : sp.village) : ''].filter(Boolean).join(' · '))}</p>
             ${spNav
               ? `<div class="ft-actions justify-end"><button type="button" data-find-sur="${esc(sp.surname || '')}" data-find-name="${esc(sp.name || '')}" data-find-year="${esc(sp.year || (sp.marriageYear ? sp.marriageYear - 23 : (node.year || '')))}" class="ft-find-person-btn ft-btn ft-btn-icon" title="${esc(descSearchTitle)}"><i data-lucide="search" class="w-3 h-3"></i></button>${spMemId ? `<button type="button" class="ft-add-mem-btn ft-btn ft-btn-icon" data-mem-id="${esc(spMemId)}" data-mem-name="${esc((sp.name || '') + ' ' + (sp.surname || ''))}" data-mem-surname="${esc(sp.surname || '')}" data-mem-village="${esc(sp.village || '')}" title="${esc(descMemTitle)}"><i data-lucide="camera" class="w-3 h-3"></i></button>` : ''}<button type="button" class="ft-report-err-btn ft-btn ft-btn-icon" data-err-type="${spDispId ? 'person' : 'tree'}" data-err-id="${esc(spDispId || descDispId)}" data-err-label="${esc(`${spRoleTxt}: ${(sp.name || '')} ${(sp.surname || '')}`.trim())}" data-err-cat="Не той чоловік / дружина" title="${esc(tUi('Повідомити про помилку'))}"><i data-lucide="flag" class="w-3 h-3"></i></button></div>`
               : `<div class="ft-actions justify-between"><button type="button" data-find-sur="${esc(sp.surname || '')}" data-find-name="${esc(sp.name || '')}" data-find-year="${esc(node.year || '')}" class="ft-find-person-btn ft-btn ft-btn-find"><i data-lucide="search" class="w-3 h-3"></i>Знайти</button><button type="button" class="ft-report-err-btn ft-btn ft-btn-icon" data-err-type="tree" data-err-id="${esc(descDispId)}" data-err-label="${esc(`${spRoleTxt}: ${(sp.name || '')} ${(sp.surname || '')}`.trim())}" data-err-cat="Не той чоловік / дружина" title="${esc(tUi('Повідомити про помилку'))}"><i data-lucide="flag" class="w-3 h-3"></i></button></div>`}
@@ -2710,7 +2710,26 @@
           .replace(/^Дід \(по матері\):/i, 'Dziadek (ze str. matki):')
           .replace(/^Баба \(по матері\):/i, 'Babka (ze str. matki):')
           .replace(/^Прадід:/i, 'Pradziadek:')
-          .replace(/^Прабаба:/i, 'Prababka:');
+          .replace(/^Прабаба:/i, 'Prababka:')
+          .replace(/^Автоматично підтверджено: збіг (?:обох )?батьків та діда\/баби \(([^)]+)\) у метриці народження\./i, (_, nms) => `Potwierdzone automatycznie: zgodność rodziców oraz dziadków (${(typeof translitCyr === 'function' ? translitCyr(nms.replace(/\s+і\s+/g, ' i '), 'pl') : nms)}) w akcie urodzenia.`)
+          .replace(/^Автоматично підтверджено: шлюб(?: (\d+) р\.)?, збіг обох батьків і буд\. №([^.]+)\./i, (_, yr, hs) => `Potwierdzone automatycznie: ślub${yr ? ' ' + yr + ' r.' : ''}, zgodność obojga rodziców i dom nr ${hs}.`)
+          .replace(/^Автоматично підтверджено: шлюб (\d+) р\., збіг обох батьків і відсутність пар-тезок у базі \(±25 р\.\)\./i, 'Potwierdzone automatycznie: ślub $1 r., zgodność obojga rodziców i brak par imienników w bazie (±25 lat).')
+          .replace(/^Автоматично підтверджено: спільний буд\. №(\S+) та повний збіг обох батьків із підтвердженою дитиною цієї пари\./i, 'Potwierdzone automatycznie: wspólny dom nr $1 i pełna zgodność obojga rodziców z potwierdzonym dzieckiem tej pary.')
+          .replace(/^Автоматичне підтвердження заблоковано:\s*(.+)\./i, (_, reason) => {
+            let r = reason
+              .replace(/вік матері (\d+) р\./gi, 'wiek matki $1 l.')
+              .replace(/вік батька (\d+) р\./gi, 'wiek ojca $1 l.')
+              .replace(/мати померла \((\d+)\) до народження \((\d+)\)/gi, 'matka zmarła ($1) przed urodzeniem ($2)')
+              .replace(/батько помер \((\d+)\) до народження \((\d+)\)/gi, 'ojciec zmarł ($1) przed urodzeniem ($2)')
+              .replace(/розбіжність дідів \(([^)]+)\)/gi, (_, x) => `rozbieżność dziadków (${typeof translitCyr === 'function' ? translitCyr(x, 'pl') : x})`)
+              .replace(/розбіжність дівочого прізвища баби \(([^)]+)\)/gi, (_, x) => `rozbieżność panieńskiego nazwiska babki (${typeof translitCyr === 'function' ? translitCyr(x, 'pl') : x})`);
+            return `Automatyczne potwierdzenie zablokowane: ${r}.`;
+          })
+          .replace(/^Дитину підтягнуто алгоритмічно — варто перевірити запис\./i, 'Dziecko dopasowane algorytmicznie — warto sprawdzić wpis.')
+          .replace(/^У метриці не вказано дівоче прізвище матері — варто перевірити скан\./i, 'W metryce brak panieńskiego nazwiska matki — warto sprawdzić skan.')
+          .replace(/^У базі є можливі тезки або інший номер будинку — варто звірити запис\./i, 'W bazie są możliwi imiennicy lub inny numer domu — warto zweryfikować wpis.')
+          .replace(/^Окремого запису про шлюб і збігу дідів не знайдено — ймовірний автозбіг за іменами батьків\./i, 'Nie znaleziono osobnego aktu ślubu ani zgodności dziadków — prawdopodobne dopasowanie po imionach rodziców.')
+          .replace(/^Автозбіг за батьками у таблиці народжень — варто звірити номер будинку на скані\./i, 'Automatyczne dopasowanie po rodzicach w księdze urodzeń — warto sprawdzić numer domu na skanie.');
       } else if (lang === 'en') {
         s = s
           .replace(/^Батьківство підтверджено дослідником та схвалено модератором\./i, 'Parentage confirmed by a researcher and approved by a moderator.')
@@ -2742,7 +2761,26 @@
           .replace(/^Дід \(по матері\):/i, 'Maternal grandfather:')
           .replace(/^Баба \(по матері\):/i, 'Maternal grandmother:')
           .replace(/^Прадід:/i, 'Great-grandfather:')
-          .replace(/^Прабаба:/i, 'Great-grandmother:');
+          .replace(/^Прабаба:/i, 'Great-grandmother:')
+          .replace(/^Автоматично підтверджено: збіг (?:обох )?батьків та діда\/баби \(([^)]+)\) у метриці народження\./i, (_, nms) => `Auto-verified: parents and grandparents (${(typeof translitCyr === 'function' ? translitCyr(nms.replace(/\s+і\s+/g, ' and '), 'en') : nms)}) match the birth register.`)
+          .replace(/^Автоматично підтверджено: шлюб(?: (\d+) р\.)?, збіг обох батьків і буд\. №([^.]+)\./i, (_, yr, hs) => `Auto-verified: marriage${yr ? ' (' + yr + ')' : ''}, both parents and house #${hs} match.`)
+          .replace(/^Автоматично підтверджено: шлюб (\d+) р\., збіг обох батьків і відсутність пар-тезок у базі \(±25 р\.\)\./i, 'Auto-verified: $1 marriage, both parents match, and no homonym couples in the database (±25 yrs).')
+          .replace(/^Автоматично підтверджено: спільний буд\. №(\S+) та повний збіг обох батьків із підтвердженою дитиною цієї пари\./i, 'Auto-verified: shared house #$1 and full match of both parents with a verified child of this couple.')
+          .replace(/^Автоматичне підтвердження заблоковано:\s*(.+)\./i, (_, reason) => {
+            let r = reason
+              .replace(/вік матері (\d+) р\./gi, "mother's age $1 yrs")
+              .replace(/вік батька (\d+) р\./gi, "father's age $1 yrs")
+              .replace(/мати померла \((\d+)\) до народження \((\d+)\)/gi, 'mother died ($1) before birth ($2)')
+              .replace(/батько помер \((\d+)\) до народження \((\d+)\)/gi, 'father died ($1) before birth ($2)')
+              .replace(/розбіжність дідів \(([^)]+)\)/gi, (_, x) => `grandparent mismatch (${typeof translitCyr === 'function' ? translitCyr(x, 'en') : x})`)
+              .replace(/розбіжність дівочого прізвища баби \(([^)]+)\)/gi, (_, x) => `grandmother maiden surname mismatch (${typeof translitCyr === 'function' ? translitCyr(x, 'en') : x})`);
+            return `Auto-verification blocked: ${r}.`;
+          })
+          .replace(/^Дитину підтягнуто алгоритмічно — варто перевірити запис\./i, 'Child matched algorithmically — please verify the record.')
+          .replace(/^У метриці не вказано дівоче прізвище матері — варто перевірити скан\./i, "Mother's maiden surname is missing in the birth record — please check the scan.")
+          .replace(/^У базі є можливі тезки або інший номер будинку — варто звірити запис\./i, 'Possible homonym couples or different house number in the database — please verify the record.')
+          .replace(/^Окремого запису про шлюб і збігу дідів не знайдено — ймовірний автозбіг за іменами батьків\./i, 'No separate marriage record or grandparent match found — probable match by parent names.')
+          .replace(/^Автозбіг за батьками у таблиці народжень — варто звірити номер будинку на скані\./i, 'Algorithmic match by parents in the birth register — please verify the house number on the scan.');
       }
       return s;
     }
@@ -5080,7 +5118,7 @@
 
 function renderPersonEventsAndSourcesBlock() {
         const L = state.lang === 'en' ? 'en' : (state.lang === 'pl' ? 'pl' : 'ua');
-        const tr = (ua, en, pl) => L === 'en' ? en : (L === 'pl' ? pl : ua);
+        const tr = (ua, en, pl) => L === 'en' ? (en ?? ua) : (L === 'pl' ? (pl ?? en ?? ua) : ua);
         const cp = state.personData?.canonicalPerson;
         const events = cp?.events || [];
         const sources = cp?.sources || [];
@@ -16244,7 +16282,7 @@ ${_shareCtx.url}`;
 
       function openCreatePersonModal(prefill = {}) {
         const L = state.lang === 'en' ? 'en' : (state.lang === 'pl' ? 'pl' : 'ua');
-        const tr = (ua, en, pl) => L === 'en' ? en : (L === 'pl' ? pl : ua);
+        const tr = (ua, en, pl) => L === 'en' ? (en ?? ua) : (L === 'pl' ? (pl ?? en ?? ua) : ua);
         if (!state.auth?.user) {
           showToast(tr('Увійдіть через Google, щоб додати особу.', 'Sign in with Google to add a person.', 'Zaloguj się przez Google, aby dodać osobę.'), true);
           return;
@@ -16776,7 +16814,7 @@ ${_shareCtx.url}`;
       }
       document.getElementById('open-edit-person-btn')?.addEventListener('click', async () => {
         const L = state.lang === 'en' ? 'en' : (state.lang === 'pl' ? 'pl' : 'ua');
-        const tr = (ua, en, pl) => L === 'en' ? en : (L === 'pl' ? pl : ua);
+        const tr = (ua, en, pl) => L === 'en' ? (en ?? ua) : (L === 'pl' ? (pl ?? en ?? ua) : ua);
         if (!state.auth?.user) {
           showToast(tr('Увійдіть через Google, щоб створювати або редагувати картки осіб.', 'Sign in with Google to create or edit person cards.', 'Zaloguj się przez Google, aby tworzyć lub edytować karty osób.'), true);
           return;
@@ -16813,7 +16851,7 @@ ${_shareCtx.url}`;
 
       async function ensureCanonicalPersonForUi() {
         const L = state.lang === 'en' ? 'en' : (state.lang === 'pl' ? 'pl' : 'ua');
-        const tr = (ua, en, pl) => L === 'en' ? en : (L === 'pl' ? pl : ua);
+        const tr = (ua, en, pl) => L === 'en' ? (en ?? ua) : (L === 'pl' ? (pl ?? en ?? ua) : ua);
         if (!state.auth?.user) {
           showToast(tr('Увійдіть через Google, щоб редагувати особу.', 'Sign in with Google to edit this person.', 'Zaloguj się przez Google, aby edytować tę osobę.'), true);
           return null;
@@ -16872,11 +16910,34 @@ ${_shareCtx.url}`;
         const old = document.getElementById('person-event-modal');
         if (old) old.remove();
         const L = state.lang === 'en' ? 'en' : (state.lang === 'pl' ? 'pl' : 'ua');
-        const tr = (ua, en, pl) => L === 'en' ? en : (L === 'pl' ? pl : ua);
+        const tr = (ua, en, pl) => L === 'en' ? (en ?? ua) : (L === 'pl' ? (pl ?? en ?? ua) : ua);
         const isStaff = state.auth?.user?.role === 'admin' || state.auth?.user?.role === 'moderator';
         const cpDispName = [L !== 'ua' ? translitCyr(cp.name || '', L, 'name') : (cp.name || ''), L !== 'ua' ? translitCyr(cp.surname || '', L, 'surname') : (cp.surname || '')].filter(Boolean).join(' ');
         const cpDispVillage = cp.village ? (L !== 'ua' ? translitCyr(cp.village, L, 'village') : cp.village) : '';
-        const trPickTxt = (s) => (L !== 'ua' && s) ? translitCyr(String(s), L) : String(s || '');
+        const trPickTxt = (s) => {
+          let txt = String(s || '');
+          if (L === 'ua' || !txt) return txt;
+          if (L === 'pl') {
+            txt = txt
+              .replace(/(^|[\s·,(])батьки:/gi, '$1rodzice:')
+              .replace(/(^|[\s·,(])буд\.\s*№\s*/gi, '$1dom nr ')
+              .replace(/(^|[\s·,(])вік:/gi, '$1wiek:')
+              .replace(/(^|[\s·,(])причина:/gi, '$1przyczyna:')
+              .replace(/(^|[\s·,(])шлюб:/gi, '$1ślub:')
+              .replace(/(^|[\s·,(])смерть:/gi, '$1zgon:')
+              .replace(/(\s)і(\s)/g, '$1i$2');
+          } else if (L === 'en') {
+            txt = txt
+              .replace(/(^|[\s·,(])батьки:/gi, '$1parents:')
+              .replace(/(^|[\s·,(])буд\.\s*№\s*/gi, '$1house #')
+              .replace(/(^|[\s·,(])вік:/gi, '$1age:')
+              .replace(/(^|[\s·,(])причина:/gi, '$1cause:')
+              .replace(/(^|[\s·,(])шлюб:/gi, '$1marriage:')
+              .replace(/(^|[\s·,(])смерть:/gi, '$1death:')
+              .replace(/(\s)і(\s)/g, '$1and$2');
+          }
+          return translitCyr(txt, L);
+        };
         const existingSrcSet = new Set((state.personData?.canonicalPerson?.sources || []).map(s => `${s.entry_type}:${s.entry_id}`));
         const existingChildBirthIds = new Set([
           ...(state.personData?.children || []).map(ch => String(ch.id || '')),
@@ -17209,7 +17270,7 @@ ${_shareCtx.url}`;
                       ${alreadyHere
                         ? `<span class="px-1.5 py-0.5 rounded bg-sageLight text-sage text-[10px] font-semibold">✓ ${tr('Вже прив’язано', 'Linked', 'Powiązano')}</span>`
                         : (otherLinks.length
-                          ? `<span class="px-1.5 py-0.5 rounded bg-ochreLight text-ochre text-[10px] font-semibold">${activeCfg.id === 'child_birth' ? tr('Особа', 'Person', 'Osoba') : tr('Об’єднає з', 'Merges')} #${esc(otherLinks[0].personId)}</span>`
+                          ? `<span class="px-1.5 py-0.5 rounded bg-ochreLight text-ochre text-[10px] font-semibold">${activeCfg.id === 'child_birth' ? tr('Особа', 'Person', 'Osoba') : tr('Об’єднає з', 'Merges with', 'Połączy z')} #${esc(otherLinks[0].personId)}</span>`
                           : '')}
                       <span class="text-[10.5px] font-mono text-muted">#${esc(it.id)}</span>
                     </span>
@@ -17442,7 +17503,7 @@ ${_shareCtx.url}`;
         const existing = document.getElementById('person-edit-modal');
         if (existing) existing.remove();
         const L = state.lang === 'en' ? 'en' : (state.lang === 'pl' ? 'pl' : 'ua');
-        const tr = (ua, en, pl) => L === 'en' ? en : (L === 'pl' ? pl : ua);
+        const tr = (ua, en, pl) => L === 'en' ? (en ?? ua) : (L === 'pl' ? (pl ?? en ?? ua) : ua);
         const isStaff = state.auth?.user?.role === 'admin' || state.auth?.user?.role === 'moderator';
 
         const modal = document.createElement('div');
