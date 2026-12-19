@@ -13440,11 +13440,18 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       const ph = variants.map(() => '?').join(',');
 
       await ensureFbTopicsTable(db);
+      // SQLite LOWER() is ASCII-only; include exact, Title-Case, and lowercase forms for Cyrillic matching
+      const vForms = [...new Set(variants.flatMap(v => {
+        const s = String(v || '').trim();
+        if (!s) return [];
+        return [s, s.charAt(0).toUpperCase() + s.slice(1).toLowerCase(), s.toLowerCase()];
+      }))];
+      const vPh = vForms.map(() => '?').join(',');
       const [bRes, mRes, dRes, gRes, fbRes] = await Promise.all([
-        db.prepare(`SELECT id, name, surname, birth_date, year, village, house, father_name, mother_name, mother_maiden FROM births WHERE LOWER(surname) IN (${ph})`).bind(...variants.map(v => v.toLowerCase())).all(),
-        db.prepare(`SELECT id, marriage_date, year, groom_name, groom_surname, groom_village, bride_name, bride_surname, bride_village FROM marriages WHERE LOWER(groom_surname) IN (${ph}) OR LOWER(bride_surname) IN (${ph})`).bind(...variants.map(v => v.toLowerCase()), ...variants.map(v => v.toLowerCase())).all(),
-        db.prepare(`SELECT COUNT(*) AS cnt, MIN(year) AS min_y, MAX(year) AS max_y FROM deaths WHERE LOWER(surname) IN (${ph})`).bind(...variants.map(v => v.toLowerCase())).first(),
-        db.prepare(`SELECT COUNT(*) AS cnt FROM graves WHERE LOWER(surname) IN (${ph})`).bind(...variants.map(v => v.toLowerCase())).first(),
+        db.prepare(`SELECT id, name, surname, birth_date, year, village, house, father_name, mother_name, mother_maiden FROM births WHERE surname IN (${vPh})`).bind(...vForms).all(),
+        db.prepare(`SELECT id, marriage_date, year, groom_name, groom_surname, groom_village, bride_name, bride_surname, bride_village FROM marriages WHERE groom_surname IN (${vPh}) OR bride_surname IN (${vPh})`).bind(...vForms, ...vForms).all(),
+        db.prepare(`SELECT COUNT(*) AS cnt, MIN(year) AS min_y, MAX(year) AS max_y FROM deaths WHERE surname IN (${vPh})`).bind(...vForms).first(),
+        db.prepare(`SELECT COUNT(*) AS cnt FROM graves WHERE surname IN (${vPh})`).bind(...vForms).first(),
         db.prepare(`SELECT id, title, description, url, surnames, village, created_at FROM fb_topics ORDER BY id DESC LIMIT 120`).all()
       ]);
 
