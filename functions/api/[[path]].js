@@ -7288,7 +7288,11 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       const rawQ = String(url.searchParams.get('q') || '').trim().slice(0, 120);
       const yearNum = parseInt(String(url.searchParams.get('year') || ''), 10);
       const hasYear = Number.isFinite(yearNum) && yearNum >= 1650 && yearNum <= 2030;
-      const limit = Math.min(40, Math.max(5, parseInt(String(url.searchParams.get('limit') || '25'), 10) || 25));
+      const yMinNum = parseInt(String(url.searchParams.get('year_min') || ''), 10);
+      const yMaxNum = parseInt(String(url.searchParams.get('year_max') || ''), 10);
+      const hasYearRange = !hasYear && Number.isFinite(yMinNum) && Number.isFinite(yMaxNum) && yMinNum >= 1600 && yMaxNum <= 2050 && yMinNum <= yMaxNum;
+      const villageFilter = String(url.searchParams.get('village') || '').trim().slice(0, 60);
+      const limit = Math.min(50, Math.max(5, parseInt(String(url.searchParams.get('limit') || '35'), 10) || 35));
 
       const cleanId = rawQ.replace(/^#/, '').trim();
       const isDirectId = /^\d{1,10}$/.test(cleanId);
@@ -7419,10 +7423,17 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         if (hasYear) {
           conds.push('year BETWEEN ? AND ?');
           binds.push(yearNum - 5, yearNum + 5);
+        } else if (hasYearRange && !isDirectId) {
+          conds.push('(year IS NULL OR (year >= ? AND year <= ?))');
+          binds.push(yMinNum, yMaxNum);
+        }
+        if (villageFilter && !isDirectId) {
+          conds.push('village LIKE ?');
+          binds.push(`%${villageFilter}%`);
         }
         const where = conds.length ? `WHERE ${conds.join(' AND ')}` : '';
         const res = await db.prepare(
-          `SELECT id, name, surname, birth_date, year, village, house, father_name, mother_name, mother_maiden
+          `SELECT id, name, surname, birth_date, year, village, house, father_name, mother_name, mother_maiden, scan_url
            FROM births ${where} ORDER BY year ASC, id ASC LIMIT ?`
         ).bind(...binds, limit).all();
         rows = (res.results || []).map(r => {
@@ -7440,6 +7451,8 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
             date: r.birth_date || (r.year ? String(r.year) : ''),
             year: r.year || null,
             village: r.village || '',
+            house: r.house || '',
+            scanUrl: r.scan_url || '',
             subtitle: [r.birth_date || r.year || '?', loc, parents ? `батьки: ${parents}` : ''].filter(Boolean).join(' · ')
           };
         });
@@ -7488,10 +7501,20 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         if (hasYear) {
           conds.push('year BETWEEN ? AND ?');
           binds.push(yearNum - 5, yearNum + 5);
+        } else if (hasYearRange && !isDirectId) {
+          conds.push('(year IS NULL OR (year >= ? AND year <= ?))');
+          binds.push(yMinNum, yMaxNum);
+        }
+        if (villageFilter && !isDirectId) {
+          conds.push('(groom_village LIKE ? OR bride_village LIKE ?)');
+          binds.push(`%${villageFilter}%`, `%${villageFilter}%`);
         }
         const where = conds.length ? `WHERE ${conds.join(' AND ')}` : '';
         const res = await db.prepare(
-          `SELECT id, marriage_date, year, groom_name, groom_surname, groom_age, groom_village, bride_name, bride_surname, bride_age, bride_village
+          `SELECT id, marriage_date, year, groom_name, groom_surname, groom_age, groom_village, groom_house,
+                  groom_father_name, groom_mother_name, groom_mother_maiden,
+                  bride_name, bride_surname, bride_age, bride_village, bride_house,
+                  bride_father_name, bride_mother_name, bride_mother_maiden, scan_url
            FROM marriages ${where} ORDER BY year ASC, id ASC LIMIT ?`
         ).bind(...binds, limit).all();
         rows = (res.results || []).map(r => {
@@ -7504,9 +7527,21 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
             title: `${gFull} × ${bFull}`,
             groomName: gFull,
             brideName: bFull,
+            groomAge: r.groom_age || '',
+            brideAge: r.bride_age || '',
+            groomVillage: r.groom_village || '',
+            brideVillage: r.bride_village || '',
+            groomHouse: r.groom_house || '',
+            brideHouse: r.bride_house || '',
+            groomFather: r.groom_father_name || '',
+            groomMother: [r.groom_mother_name, r.groom_mother_maiden ? `(${r.groom_mother_maiden})` : ''].filter(Boolean).join(' '),
+            brideFather: r.bride_father_name || '',
+            brideMother: [r.bride_mother_name, r.bride_mother_maiden ? `(${r.bride_mother_maiden})` : ''].filter(Boolean).join(' '),
             date: r.marriage_date || (r.year ? String(r.year) : ''),
             year: r.year || null,
             village: loc,
+            house: r.groom_house || r.bride_house || '',
+            scanUrl: r.scan_url || '',
             subtitle: [r.marriage_date || r.year || '?', loc].filter(Boolean).join(' · ')
           };
         });
@@ -7533,10 +7568,17 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         if (hasYear) {
           conds.push('year BETWEEN ? AND ?');
           binds.push(yearNum - 5, yearNum + 5);
+        } else if (hasYearRange && !isDirectId) {
+          conds.push('(year IS NULL OR (year >= ? AND year <= ?))');
+          binds.push(yMinNum, yMaxNum);
+        }
+        if (villageFilter && !isDirectId) {
+          conds.push('village LIKE ?');
+          binds.push(`%${villageFilter}%`);
         }
         const where = conds.length ? `WHERE ${conds.join(' AND ')}` : '';
         const res = await db.prepare(
-          `SELECT id, name, surname, death_date, year, age, village, house
+          `SELECT id, name, surname, death_date, year, age, village, house, scan_url, note
            FROM deaths ${where} ORDER BY year ASC, id ASC LIMIT ?`
         ).bind(...binds, limit).all();
         rows = (res.results || []).map(r => {
@@ -7547,7 +7589,11 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
             title: `${r.name || '—'} ${r.surname || ''}`.trim(),
             date: r.death_date || (r.year ? String(r.year) : ''),
             year: r.year || null,
+            age: r.age || '',
             village: r.village || '',
+            house: r.house || '',
+            note: r.note || '',
+            scanUrl: r.scan_url || '',
             subtitle: [r.death_date || r.year || '?', r.age ? `вік: ${r.age}` : '', loc].filter(Boolean).join(' · ')
           };
         });
@@ -7580,9 +7626,13 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
           }
           conds.push(`(${yParts.join(' OR ')})`);
         }
+        if (villageFilter && !isDirectId) {
+          conds.push('cemetery LIKE ?');
+          binds.push(`%${villageFilter}%`);
+        }
         const where = conds.length ? `WHERE ${conds.join(' AND ')}` : '';
         const res = await db.prepare(
-          `SELECT row_id, id, name, surname, patronymic, birth_date, death_date, cemetery
+          `SELECT row_id, id, name, surname, patronymic, birth_date, death_date, cemetery, photo_url
            FROM graves ${where} ORDER BY surname COLLATE NOCASE ASC, name COLLATE NOCASE ASC LIMIT ?`
         ).bind(...binds, limit).all();
         rows = (res.results || []).map(r => {
@@ -7593,8 +7643,11 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
             type: 'grave',
             title: [r.name, r.patronymic, r.surname].filter(Boolean).join(' ') || '—',
             date: span,
+            birthDate: r.birth_date || '',
+            deathDate: r.death_date || '',
             year: null,
             village: r.cemetery || '',
+            scanUrl: r.photo_url || '',
             subtitle: [span || '?', r.cemetery].filter(Boolean).join(' · ')
           };
         });
