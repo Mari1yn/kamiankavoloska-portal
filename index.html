@@ -678,6 +678,9 @@
       treeFullscreen: false,
       treeSpouseIdx: 0,
       treePartnerOtherIdx: -1,
+      treeExcludedOpen: false,
+      treeExcludedOwner: 'all',
+      treeExcludedReason: 'all',
       treeAnimDir: '',
       treeDepthUp: (() => { try { const v = parseInt(localStorage.getItem('kv_tree_depth_up'), 10); return (v >= 1 && v <= 3) ? v : 2; } catch (_) { return 2; } })(),
       treeDepthDown: (() => { try { const v = parseInt(localStorage.getItem('kv_tree_depth_down'), 10); return (v >= 1 && v <= 3) ? v : 2; } catch (_) { return 2; } })(),
@@ -3722,6 +3725,169 @@
             </div>
             <button type="button" id="ft-ei-report-btn" class="hidden px-2.5 py-1 rounded-lg bg-burgundy text-white text-[11.5px] font-semibold hover:opacity-90 shrink-0">Повідомити про помилку</button>
           </div>
+          ${(() => {
+            const allEx = Array.isArray(tree.excludedCandidates) ? tree.excludedCandidates : [];
+            const activeSpKey = `spouse:${activeIdx}`;
+            const scopedEx = allEx.filter(c => c.ownerKey === 'root' || c.ownerKey === activeSpKey);
+            if (!scopedEx.length) return '';
+            const ownerF = state.treeExcludedOwner || 'all';
+            const reasonF = state.treeExcludedReason || 'all';
+            const visEx = scopedEx.filter(c => {
+              if (ownerF !== 'all' && c.ownerKey !== ownerF) return false;
+              if (reasonF !== 'all' && c.reasonCode !== reasonF) return false;
+              return true;
+            });
+            const rootCnt = scopedEx.filter(c => c.ownerKey === 'root').length;
+            const spCnt = scopedEx.filter(c => c.ownerKey === activeSpKey).length;
+            const rootNm = `${r.name || ''} ${r.surname || ''}`.trim();
+            const spNm = activeSpouse ? `${activeSpouse.name || ''} ${activeSpouse.surname || ''}`.trim() : '';
+            const roleStyle = (rk) => rk === 'child'
+              ? 'bg-sageLight text-sage border-sage/25'
+              : (rk === 'spouse' ? 'bg-ochreLight text-ochre border-ochre/25' : 'bg-burgundyLight text-burgundy border-burgundy/25');
+            const reasonStyle = (rc) => rc === 'death_conflict'
+              ? 'bg-red-50 text-red-700 border-red-200'
+              : (rc === 'marriage_conflict' ? 'bg-amber-50 text-amber-800 border-amber-200' : (rc === 'ambiguous_namesake' ? 'bg-ochreLight text-ochre border-ochre/30' : 'bg-slate-100 text-slate-700 border-slate-200'));
+            const reasonCounts = {};
+            for (const c of scopedEx) reasonCounts[c.reasonCode] = (reasonCounts[c.reasonCode] || 0) + 1;
+            const reasonLabels = { death_conflict: 'Конфлікт смерті', marriage_conflict: 'Шлюб', ambiguous_namesake: 'Тезки', gp_mismatch: 'Дід/баба', age_conflict: 'Вік' };
+            const presentReasons = Object.keys(reasonLabels).filter(k => reasonCounts[k]);
+            const isOpen = !!state.treeExcludedOpen;
+            const mkConfirmAttrs = (c) => {
+              const isCh = c.role === 'child';
+              const childId = isCh ? (c.id || '') : (c.ownerBirthId || rootBid || rootId || '');
+              const currentId = isCh ? (c.ownerBirthId || rootBid || rootId || '') : (c.id || '');
+              const qStr = `${c.surname || ''} ${c.name || ''}`.trim();
+              return `data-ex-rel-type="${esc(c.relType || 'father_of')}" data-ex-child-id="${esc(childId)}" data-ex-current-id="${esc(currentId)}" data-ex-label="${esc(`${c.name || ''} ${c.surname || ''}`.trim())}" data-ex-role="${esc(c.roleLabel || '')}" data-ex-query="${esc(qStr)}" data-ex-reason="${esc(c.reasonDetail || '')}" data-ex-reason-badge="${esc(c.reasonBadge || '')}"`;
+            };
+            const mkOpenAttrs = (c) => {
+              if (c.entryType === 'search') {
+                return `data-find-sur="${esc(c.surname || '')}" data-find-name="${esc(c.name || '')}" data-find-year="${esc(c.year || '')}"`;
+              }
+              if (c.personId) return `data-ex-open-type="person" data-ex-open-id="${esc(c.personId)}"`;
+              if (c.id) return `data-ex-open-type="${esc(c.entryType || 'birth')}" data-ex-open-id="${esc(c.id)}"`;
+              return `data-find-sur="${esc(c.surname || '')}" data-find-name="${esc(c.name || '')}" data-find-year="${esc(c.year || '')}"`;
+            };
+            return `
+            <div id="ft-excluded-block" class="rounded-2xl border border-borderwarm bg-parchment/80 overflow-hidden">
+              <button type="button" id="ft-excluded-toggle" aria-expanded="${isOpen ? 'true' : 'false'}" class="w-full px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-ivory/80 transition-colors">
+                <div class="flex items-center gap-2.5 min-w-0">
+                  <span class="w-7 h-7 rounded-lg bg-ochreLight border border-ochre/25 text-ochre flex items-center justify-center shrink-0">
+                    <i data-lucide="filter-x" class="w-3.5 h-3.5"></i>
+                  </span>
+                  <div class="min-w-0">
+                    <div class="flex flex-wrap items-center gap-2">
+                      <span class="text-sm font-semibold text-ink">Не потрапили в дерево</span>
+                      <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-ochreLight text-ochre border border-ochre/25">${scopedEx.length}</span>
+                    </div>
+                    <p class="text-xs text-muted truncate">Потенційні родичі для <span class="font-medium text-ink">${esc(rootNm)}</span>${spNm && spCnt ? ` та <span class="font-medium text-ink">${esc(spNm)}</span>` : ''}, відсіяні автоматичними перевірками</p>
+                  </div>
+                </div>
+                <span class="inline-flex items-center gap-1.5 text-xs font-semibold text-burgundy shrink-0">
+                  <span class="hidden sm:inline">${isOpen ? 'Згорнути' : 'Розгорнути'}</span>
+                  <i data-lucide="chevron-down" class="w-4 h-4 transition-transform ${isOpen ? 'rotate-180' : ''}"></i>
+                </span>
+              </button>
+              ${isOpen ? `
+              <div class="border-t border-borderwarm bg-white">
+                <div class="px-4 py-2.5 bg-parchment/60 border-b border-borderwarm flex flex-wrap items-center justify-between gap-2">
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <button type="button" data-ex-owner="all" class="ft-ex-owner-btn px-2.5 py-1 rounded-lg text-xs font-semibold border ${ownerF === 'all' ? 'bg-burgundy text-white border-burgundy' : 'bg-white text-muted border-borderwarm hover:text-ink'}">Усі (${scopedEx.length})</button>
+                    ${rootCnt ? `<button type="button" data-ex-owner="root" class="ft-ex-owner-btn px-2.5 py-1 rounded-lg text-xs font-semibold border ${ownerF === 'root' ? 'bg-burgundy text-white border-burgundy' : 'bg-white text-muted border-borderwarm hover:text-ink'}">${esc(rootNm)} (${rootCnt})</button>` : ''}
+                    ${spCnt && spNm ? `<button type="button" data-ex-owner="${esc(activeSpKey)}" class="ft-ex-owner-btn px-2.5 py-1 rounded-lg text-xs font-semibold border ${ownerF === activeSpKey ? 'bg-burgundy text-white border-burgundy' : 'bg-white text-muted border-borderwarm hover:text-ink'}">${esc(spNm)} (${spCnt})</button>` : ''}
+                  </div>
+                  ${presentReasons.length > 1 ? `
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <button type="button" data-ex-reason="all" class="ft-ex-reason-btn px-2 py-1 rounded-lg text-[11px] font-medium border ${reasonF === 'all' ? 'bg-ink text-white border-ink' : 'bg-white text-muted border-borderwarm hover:text-ink'}">Усі причини</button>
+                    ${presentReasons.map(rk => `<button type="button" data-ex-reason="${rk}" class="ft-ex-reason-btn px-2 py-1 rounded-lg text-[11px] font-medium border ${reasonF === rk ? 'bg-ink text-white border-ink' : 'bg-white text-muted border-borderwarm hover:text-ink'}">${esc(reasonLabels[rk])}</button>`).join('')}
+                  </div>` : ''}
+                </div>
+                ${visEx.length ? `
+                <div class="hidden md:block overflow-x-auto">
+                  <table class="w-full text-left border-collapse">
+                    <thead>
+                      <tr class="border-b border-borderwarm bg-ivory/40 text-[11px] uppercase tracking-wider text-muted font-semibold">
+                        <th class="py-2.5 px-4 w-24">Роль</th>
+                        <th class="py-2.5 px-3 w-40">Стосується</th>
+                        <th class="py-2.5 px-3 w-52">Особа</th>
+                        <th class="py-2.5 px-3">Чому не в дереві</th>
+                        <th class="py-2.5 px-4 text-right w-44">Дії</th>
+                      </tr>
+                    </thead>
+                    <tbody class="divide-y divide-borderwarm/70 text-sm">
+                      ${visEx.map(c => {
+                        const dispId = c.personId ? `#${c.personId}` : (c.id ? `#${c.id}` : (c.candidatesCount ? `${c.candidatesCount} зап.` : ''));
+                        const isSearch = c.entryType === 'search';
+                        return `
+                        <tr class="hover:bg-parchment/60 transition-colors">
+                          <td class="py-3 px-4 align-top"><span class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold border ${roleStyle(c.role)}">${esc(c.roleLabel || '')}</span></td>
+                          <td class="py-3 px-3 align-top">
+                            <div class="text-xs font-semibold text-ink">${esc(c.ownerName || '')}</div>
+                            ${c.ownerPersonId ? `<div class="text-[11px] font-mono text-muted">#${esc(c.ownerPersonId)}</div>` : ''}
+                          </td>
+                          <td class="py-3 px-3 align-top">
+                            <div class="flex items-center gap-1.5 flex-wrap">
+                              <span class="font-semibold text-ink">${esc(c.name || '')} ${esc(c.surname || '')}</span>
+                              ${dispId ? `<span class="text-[11px] font-mono text-muted">${esc(dispId)}</span>` : ''}
+                            </div>
+                            <div class="text-xs text-muted mt-0.5">${esc(c.birthDate || '?')}${c.village ? ` · ${esc(c.village)}` : ''}</div>
+                          </td>
+                          <td class="py-3 px-3 align-top">
+                            <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10.5px] font-semibold border ${reasonStyle(c.reasonCode)} mb-1">${esc(c.reasonBadge || '')}</span>
+                            <p class="text-xs text-muted leading-snug">${esc(c.reasonDetail || '')}</p>
+                          </td>
+                          <td class="py-3 px-4 align-top text-right">
+                            <div class="inline-flex items-center justify-end gap-1.5">
+                              <button type="button" class="${isSearch ? 'ft-find-person-btn' : 'ft-ex-open-btn'} px-2.5 py-1.5 rounded-lg border border-borderwarm bg-white text-xs font-semibold text-ink hover:border-burgundy hover:text-burgundy inline-flex items-center gap-1" ${mkOpenAttrs(c)}>
+                                <i data-lucide="${isSearch ? 'search' : 'external-link'}" class="w-3 h-3"></i>
+                                ${isSearch ? 'Знайти' : 'Відкрити'}
+                              </button>
+                              <button type="button" class="ft-ex-confirm-btn px-2.5 py-1.5 rounded-lg bg-sage text-white text-xs font-semibold hover:opacity-95 inline-flex items-center gap-1" ${mkConfirmAttrs(c)}>
+                                <i data-lucide="user-check" class="w-3 h-3"></i>
+                                Це родич
+                              </button>
+                            </div>
+                          </td>
+                        </tr>`;
+                      }).join('')}
+                    </tbody>
+                  </table>
+                </div>
+                <div class="md:hidden divide-y divide-borderwarm/70">
+                  ${visEx.map(c => {
+                    const dispId = c.personId ? `#${c.personId}` : (c.id ? `#${c.id}` : (c.candidatesCount ? `${c.candidatesCount} зап.` : ''));
+                    const isSearch = c.entryType === 'search';
+                    return `
+                    <div class="p-3.5 space-y-2">
+                      <div class="flex items-start justify-between gap-2">
+                        <div>
+                          <div class="flex flex-wrap items-center gap-1.5">
+                            <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10.5px] font-semibold border ${roleStyle(c.role)}">${esc(c.roleLabel || '')}</span>
+                            <span class="text-[11px] text-muted">для <strong class="text-ink">${esc(c.ownerName || '')}</strong></span>
+                          </div>
+                          <p class="font-semibold text-sm text-ink mt-1">${esc(c.name || '')} ${esc(c.surname || '')} ${dispId ? `<span class="text-xs font-mono font-normal text-muted">${esc(dispId)}</span>` : ''}</p>
+                          <p class="text-xs text-muted">${esc(c.birthDate || '?')}${c.village ? ` · ${esc(c.village)}` : ''}</p>
+                        </div>
+                        <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold border shrink-0 ${reasonStyle(c.reasonCode)}">${esc(c.reasonBadge || '')}</span>
+                      </div>
+                      <p class="text-xs text-muted leading-snug">${esc(c.reasonDetail || '')}</p>
+                      <div class="flex items-center gap-2 pt-1">
+                        <button type="button" class="${isSearch ? 'ft-find-person-btn' : 'ft-ex-open-btn'} flex-1 py-1.5 rounded-lg border border-borderwarm bg-white text-xs font-semibold text-ink hover:border-burgundy inline-flex items-center justify-center gap-1" ${mkOpenAttrs(c)}>
+                          <i data-lucide="${isSearch ? 'search' : 'external-link'}" class="w-3 h-3"></i> ${isSearch ? 'Знайти' : 'Відкрити'}
+                        </button>
+                        <button type="button" class="ft-ex-confirm-btn flex-1 py-1.5 rounded-lg bg-sage text-white text-xs font-semibold inline-flex items-center justify-center gap-1" ${mkConfirmAttrs(c)}>
+                          <i data-lucide="user-check" class="w-3 h-3"></i> Це родич
+                        </button>
+                      </div>
+                    </div>`;
+                  }).join('')}
+                </div>` : `<div class="p-5 text-center text-xs text-muted">За вибраним фільтром кандидатів немає.</div>`}
+                <div class="px-4 py-2.5 bg-parchment/60 border-t border-borderwarm text-[11px] text-muted flex items-center gap-1.5">
+                  <i data-lucide="info" class="w-3.5 h-3.5 text-ochre shrink-0"></i>
+                  <span>Якщо в метриці була описка, натисніть «Це родич» — після схвалення модератором зв’язок завжди відображатиметься в дереві як підтверджений.</span>
+                </div>
+              </div>` : ''}
+            </div>`;
+          })()}
         </div>
       `;
     }
@@ -3932,6 +4098,9 @@
       if (!state.treeZoom) state.treeZoom = 1;
       state.treeSpouseIdx = 0;
       state.treePartnerOtherIdx = -1;
+      state.treeExcludedOpen = false;
+      state.treeExcludedOwner = 'all';
+      state.treeExcludedReason = 'all';
       const mount = document.getElementById('family-tree-mount');
       if (mount) { mount.innerHTML = renderFamilyTreeBlock(); lucide.createIcons(); }
       try {
@@ -3983,6 +4152,9 @@
         state.treeLoading = false;
         state.treeSpouseIdx = 0;
         state.treePartnerOtherIdx = -1;
+        state.treeExcludedOpen = false;
+        state.treeExcludedOwner = 'all';
+        state.treeExcludedReason = 'all';
         if (!state.treeZoom) state.treeZoom = 1;
         state.treeAnimDir = dir || 'side';
         const newHash = type === 'birth'
@@ -17664,6 +17836,46 @@ ${_shareCtx.url}`;
         state.treeAnimDir = 'side';
         const m = document.getElementById('family-tree-mount');
         if (m) { m.innerHTML = renderFamilyTreeBlock(); bindPersonEvents(); lucide.createIcons(); syncTreeCanvasSize(true); }
+      }));
+
+      document.getElementById('ft-excluded-toggle')?.addEventListener('click', () => {
+        state.treeExcludedOpen = !state.treeExcludedOpen;
+        const m = document.getElementById('family-tree-mount');
+        if (m) { m.innerHTML = renderFamilyTreeBlock(); bindPersonEvents(); lucide.createIcons(); syncTreeCanvasSize(false); }
+      });
+      document.querySelectorAll('.ft-ex-owner-btn').forEach(btn => btn.addEventListener('click', () => {
+        state.treeExcludedOwner = btn.dataset.exOwner || 'all';
+        const m = document.getElementById('family-tree-mount');
+        if (m) { m.innerHTML = renderFamilyTreeBlock(); bindPersonEvents(); lucide.createIcons(); syncTreeCanvasSize(false); }
+      }));
+      document.querySelectorAll('.ft-ex-reason-btn').forEach(btn => btn.addEventListener('click', () => {
+        state.treeExcludedReason = btn.dataset.exReason || 'all';
+        const m = document.getElementById('family-tree-mount');
+        if (m) { m.innerHTML = renderFamilyTreeBlock(); bindPersonEvents(); lucide.createIcons(); syncTreeCanvasSize(false); }
+      }));
+      document.querySelectorAll('.ft-ex-open-btn').forEach(btn => btn.addEventListener('click', () => {
+        const tp = btn.dataset.exOpenType || 'person';
+        const id = btn.dataset.exOpenId || '';
+        if (id) {
+          location.hash = `#/profile/${encodeURIComponent(tp)}/${encodeURIComponent(id)}`;
+        }
+      }));
+      document.querySelectorAll('.ft-ex-confirm-btn').forEach(btn => btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (typeof openTreeEditModal === 'function') {
+          openTreeEditModal({
+            relType: btn.dataset.exRelType || 'father_of',
+            childId: btn.dataset.exChildId || '',
+            currentId: btn.dataset.exCurrentId || '',
+            label: btn.dataset.exLabel || '',
+            role: btn.dataset.exRole || '',
+            query: btn.dataset.exQuery || '',
+            epLevel: 'unlinked',
+            epCode: '!',
+            epLabel: btn.dataset.exReasonBadge || 'Відсіяно автоматично',
+            epDetail: btn.dataset.exReason || ''
+          });
+        }
       }));
 
       document.getElementById('ft-zoom-reset')?.addEventListener('click', () => { applyTreeZoom(1); syncTreeCanvasSize(true); });
