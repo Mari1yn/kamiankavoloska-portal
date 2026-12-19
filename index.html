@@ -14424,7 +14424,7 @@ ${_shareCtx.url}`;
 
     function decodeGedcomBytes(buf) {
       let bytes = new Uint8Array(buf);
-      // v25.48.0: support UTF-16 LE/BE BOM (Ancestry/Windows) and Windows-1251/ANSI (Drevo Zhizni)
+      // v25.49.0: support UTF-16 LE/BE BOM (Ancestry/Windows) and Windows-1251/ANSI (Drevo Zhizni)
       if (bytes.length >= 2 && bytes[0] === 0xFF && bytes[1] === 0xFE) {
         return new TextDecoder('utf-16le', { fatal: false }).decode(bytes.subarray(2)).replace(/\r?\n\s*\d+\s+CONC\s+/g, '');
       }
@@ -14850,6 +14850,10 @@ ${_shareCtx.url}`;
       return `${m.entry_type || 'birth'}:${m.entry_id}`;
     }
 
+    function gedBmKey(m) {
+      return `${m.entry_type || 'birth'}:${m.entry_id}`;
+    }
+
     function getGedExistingBookmarkMap() {
       const map = new Map();
       (state.cabinet?.bookmarks || []).forEach(b => {
@@ -15074,7 +15078,7 @@ ${_shareCtx.url}`;
           const sur = String(d.surname || '').trim();
           if (isInvalidExpGiven(given)) continue;
 
-          // Locate parent FAM — v25.48.0: NEVER add unattached floating relatives without a real parent FAM
+          // Locate parent FAM — v25.49.0: NEVER add unattached floating relatives without a real parent FAM
           let targetFamId = d.sibling_ged_id ? (childGedToFamId.get(d.sibling_ged_id) || '') : '';
           const faMatch = String(d.relationHint || '').match(/(?:батько|father|ojciec):?\s+([^\s,)]+)/i);
           const faName = d.father_name || (faMatch ? faMatch[1] : '');
@@ -15202,8 +15206,8 @@ ${_shareCtx.url}`;
       const lastSummary = loadGedLastSummary();
       const highCnt = g.matches.filter(m => m.confidence === 'high').length;
       const medCnt = g.matches.filter(m => m.confidence !== 'high').length;
-      const alreadyLinkedCnt = g.matches.filter(m => existingBm.has(gedMatchKey(m))).length;
-      const newHighCnt = g.matches.filter(m => m.confidence === 'high' && existingBm.get(gedMatchKey(m)) !== 'in_tree').length;
+      const alreadyLinkedCnt = g.matches.filter(m => existingBm.has(gedBmKey(m))).length;
+      const newHighCnt = g.matches.filter(m => m.confidence === 'high' && existingBm.get(gedBmKey(m)) !== 'in_tree').length;
 
       const housesMap = new Map();
       const surSet = new Set();
@@ -15227,7 +15231,7 @@ ${_shareCtx.url}`;
       const filteredMatches = g.matches.filter(m => {
         if (g.filterConf === 'high' && m.confidence !== 'high') return false;
         if (g.filterConf === 'medium' && m.confidence === 'high') return false;
-        if (g.filterOnlyNew && existingBm.has(gedMatchKey(m))) return false;
+        if (g.filterOnlyNew && existingBm.has(gedBmKey(m))) return false;
         if (g.filterVil && m.village !== g.filterVil) return false;
         if (qLow) {
           const hay = `${m.person_label} ${m.gedLabel} ${m.village} ${m.date || m.year || ''}`.toLowerCase();
@@ -15279,7 +15283,7 @@ ${_shareCtx.url}`;
                 <p class="text-xs text-muted mt-1 leading-relaxed">${gedText('Завантажте файл <code>.ged</code> із MyHeritage, FamilySearch чи Gramps. Портал автоматично звірить ваших предків із архівом Кам’янки Волоської (1784–1938), прив’яже знайдених до вашого Кабінету, підкаже нових родичів і дозволить зберегти всі знахідки назад у ваш файл.', 'Upload a <code>.ged</code> file from MyHeritage, FamilySearch, or Gramps. The portal matches your ancestors with the Kamianka Voloska archive (1784–1938), links them to your Cabinet, finds missing relatives, and lets you save findings back into your file.', 'Prześlij plik <code>.ged</code> z MyHeritage, FamilySearch lub Gramps. Portal porówna przodków z archiwum Kamionki Wołoskiej (1784–1938), powiąże ich w Gabinecie, wskaże krewnych i pozwoli zapisać wyniki z powrotem do pliku.')}</p>
               </div>
               <div class="flex items-center gap-2 shrink-0">
-                <span class="px-2 py-1 rounded-lg bg-parchment border border-borderwarm text-[10.5px] font-semibold text-muted">v25.48.0</span>
+                <span class="px-2 py-1 rounded-lg bg-parchment border border-borderwarm text-[10.5px] font-semibold text-muted">v25.49.0</span>
                 <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sageLight text-sage text-xs font-semibold">
                   <i data-lucide="shield-check" class="w-4 h-4"></i>${gedText('Живі особи не надсилаються', 'Living persons are never sent', 'Osoby żyjące nie są wysyłane')}
                 </span>
@@ -15454,7 +15458,7 @@ ${_shareCtx.url}`;
                     ${visibleMatches.map(m => {
                       const mk = gedMatchKey(m);
                       const stVal = g.selectedMatchIds[mk] || '';
-                      const existingStatus = existingBm.get(mk);
+                      const existingStatus = existingBm.get(gedBmKey(m));
                       return `
                         <div class="rounded-xl border ${m.confidence === 'high' ? 'border-sage/40 bg-sageLight/15' : 'border-borderwarm bg-parchment/25'} p-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3">
                           <div class="space-y-1 min-w-0">
@@ -15757,7 +15761,7 @@ ${_shareCtx.url}`;
     function bindCabinetEvents() {
       document.getElementById('cab-login-btn')?.addEventListener('click', openAuthModal);
       document.getElementById('prof-open-notifs-btn')?.addEventListener('click', () => openUserNotificationsModal());
-      // GEDCOM v25.48.0 bindings (plain-language UX, built-in 4-step guide, enriched .ged export, unmatched diagnostics, delta re-import, UA/EN/PL)
+      // GEDCOM v25.49.0 bindings (plain-language UX, built-in 4-step guide, enriched .ged export, unmatched diagnostics, delta re-import, UA/EN/PL)
       document.querySelectorAll('.ged-sub-btn').forEach(btn => btn.addEventListener('click', () => {
         if (!state.gedcom) return;
         state.gedcom.subTab = btn.dataset.gsub || 'matches';
@@ -16065,7 +16069,7 @@ ${_shareCtx.url}`;
           const selM = {};
           allMatches.forEach(m => {
             const mk = gedMatchKey(m);
-            selM[mk] = existingBm.has(mk) ? '' : (m.confidence === 'high' ? 'in_tree' : 'verify');
+            selM[mk] = existingBm.has(gedBmKey(m)) ? '' : (m.confidence === 'high' ? 'in_tree' : 'verify');
           });
           const discs = [...discMap.values()];
           const selD = {};
@@ -16137,7 +16141,7 @@ ${_shareCtx.url}`;
         const existingBm = getGedExistingBookmarkMap();
         const hPref = gedText('буд. №', 'house #', 'dom nr ');
         const items = g.matches
-          .filter(m => m.confidence === 'high' && existingBm.get(gedMatchKey(m)) !== 'in_tree')
+          .filter(m => m.confidence === 'high' && existingBm.get(gedBmKey(m)) !== 'in_tree')
           .map(m => ({
             entry_type: m.entry_type, entry_id: m.entry_id, person_label: m.person_label,
             meta_text: [m.date || m.year, m.village, m.house ? hPref + m.house : ''].filter(Boolean).join(' · '),
