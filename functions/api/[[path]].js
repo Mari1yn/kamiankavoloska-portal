@@ -793,33 +793,61 @@ function parseBirthDayUtc(ds) {
 async function loadDeathMapForBirths(db, birthRows) {
   const out = new Map();
   if (!birthRows || !birthRows.length) return out;
+  const allBids = [];
   const bidToDid = new Map();
   const dIds = new Set();
   for (const r of birthRows) {
-    if (!r || !r.id || !r.death_ids) continue;
-    const firstDid = splitIds(r.death_ids)[0];
-    if (firstDid) {
-      bidToDid.set(String(r.id), firstDid);
-      dIds.add(firstDid);
+    if (!r || !r.id) continue;
+    const bid = String(r.id);
+    allBids.push(bid);
+    if (r.death_ids) {
+      const firstDid = splitIds(r.death_ids)[0];
+      if (firstDid) {
+        bidToDid.set(bid, firstDid);
+        dIds.add(firstDid);
+      }
     }
   }
-  if (!dIds.size) return out;
-  const idList = [...dIds].slice(0, 60);
-  const ph = idList.map(() => '?').join(',');
-  try {
-    const res = await db.prepare(`SELECT id, death_date, year FROM deaths WHERE id IN (${ph})`).bind(...idList).all();
-    const byDid = new Map();
-    for (const d of (res.results || [])) {
-      byDid.set(String(d.id), {
-        deathDate: d.death_date || (d.year ? String(d.year) : ''),
-        deathYear: d.year ? Number(d.year) : null
-      });
-    }
-    for (const [bid, did] of bidToDid.entries()) {
-      const info = byDid.get(did);
-      if (info) out.set(bid, info);
-    }
-  } catch (_) {}
+  if (dIds.size) {
+    const idList = [...dIds].slice(0, 60);
+    const ph = idList.map(() => '?').join(',');
+    try {
+      const res = await db.prepare(`SELECT id, death_date, year FROM deaths WHERE id IN (${ph})`).bind(...idList).all();
+      const byDid = new Map();
+      for (const d of (res.results || [])) {
+        byDid.set(String(d.id), {
+          deathDate: d.death_date || (d.year ? String(d.year) : ''),
+          deathYear: d.year ? Number(d.year) : null
+        });
+      }
+      for (const [bid, did] of bidToDid.entries()) {
+        const info = byDid.get(did);
+        if (info) out.set(bid, info);
+      }
+    } catch (_) {}
+  }
+  // Додатково підтягуємо дату смерті з канонічних карток persons (коли смерть прив'язана через person_sources, а births.death_ids порожній)
+  const missingBids = [...new Set(allBids.filter(b => !out.has(b)))].slice(0, 60);
+  if (missingBids.length) {
+    const ph = missingBids.map(() => '?').join(',');
+    try {
+      const pRes = await db.prepare(
+        `SELECT ps.entry_id AS bid, p.death_date, p.death_year
+         FROM person_sources ps
+         JOIN persons p ON p.id = ps.person_id
+         WHERE ps.entry_type = 'birth' AND ps.entry_id IN (${ph})
+           AND p.status = 'active' AND p.merged_into_id IS NULL
+           AND ((p.death_date IS NOT NULL AND p.death_date != '') OR p.death_year IS NOT NULL)`
+      ).bind(...missingBids).all();
+      for (const pr of (pRes.results || [])) {
+        const bid = String(pr.bid);
+        if (out.has(bid)) continue;
+        const dd = String(pr.death_date || '').trim();
+        const dy = pr.death_year ? Number(pr.death_year) : (dd.match(/(\d{4})/) ? Number(dd.match(/(\d{4})/)[1]) : null);
+        if (dd || dy) out.set(bid, { deathDate: dd || String(dy), deathYear: dy });
+      }
+    } catch (_) {}
+  }
   return out;
 }
 
