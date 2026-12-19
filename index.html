@@ -14267,9 +14267,124 @@ ${_shareCtx.url}`;
       return out.charAt(0).toUpperCase() + out.slice(1);
     }
 
+    const GED_MONTHS_MAP = {
+      jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12,
+      'січ': 1, 'лют': 2, 'бер': 3, 'кві': 4, 'тра': 5, 'чер': 6, 'лип': 7, 'сер': 8, 'вер': 9, 'жов': 10, 'лис': 11, 'гру': 12,
+      'янв': 1, 'фев': 2, 'мар': 3, 'апр': 4, 'май': 5, 'мая': 5, 'июн': 6, 'июл': 7, 'авг': 8, 'сен': 9, 'окт': 10, 'ноя': 11, 'дек': 12
+    };
+
+    const GED_PARISH_VILLAGES = [
+      ["Кам'янка Волоська", /кам['’ʼ]?[яі]нк[аи][\s\-]+волоськ|kamiank[\w\s\-]+wolosk/i],
+      ['Липник', /липник|lipnik|lypnyk/i],
+      ['Помлинів', /помлин[іо]в|pomlyn/i],
+      ['Старе Село', /старе\s+село|stare\s+sio[lł]o/i],
+      ['Мощана', /мощан|moszczan|moshchan/i],
+      ['Березина', /березин|berezyn|brzezina/i],
+      ['Буди', /\bбуди\b|\bбудах\b|\bbudy\b/i],
+      ['Бишків', /бишк[іо]в|byszk|byshk/i],
+      ['Криве', /\bкрив[ео]\b|\bkrzyw/i],
+      ['Крушина', /крушин|kruszyn|krushyn/i],
+      ['Боброїди', /бобро[їі]д|bobroid/i],
+      ['Пільце', /пільц|пильц|pilce/i],
+      ['Голе', /\bгол[ео]\b|\bhole\b/i],
+      ['Пирятин', /пирятин|pyriatyn|piratyn/i],
+      ['Милява', /миляв|mylaw|miliaw/i],
+      ['Лавриків', /лаврик|lawryk|ławryk/i],
+      ['Рава-Руська', /рава[\s\-]+руськ|rawa[\s\-]+ruska/i]
+    ];
+
+    function gedText(ua, en, pl) {
+      return state.lang === 'en' ? en : (state.lang === 'pl' ? pl : ua);
+    }
+
+    function gedTr(val, prefer) {
+      if (!val) return '';
+      return (state.lang && state.lang !== 'ua') ? translitCyr(String(val), state.lang, prefer) : String(val);
+    }
+
+    function decodeGedcomBytes(buf) {
+      let bytes = new Uint8Array(buf);
+      if (bytes.length >= 3 && bytes[0] === 0xEF && bytes[1] === 0xBB && bytes[2] === 0xBF) {
+        bytes = bytes.subarray(3);
+      }
+      // Reassemble mid-UTF8 CONC splits at byte level (MyHeritage FTB bug)
+      const out = [];
+      for (let i = 0; i < bytes.length; ) {
+        if (bytes[i] === 0x0A || (bytes[i] === 0x0D && bytes[i + 1] === 0x0A)) {
+          let j = bytes[i] === 0x0D ? i + 2 : i + 1;
+          while (j < bytes.length && bytes[j] === 0x20) j++;
+          const dStart = j;
+          while (j < bytes.length && bytes[j] >= 0x30 && bytes[j] <= 0x39) j++;
+          if (j > dStart && bytes[j] === 0x20 &&
+              bytes[j + 1] === 0x43 && bytes[j + 2] === 0x4F && bytes[j + 3] === 0x4E && bytes[j + 4] === 0x43 && bytes[j + 5] === 0x20) {
+            i = j + 6;
+            continue;
+          }
+        }
+        out.push(bytes[i++]);
+      }
+      return new TextDecoder('utf-8', { fatal: false }).decode(new Uint8Array(out));
+    }
+
+    function parseGedcomDate(dateStr) {
+      const raw = String(dateStr || '').trim();
+      if (!raw) return { year: 0, month: 0, day: 0, approx: false };
+      const low = raw.toLowerCase();
+      const approx = /\b(abt|bef|aft|est|cal|bet|from|to)\b|приблиз|приблизитель|примерн|близьк|між|между|після|до\s+\d/i.test(low);
+      const ym = low.match(/(?:^|\D)(1[6-9]\d{2}|20[0-2]\d)(?:\D|$)/);
+      if (!ym) return { year: 0, month: 0, day: 0, approx };
+      const year = Number(ym[1]);
+      let month = 0, day = 0;
+      const dm = low.match(new RegExp(`(?:^|\\D)(\\d{1,2})\\s+([a-zа-яіїєґ]+)\\.?\\s+${year}`));
+      if (dm) {
+        const d = Number(dm[1]);
+        const m = GED_MONTHS_MAP[dm[2].slice(0, 3)] || 0;
+        if (d >= 1 && d <= 31 && m) { day = d; month = m; }
+      } else {
+        const dm2 = low.match(new RegExp(`(?:^|\\D)(\\d{1,2})\\.(\\d{1,2})\\.${year}`));
+        if (dm2) {
+          const d = Number(dm2[1]), m = Number(dm2[2]);
+          if (d >= 1 && d <= 31 && m >= 1 && m <= 12) { day = d; month = m; }
+        }
+      }
+      return { year, month, day, approx };
+    }
+
     function parseGedcomYear(dateStr) {
-      const m = String(dateStr || '').match(/(1[6-9]\d{2}|20[0-2]\d)/);
-      return m ? Number(m[1]) : 0;
+      return parseGedcomDate(dateStr).year;
+    }
+
+    function stripGedParens(s) {
+      let out = String(s || ''), prev = '';
+      while (out !== prev) { prev = out; out = out.replace(/\([^()]*\)/g, ' '); }
+      return out.replace(/\s+/g, ' ').trim();
+    }
+
+    function cleanGedHomoglyphs(s) {
+      const str = String(s || '');
+      return /[А-Яа-яІіЇїЄєҐґ]/.test(str) ? str.replace(/i/g, 'і').replace(/I/g, 'І') : str;
+    }
+
+    function extractGedVillageHouse(plac) {
+      const raw = String(plac || '').trim();
+      if (!raw) return { village: '', house: '', isKamianka: false };
+      const noZip = raw.replace(/\b\d{5}\b/g, ' ');
+      let village = '';
+      for (const [canon, re] of GED_PARISH_VILLAGES) {
+        if (re.test(noZip)) { village = canon; break; }
+      }
+      let house = '';
+      const hm = noZip.match(/(?:буд\.?|дом|№|#)\s*(\d{1,4}[а-яa-z]?)/i)
+        || noZip.match(/,\s*(\d{1,3}[а-яa-z]?)(?=\s*$|,)/)
+        || noZip.match(/(?:[^\d\s])\s+(\d{1,3}[а-яa-z]?)(?=\s*$|\s*[,(])/);
+      if (hm) house = hm[1];
+      const isKamianka = Boolean(village);
+      if (!village) {
+        const parts = noZip.split(',').map(x => x.trim()).filter(Boolean);
+        const nonCountry = parts.find(p => !/^(україна|ukraine|ukraina|львівська|волинська|вінницька|жовківський)/i.test(p));
+        village = gedLatinToUkr(stripGedParens((nonCountry || parts[0] || '').replace(/^(с\.|м\.|смт\.?)\s*/i, '')));
+      }
+      return { village, house, isKamianka };
     }
 
     function parseGedcomText(text) {
@@ -14288,7 +14403,7 @@ ${_shareCtx.url}`;
           curSub = '';
           if (tag === 'INDI' && xref) {
             curType = 'INDI';
-            curObj = { gedId: xref, nameRaw: '', surnameRaw: '', sex: '', birthDate: '', birthPlace: '', deathDate: '', deathPlace: '', hasDeath: false, famc: '', famcPedi: '', fams: [], note: '' };
+            curObj = { gedId: xref, nameRaw: '', givnTag: '', surnTag: '', marnmTag: '', surnameRaw: '', sex: '', birthDate: '', birthPlace: '', deathDate: '', deathPlace: '', hasDeath: false, famc: '', famcPedi: '', fams: [], note: '' };
             indis.set(xref, curObj);
           } else if (tag === 'FAM' && xref) {
             curType = 'FAM';
@@ -14313,6 +14428,11 @@ ${_shareCtx.url}`;
             else if (tag === 'FAMS') curObj.fams.push(val);
             else if (tag === 'NOTE') curObj.note = (curObj.note ? curObj.note + ' ' : '') + val;
           } else if (lvl === 2) {
+            if (curSub === 'NAME') {
+              if (tag === 'GIVN' && !curObj.givnTag) curObj.givnTag = val;
+              if (tag === 'SURN' && !curObj.surnTag) curObj.surnTag = val;
+              if (tag === '_MARNM' && !curObj.marnmTag) curObj.marnmTag = val;
+            }
             if (curSub === 'BIRT' && tag === 'DATE' && !curObj.birthDate) curObj.birthDate = val;
             if (curSub === 'BIRT' && tag === 'PLAC' && !curObj.birthPlace) curObj.birthPlace = val;
             if (curSub === 'DEAT' && tag === 'DATE' && !curObj.deathDate) curObj.deathDate = val;
@@ -14339,63 +14459,139 @@ ${_shareCtx.url}`;
         }
       }
 
+      // Pre-parse dates for family-graph living detection & birth-year estimation
+      for (const ind of indis.values()) {
+        ind._b = parseGedcomDate(ind.birthDate);
+        ind._d = parseGedcomDate(ind.deathDate);
+      }
+      for (const fm of fams.values()) {
+        fm._m = parseGedcomDate(fm.marrDate);
+      }
+
       const historical = [];
       let skippedLiving = 0;
+      let kamiankaCount = 0;
+      let emptyPlaceCount = 0;
       const knownKeys = new Set();
-      const normKey = s => String(s || '').trim().toLowerCase().replace(/[’'`"ʼ]/g, '').replace(/ї/g, 'і').replace(/є/g, 'е');
+      const normKey = s => cleanGedHomoglyphs(stripGedParens(s)).trim().toLowerCase().replace(/[’'`"ʼ?]/g, '').replace(/ї/g, 'і').replace(/є/g, 'е');
+
+      const extractCleanSurnames = (rawStr) => {
+        const cleaned = cleanGedHomoglyphs(stripGedParens(rawStr)).replace(/[?]/g, '').trim();
+        if (!cleaned) return [];
+        const parts = cleaned.split('/').map(x => gedLatinToUkr(x.trim())).filter(x => x.length >= 2);
+        return [...new Set(parts)];
+      };
+      const extractCleanGiven = (ind) => {
+        const raw = cleanGedHomoglyphs(stripGedParens(ind.givnTag || ind.nameRaw)).replace(/[?]/g, '').trim();
+        const tok = (raw.split(/[\s/]+/)[0] || '').trim();
+        return gedLatinToUkr(tok);
+      };
 
       for (const ind of indis.values()) {
-        const bYear = parseGedcomYear(ind.birthDate);
-        const dYear = parseGedcomYear(ind.deathDate);
-        const isLiving = !ind.hasDeath && !dYear && bYear >= 1940;
-        if (isLiving) { skippedLiving++; continue; }
-        const surUkr = gedLatinToUkr(ind.surnameRaw);
-        const namUkr = gedLatinToUkr(ind.nameRaw.split(/\s+/)[0] || '');
-        if (!surUkr || !namUkr) continue;
+        const bYear = ind._b.year;
+        const dYear = ind._d.year;
 
+        const parentYears = [], childYears = [], marrYears = [], spouseYears = [];
         let fatherName = '', motherName = '', motherMaiden = '';
         if (ind.famc && fams.has(ind.famc)) {
           const fm = fams.get(ind.famc);
-          if (fm.husb && indis.has(fm.husb)) fatherName = gedLatinToUkr(indis.get(fm.husb).nameRaw.split(/\s+/)[0] || '');
+          if (fm.husb && indis.has(fm.husb)) {
+            const fa = indis.get(fm.husb);
+            fatherName = extractCleanGiven(fa);
+            if (fa._b.year) parentYears.push(fa._b.year);
+          }
           if (fm.wife && indis.has(fm.wife)) {
             const mo = indis.get(fm.wife);
-            motherName = gedLatinToUkr(mo.nameRaw.split(/\s+/)[0] || '');
-            motherMaiden = gedLatinToUkr(mo.surnameRaw);
+            motherName = extractCleanGiven(mo);
+            const mm = extractCleanSurnames(mo.surnTag || mo.surnameRaw);
+            motherMaiden = mm[0] || '';
+            if (mo._b.year) parentYears.push(mo._b.year);
           }
         }
-        let spouseName = '', marriageDate = '', marriagePlace = '';
-        if (ind.fams.length && fams.has(ind.fams[0])) {
-          const fm = fams.get(ind.fams[0]);
+        let spouseName = '', marriageDate = '', marriagePlace = '', firstMarrYear = 0;
+        for (const fid of ind.fams) {
+          const fm = fams.get(fid);
+          if (!fm) continue;
+          if (fm._m.year) {
+            marrYears.push(fm._m.year);
+            if (!firstMarrYear) firstMarrYear = fm._m.year;
+          }
           const spId = fm.husb === ind.gedId ? fm.wife : fm.husb;
           if (spId && indis.has(spId)) {
             const sp = indis.get(spId);
-            spouseName = `${gedLatinToUkr(sp.nameRaw)} ${gedLatinToUkr(sp.surnameRaw)}`.trim();
+            if (sp._b.year) spouseYears.push(sp._b.year);
+            if (!spouseName) {
+              const spG = extractCleanGiven(sp);
+              const spS = extractCleanSurnames(sp.surnTag || sp.surnameRaw || sp.marnmTag)[0] || '';
+              spouseName = `${spG} ${spS}`.trim();
+            }
           }
-          marriageDate = fm.marrDate;
-          marriagePlace = fm.marrPlace;
+          if (!marriageDate && fm.marrDate) marriageDate = fm.marrDate;
+          if (!marriagePlace && fm.marrPlace) marriagePlace = fm.marrPlace;
+          for (const cid of (fm.chil || [])) {
+            if (indis.has(cid) && indis.get(cid)._b.year) childYears.push(indis.get(cid)._b.year);
+          }
         }
-        const surnameVariants = [surUkr];
-        if (/ь/i.test(surUkr)) surnameVariants.push(surUkr.replace(/ь/gi, ''));
-        if (/и/i.test(surUkr)) surnameVariants.push(surUkr.replace(/и/i, 'і'));
 
-        const place = ind.birthPlace || ind.deathPlace || '';
-        const village = gedLatinToUkr(place.split(',')[0] || '');
+        // Strict living-person filter (direct + family-graph inference)
+        const isLiving = !ind.hasDeath && !dYear && (
+          bYear >= 1939 ||
+          (!bYear && (
+            parentYears.some(y => y >= 1915) ||
+            childYears.some(y => y >= 1965) ||
+            marrYears.some(y => y >= 1960)
+          ))
+        );
+        if (isLiving) { skippedLiving++; continue; }
+
+        const primarySurns = extractCleanSurnames(ind.surnTag || ind.surnameRaw);
+        const marriedSurns = extractCleanSurnames(ind.marnmTag);
+        const baseSurns = primarySurns.length ? primarySurns : marriedSurns;
+        const namUkr = extractCleanGiven(ind);
+        if (!baseSurns.length || !namUkr) continue;
+
+        const surUkr = baseSurns[0];
+        const surnameVariants = [...baseSurns];
+        for (const sv of baseSurns) {
+          if (/ь/i.test(sv)) surnameVariants.push(sv.replace(/ь/gi, ''));
+          if (/и/i.test(sv)) surnameVariants.push(sv.replace(/и/i, 'і'));
+        }
+
+        const place = ind.birthPlace || ind.deathPlace || marriagePlace || '';
+        const vh = extractGedVillageHouse(place);
+        if (vh.isKamianka) kamiankaCount++;
+        else if (!place) emptyPlaceCount++;
+
+        let estBirthYear = 0;
+        if (!bYear) {
+          if (childYears.length) estBirthYear = Math.min(...childYears) - 25;
+          else if (marrYears.length) estBirthYear = Math.min(...marrYears) - 22;
+          else if (parentYears.length) estBirthYear = Math.max(...parentYears) + 25;
+          else if (spouseYears.length) estBirthYear = spouseYears[0];
+        }
+
         knownKeys.add(`${normKey(surUkr)}|${normKey(namUkr)}|${bYear || ''}`);
 
         historical.push({
           gedId: ind.gedId,
-          nameRaw: ind.nameRaw,
-          surnameRaw: ind.surnameRaw,
+          nameRaw: ind.givnTag || ind.nameRaw,
+          surnameRaw: ind.surnTag || ind.surnameRaw || ind.marnmTag,
           name: namUkr,
           surname: surUkr,
-          surnameVariants: [...new Set(surnameVariants)],
+          surnameVariants: [...new Set(surnameVariants)].slice(0, 4),
           birthDate: ind.birthDate,
           birthYear: bYear,
+          birthMonth: ind._b.month,
+          birthDay: ind._b.day,
+          estBirthYear,
           deathDate: ind.deathDate,
           deathYear: dYear,
           deathPlace: ind.deathPlace,
+          marriageYear: firstMarrYear,
           place,
-          village,
+          village: vh.village,
+          house: vh.house,
+          isKamianka: vh.isKamianka,
           fatherName,
           motherName,
           motherMaiden,
@@ -14407,9 +14603,18 @@ ${_shareCtx.url}`;
       }
       const pediByGedId = {};
       for (const ind of indis.values()) { if (ind.famcPedi) pediByGedId[ind.gedId] = ind.famcPedi; }
-      return { totalIndis: indis.size, skippedLiving, historical, families: [...fams.values()], pediByGedId, knownKeys: [...knownKeys] };
+      return {
+        totalIndis: indis.size,
+        skippedLiving,
+        kamiankaCount,
+        emptyPlaceCount,
+        otherRegionCount: Math.max(0, historical.length - kamiankaCount - emptyPlaceCount),
+        historical,
+        families: [...fams.values()],
+        pediByGedId,
+        knownKeys: [...knownKeys]
+      };
     }
-
 
     function extractGedcomRelations(families, matches, pediByGedId = {}) {
       const byGedId = new Map();
@@ -14420,33 +14625,34 @@ ${_shareCtx.url}`;
       }
       const seen = new Set();
       const out = [];
+      const hPref = gedText('буд. №', 'house #', 'dom nr ');
       const addRel = (fromM, toM, relType, relStatus, eventYear, note) => {
-        if (!fromM || !toM || fromM.entry_id === toM.entry_id) return;
+        if (!fromM || !toM || (fromM.entry_type === toM.entry_type && fromM.entry_id === toM.entry_id)) return;
         let f = fromM, t = toM;
         if ((relType === 'spouse_of' || relType === 'partner_of') && String(f.entry_id) > String(t.entry_id)) {
           [f, t] = [t, f];
         }
-        const key = `${f.entry_id}|${t.entry_id}|${relType}`;
+        const key = `${f.entry_type}:${f.entry_id}|${t.entry_type}:${t.entry_id}|${relType}`;
         if (seen.has(key)) return;
         seen.add(key);
         const warnings = [];
         if ((relType === 'father_of' || relType === 'mother_of') && Number(f.year) > 1600 && Number(t.year) > 1600) {
           const diff = Number(t.year) - Number(f.year);
-          if (diff < 14) warnings.push(`Замала різниця у віці (${diff} р.)`);
-          if (relType === 'mother_of' && diff > 55) warnings.push(`Велика різниця у віці (${diff} р.)`);
-          if (relType === 'father_of' && diff > 72) warnings.push(`Велика різниця у віці (${diff} р.)`);
+          if (diff < 14) warnings.push(gedText(`Замала різниця у віці (${diff} р.)`, `Age gap too small (${diff} yrs)`, `Zbyt mała różnica wieku (${diff} l.)`));
+          if (relType === 'mother_of' && diff > 55) warnings.push(gedText(`Велика різниця у віці (${diff} р.)`, `Large age gap (${diff} yrs)`, `Duża różnica wieku (${diff} l.)`));
+          if (relType === 'father_of' && diff > 72) warnings.push(gedText(`Велика різниця у віці (${diff} р.)`, `Large age gap (${diff} yrs)`, `Duża różnica wieku (${diff} l.)`));
         }
         out.push({
           key,
           from_entry_type: f.entry_type || 'birth',
           from_entry_id: f.entry_id,
           from_label: f.person_label,
-          from_meta: [f.date || f.year, f.village, f.house ? 'буд. №' + f.house : ''].filter(Boolean).join(' · '),
+          from_meta: [f.date || f.year, gedTr(f.village, 'village'), f.house ? hPref + f.house : ''].filter(Boolean).join(' · '),
           from_hash: f.hash,
           to_entry_type: t.entry_type || 'birth',
           to_entry_id: t.entry_id,
           to_label: t.person_label,
-          to_meta: [t.date || t.year, t.village, t.house ? 'буд. №' + t.house : ''].filter(Boolean).join(' · '),
+          to_meta: [t.date || t.year, gedTr(t.village, 'village'), t.house ? hPref + t.house : ''].filter(Boolean).join(' · '),
           to_hash: t.hash,
           relation_type: relType,
           relation_status: relStatus,
@@ -14464,16 +14670,13 @@ ${_shareCtx.url}`;
         const isUnmarried = Boolean(/not\s*married|unmarried|partner|неодруж|позашлюб|цивільн|bez\s*ślub|single/i.test(stRaw));
         const mYear = parseGedcomYear(fm.marrDate);
         const dYear = parseGedcomYear(fm.divDate);
-        const coupleYears = [mYear ? String(mYear) : '', dYear ? `розл. ${dYear}` : (isDivorced && !dYear ? 'розлучені' : '')].filter(Boolean).join(' · ');
+        const divTxt = dYear ? `${gedText('розл.', 'div.', 'rozw.')} ${dYear}` : (isDivorced ? gedText('розлучені', 'divorced', 'rozwiedzeni') : '');
+        const coupleYears = [mYear ? String(mYear) : '', divTxt].filter(Boolean).join(' · ');
 
         if (hM && wM) {
-          if (isUnmarried) {
-            addRel(hM, wM, 'partner_of', 'unmarried_partners', coupleYears, '');
-          } else if (isDivorced) {
-            addRel(hM, wM, 'spouse_of', 'divorced', coupleYears, '');
-          } else {
-            addRel(hM, wM, 'spouse_of', 'married', coupleYears, '');
-          }
+          if (isUnmarried) addRel(hM, wM, 'partner_of', 'unmarried_partners', coupleYears, '');
+          else if (isDivorced) addRel(hM, wM, 'spouse_of', 'divorced', coupleYears, '');
+          else addRel(hM, wM, 'spouse_of', 'married', coupleYears, '');
         }
         for (const cId of (fm.chil || [])) {
           const cM = byGedId.get(cId);
@@ -14487,10 +14690,17 @@ ${_shareCtx.url}`;
       return out;
     }
 
+    function gedMatchKey(m) {
+      return `${m.entry_type || 'birth'}:${m.entry_id}`;
+    }
+
     function renderCabinetGedcomHtml() {
       const g = state.gedcom || (state.gedcom = {
         fileName: '', totalIndis: 0, skippedLiving: 0, historicalCount: 0,
-        processing: false, progress: 0, subTab: 'matches',
+        kamiankaCount: 0, emptyPlaceCount: 0, otherRegionCount: 0,
+        processing: false, progress: 0, processedCount: 0, failedBatches: 0,
+        subTab: 'matches',
+        filterConf: 'all', filterVil: '', filterQuery: '', visibleCount: 50,
         matches: [], discoveries: [], reverseSuggestions: [], proposedRelations: [],
         selectedMatchIds: {}, selectedDiscIds: {}, selectedRevIds: {}, selectedRelKeys: {},
         appliedDone: false, contribDone: false
@@ -14511,6 +14721,23 @@ ${_shareCtx.url}`;
         }
       });
       const housesList = [...housesMap.values()].sort((a, b) => b.count - a.count);
+      const vilList = [...vilSet].sort((a, b) => a.localeCompare(b, 'uk'));
+      const hPref = gedText('буд. №', 'house #', 'dom nr ');
+
+      // Filter matches
+      const qLow = String(g.filterQuery || '').trim().toLowerCase();
+      const filteredMatches = g.matches.filter(m => {
+        if (g.filterConf === 'high' && m.confidence !== 'high') return false;
+        if (g.filterConf === 'medium' && m.confidence === 'high') return false;
+        if (g.filterVil && m.village !== g.filterVil) return false;
+        if (qLow) {
+          const hay = `${m.person_label} ${m.gedLabel} ${m.village} ${m.date || m.year || ''}`.toLowerCase();
+          if (!hay.includes(qLow)) return false;
+        }
+        return true;
+      });
+      const visibleMatches = filteredMatches.slice(0, g.visibleCount || 50);
+      const selectedMatchesCount = Object.values(g.selectedMatchIds || {}).filter(Boolean).length;
 
       return `
         <div class="space-y-5">
@@ -14518,61 +14745,71 @@ ${_shareCtx.url}`;
           <section class="bg-white rounded-2xl border border-borderwarm p-5 sm:p-6 shadow-sm space-y-4">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
-                <h2 class="font-serif text-xl font-bold text-ink">Імпорт дерева GEDCOM (MyHeritage, FamilySearch, Gramps)</h2>
-                <p class="text-xs text-muted mt-1 leading-relaxed">Завантажте файл <code>.ged</code> — портал автоматично знайде ваших предків серед 71 860+ записів, прив’яже їх як «У моєму дереві», знайде нових родичів і запропонує доповнити базу фактами з вашого дерева.</p>
+                <h2 class="font-serif text-xl font-bold text-ink">${gedText('Імпорт дерева GEDCOM (MyHeritage, FamilySearch, Gramps)', 'GEDCOM Tree Import (MyHeritage, FamilySearch, Gramps)', 'Import drzewa GEDCOM (MyHeritage, FamilySearch, Gramps)')}</h2>
+                <p class="text-xs text-muted mt-1 leading-relaxed">${gedText('Завантажте файл <code>.ged</code> — портал знайде ваших предків серед 71 860+ записів, прив’яже їх як «У моєму дереві», знайде нових родичів і запропонує доповнити базу фактами з вашого дерева.', 'Upload a <code>.ged</code> file — the portal will match your ancestors across 71,860+ records, link them as “In my tree”, discover new relatives, and suggest missing facts.', 'Prześlij plik <code>.ged</code> — portal dopasuje przodków wśród 71 860+ wpisów, oznaczy ich jako „W moim drzewie”, znajdzie krewnych i zaproponuje uzupełnienia.')}</p>
               </div>
               <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sageLight text-sage text-xs font-semibold shrink-0">
-                <i data-lucide="shield-check" class="w-4 h-4"></i>Живі особи не надсилаються
+                <i data-lucide="shield-check" class="w-4 h-4"></i>${gedText('Живі особи не надсилаються', 'Living persons are never sent', 'Osoby żyjące nie są wysyłane')}
               </span>
             </div>
 
-            <label class="block cursor-pointer rounded-2xl border-2 border-dashed border-borderwarm hover:border-burgundy bg-parchment/40 hover:bg-parchment/70 p-6 text-center transition-colors">
+            <label class="block cursor-pointer rounded-2xl border-2 border-dashed border-borderwarm hover:border-burgundy bg-parchment/40 hover:bg-parchment/70 p-6 text-center transition-colors ${g.processing ? 'opacity-60 pointer-events-none' : ''}">
               <div class="w-11 h-11 rounded-2xl bg-burgundyLight text-burgundy mx-auto flex items-center justify-center mb-2.5">
                 <i data-lucide="file-up" class="w-5 h-5"></i>
               </div>
-              <p class="text-sm font-semibold text-ink">${g.fileName ? `Обрано файл: ${esc(g.fileName)}` : 'Натисніть, щоб обрати файл GEDCOM (.ged)'}</p>
-              <p class="text-xs text-muted mt-1">Парсинг виконується локально у вашому браузері · підтримуються кирилиця, польська та англійська латиниця</p>
-              <input id="ged-file-input" type="file" accept=".ged,.gedcom,text/plain" class="hidden" />
+              <p class="text-sm font-semibold text-ink">${g.fileName ? `${gedText('Обрано файл:', 'Selected file:', 'Wybrany plik:')} ${esc(g.fileName)}` : gedText('Натисніть, щоб обрати файл GEDCOM (.ged)', 'Click to choose a GEDCOM file (.ged)', 'Kliknij, aby wybrać plik GEDCOM (.ged)')}</p>
+              <p class="text-xs text-muted mt-1">${gedText('Парсинг виконується локально у вашому браузері · підтримуються кирилиця, дужки (Soltys), польська та англійська латиниця', 'Parsed locally in your browser · supports Cyrillic, parenthetical aliases, Polish & English Latin', 'Parsowanie odbywa się lokalnie w przeglądarce · obsługuje cyrylicę, nawiasy oraz alfabet polski i angielski')}</p>
+              <input id="ged-file-input" type="file" accept=".ged,.gedcom,text/plain" class="hidden" ${g.processing ? 'disabled' : ''} />
             </label>
 
             ${g.processing ? `
-              <div class="space-y-1.5">
-                <div class="flex items-center justify-between text-xs font-semibold text-burgundy">
-                  <span>Звіряю історичних предків із базою D1...</span>
-                  <span>${g.progress}%</span>
+              <div class="rounded-xl border border-burgundy/25 bg-burgundyLight/25 p-3.5 space-y-2">
+                <div class="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-burgundy">
+                  <span id="ged-progress-text">${gedText('Звіряю історичних предків із базою D1...', 'Matching historical ancestors against D1 database...', 'Dopasowuję historycznych przodków do bazy D1...')}</span>
+                  <div class="flex items-center gap-3">
+                    <span id="ged-progress-pct">${g.progress}%</span>
+                    <button type="button" id="ged-cancel-btn" class="px-2.5 py-1 rounded-lg border border-burgundy/40 bg-white text-burgundy hover:bg-burgundy hover:text-white transition-colors text-[11px]">${gedText('Зупинити', 'Stop', 'Zatrzymaj')}</button>
+                  </div>
                 </div>
                 <div class="h-2 rounded-full bg-ivory overflow-hidden">
-                  <div class="h-full bg-burgundy transition-all duration-300" style="width:${g.progress}%"></div>
+                  <div id="ged-progress-bar" class="h-full bg-burgundy transition-all duration-200" style="width:${g.progress}%"></div>
                 </div>
+                <p id="ged-progress-stats" class="text-[11px] text-muted">${gedText('У файлі', 'In file', 'W pliku')}: ${g.totalIndis} · ${gedText('Приховано живих', 'Living hidden', 'Ukryto żyjących')}: ${g.skippedLiving} · ${gedText('Історичних до звірки', 'Historical to scan', 'Historycznych do sprawdzenia')}: ${g.historicalCount}</p>
+              </div>
+            ` : ''}
+
+            ${g.failedBatches > 0 && !g.processing ? `
+              <div class="rounded-xl border border-ochre/40 bg-ochreLight/40 px-3.5 py-2.5 text-xs text-ochre font-medium">
+                ${gedText(`Частину пакетів не вдалося перевірити через мережу (${g.failedBatches}), але всі знайдені збіги збережено.`, `Some batches failed due to network issues (${g.failedBatches}), but all found matches were preserved.`, `Część pakietów nie powiodła się z powodu sieci (${g.failedBatches}), ale wszystkie znalezione dopasowania zostały zachowane.`)}
               </div>
             ` : ''}
 
             ${g.totalIndis > 0 && !g.processing ? `
               <div class="grid grid-cols-2 sm:grid-cols-5 gap-2.5 pt-1">
                 <div class="rounded-xl bg-parchment/60 border border-borderwarm p-3">
-                  <p class="text-[10.5px] uppercase text-muted font-semibold">У файлі GEDCOM</p>
+                  <p class="text-[10.5px] uppercase text-muted font-semibold">${gedText('У файлі GEDCOM', 'In GEDCOM file', 'W pliku GEDCOM')}</p>
                   <p class="font-serif text-xl font-bold text-ink mt-0.5">${g.totalIndis}</p>
-                  <p class="text-[10.5px] text-muted">Приховано живих: ${g.skippedLiving}</p>
+                  <p class="text-[10.5px] text-muted">${gedText('Приховано живих:', 'Living hidden:', 'Ukryto żyjących:')} ${g.skippedLiving}</p>
                 </div>
                 <div class="rounded-xl bg-sageLight/50 border border-sage/30 p-3">
-                  <p class="text-[10.5px] uppercase text-sage font-semibold">Точних збігів</p>
+                  <p class="text-[10.5px] uppercase text-sage font-semibold">${gedText('Точних збігів', 'Exact matches', 'Dokładne dopasowania')}</p>
                   <p class="font-serif text-xl font-bold text-sage mt-0.5">${highCnt}</p>
-                  <p class="text-[10.5px] text-muted">Імовірних: ${medCnt}</p>
+                  <p class="text-[10.5px] text-muted">${gedText('Імовірних:', 'Probable:', 'Prawdopodobnych:')} ${medCnt}</p>
                 </div>
                 <div class="rounded-xl bg-ochreLight/50 border border-ochre/30 p-3">
-                  <p class="text-[10.5px] uppercase text-ochre font-semibold">Нові родичі</p>
+                  <p class="text-[10.5px] uppercase text-ochre font-semibold">${gedText('Нові родичі', 'New relatives', 'Nowi krewni')}</p>
                   <p class="font-serif text-xl font-bold text-ochre mt-0.5">${g.discoveries.length}</p>
-                  <p class="text-[10.5px] text-muted">Немає в GEDCOM</p>
+                  <p class="text-[10.5px] text-muted">${gedText('Немає в GEDCOM', 'Missing in GEDCOM', 'Brak w GEDCOM')}</p>
                 </div>
                 <div class="rounded-xl bg-burgundyLight/50 border border-burgundy/30 p-3">
-                  <p class="text-[10.5px] uppercase text-burgundy font-semibold">Зворотній обмін</p>
+                  <p class="text-[10.5px] uppercase text-burgundy font-semibold">${gedText('Зворотній обмін', 'Reverse sync', 'Wymiana zwrotna')}</p>
                   <p class="font-serif text-xl font-bold text-burgundy mt-0.5">${g.reverseSuggestions.length}</p>
-                  <p class="text-[10.5px] text-muted">Доповнень у базу</p>
+                  <p class="text-[10.5px] text-muted">${gedText('Доповнень у базу', 'Facts for portal', 'Uzupełnień do bazy')}</p>
                 </div>
                 <div class="rounded-xl bg-parchment/60 border border-borderwarm p-3">
-                  <p class="text-[10.5px] uppercase text-muted font-semibold">Присілки / роди</p>
+                  <p class="text-[10.5px] uppercase text-muted font-semibold">${gedText('Присілки / роди', 'Hamlets / surnames', 'Przysiółki / rody')}</p>
                   <p class="font-serif text-xl font-bold text-ink mt-0.5">${vilSet.size} / ${surSet.size}</p>
-                  <p class="text-[10.5px] text-muted">Будинків: ${housesList.filter(x => x.house).length}</p>
+                  <p class="text-[10.5px] text-muted">${gedText('Будинків:', 'Houses:', 'Domów:')} ${housesList.filter(x => x.house).length}</p>
                 </div>
               </div>
             ` : ''}
@@ -14580,53 +14817,81 @@ ${_shareCtx.url}`;
 
           ${g.totalIndis > 0 && !g.processing ? `
             <div class="flex flex-wrap items-center gap-2">
-              <button type="button" data-gsub="matches" class="ged-sub-btn px-3.5 py-2 rounded-xl text-xs font-semibold border border-borderwarm ${g.subTab === 'matches' ? 'pill-active' : 'bg-white text-ink hover:border-burgundy'}">Збіги з базою (${g.matches.length})</button>
-              <button type="button" data-gsub="discoveries" class="ged-sub-btn px-3.5 py-2 rounded-xl text-xs font-semibold border border-borderwarm ${g.subTab === 'discoveries' ? 'pill-active' : 'bg-white text-ink hover:border-burgundy'}">Нові родичі (${g.discoveries.length})</button>
-              <button type="button" data-gsub="relations" class="ged-sub-btn px-3.5 py-2 rounded-xl text-xs font-semibold border border-borderwarm ${g.subTab === 'relations' ? 'pill-active' : 'bg-white text-ink hover:border-burgundy'}">Родинні зв’язки (${(g.proposedRelations || []).length})</button>
-              <button type="button" data-gsub="reverse" class="ged-sub-btn px-3.5 py-2 rounded-xl text-xs font-semibold border border-borderwarm ${g.subTab === 'reverse' ? 'pill-active' : 'bg-white text-ink hover:border-burgundy'}">Доповнити портал (${g.reverseSuggestions.length})</button>
-              <button type="button" data-gsub="houses" class="ged-sub-btn px-3.5 py-2 rounded-xl text-xs font-semibold border border-borderwarm ${g.subTab === 'houses' ? 'pill-active' : 'bg-white text-ink hover:border-burgundy'}">Присілки, будинки та підписки</button>
+              <button type="button" data-gsub="matches" class="ged-sub-btn px-3.5 py-2 rounded-xl text-xs font-semibold border border-borderwarm ${g.subTab === 'matches' ? 'pill-active' : 'bg-white text-ink hover:border-burgundy'}">${gedText('Збіги з базою', 'Database matches', 'Dopasowania w bazie')} (${g.matches.length})</button>
+              <button type="button" data-gsub="discoveries" class="ged-sub-btn px-3.5 py-2 rounded-xl text-xs font-semibold border border-borderwarm ${g.subTab === 'discoveries' ? 'pill-active' : 'bg-white text-ink hover:border-burgundy'}">${gedText('Нові родичі', 'New relatives', 'Nowi krewni')} (${g.discoveries.length})</button>
+              <button type="button" data-gsub="relations" class="ged-sub-btn px-3.5 py-2 rounded-xl text-xs font-semibold border border-borderwarm ${g.subTab === 'relations' ? 'pill-active' : 'bg-white text-ink hover:border-burgundy'}">${gedText('Родинні зв’язки', 'Family relations', 'Powiązania rodzinne')} (${(g.proposedRelations || []).length})</button>
+              <button type="button" data-gsub="reverse" class="ged-sub-btn px-3.5 py-2 rounded-xl text-xs font-semibold border border-borderwarm ${g.subTab === 'reverse' ? 'pill-active' : 'bg-white text-ink hover:border-burgundy'}">${gedText('Доповнити портал', 'Contribute facts', 'Uzupełnij portal')} (${g.reverseSuggestions.length})</button>
+              <button type="button" data-gsub="houses" class="ged-sub-btn px-3.5 py-2 rounded-xl text-xs font-semibold border border-borderwarm ${g.subTab === 'houses' ? 'pill-active' : 'bg-white text-ink hover:border-burgundy'}">${gedText('Присілки, будинки та підписки', 'Hamlets, houses & subscriptions', 'Przysiółki, domy i subskrypcje')}</button>
             </div>
 
             ${g.subTab === 'matches' ? `
               <section class="bg-white rounded-2xl border border-borderwarm p-5 shadow-sm space-y-4">
                 <div class="flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <h3 class="font-serif text-lg font-bold text-ink">Знайдені предки в базі порталу</h3>
-                    <p class="text-xs text-muted">Точні збіги (85–100%) готові до позначки «У моєму дереві», імовірні — до «Перевірити».</p>
+                    <h3 class="font-serif text-lg font-bold text-ink">${gedText('Знайдені предки в базі порталу', 'Matched ancestors in portal database', 'Znalezieni przodkowie w bazie portalu')}</h3>
+                    <p class="text-xs text-muted">${gedText('Точні збіги (85–100%) готові до позначки «У моєму дереві», імовірні — до «Перевірити».', 'Exact matches (85–100%) default to “In my tree”, probable ones to “To verify”.', 'Dokładne dopasowania (85–100%) mają status „W moim drzewie”, prawdopodobne — „Do weryfikacji”.')}</p>
                   </div>
                   ${g.matches.length ? `
-                    <button type="button" id="ged-apply-matches-btn" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundyHover transition-colors">
-                      <i data-lucide="check-check" class="w-4 h-4"></i>Прив’язати обрані (${Object.values(g.selectedMatchIds).filter(Boolean).length})
-                    </button>
+                    <div class="flex flex-wrap items-center gap-2">
+                      ${highCnt > 0 ? `
+                        <button type="button" id="ged-apply-high-btn" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sage text-white text-xs font-semibold hover:opacity-90 transition-opacity">
+                          <i data-lucide="sparkles" class="w-4 h-4"></i>${gedText('Прив’язати всі точні', 'Link all exact', 'Powiąż wszystkie dokładne')} (${highCnt})
+                        </button>
+                      ` : ''}
+                      <button type="button" id="ged-apply-matches-btn" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundyHover transition-colors">
+                        <i data-lucide="check-check" class="w-4 h-4"></i>${gedText('Прив’язати обрані', 'Link selected', 'Powiąż wybrane')} (<span id="ged-sel-match-cnt">${selectedMatchesCount}</span>)
+                      </button>
+                    </div>
                   ` : ''}
                 </div>
+
                 ${g.matches.length ? `
+                  <div class="flex flex-wrap items-center gap-2 pt-1 pb-2 border-b border-borderwarm/70">
+                    <div class="inline-flex rounded-xl border border-borderwarm bg-parchment/50 p-0.5 text-xs font-semibold">
+                      <button type="button" data-ged-fconf="all" class="ged-fconf-btn px-2.5 py-1 rounded-lg ${g.filterConf === 'all' ? 'bg-burgundy text-white' : 'text-ink'}">${gedText('Усі', 'All', 'Wszystkie')} (${g.matches.length})</button>
+                      <button type="button" data-ged-fconf="high" class="ged-fconf-btn px-2.5 py-1 rounded-lg ${g.filterConf === 'high' ? 'bg-sage text-white' : 'text-ink'}">${gedText('Точні 85%+', 'Exact 85%+', 'Dokładne 85%+')} (${highCnt})</button>
+                      <button type="button" data-ged-fconf="medium" class="ged-fconf-btn px-2.5 py-1 rounded-lg ${g.filterConf === 'medium' ? 'bg-ochre text-white' : 'text-ink'}">${gedText('Імовірні', 'Probable', 'Prawdopodobne')} (${medCnt})</button>
+                    </div>
+                    <select id="ged-filter-vil" class="px-2.5 py-1.5 rounded-xl border border-borderwarm bg-white text-xs font-medium text-ink">
+                      <option value="">${gedText('Усі присілки', 'All hamlets', 'Wszystkie przysiółki')} (${vilList.length})</option>
+                      ${vilList.map(v => `<option value="${esc(v)}" ${g.filterVil === v ? 'selected' : ''}>${esc(gedTr(v, 'village'))}</option>`).join('')}
+                    </select>
+                    <input id="ged-filter-q" type="text" value="${esc(g.filterQuery || '')}" placeholder="${esc(gedText('Пошук за прізвищем або ім’ям...', 'Filter by name or surname...', 'Filtruj po nazwisku lub imieniu...'))}" class="flex-1 min-w-[180px] px-3 py-1.5 rounded-xl border border-borderwarm text-xs text-ink" />
+                  </div>
                   <div class="space-y-2.5">
-                    ${g.matches.map((m, idx) => {
-                      const stVal = g.selectedMatchIds[m.entry_id] || '';
+                    ${visibleMatches.map(m => {
+                      const mk = gedMatchKey(m);
+                      const stVal = g.selectedMatchIds[mk] || '';
                       return `
                         <div class="rounded-xl border ${m.confidence === 'high' ? 'border-sage/40 bg-sageLight/15' : 'border-borderwarm bg-parchment/25'} p-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3">
                           <div class="space-y-1 min-w-0">
                             <div class="flex flex-wrap items-center gap-2">
                               <span class="px-2 py-0.5 rounded-full text-[10.5px] font-bold ${m.confidence === 'high' ? 'bg-sage text-white' : 'bg-ochreLight text-ochre'}">${m.score}%</span>
-                              <a href="${m.hash}" target="_blank" rel="noopener" class="font-semibold text-sm text-burgundy hover:underline">${esc(m.person_label)} (${m.year || '—'})</a>
-                              <span class="text-xs text-muted">← GEDCOM: ${esc(m.gedLabel)} (${esc(m.gedBirth || m.gedDeath || '—')})</span>
+                              <a href="${m.hash}" target="_blank" rel="noopener" class="font-semibold text-sm text-burgundy hover:underline">${esc(gedTr(m.person_label))} (${m.year || '—'})</a>
+                              <span class="text-xs text-muted">← GEDCOM: ${esc(gedTr(m.gedLabel))} (${esc(m.gedBirth || m.gedDeath || '—')})</span>
                             </div>
-                            <p class="text-xs text-muted">Збіг за: ${esc(m.reasons.join(', '))}</p>
-                            ${m.enrichments.length ? `<p class="text-xs text-sage font-medium">Нове в базі: ${esc(m.enrichments.join(' · '))}</p>` : ''}
+                            <p class="text-xs text-muted">${gedText('Збіг за:', 'Matched by:', 'Dopasowanie wg:')} ${esc(gedTr((m.reasons || []).join(', ')))}</p>
+                            ${(m.enrichments || []).length ? `<p class="text-xs text-sage font-medium">${gedText('Нове в базі:', 'New in DB:', 'Nowe w bazie:')} ${esc(gedTr(m.enrichments.join(' · ')))}</p>` : ''}
                           </div>
                           <div class="flex items-center gap-2 shrink-0">
-                            <select data-ged-mselect="${esc(m.entry_id)}" class="ged-mselect px-2.5 py-1.5 rounded-lg border border-borderwarm bg-white text-xs font-semibold text-ink">
-                              <option value="in_tree" ${stVal === 'in_tree' ? 'selected' : ''}>У моєму дереві</option>
-                              <option value="verify" ${stVal === 'verify' ? 'selected' : ''}>Перевірити</option>
-                              <option value="" ${!stVal ? 'selected' : ''}>Пропустити</option>
+                            <select data-ged-mselect="${esc(mk)}" class="ged-mselect px-2.5 py-1.5 rounded-lg border border-borderwarm bg-white text-xs font-semibold text-ink">
+                              <option value="in_tree" ${stVal === 'in_tree' ? 'selected' : ''}>${gedText('У моєму дереві', 'In my tree', 'W moim drzewie')}</option>
+                              <option value="verify" ${stVal === 'verify' ? 'selected' : ''}>${gedText('Перевірити', 'Verify', 'Sprawdź')}</option>
+                              <option value="" ${!stVal ? 'selected' : ''}>${gedText('Пропустити', 'Skip', 'Pomiń')}</option>
                             </select>
                           </div>
                         </div>
                       `;
                     }).join('')}
                   </div>
-                ` : '<p class="text-sm text-muted py-6 text-center">У цьому файлі не знайдено збігів із базою Кам’янки Волоської (1784–1938).</p>'}
+                  ${filteredMatches.length > visibleMatches.length ? `
+                    <div class="pt-2 text-center">
+                      <button type="button" id="ged-show-more-btn" class="px-4 py-2 rounded-xl border border-borderwarm bg-parchment/60 hover:border-burgundy text-xs font-semibold text-ink">
+                        ${gedText(`Показати ще (показано ${visibleMatches.length} з ${filteredMatches.length})`, `Show more (showing ${visibleMatches.length} of ${filteredMatches.length})`, `Pokaż więcej (wyświetlono ${visibleMatches.length} z ${filteredMatches.length})`)}
+                      </button>
+                    </div>
+                  ` : ''}
+                ` : `<p class="text-sm text-muted py-6 text-center">${gedText('У цьому файлі не знайдено збігів із базою Кам’янки Волоської (1784–1938).', 'No matches found with the Kamianka Voloska database (1784–1938) in this file.', 'W tym pliku nie znaleziono dopasowań w bazie Kamionki Wołoskiej (1784–1938).')}</p>`}
               </section>
             ` : ''}
 
@@ -14634,89 +14899,94 @@ ${_shareCtx.url}`;
               <section class="bg-white rounded-2xl border border-borderwarm p-5 shadow-sm space-y-4">
                 <div class="flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <h3 class="font-serif text-lg font-bold text-ink">Родичі в базі, яких немає у вашому GEDCOM</h3>
-                    <p class="text-xs text-muted">Знайдено за спільними батьками та присілком для ваших підтверджених предків.</p>
+                    <h3 class="font-serif text-lg font-bold text-ink">${gedText('Родичі в базі, яких немає у вашому GEDCOM', 'Relatives in database missing from your GEDCOM', 'Krewni w bazie nieobecni w Twoim GEDCOM')}</h3>
+                    <p class="text-xs text-muted">${gedText('Знайдено за спільними батьками та присілком для ваших підтверджених предків.', 'Found by shared parents and hamlet for your matched ancestors.', 'Znaleziono na podstawie wspólnych rodziców i przysiółka dla dopasowanych przodków.')}</p>
                   </div>
                   ${g.discoveries.length ? `
                     <button type="button" id="ged-apply-disc-btn" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-ochre text-white text-xs font-semibold hover:opacity-90 transition-opacity">
-                      <i data-lucide="user-plus" class="w-4 h-4"></i>Додати обраних як «Додати в дерево»
+                      <i data-lucide="user-plus" class="w-4 h-4"></i>${gedText('Додати обраних як «Додати в дерево»', 'Add selected as “Add to tree”', 'Dodaj wybranych jako „Dodaj do drzewa”')}
                     </button>
                   ` : ''}
                 </div>
                 ${g.discoveries.length ? `
                   <div class="space-y-2.5">
-                    ${g.discoveries.map(d => `
-                      <label class="flex items-start gap-3 rounded-xl border border-borderwarm bg-parchment/30 p-3.5 cursor-pointer hover:border-burgundy/50">
-                        <input type="checkbox" data-ged-dchk="${esc(d.entry_id)}" ${g.selectedDiscIds[d.entry_id] ? 'checked' : ''} class="ged-dchk mt-1 w-4 h-4 accent-burgundy" />
-                        <div class="min-w-0 flex-1">
-                          <div class="flex flex-wrap items-center gap-2">
-                            <a href="${d.hash}" target="_blank" rel="noopener" class="font-semibold text-sm text-burgundy hover:underline">${esc(d.person_label)} (${d.birth_date || d.year || '—'})</a>
-                            ${d.village ? `<span class="text-xs text-muted">${esc(d.village)}${d.house ? ', буд. №' + esc(d.house) : ''}</span>` : ''}
+                    ${g.discoveries.slice(0, 120).map(d => {
+                      const dk = `${d.entry_type || 'birth'}:${d.entry_id}`;
+                      return `
+                        <label class="flex items-start gap-3 rounded-xl border border-borderwarm bg-parchment/25 p-3.5 cursor-pointer hover:border-ochre/60">
+                          <input type="checkbox" data-ged-dchk="${esc(dk)}" class="ged-dchk mt-1 accent-ochre" ${g.selectedDiscIds[dk] ? 'checked' : ''} />
+                          <div class="min-w-0 space-y-0.5">
+                            <div class="flex flex-wrap items-center gap-2">
+                              <a href="${d.hash}" target="_blank" rel="noopener" class="font-semibold text-sm text-burgundy hover:underline">${esc(gedTr(d.person_label))}</a>
+                              <span class="text-xs text-muted">${esc(d.birth_date || d.year || '—')} · ${esc(gedTr(d.village || '—', 'village'))}${d.house ? ', ' + hPref + esc(d.house) : ''}</span>
+                            </div>
+                            <p class="text-xs text-muted">${esc(gedTr(d.relationHint))}</p>
                           </div>
-                          <p class="text-xs text-muted mt-0.5">${esc(d.relationHint)}</p>
-                        </div>
-                      </label>
-                    `).join('')}
+                        </label>
+                      `;
+                    }).join('')}
                   </div>
-                ` : '<p class="text-sm text-muted py-6 text-center">Нових невідомих родичів для цього набору поки не знайдено.</p>'}
+                ` : `<p class="text-sm text-muted py-6 text-center">${gedText('Нових невідомих родичів для цього набору поки не знайдено.', 'No new missing relatives found for this file yet.', 'Nie znaleziono jeszcze nowych brakujących krewnych dla tego pliku.')}</p>`}
               </section>
             ` : ''}
-
 
             ${g.subTab === 'relations' ? `
               <section class="bg-white rounded-2xl border border-borderwarm p-5 shadow-sm space-y-4">
                 <div class="flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <h3 class="font-serif text-lg font-bold text-ink">Родинні зв’язки з вашого GEDCOM (для дерева села)</h3>
-                    <p class="text-xs text-muted mt-0.5 leading-relaxed">Автоматично витягнуті зв’язки «батько/мати → дитина» та «подружжя/партнери» між знайденими картками. Ви можете вказати розлучення, неодружених батьків чи прийомне батьківство перед надсиланням на пре-модерацію.</p>
+                    <h3 class="font-serif text-lg font-bold text-ink">${gedText('Родинні зв’язки з вашого GEDCOM (для дерева села)', 'Family relations from your GEDCOM (for village tree)', 'Powiązania rodzinne z Twojego GEDCOM (dla drzewa wsi)')}</h3>
+                    <p class="text-xs text-muted">${gedText('Автоматично витягнуті зв’язки «батько/мати → дитина» та «подружжя/партнери» між знайденими картками. Ви можете вказати розлучення, неодружених батьків чи прийомне батьківство перед надсиланням на пре-модерацію.', 'Automatically extracted parent-child and spouse/partner links between matched records. You can adjust status before sending for moderation.', 'Automatycznie wyodrębnione relacje rodzic–dziecko i małżeńskie między dopasowanymi wpisami. Możesz dostosować status przed wysłaniem do moderacji.')}</p>
                   </div>
                   ${(g.proposedRelations || []).length ? `
                     <button type="button" id="ged-submit-rel-btn" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundyHover transition-colors">
-                      <i data-lucide="git-branch" class="w-4 h-4"></i>Надіслати обрані зв’язки (${Object.values(g.selectedRelKeys || {}).filter(Boolean).length})
+                      <i data-lucide="git-branch" class="w-4 h-4"></i>${gedText('Надіслати обрані зв’язки', 'Submit selected relations', 'Wyślij wybrane powiązania')} (<span id="ged-sel-rel-cnt">${Object.values(g.selectedRelKeys || {}).filter(Boolean).length}</span>)
                     </button>
                   ` : ''}
                 </div>
                 ${(g.proposedRelations || []).length ? `
-                  <div class="space-y-3">
-                    ${g.proposedRelations.map(rl => {
-                      const isCouple = rl.relation_type === 'spouse_of' || rl.relation_type === 'partner_of';
-                      const typeLbl = rl.relation_type === 'father_of' ? 'Батько → Дитина' : (rl.relation_type === 'mother_of' ? 'Мати → Дитина' : (rl.relation_type === 'partner_of' ? 'Партнери' : 'Подружжя'));
-                      const statusOpts = isCouple
+                  <div class="space-y-2.5">
+                    ${(g.proposedRelations || []).slice(0, 150).map(rl => {
+                      const isSpouse = rl.relation_type === 'spouse_of' || rl.relation_type === 'partner_of';
+                      const typeLabel = rl.relation_type === 'father_of' ? gedText('Батько → Дитина', 'Father → Child', 'Ojciec → Dziecko')
+                        : (rl.relation_type === 'mother_of' ? gedText('Мати → Дитина', 'Mother → Child', 'Matka → Dziecko')
+                        : (rl.relation_type === 'partner_of' ? gedText('Партнери', 'Partners', 'Partnerzy') : gedText('Подружжя', 'Spouses', 'Małżonkowie')));
+                      const statusOpts = isSpouse
                         ? [
-                            ['married', 'Подружжя (у шлюбі)'],
-                            ['divorced', 'Колишнє подружжя (розлучені)'],
-                            ['widowed', 'Подружжя (удівство)'],
-                            ['unmarried_partners', 'Неодружені (спільні діти)']
+                            ['married', gedText('Подружжя (у шлюбі)', 'Spouses (married)', 'Małżonkowie (w związku)')],
+                            ['divorced', gedText('Колишнє подружжя (розлучені)', 'Former spouses (divorced)', 'Byli małżonkowie (rozwiedzeni)')],
+                            ['widowed', gedText('Подружжя (удівство)', 'Spouses (widowed)', 'Małżonkowie (wdowieństwo)')],
+                            ['unmarried_partners', gedText('Неодружені (спільні діти)', 'Unmarried (shared children)', 'Bez ślubu (wspólne dzieci)')]
                           ]
                         : [
-                            ['biological', 'Біологічні батьки'],
-                            ['out_of_wedlock', 'Поза шлюбом (неодружені батьки)'],
-                            ['adoptive', 'Прийомні батьки']
+                            ['biological', gedText('Біологічні батьки', 'Biological parents', 'Rodzice biologiczni')],
+                            ['out_of_wedlock', gedText('Поза шлюбом (неодружені батьки)', 'Out of wedlock', 'Pozamałżeńskie')],
+                            ['adoptive', gedText('Прийомні батьки', 'Adoptive parents', 'Rodzice adopcyjni')]
                           ];
                       return `
-                        <div class="rounded-xl border ${rl.warnings.length ? 'border-ochre/60 bg-ochreLight/15' : 'border-borderwarm bg-parchment/25'} p-3.5 space-y-2.5">
+                        <div class="rounded-xl border ${rl.warnings.length ? 'border-amber-300 bg-amber-50/40' : 'border-borderwarm bg-parchment/20'} p-3.5 space-y-2">
                           <div class="flex flex-wrap items-center justify-between gap-2">
-                            <label class="inline-flex flex-wrap items-center gap-2 cursor-pointer">
-                              <input type="checkbox" data-ged-rel-chk="${esc(rl.key)}" ${(g.selectedRelKeys || {})[rl.key] ? 'checked' : ''} class="ged-rel-chk w-4 h-4 accent-burgundy shrink-0" />
-                              <a href="${rl.from_hash}" target="_blank" rel="noopener" class="font-semibold text-sm text-burgundy hover:underline">${esc(rl.from_label)}</a>
-                              <span class="px-2 py-0.5 rounded-full bg-white border border-borderwarm text-[10.5px] font-semibold text-ink">${esc(typeLbl)}</span>
-                              <a href="${rl.to_hash}" target="_blank" rel="noopener" class="font-semibold text-sm text-burgundy hover:underline">${esc(rl.to_label)}</a>
+                            <label class="flex items-center gap-2 cursor-pointer flex-wrap">
+                              <input type="checkbox" data-ged-rel-chk="${esc(rl.key)}" class="ged-rel-chk accent-burgundy" ${g.selectedRelKeys[rl.key] ? 'checked' : ''} />
+                              <span class="px-2 py-0.5 rounded-full text-[10.5px] font-bold ${isSpouse ? 'bg-ochreLight text-ochre' : 'bg-sageLight text-sage'}">${typeLabel}</span>
+                              <a href="${rl.from_hash}" target="_blank" rel="noopener" class="font-semibold text-sm text-burgundy hover:underline">${esc(gedTr(rl.from_label))}</a>
+                              <span class="text-xs text-muted">→</span>
+                              <a href="${rl.to_hash}" target="_blank" rel="noopener" class="font-semibold text-sm text-burgundy hover:underline">${esc(gedTr(rl.to_label))}</a>
                             </label>
-                            <span class="px-2 py-0.5 rounded-full bg-white border border-borderwarm text-[10.5px] font-semibold text-muted shrink-0">На пре-модерацію</span>
+                            <span class="text-[11px] px-2 py-0.5 rounded-full bg-burgundyLight text-burgundy font-semibold">${gedText('На пре-модерацію', 'For moderation', 'Do moderacji')}</span>
                           </div>
-                          ${rl.warnings.length ? `<p class="text-xs text-ochre font-medium">Увага: ${esc(rl.warnings.join(' · '))}</p>` : ''}
+                          ${rl.warnings.length ? `<p class="text-xs text-amber-800 font-medium">⚠️ ${gedText('Увага:', 'Warning:', 'Uwaga:')} ${esc(rl.warnings.join(' · '))}</p>` : ''}
                           <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                            <select data-ged-rel-st="${esc(rl.key)}" class="ged-rel-st px-2.5 py-1.5 rounded-xl border border-borderwarm bg-white text-xs font-medium text-ink">
-                              ${statusOpts.map(([k, l]) => `<option value="${k}" ${rl.relation_status === k ? 'selected' : ''}>${l}</option>`).join('')}
+                            <select data-ged-rel-st="${esc(rl.key)}" class="ged-rel-st px-2.5 py-1.5 rounded-lg border border-borderwarm bg-white text-xs text-ink">
+                              ${statusOpts.map(([v, lbl]) => `<option value="${v}" ${rl.relation_status === v ? 'selected' : ''}>${lbl}</option>`).join('')}
                             </select>
-                            <input type="text" data-ged-rel-yr="${esc(rl.key)}" value="${esc(rl.event_year || '')}" placeholder="Роки (напр. 1921 · розл. 1928)" class="ged-rel-yr px-2.5 py-1.5 rounded-xl border border-borderwarm bg-white text-xs text-ink" />
-                            <input type="text" data-ged-rel-nt="${esc(rl.key)}" value="${esc(rl.note || '')}" placeholder="Коротка примітка (необов’язково)" class="ged-rel-nt px-2.5 py-1.5 rounded-xl border border-borderwarm bg-white text-xs text-ink" />
+                            <input type="text" data-ged-rel-yr="${esc(rl.key)}" value="${esc(rl.event_year || '')}" placeholder="${esc(gedText('Роки (напр. 1921 · розл. 1928)', 'Years (e.g. 1921 · div. 1928)', 'Lata (np. 1921 · rozw. 1928)'))}" class="ged-rel-yr px-2.5 py-1.5 rounded-lg border border-borderwarm text-xs text-ink" />
+                            <input type="text" data-ged-rel-nt="${esc(rl.key)}" value="${esc(rl.note || '')}" placeholder="${esc(gedText('Коротка примітка (необов’язково)', 'Short note (optional)', 'Krótka notatka (opcjonalnie)'))}" class="ged-rel-nt px-2.5 py-1.5 rounded-lg border border-borderwarm text-xs text-ink" />
                           </div>
                         </div>
                       `;
                     }).join('')}
                   </div>
-                ` : '<p class="text-sm text-muted py-6 text-center">Поки не знайдено пар карток, обидві з яких присутні в базі порталу та з’єднані родинним зв’язком у цьому GEDCOM.</p>'}
+                ` : `<p class="text-sm text-muted py-6 text-center">${gedText('Поки не знайдено пар карток, обидві з яких присутні в базі порталу та з’єднані родинним зв’язком у цьому GEDCOM.', 'No linked pairs of matched portal cards found in this GEDCOM yet.', 'Nie znaleziono jeszcze par dopasowanych wpisów połączonych relacją w tym pliku GEDCOM.')}</p>`}
               </section>
             ` : ''}
 
@@ -14724,32 +14994,35 @@ ${_shareCtx.url}`;
               <section class="bg-white rounded-2xl border border-borderwarm p-5 shadow-sm space-y-4">
                 <div class="flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <h3 class="font-serif text-lg font-bold text-ink">Зворотній обмін: доповнити картки порталу з вашого GEDCOM</h3>
-                    <p class="text-xs text-muted">Ці факти є у вашому дереві, але відсутні на порталі (дати смерті після 1938, еміграція, шлюби). Вони надійдуть на пре-модерацію адміністратору як родинні нотатки.</p>
+                    <h3 class="font-serif text-lg font-bold text-ink">${gedText('Зворотній обмін: доповнити картки порталу з вашого GEDCOM', 'Reverse sync: enrich portal cards from your GEDCOM', 'Wymiana zwrotna: uzupełnij karty portalu z Twojego GEDCOM')}</h3>
+                    <p class="text-xs text-muted">${gedText('Ці факти є у вашому дереві, але відсутні на порталі (дати смерті після 1938, еміграція, шлюби). Вони надійдуть на пре-модерацію адміністратору як родинні нотатки.', 'Facts present in your tree but missing on the portal (post-1938 deaths, emigration, marriages). Submitted for admin moderation as family notes.', 'Fakty obecne w Twoim drzewie, a brakujące na portalu (zgony po 1938, emigracja, śluby). Zostaną wysłane do moderacji jako notatki rodzinne.')}</p>
                   </div>
                   ${g.reverseSuggestions.length ? `
-                    <button type="button" id="ged-submit-rev-btn" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sage text-white text-xs font-semibold hover:bg-sage/90 transition-colors">
-                      <i data-lucide="send" class="w-4 h-4"></i>Надіслати обрані на перевірку
+                    <button type="button" id="ged-submit-rev-btn" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundyHover transition-colors">
+                      <i data-lucide="send" class="w-4 h-4"></i>${gedText('Надіслати обрані на перевірку', 'Submit selected for review', 'Wyślij wybrane do weryfikacji')}
                     </button>
                   ` : ''}
                 </div>
                 ${g.reverseSuggestions.length ? `
                   <div class="space-y-3">
-                    ${g.reverseSuggestions.map(rv => `
-                      <div class="rounded-xl border border-sage/35 bg-sageLight/15 p-3.5 space-y-2">
-                        <label class="flex flex-wrap items-center justify-between gap-2 cursor-pointer">
-                          <span class="inline-flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                            <input type="checkbox" data-ged-rchk="${esc(rv.entry_id)}" ${g.selectedRevIds[rv.entry_id] ? 'checked' : ''} class="ged-rchk w-4 h-4 accent-sage shrink-0" />
-                            <a href="${rv.profile_hash}" target="_blank" rel="noopener" class="font-semibold text-sm text-burgundy hover:underline">${esc(rv.person_name)}</a>
-                            ${rv.village ? `<span class="text-xs text-muted">${esc(rv.village)}${rv.house ? ', буд. №' + esc(rv.house) : ''}</span>` : ''}
-                          </span>
-                          <span class="px-2 py-0.5 rounded-full bg-white border border-borderwarm text-[10.5px] font-semibold text-muted shrink-0">На пре-модерацію</span>
-                        </label>
-                        <textarea data-ged-rtxt="${esc(rv.entry_id)}" rows="5" class="ged-rtxt w-full min-h-[120px] resize-y px-3 py-2.5 rounded-xl border border-borderwarm bg-white text-xs sm:text-sm leading-relaxed text-ink focus:outline-none focus:border-sage">${esc(rv.suggestedStory)}</textarea>
-                      </div>
-                    `).join('')}
+                    ${g.reverseSuggestions.slice(0, 100).map(rv => {
+                      const rk = `${rv.entry_type || 'birth'}:${rv.entry_id}`;
+                      return `
+                        <div class="rounded-xl border border-borderwarm bg-parchment/20 p-3.5 space-y-2">
+                          <div class="flex items-center justify-between gap-2">
+                            <label class="flex items-center gap-2 cursor-pointer">
+                              <input type="checkbox" data-ged-rchk="${esc(rk)}" class="ged-rchk accent-burgundy" ${g.selectedRevIds[rk] ? 'checked' : ''} />
+                              <a href="${rv.profile_hash}" target="_blank" rel="noopener" class="font-semibold text-sm text-burgundy hover:underline">${esc(gedTr(rv.person_name))}</a>
+                              <span class="text-xs text-muted">${esc(gedTr(rv.village || '', 'village'))}${rv.house ? ', ' + hPref + esc(rv.house) : ''}</span>
+                            </label>
+                            <span class="text-[11px] px-2 py-0.5 rounded-full bg-burgundyLight text-burgundy font-semibold">${gedText('На пре-модерацію', 'For moderation', 'Do moderacji')}</span>
+                          </div>
+                          <textarea data-ged-rtxt="${esc(rk)}" rows="2" class="ged-rtxt w-full px-3 py-2 rounded-lg border border-borderwarm text-xs text-ink">${esc(rv.suggestedStory)}</textarea>
+                        </div>
+                      `;
+                    }).join('')}
                   </div>
-                ` : '<p class="text-sm text-muted py-6 text-center">У цьому файлі немає додаткових фактів (дат смерті, шлюбів чи приміток), яких бракує на знайдених картках.</p>'}
+                ` : `<p class="text-sm text-muted py-6 text-center">${gedText('У цьому файлі немає додаткових фактів (дат смерті, шлюбів чи приміток), яких бракує на знайдених картках.', 'No extra facts (deaths, marriages, notes) missing from matched portal cards.', 'W tym pliku nie ma dodatkowych faktów brakujących na dopasowanych kartach.')}</p>`}
               </section>
             ` : ''}
 
@@ -14757,28 +15030,31 @@ ${_shareCtx.url}`;
               <section class="bg-white rounded-2xl border border-borderwarm p-5 shadow-sm space-y-4">
                 <div class="flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <h3 class="font-serif text-lg font-bold text-ink">Присілки, будинки роду та підписки</h3>
-                    <p class="text-xs text-muted">Автоматично зібрані з усіх знайдених збігів вашого дерева.</p>
+                    <h3 class="font-serif text-lg font-bold text-ink">${gedText('Присілки, будинки роду та підписки', 'Hamlets, ancestral houses & subscriptions', 'Przysiółki, domy rodu i subskrypcje')}</h3>
+                    <p class="text-xs text-muted">${gedText('Автоматично зібрані з усіх знайдених збігів вашого дерева.', 'Automatically compiled from all matched records in your tree.', 'Automatycznie zebrane ze wszystkich dopasowań Twojego drzewa.')}</p>
                   </div>
                   <div class="flex flex-wrap gap-2">
-                    <button type="button" id="ged-sync-subs-btn" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundyHover"><i data-lucide="bell-plus" class="w-3.5 h-3.5"></i>Додати прізвища й села в мої підписки</button>
-                    <button type="button" id="ged-export-csv-btn" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sageLight text-sage text-xs font-semibold hover:bg-sage hover:text-white transition-colors"><i data-lucide="download" class="w-3.5 h-3.5"></i>Експорт знахідок (CSV)</button>
+                    <button type="button" id="ged-sync-subs-btn" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sage text-white text-xs font-semibold hover:opacity-90">
+                      <i data-lucide="bell-plus" class="w-4 h-4"></i>${gedText('Додати прізвища й села в мої підписки', 'Add surnames & villages to subscriptions', 'Dodaj nazwiska i wsie do subskrypcji')}
+                    </button>
+                    <button type="button" id="ged-export-csv-btn" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-borderwarm bg-white text-xs font-semibold text-ink hover:border-burgundy">
+                      <i data-lucide="download" class="w-4 h-4"></i>${gedText('Експорт знахідок (CSV)', 'Export findings (CSV)', 'Eksportuj wyniki (CSV)')}
+                    </button>
                   </div>
                 </div>
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div class="rounded-xl border border-borderwarm bg-parchment/30 p-4 space-y-2">
-                    <h4 class="text-xs font-bold uppercase tracking-wider text-muted">Знайдені прізвища (${surSet.size})</h4>
+                  <div class="rounded-xl border border-borderwarm bg-parchment/30 p-4">
+                    <p class="text-xs font-bold uppercase text-muted mb-2">${gedText('Знайдені прізвища', 'Matched surnames', 'Znalezione nazwiska')} (${surSet.size})</p>
                     <div class="flex flex-wrap gap-1.5">
-                      ${[...surSet].map(s => `<a href="#/surname/${encodeURIComponent(s)}" target="_blank" class="px-2.5 py-1 rounded-lg bg-white border border-borderwarm text-xs font-semibold text-burgundy hover:border-burgundy">${esc(s)}</a>`).join('') || '<span class="text-xs text-muted">—</span>'}
+                      ${[...surSet].map(s => `<a href="#/surname/${encodeURIComponent(s)}" class="px-2.5 py-1 rounded-full bg-white border border-borderwarm text-xs font-semibold text-burgundy hover:border-burgundy">${esc(gedTr(s, 'surname'))}</a>`).join('') || '<span class="text-xs text-muted">—</span>'}
                     </div>
                   </div>
-                  <div class="rounded-xl border border-borderwarm bg-parchment/30 p-4 space-y-2">
-                    <h4 class="text-xs font-bold uppercase tracking-wider text-muted">Присілки та будинки (${housesList.length})</h4>
+                  <div class="rounded-xl border border-borderwarm bg-parchment/30 p-4">
+                    <p class="text-xs font-bold uppercase text-muted mb-2">${gedText('Присілки та будинки', 'Hamlets & houses', 'Przysiółki i domy')} (${housesList.length})</p>
                     <div class="flex flex-wrap gap-1.5">
-                      ${housesList.map(h => h.house
-                        ? `<a href="#/${houseHash(h.village, h.house)}" target="_blank" class="px-2.5 py-1 rounded-lg bg-white border border-borderwarm text-xs font-medium text-ink hover:border-burgundy hover:text-burgundy">${esc(h.village)}, буд. №${esc(h.house)} <span class="text-muted">(${h.count})</span></a>`
-                        : `<span class="px-2.5 py-1 rounded-lg bg-white border border-borderwarm text-xs font-medium text-ink">${esc(h.village)} <span class="text-muted">(${h.count})</span></span>`
-                      ).join('') || '<span class="text-xs text-muted">—</span>'}
+                      ${housesList.slice(0, 40).map(h => h.house
+                        ? `<a href="${houseHash(h.village, h.house)}" class="px-2.5 py-1 rounded-full bg-white border border-borderwarm text-xs font-medium text-ink hover:border-burgundy">${esc(gedTr(h.village, 'village'))}, ${hPref}${esc(h.house)} <span class="text-muted">(${h.count})</span></a>`
+                        : `<span class="px-2.5 py-1 rounded-full bg-white border border-borderwarm text-xs text-muted">${esc(gedTr(h.village, 'village'))} (${h.count})</span>`).join('') || '<span class="text-xs text-muted">—</span>'}
                     </div>
                   </div>
                 </div>
@@ -14792,20 +15068,49 @@ ${_shareCtx.url}`;
     function bindCabinetEvents() {
       document.getElementById('cab-login-btn')?.addEventListener('click', openAuthModal);
       document.getElementById('prof-open-notifs-btn')?.addEventListener('click', () => openUserNotificationsModal());
-      // GEDCOM v21.0 bindings
+      // GEDCOM v25.41.0 bindings (in-place progress, filters, pagination, chunked apply, retry, UA/EN/PL)
       document.querySelectorAll('.ged-sub-btn').forEach(btn => btn.addEventListener('click', () => {
         if (!state.gedcom) return;
         state.gedcom.subTab = btn.dataset.gsub || 'matches';
         document.getElementById('app-root').innerHTML = renderCabinetPage();
         bindCabinetEvents(); lucide.createIcons();
       }));
+      document.querySelectorAll('.ged-fconf-btn').forEach(btn => btn.addEventListener('click', () => {
+        if (!state.gedcom) return;
+        state.gedcom.filterConf = btn.dataset.gedFconf || 'all';
+        state.gedcom.visibleCount = 50;
+        document.getElementById('app-root').innerHTML = renderCabinetPage();
+        bindCabinetEvents(); lucide.createIcons();
+      }));
+      document.getElementById('ged-filter-vil')?.addEventListener('change', (ev) => {
+        if (!state.gedcom) return;
+        state.gedcom.filterVil = ev.target.value || '';
+        state.gedcom.visibleCount = 50;
+        document.getElementById('app-root').innerHTML = renderCabinetPage();
+        bindCabinetEvents(); lucide.createIcons();
+      });
+      document.getElementById('ged-filter-q')?.addEventListener('input', (ev) => {
+        if (!state.gedcom) return;
+        state.gedcom.filterQuery = ev.target.value || '';
+        state.gedcom.visibleCount = 50;
+        const pos = ev.target.selectionStart;
+        document.getElementById('app-root').innerHTML = renderCabinetPage();
+        bindCabinetEvents(); lucide.createIcons();
+        const inp = document.getElementById('ged-filter-q');
+        if (inp) { inp.focus(); try { inp.setSelectionRange(pos, pos); } catch (_) {} }
+      });
+      document.getElementById('ged-show-more-btn')?.addEventListener('click', () => {
+        if (!state.gedcom) return;
+        state.gedcom.visibleCount = (state.gedcom.visibleCount || 50) + 100;
+        document.getElementById('app-root').innerHTML = renderCabinetPage();
+        bindCabinetEvents(); lucide.createIcons();
+      });
       document.querySelectorAll('.ged-mselect').forEach(sel => sel.addEventListener('change', () => {
         if (!state.gedcom) return;
         state.gedcom.selectedMatchIds[sel.dataset.gedMselect] = sel.value;
         const cnt = Object.values(state.gedcom.selectedMatchIds).filter(Boolean).length;
-        const btn = document.getElementById('ged-apply-matches-btn');
-        if (btn) btn.innerHTML = `<i data-lucide="check-check" class="w-4 h-4"></i>Прив’язати обрані (${cnt})`;
-        lucide.createIcons();
+        const sp = document.getElementById('ged-sel-match-cnt');
+        if (sp) sp.textContent = String(cnt);
       }));
       document.querySelectorAll('.ged-dchk').forEach(chk => chk.addEventListener('change', () => {
         if (state.gedcom) state.gedcom.selectedDiscIds[chk.dataset.gedDchk] = chk.checked;
@@ -14813,21 +15118,19 @@ ${_shareCtx.url}`;
       document.querySelectorAll('.ged-rchk').forEach(chk => chk.addEventListener('change', () => {
         if (state.gedcom) state.gedcom.selectedRevIds[chk.dataset.gedRchk] = chk.checked;
       }));
-
       document.querySelectorAll('.ged-rel-chk').forEach(chk => chk.addEventListener('change', () => {
         if (!state.gedcom) return;
         state.gedcom.selectedRelKeys[chk.dataset.gedRelChk] = chk.checked;
         const cnt = Object.values(state.gedcom.selectedRelKeys || {}).filter(Boolean).length;
-        const btn = document.getElementById('ged-submit-rel-btn');
-        if (btn) btn.innerHTML = `<i data-lucide="git-branch" class="w-4 h-4"></i>Надіслати обрані зв’язки (${cnt})`;
-        lucide.createIcons();
+        const sp = document.getElementById('ged-sel-rel-cnt');
+        if (sp) sp.textContent = String(cnt);
       }));
       document.querySelectorAll('.ged-rel-st').forEach(sel => sel.addEventListener('change', () => {
         const rl = (state.gedcom?.proposedRelations || []).find(x => x.key === sel.dataset.gedRelSt);
         if (!rl) return;
         rl.relation_status = sel.value;
-        if (sel.value === 'unmarried_partners') rl.relation_type = 'partner_of';
-        else if (['married', 'divorced', 'widowed'].includes(sel.value)) rl.relation_type = 'spouse_of';
+        if (rl.relation_status === 'unmarried_partners') rl.relation_type = 'partner_of';
+        else if (['married', 'divorced', 'widowed'].includes(rl.relation_status)) rl.relation_type = 'spouse_of';
       }));
       document.querySelectorAll('.ged-rel-yr').forEach(inp => inp.addEventListener('input', () => {
         const rl = (state.gedcom?.proposedRelations || []).find(x => x.key === inp.dataset.gedRelYr);
@@ -14841,186 +15144,253 @@ ${_shareCtx.url}`;
         const g = state.gedcom;
         if (!g) return;
         const items = (g.proposedRelations || [])
-          .filter(rl => (g.selectedRelKeys || {})[rl.key])
+          .filter(rl => g.selectedRelKeys[rl.key])
           .map(rl => ({
-            from_entry_type: rl.from_entry_type,
-            from_entry_id: rl.from_entry_id,
-            to_entry_type: rl.to_entry_type,
-            to_entry_id: rl.to_entry_id,
-            relation_type: rl.relation_type,
-            relation_status: rl.relation_status,
-            event_year: rl.event_year,
-            note: rl.note
+            from_entry_type: rl.from_entry_type, from_entry_id: rl.from_entry_id,
+            to_entry_type: rl.to_entry_type, to_entry_id: rl.to_entry_id,
+            relation_type: rl.relation_type, relation_status: rl.relation_status,
+            event_year: rl.event_year, note: rl.note
           }));
-        if (!items.length) return showToast('Оберіть хоча б один зв’язок');
-        if (!confirm(`Надіслати ${items.length} родинних зв’язків на перевірку адміністратору для дерева села?`)) return;
+        if (!items.length) return showToast(gedText('Оберіть хоча б один зв’язок', 'Select at least one relation', 'Wybierz przynajmniej jedno powiązanie'));
+        if (!confirm(gedText(`Надіслати ${items.length} родинних зв’язків на перевірку адміністратору для дерева села?`, `Submit ${items.length} family relations for admin moderation?`, `Wysłać ${items.length} powiązań rodzinnych do moderacji?`))) return;
         const btn = ev.currentTarget; btn.disabled = true; btn.classList.add('opacity-60');
         try {
-          const res = await apiPost('cabinet/gedcom-relations', { items });
-          showToast(`Надіслано на модерацію: ${res.submitted || 0}${res.confirmedExisting ? `, підтверджено існуючих: ${res.confirmedExisting}` : ''}!`);
+          let totalSub = 0, totalConf = 0;
+          for (let i = 0; i < items.length; i += 80) {
+            const res = await apiPost('cabinet/gedcom-relations', { items: items.slice(i, i + 80) });
+            totalSub += Number(res.submitted || 0);
+            totalConf += Number(res.confirmed || 0);
+          }
+          showToast(gedText(`Надіслано на модерацію: ${totalSub}, підтверджено існуючих: ${totalConf}!`, `Submitted: ${totalSub}, confirmed existing: ${totalConf}!`, `Wysłano do moderacji: ${totalSub}, potwierdzono: ${totalConf}!`));
         } catch (err) {
-          showToast('Помилка: ' + err.message);
+          showToast(gedText('Помилка: ', 'Error: ', 'Błąd: ') + err.message);
         } finally {
           btn.disabled = false; btn.classList.remove('opacity-60');
         }
       });
-
       document.querySelectorAll('.ged-rtxt').forEach(ta => ta.addEventListener('input', () => {
-        const rv = (state.gedcom?.reverseSuggestions || []).find(x => x.entry_id === ta.dataset.gedRtxt);
+        const rv = (state.gedcom?.reverseSuggestions || []).find(x => `${x.entry_type || 'birth'}:${x.entry_id}` === ta.dataset.gedRtxt);
         if (rv) rv.suggestedStory = ta.value;
       }));
+      document.getElementById('ged-cancel-btn')?.addEventListener('click', () => {
+        if (state.gedcomAbort) state.gedcomAbort.abort();
+      });
       document.getElementById('ged-file-input')?.addEventListener('change', async (ev) => {
         const file = ev.target.files?.[0];
         if (!file) return;
-        const text = await file.text();
+        ev.target.value = '';
+        if (state.gedcomAbort) { try { state.gedcomAbort.abort(); } catch (_) {} }
+        const ac = new AbortController();
+        state.gedcomAbort = ac;
+        const runId = (state.gedcomRunId = (state.gedcomRunId || 0) + 1);
+
+        const buf = await file.arrayBuffer();
+        const text = decodeGedcomBytes(buf);
         const parsed = parseGedcomText(text);
+        const knownSet = new Set(parsed.knownKeys || []);
+        const normK = s => cleanGedHomoglyphs(stripGedParens(s)).trim().toLowerCase().replace(/[’'`"ʼ?]/g, '').replace(/ї/g, 'і').replace(/є/g, 'е');
+
         state.gedcom = {
           fileName: file.name,
           totalIndis: parsed.totalIndis,
           skippedLiving: parsed.skippedLiving,
           historicalCount: parsed.historical.length,
+          kamiankaCount: parsed.kamiankaCount,
+          emptyPlaceCount: parsed.emptyPlaceCount,
+          otherRegionCount: parsed.otherRegionCount,
           processing: true,
-          progress: 5,
+          progress: 2,
+          processedCount: 0,
+          failedBatches: 0,
           subTab: 'matches',
-          matches: [],
-          discoveries: [],
-          reverseSuggestions: [],
-          proposedRelations: [],
-          selectedMatchIds: {},
-          selectedDiscIds: {},
-          selectedRevIds: {},
-          selectedRelKeys: {},
-          appliedDone: false,
-          contribDone: false
+          filterConf: 'all', filterVil: '', filterQuery: '', visibleCount: 50,
+          matches: [], discoveries: [], reverseSuggestions: [], proposedRelations: [],
+          selectedMatchIds: {}, selectedDiscIds: {}, selectedRevIds: {}, selectedRelKeys: {},
+          appliedDone: false, contribDone: false
         };
         document.getElementById('app-root').innerHTML = renderCabinetPage();
         bindCabinetEvents(); lucide.createIcons();
-        const batchSize = 35;
-        const allMatches = [];
+
+        const batchSize = 100;
+        const matchByPortal = new Map();
         const discMap = new Map();
         const revMap = new Map();
+        let failedBatches = 0;
+        const total = Math.max(1, parsed.historical.length);
+
         try {
-          const total = Math.max(1, parsed.historical.length);
           for (let i = 0; i < parsed.historical.length; i += batchSize) {
+            if (ac.signal.aborted || state.gedcomRunId !== runId) break;
             const chunk = parsed.historical.slice(i, i + batchSize);
-            const res = await apiPost('cabinet/gedcom-match', { persons: chunk, knownKeys: parsed.knownKeys });
-            (res.matches || []).forEach(m => allMatches.push(m));
-            (res.discoveries || []).forEach(d => { if (!discMap.has(d.entry_id)) discMap.set(d.entry_id, d); });
-            (res.reverseSuggestions || []).forEach(r => { if (!revMap.has(r.entry_id)) revMap.set(r.entry_id, r); });
-            state.gedcom.progress = Math.min(98, Math.round(((i + chunk.length) / total) * 100));
-            document.getElementById('app-root').innerHTML = renderCabinetPage();
-            lucide.createIcons();
+            let res = null;
+            for (let attempt = 0; attempt < 2; attempt++) {
+              try {
+                res = await apiPost('cabinet/gedcom-match', { persons: chunk, lang: state.lang || 'ua' });
+                break;
+              } catch (e) {
+                if (attempt === 1) failedBatches++;
+                else await new Promise(r => setTimeout(r, 600));
+              }
+            }
+            if (res) {
+              (res.matches || []).forEach(m => {
+                const mk = gedMatchKey(m);
+                const prev = matchByPortal.get(mk);
+                if (!prev || m.score > prev.score) matchByPortal.set(mk, m);
+              });
+              (res.discoveries || []).forEach(d => {
+                const k = `${normK(d.surname)}|${normK((d.name || '').split(' ')[0])}|${d.year || ''}`;
+                const dk = `${d.entry_type || 'birth'}:${d.entry_id}`;
+                if (!knownSet.has(k) && !discMap.has(dk)) discMap.set(dk, d);
+              });
+              (res.reverseSuggestions || []).forEach(r => {
+                const rk = `${r.entry_type || 'birth'}:${r.entry_id}`;
+                if (!revMap.has(rk)) revMap.set(rk, r);
+              });
+            }
+            const done = Math.min(total, i + chunk.length);
+            const pct = Math.min(99, Math.round((done / total) * 100));
+            state.gedcom.progress = pct;
+            state.gedcom.processedCount = done;
+            // In-place DOM update (ZERO full #app-root re-renders!)
+            const bar = document.getElementById('ged-progress-bar');
+            const pctEl = document.getElementById('ged-progress-pct');
+            const stEl = document.getElementById('ged-progress-stats');
+            if (bar) bar.style.width = `${pct}%`;
+            if (pctEl) pctEl.textContent = `${pct}%`;
+            if (stEl) stEl.textContent = `${gedText('Перевірено', 'Checked', 'Sprawdzono')}: ${done} / ${total} · ${gedText('Знайдено збігів', 'Matches found', 'Znaleziono dopasowań')}: ${matchByPortal.size}`;
           }
-          allMatches.sort((a, b) => b.score - a.score);
+
+          const allMatches = [...matchByPortal.values()].sort((a, b) => b.score - a.score);
           const selM = {};
-          allMatches.forEach(m => { selM[m.entry_id] = m.confidence === 'high' ? 'in_tree' : 'verify'; });
+          allMatches.forEach(m => { selM[gedMatchKey(m)] = m.confidence === 'high' ? 'in_tree' : 'verify'; });
           const discs = [...discMap.values()];
           const selD = {};
-          discs.forEach(d => { selD[d.entry_id] = true; });
+          discs.forEach(d => { selD[`${d.entry_type || 'birth'}:${d.entry_id}`] = true; });
           const revs = [...revMap.values()];
           const selR = {};
-          revs.forEach(r => { selR[r.entry_id] = true; });
-          state.gedcom.matches = allMatches;
-          state.gedcom.discoveries = discs;
+          revs.forEach(r => { selR[`${r.entry_type || 'birth'}:${r.entry_id}`] = true; });
           const rels = extractGedcomRelations(parsed.families, allMatches, parsed.pediByGedId);
           const selRel = {};
           rels.forEach(rl => { selRel[rl.key] = rl.warnings.length === 0; });
+
+          state.gedcom.matches = allMatches;
+          state.gedcom.discoveries = discs;
           state.gedcom.reverseSuggestions = revs;
           state.gedcom.proposedRelations = rels;
           state.gedcom.selectedMatchIds = selM;
           state.gedcom.selectedDiscIds = selD;
           state.gedcom.selectedRevIds = selR;
           state.gedcom.selectedRelKeys = selRel;
-          showToast(`Готово! Збігів: ${allMatches.length}, зв’язків: ${rels.length}, нових родичів: ${discs.length}`);
+          state.gedcom.failedBatches = failedBatches;
+          showToast(gedText(`Готово! Збігів: ${allMatches.length}, зв’язків: ${rels.length}, нових родичів: ${discs.length}`, `Done! Matches: ${allMatches.length}, relations: ${rels.length}, new relatives: ${discs.length}`, `Gotowe! Dopasowań: ${allMatches.length}, relacji: ${rels.length}, nowych krewnych: ${discs.length}`));
         } catch (err) {
-          showToast('Помилка аналізу GEDCOM: ' + err.message);
+          showToast(gedText('Помилка аналізу GEDCOM: ', 'GEDCOM analysis error: ', 'Błąd analizy GEDCOM: ') + err.message);
         } finally {
-          state.gedcom.processing = false;
-          state.gedcom.progress = 100;
-          document.getElementById('app-root').innerHTML = renderCabinetPage();
-          bindCabinetEvents(); lucide.createIcons();
+          if (state.gedcomRunId === runId) {
+            state.gedcom.processing = false;
+            state.gedcom.progress = 100;
+            document.getElementById('app-root').innerHTML = renderCabinetPage();
+            bindCabinetEvents(); lucide.createIcons();
+          }
         }
       });
+
+      const runChunkedGedcomApply = async (items, btn, successPrefix) => {
+        if (!items.length) return showToast(gedText('Оберіть хоча б одну картку', 'Select at least one card', 'Wybierz przynajmniej jedną kartę'));
+        btn.disabled = true; btn.classList.add('opacity-60');
+        const origHtml = btn.innerHTML;
+        try {
+          let totalSaved = 0;
+          for (let i = 0; i < items.length; i += 150) {
+            const chunk = items.slice(i, i + 150);
+            btn.textContent = `${gedText('Збереження', 'Saving', 'Zapisywanie')} ${Math.min(i + chunk.length, items.length)} / ${items.length}...`;
+            const res = await apiPost('cabinet/gedcom-apply', { items: chunk });
+            totalSaved += Number(res.saved || chunk.length);
+          }
+          state.cabinet.loaded = false;
+          await loadCabinetData();
+          showToast(`${successPrefix} ${totalSaved}!`);
+        } catch (err) {
+          showToast(gedText('Помилка: ', 'Error: ', 'Błąd: ') + err.message);
+        } finally {
+          btn.innerHTML = origHtml;
+          btn.disabled = false; btn.classList.remove('opacity-60');
+          lucide.createIcons();
+        }
+      };
+
+      document.getElementById('ged-apply-high-btn')?.addEventListener('click', async (ev) => {
+        const g = state.gedcom;
+        if (!g) return;
+        const hPref = gedText('буд. №', 'house #', 'dom nr ');
+        const items = g.matches
+          .filter(m => m.confidence === 'high')
+          .map(m => ({
+            entry_type: m.entry_type, entry_id: m.entry_id, person_label: m.person_label,
+            meta_text: [m.date || m.year, m.village, m.house ? hPref + m.house : ''].filter(Boolean).join(' · '),
+            tag: 'GEDCOM', tree_status: 'in_tree'
+          }));
+        await runChunkedGedcomApply(items, ev.currentTarget, gedText('Прив’язано точних карток у Кабінеті:', 'Linked exact cards in Cabinet:', 'Powiązano dokładnych kart w Gabinecie:'));
+      });
+
       document.getElementById('ged-apply-matches-btn')?.addEventListener('click', async (ev) => {
         const g = state.gedcom;
         if (!g) return;
+        const hPref = gedText('буд. №', 'house #', 'dom nr ');
         const items = g.matches
-          .filter(m => g.selectedMatchIds[m.entry_id])
+          .filter(m => g.selectedMatchIds[gedMatchKey(m)])
           .map(m => ({
-            entry_type: m.entry_type,
-            entry_id: m.entry_id,
-            person_label: m.person_label,
-            meta_text: [m.date || m.year, m.village, m.house ? 'буд. №' + m.house : ''].filter(Boolean).join(' · '),
-            tag: 'GEDCOM',
-            tree_status: g.selectedMatchIds[m.entry_id]
+            entry_type: m.entry_type, entry_id: m.entry_id, person_label: m.person_label,
+            meta_text: [m.date || m.year, m.village, m.house ? hPref + m.house : ''].filter(Boolean).join(' · '),
+            tag: 'GEDCOM', tree_status: g.selectedMatchIds[gedMatchKey(m)]
           }));
-        if (!items.length) return showToast('Оберіть хоча б одну картку');
-        const btn = ev.currentTarget; btn.disabled = true; btn.classList.add('opacity-60');
-        try {
-          const res = await apiPost('cabinet/gedcom-apply', { items });
-          state.cabinet.loaded = false;
-          await loadCabinetData();
-          showToast(`Прив’язано карток у Кабінеті: ${res.saved || items.length}!`);
-        } catch (err) {
-          showToast('Помилка: ' + err.message);
-        } finally {
-          btn.disabled = false; btn.classList.remove('opacity-60');
-        }
+        await runChunkedGedcomApply(items, ev.currentTarget, gedText('Прив’язано карток у Кабінеті:', 'Linked cards in Cabinet:', 'Powiązano kart w Gabinecie:'));
       });
+
       document.getElementById('ged-apply-disc-btn')?.addEventListener('click', async (ev) => {
         const g = state.gedcom;
         if (!g) return;
+        const hPref = gedText('буд. №', 'house #', 'dom nr ');
         const items = g.discoveries
-          .filter(d => g.selectedDiscIds[d.entry_id])
+          .filter(d => g.selectedDiscIds[`${d.entry_type || 'birth'}:${d.entry_id}`])
           .map(d => ({
-            entry_type: d.entry_type,
-            entry_id: d.entry_id,
-            person_label: d.person_label,
-            meta_text: [d.birth_date || d.year, d.village, d.house ? 'буд. №' + d.house : ''].filter(Boolean).join(' · '),
-            tag: 'Знайдено з GEDCOM',
+            entry_type: d.entry_type, entry_id: d.entry_id, person_label: d.person_label,
+            meta_text: [d.birth_date || d.year, d.village, d.house ? hPref + d.house : ''].filter(Boolean).join(' · '),
+            tag: gedText('Знайдено з GEDCOM', 'Found from GEDCOM', 'Znaleziono z GEDCOM'),
             tree_status: 'to_add'
           }));
-        if (!items.length) return showToast('Оберіть хоча б одного родича');
-        const btn = ev.currentTarget; btn.disabled = true; btn.classList.add('opacity-60');
-        try {
-          const res = await apiPost('cabinet/gedcom-apply', { items });
-          state.cabinet.loaded = false;
-          await loadCabinetData();
-          showToast(`Додано в закладки («Додати в дерево»): ${res.saved || items.length}!`);
-        } catch (err) {
-          showToast('Помилка: ' + err.message);
-        } finally {
-          btn.disabled = false; btn.classList.remove('opacity-60');
-        }
+        await runChunkedGedcomApply(items, ev.currentTarget, gedText('Додано в закладки («Додати в дерево»):', 'Added to bookmarks (“Add to tree”):', 'Dodano do zakładek („Dodaj do drzewa”):'));
       });
+
       document.getElementById('ged-submit-rev-btn')?.addEventListener('click', async (ev) => {
         const g = state.gedcom;
         if (!g) return;
         const items = g.reverseSuggestions
-          .filter(r => g.selectedRevIds[r.entry_id] && String(r.suggestedStory || '').trim())
+          .filter(r => g.selectedRevIds[`${r.entry_type || 'birth'}:${r.entry_id}`] && String(r.suggestedStory || '').trim())
           .map(r => ({
-            entry_type: r.entry_type,
-            entry_id: r.entry_id,
-            person_name: r.person_name,
-            surname: r.surname,
-            village: r.village,
-            house: r.house,
-            profile_hash: r.profile_hash,
-            story: r.suggestedStory
+            entry_type: r.entry_type, entry_id: r.entry_id, person_name: r.person_name,
+            surname: r.surname, village: r.village, house: r.house,
+            profile_hash: r.profile_hash, story: r.suggestedStory
           }));
-        if (!items.length) return showToast('Оберіть хоча б одне доповнення');
-        if (!confirm(`Надіслати ${items.length} доповнень із вашого GEDCOM на перевірку адміністратору порталу?`)) return;
+        if (!items.length) return showToast(gedText('Оберіть хоча б одне доповнення', 'Select at least one fact', 'Wybierz przynajmniej jedno uzupełnienie'));
+        if (!confirm(gedText(`Надіслати ${items.length} доповнень із вашого GEDCOM на перевірку адміністратору порталу?`, `Submit ${items.length} facts from your GEDCOM for admin review?`, `Wysłać ${items.length} uzupełnień z Twojego GEDCOM do moderacji?`))) return;
         const btn = ev.currentTarget; btn.disabled = true; btn.classList.add('opacity-60');
         try {
-          const res = await apiPost('cabinet/gedcom-contribute', { items });
+          let totalSub = 0;
+          for (let i = 0; i < items.length; i += 25) {
+            const res = await apiPost('cabinet/gedcom-contribute', { items: items.slice(i, i + 25) });
+            totalSub += Number(res.submitted || 0);
+          }
           try { localStorage.setItem('kv_has_reports', '1'); } catch (_) {}
-          showToast(`Надіслано на пре-модерацію: ${res.submitted || items.length}! Дякуємо за внесок.`);
+          showToast(gedText(`Надіслано на пре-модерацію: ${totalSub}! Дякуємо за внесок.`, `Submitted for moderation: ${totalSub}! Thank you.`, `Wysłano do moderacji: ${totalSub}! Dziękujemy.`));
         } catch (err) {
-          showToast('Помилка: ' + err.message);
+          showToast(gedText('Помилка: ', 'Error: ', 'Błąd: ') + err.message);
         } finally {
           btn.disabled = false; btn.classList.remove('opacity-60');
         }
       });
+
       document.getElementById('ged-sync-subs-btn')?.addEventListener('click', async () => {
         const g = state.gedcom;
         if (!g) return;
@@ -15029,26 +15399,36 @@ ${_shareCtx.url}`;
         try {
           const res = await apiPost('cabinet/gedcom-apply', { items: [], syncProfile: true, surnames, villages });
           if (res.user) state.auth.user = res.user;
-          showToast(`Підписки оновлено: ${surnames.length} прізвищ, ${villages.length} присілків!`);
+          showToast(gedText(`Підписки оновлено: ${surnames.length} прізвищ, ${villages.length} присілків!`, `Subscriptions updated: ${surnames.length} surnames, ${villages.length} hamlets!`, `Subskrypcje zaktualizowane: ${surnames.length} nazwisk, ${villages.length} przysiółków!`));
         } catch (err) {
-          showToast('Помилка: ' + err.message);
+          showToast(gedText('Помилка: ', 'Error: ', 'Błąd: ') + err.message);
         }
       });
+
       document.getElementById('ged-export-csv-btn')?.addEventListener('click', () => {
         const g = state.gedcom;
         if (!g) return;
         const escCsv = v => `"${String(v || '').replace(/"/g, '""')}"`;
-        const rows = [['Тип', 'Особа на порталі', 'Рік/Дата', 'Присілок', 'Будинок', 'Деталі / Знахідка', 'Посилання']];
-        g.matches.forEach(m => rows.push(['Збіг (' + m.score + '%)', m.person_label, m.date || m.year, m.village, m.house, m.enrichments.join('; '), window.location.origin + '/' + m.hash]));
-        g.discoveries.forEach(d => rows.push(['Новий родич', d.person_label, d.birth_date || d.year, d.village, d.house, d.relationHint, window.location.origin + '/' + d.hash]));
+        const rows = [[
+          gedText('Тип', 'Type', 'Typ'),
+          gedText('Особа на порталі', 'Portal person', 'Osoba na portalu'),
+          gedText('Рік/Дата', 'Year/Date', 'Rok/Data'),
+          gedText('Присілок', 'Hamlet', 'Przysiółek'),
+          gedText('Будинок', 'House', 'Dom'),
+          gedText('Деталі / Знахідка', 'Details / Finding', 'Szczegóły / Wynik'),
+          gedText('Посилання', 'Link', 'Link')
+        ]];
+        g.matches.forEach(m => rows.push([`${gedText('Збіг', 'Match', 'Dopasowanie')} (${m.score}%)`, gedTr(m.person_label), m.date || m.year, gedTr(m.village, 'village'), m.house, gedTr((m.enrichments || []).join('; ')), window.location.origin + '/' + m.hash]));
+        g.discoveries.forEach(d => rows.push([gedText('Новий родич', 'New relative', 'Nowy krewny'), gedTr(d.person_label), d.birth_date || d.year, gedTr(d.village, 'village'), d.house, gedTr(d.relationHint), window.location.origin + '/' + d.hash]));
         const csv = '\uFEFF' + rows.map(r => r.map(escCsv).join(',')).join('\n');
         const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
         const a = document.createElement('a');
         a.href = URL.createObjectURL(blob);
         a.download = 'kamiankavoloska_gedcom_findings.csv';
         a.click();
-        showToast('CSV-звіт завантажено');
+        showToast(gedText('CSV-звіт завантажено', 'CSV report downloaded', 'Raport CSV pobrany'));
       });
+
       document.getElementById('prof-avatar-google')?.addEventListener('click', () => {
         const inp = document.getElementById('prof-custom-avatar');
         const prev = document.getElementById('prof-avatar-preview');
@@ -15870,6 +16250,7 @@ ${_shareCtx.url}`;
         "Нотатку з джерелами та сканами скопійовано!": "Note with sources and scans copied!",
         "Нотатку події з джерелом та сканом скопійовано!": "Event note with source and scan copied!",
         "Файл GEDCOM (.ged) завантажено!": "GEDCOM (.ged) file downloaded!",
+        "Імпорт GEDCOM": "GEDCOM Import",
         "Архівну листівку PNG завантажено!": "Archival PNG card downloaded!",
         "Не вдалося скопіювати": "Failed to copy",
         "Напр.: Народження ~1892, с. Липник, цікавить дівоче прізвище матері...": "e.g., Birth ~1892, Lypnyk village, looking for mother's maiden name...",
@@ -16552,6 +16933,7 @@ ${_shareCtx.url}`;
         "Нотатку з джерелами та сканами скопійовано!": "Skopiowano notatkę ze źródłami i skanami!",
         "Нотатку події з джерелом та сканом скопійовано!": "Skopiowano notatkę aktu ze źródłem i skanem!",
         "Файл GEDCOM (.ged) завантажено!": "Pobrano plik GEDCOM (.ged)!",
+        "Імпорт GEDCOM": "Import GEDCOM",
         "Архівну листівку PNG завантажено!": "Pobrano kartę archiwalną PNG!",
         "Не вдалося скопіювати": "Nie udało się skopiować",
         "Напр.: Народження ~1892, с. Липник, цікавить дівоче прізвище матері...": "Np.: Urodzenie ~1892, wieś Lipnik, interesuje nazwisko panieńskie matki...",
