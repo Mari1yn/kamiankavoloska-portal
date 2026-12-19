@@ -10973,8 +10973,19 @@ ${_shareCtx.url}`;
 
           <!-- 3. Реєстр активних канонічних осіб -->
           <section class="bg-white rounded-2xl border border-borderwarm p-5 space-y-3 shadow-sm">
+            ${(() => {
+              const pTotal = Number(a.personsTotal ?? persons.length);
+              const pPage = Math.max(1, Number(a.personsPage || 1));
+              const pLimit = Number(a.personsLimit || 100);
+              const pTotalPages = Math.max(1, Number(a.personsTotalPages || Math.ceil(pTotal / pLimit)));
+              const pFrom = pTotal ? (pPage - 1) * pLimit + 1 : 0;
+              const pTo = Math.min(pTotal, (pPage - 1) * pLimit + persons.length);
+              return `
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <h3 class="font-serif text-lg font-bold text-ink">Канонічні особи (${persons.length})</h3>
+              <div>
+                <h3 class="font-serif text-lg font-bold text-ink">Канонічні особи (${pTotal.toLocaleString('uk-UA')})</h3>
+                ${pTotal > 0 ? `<p class="text-[11px] text-muted">Показано ${pFrom.toLocaleString('uk-UA')}–${pTo.toLocaleString('uk-UA')} із ${pTotal.toLocaleString('uk-UA')}${a.personsQuery ? ` за запитом «${esc(a.personsQuery)}»` : ''}</p>` : ''}
+              </div>
               <div class="flex items-center gap-2">
                 <input id="admin-persons-q" type="text" value="${esc(a.personsQuery || '')}" placeholder="Пошук за ім’ям, прізвищем, селом або #ID..." class="rounded-xl border border-borderwarm px-3 py-1.5 text-xs w-64">
                 <button type="button" id="admin-persons-search-btn" class="px-3 py-1.5 rounded-xl bg-parchment border border-borderwarm text-xs font-semibold hover:border-burgundy">Знайти</button>
@@ -10998,7 +11009,16 @@ ${_shareCtx.url}`;
                   </div>
                 `).join('')}
               </div>
+              ${pTotalPages > 1 ? `
+                <div class="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
+                  <button type="button" id="admin-persons-prev-btn" ${pPage <= 1 ? 'disabled' : ''} class="px-3 py-1.5 rounded-xl border border-borderwarm bg-white font-semibold ${pPage <= 1 ? 'opacity-40 cursor-not-allowed' : 'hover:border-burgundy text-ink'}">← Попередня</button>
+                  <span class="text-muted">Сторінка <strong class="text-ink">${pPage}</strong> із <strong class="text-ink">${pTotalPages.toLocaleString('uk-UA')}</strong></span>
+                  <button type="button" id="admin-persons-next-btn" ${pPage >= pTotalPages ? 'disabled' : ''} class="px-3 py-1.5 rounded-xl border border-borderwarm bg-white font-semibold ${pPage >= pTotalPages ? 'opacity-40 cursor-not-allowed' : 'hover:border-burgundy text-ink'}">Наступна →</button>
+                </div>
+              ` : ''}
             `}
+              `;
+            })()}
           </section>
         </div>
       `;
@@ -11493,7 +11513,7 @@ ${_shareCtx.url}`;
           apiGetAdmin('admin/memories', a.key).catch(() => ({ items: [], counts: { all: 0, pending: 0, approved: 0, rejected: 0 } })),
           apiGetAdmin('admin/relations', a.key).catch(() => ({ items: [], counts: { all: 0, pending: 0, approved: 0, rejected: 0 } })),
           apiGetAdmin('admin/person-edits', a.key).catch(() => ({ items: [], counts: { all: 0, pending: 0, approved: 0, rejected: 0 } })),
-          apiGetAdmin(`admin/persons?q=${encodeURIComponent(a.personsQuery || '')}`, a.key).catch(() => ({ items: [] })),
+          apiGetAdmin(`admin/persons?q=${encodeURIComponent(a.personsQuery || '')}&page=${encodeURIComponent(a.personsPage || 1)}&limit=100`, a.key).catch(() => ({ items: [], total: 0, page: 1, limit: 100, totalPages: 1 })),
           apiGetAdmin('admin/person-sources?status=pending', a.key).catch(() => ({ items: [] }))
         ]);
         a.items = res.items || [];
@@ -11505,6 +11525,10 @@ ${_shareCtx.url}`;
         a.personEdits = peRes?.items || [];
         a.personEditCounts = peRes?.counts || { all: 0, pending: 0, approved: 0, rejected: 0 };
         a.personsList = pListRes?.items || [];
+        a.personsTotal = Number(pListRes?.total ?? a.personsList.length);
+        a.personsPage = Number(pListRes?.page || 1);
+        a.personsLimit = Number(pListRes?.limit || 100);
+        a.personsTotalPages = Number(pListRes?.totalPages || 1);
         a.personSourcesPending = psRes?.items || [];
         a.counts = res.counts || { all: 0, new: 0, in_progress: 0, fixed: 0, rejected: 0 };
         a.messages = mRes.items || [];
@@ -11664,15 +11688,38 @@ ${_shareCtx.url}`;
           await loadAdminReports();
         } catch (err) { showToast(cabText('Помилка: ', 'Error: ', 'Błąd: ') + err.message); }
       });
+      const refreshAdminPersonsOnly = async (nextPage) => {
+        const a = state.admin;
+        a.personsPage = Math.max(1, nextPage);
+        try {
+          const res = await apiGetAdmin(`admin/persons?q=${encodeURIComponent(a.personsQuery || '')}&page=${encodeURIComponent(a.personsPage)}&limit=100`, a.key);
+          a.personsList = res?.items || [];
+          a.personsTotal = Number(res?.total ?? a.personsList.length);
+          a.personsPage = Number(res?.page || a.personsPage);
+          a.personsLimit = Number(res?.limit || 100);
+          a.personsTotalPages = Number(res?.totalPages || 1);
+          document.getElementById('app-root').innerHTML = renderAdminPage();
+          bindAdminEvents();
+          lucide.createIcons();
+        } catch (err) {
+          showToast(cabText('Помилка: ', 'Error: ', 'Błąd: ') + err.message);
+        }
+      };
       document.getElementById('admin-persons-search-btn')?.addEventListener('click', () => {
         state.admin.personsQuery = (document.getElementById('admin-persons-q')?.value || '').trim();
-        loadAdminReports();
+        refreshAdminPersonsOnly(1);
       });
       document.getElementById('admin-persons-q')?.addEventListener('keydown', (e) => {
         if (e.key === 'Enter') {
           state.admin.personsQuery = (e.target.value || '').trim();
-          loadAdminReports();
+          refreshAdminPersonsOnly(1);
         }
+      });
+      document.getElementById('admin-persons-prev-btn')?.addEventListener('click', () => {
+        refreshAdminPersonsOnly((state.admin.personsPage || 1) - 1);
+      });
+      document.getElementById('admin-persons-next-btn')?.addEventListener('click', () => {
+        refreshAdminPersonsOnly((state.admin.personsPage || 1) + 1);
       });
 
       const DEDUP_RULE_KEYS = ['d1', 'b1', 'm3', 'b2', 'm1a', 'm1b', 'm2', 'g1', 'g2', 'b0'];
@@ -14424,7 +14471,7 @@ ${_shareCtx.url}`;
 
     function decodeGedcomBytes(buf) {
       let bytes = new Uint8Array(buf);
-      // v25.49.0: support UTF-16 LE/BE BOM (Ancestry/Windows) and Windows-1251/ANSI (Drevo Zhizni)
+      // v25.50.0: support UTF-16 LE/BE BOM (Ancestry/Windows) and Windows-1251/ANSI (Drevo Zhizni)
       if (bytes.length >= 2 && bytes[0] === 0xFF && bytes[1] === 0xFE) {
         return new TextDecoder('utf-16le', { fatal: false }).decode(bytes.subarray(2)).replace(/\r?\n\s*\d+\s+CONC\s+/g, '');
       }
@@ -15078,7 +15125,7 @@ ${_shareCtx.url}`;
           const sur = String(d.surname || '').trim();
           if (isInvalidExpGiven(given)) continue;
 
-          // Locate parent FAM — v25.49.0: NEVER add unattached floating relatives without a real parent FAM
+          // Locate parent FAM — v25.50.0: NEVER add unattached floating relatives without a real parent FAM
           let targetFamId = d.sibling_ged_id ? (childGedToFamId.get(d.sibling_ged_id) || '') : '';
           const faMatch = String(d.relationHint || '').match(/(?:батько|father|ojciec):?\s+([^\s,)]+)/i);
           const faName = d.father_name || (faMatch ? faMatch[1] : '');
@@ -15283,7 +15330,7 @@ ${_shareCtx.url}`;
                 <p class="text-xs text-muted mt-1 leading-relaxed">${gedText('Завантажте файл <code>.ged</code> із MyHeritage, FamilySearch чи Gramps. Портал автоматично звірить ваших предків із архівом Кам’янки Волоської (1784–1938), прив’яже знайдених до вашого Кабінету, підкаже нових родичів і дозволить зберегти всі знахідки назад у ваш файл.', 'Upload a <code>.ged</code> file from MyHeritage, FamilySearch, or Gramps. The portal matches your ancestors with the Kamianka Voloska archive (1784–1938), links them to your Cabinet, finds missing relatives, and lets you save findings back into your file.', 'Prześlij plik <code>.ged</code> z MyHeritage, FamilySearch lub Gramps. Portal porówna przodków z archiwum Kamionki Wołoskiej (1784–1938), powiąże ich w Gabinecie, wskaże krewnych i pozwoli zapisać wyniki z powrotem do pliku.')}</p>
               </div>
               <div class="flex items-center gap-2 shrink-0">
-                <span class="px-2 py-1 rounded-lg bg-parchment border border-borderwarm text-[10.5px] font-semibold text-muted">v25.49.0</span>
+                <span class="px-2 py-1 rounded-lg bg-parchment border border-borderwarm text-[10.5px] font-semibold text-muted">v25.50.0</span>
                 <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sageLight text-sage text-xs font-semibold">
                   <i data-lucide="shield-check" class="w-4 h-4"></i>${gedText('Живі особи не надсилаються', 'Living persons are never sent', 'Osoby żyjące nie są wysyłane')}
                 </span>
@@ -15761,7 +15808,7 @@ ${_shareCtx.url}`;
     function bindCabinetEvents() {
       document.getElementById('cab-login-btn')?.addEventListener('click', openAuthModal);
       document.getElementById('prof-open-notifs-btn')?.addEventListener('click', () => openUserNotificationsModal());
-      // GEDCOM v25.49.0 bindings (plain-language UX, built-in 4-step guide, enriched .ged export, unmatched diagnostics, delta re-import, UA/EN/PL)
+      // GEDCOM v25.50.0 bindings (plain-language UX, built-in 4-step guide, enriched .ged export, unmatched diagnostics, delta re-import, UA/EN/PL)
       document.querySelectorAll('.ged-sub-btn').forEach(btn => btn.addEventListener('click', () => {
         if (!state.gedcom) return;
         state.gedcom.subTab = btn.dataset.gsub || 'matches';
