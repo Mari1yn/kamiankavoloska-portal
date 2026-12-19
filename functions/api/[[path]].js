@@ -10646,7 +10646,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
           for (const ch of chLists[mi]) {
             if (isDeadBeforeChild(rootDeathInfo, ch.year, ch.birth_date, rootIsBrideHere)) {
               pushExcluded({
-                ownerKey: 'root', ownerName: rootFullName, ownerBirthId: birth ? String(birth.id) : '', ownerPersonId: rootPersonId || '',
+                ownerKey: 'root', ownerName: rootFullName, ownerBirthId: birth ? String(birth.id) : '', ownerPersonId: '',
                 role: 'child', roleLabel: 'Дитина', relType: rootIsBrideHere ? 'mother_of' : 'father_of',
                 entryType: 'birth', id: String(ch.id), name: ch.name || '', surname: ch.surname || '',
                 birthDate: ch.birth_date || (ch.year ? String(ch.year) : ''), year: ch.year || null, village: ch.village || '',
@@ -10690,7 +10690,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
             if (String(ch.id) === String(birth.id) || gen1Map.has(String(ch.id))) continue;
             if (isDeadBeforeChild(rootDeathInfo, ch.year, ch.birth_date, false)) {
               pushExcluded({
-                ownerKey: 'root', ownerName: rootFullName, ownerBirthId: birth ? String(birth.id) : '', ownerPersonId: rootPersonId || '',
+                ownerKey: 'root', ownerName: rootFullName, ownerBirthId: birth ? String(birth.id) : '', ownerPersonId: '',
                 role: 'child', roleLabel: 'Дитина', relType: 'father_of',
                 entryType: 'birth', id: String(ch.id), name: ch.name || '', surname: ch.surname || '',
                 birthDate: ch.birth_date || (ch.year ? String(ch.year) : ''), year: ch.year || null, village: ch.village || '',
@@ -10712,7 +10712,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
               const gpRootTxt = [birth.father_name, birth.mother_name ? `${birth.mother_name}${birth.mother_maiden ? ' ' + birth.mother_maiden : ''}` : ''].filter(Boolean).join(' і ');
               if (gpChildTxt) {
                 pushExcluded({
-                  ownerKey: 'root', ownerName: rootFullName, ownerBirthId: birth ? String(birth.id) : '', ownerPersonId: rootPersonId || '',
+                  ownerKey: 'root', ownerName: rootFullName, ownerBirthId: birth ? String(birth.id) : '', ownerPersonId: '',
                   role: 'child', roleLabel: 'Дитина', relType: 'father_of',
                   entryType: 'birth', id: String(ch.id), name: ch.name || '', surname: ch.surname || '',
                   birthDate: ch.birth_date || (ch.year ? String(ch.year) : ''), year: ch.year || null, village: ch.village || '',
@@ -10763,7 +10763,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
             if (String(ch.id) === String(birth.id) || gen1Map.has(String(ch.id))) continue;
             if (isDeadBeforeChild(rootDeathInfo, ch.year, ch.birth_date, true)) {
               pushExcluded({
-                ownerKey: 'root', ownerName: rootFullName, ownerBirthId: birth ? String(birth.id) : '', ownerPersonId: rootPersonId || '',
+                ownerKey: 'root', ownerName: rootFullName, ownerBirthId: birth ? String(birth.id) : '', ownerPersonId: '',
                 role: 'child', roleLabel: 'Дитина', relType: 'mother_of',
                 entryType: 'birth', id: String(ch.id), name: ch.name || '', surname: ch.surname || '',
                 birthDate: ch.birth_date || (ch.year ? String(ch.year) : ''), year: ch.year || null, village: ch.village || '',
@@ -10776,7 +10776,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
               const fk = `${surnameStem(ch.surname || '')}|${normPhonetic(ch.father_name || '')}`;
               if (posthumousOtherFathers.has(fk)) {
                 pushExcluded({
-                  ownerKey: 'root', ownerName: rootFullName, ownerBirthId: birth ? String(birth.id) : '', ownerPersonId: rootPersonId || '',
+                  ownerKey: 'root', ownerName: rootFullName, ownerBirthId: birth ? String(birth.id) : '', ownerPersonId: '',
                   role: 'child', roleLabel: 'Дитина', relType: 'mother_of',
                   entryType: 'birth', id: String(ch.id), name: ch.name || '', surname: ch.surname || '',
                   birthDate: ch.birth_date || (ch.year ? String(ch.year) : ''), year: ch.year || null, village: ch.village || '',
@@ -10798,7 +10798,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
               const gpRootTxt = [birth.father_name, birth.mother_name ? `${birth.mother_name}${birth.mother_maiden ? ' ' + birth.mother_maiden : ''}` : ''].filter(Boolean).join(' і ');
               if (gpChildTxt) {
                 pushExcluded({
-                  ownerKey: 'root', ownerName: rootFullName, ownerBirthId: birth ? String(birth.id) : '', ownerPersonId: rootPersonId || '',
+                  ownerKey: 'root', ownerName: rootFullName, ownerBirthId: birth ? String(birth.id) : '', ownerPersonId: '',
                   role: 'child', roleLabel: 'Дитина', relType: 'mother_of',
                   entryType: 'birth', id: String(ch.id), name: ch.name || '', surname: ch.surname || '',
                   birthDate: ch.birth_date || (ch.year ? String(ch.year) : ''), year: ch.year || null, village: ch.village || '',
@@ -13171,6 +13171,9 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         };
         walkDesc(cleanDesc);
 
+        for (const c of excludedCandidates) {
+          if (c.ownerKey === 'root' && !c.ownerPersonId && rootPersonId) c.ownerPersonId = String(rootPersonId);
+        }
         const filteredEx = excludedCandidates.filter(c => {
           if (c.entryType === 'birth' && c.id && inTreeBids.has(String(c.id))) return false;
           if (c.personId && inTreePids.has(String(c.personId))) return false;
