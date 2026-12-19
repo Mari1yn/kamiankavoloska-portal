@@ -8550,7 +8550,7 @@ function renderPersonEventsAndSourcesBlock() {
           bindPersonEvents();
           lucide.createIcons();
         }
-      } catch (err) { showToast('Помилка: ' + err.message); }
+      } catch (err) { showToast(cabText('Помилка: ', 'Error: ', 'Błąd: ') + err.message); }
     }
 
     document.getElementById('mh-close-btn')?.addEventListener('click', closeMyHeritageModal);
@@ -8589,7 +8589,7 @@ function renderPersonEventsAndSourcesBlock() {
           bindPersonEvents();
           lucide.createIcons();
         }
-      } catch (err) { showToast('Помилка: ' + err.message); }
+      } catch (err) { showToast(cabText('Помилка: ', 'Error: ', 'Błąd: ') + err.message); }
     });
 
     function openShareModal(ctx) {
@@ -9642,7 +9642,7 @@ ${_shareCtx.url}`;
           showToast('Матеріал видалено');
           await loadLibraryData();
         } catch (err) {
-          showToast('Помилка: ' + err.message);
+          showToast(cabText('Помилка: ', 'Error: ', 'Błąd: ') + err.message);
         }
       }));
     }
@@ -11580,7 +11580,7 @@ ${_shareCtx.url}`;
           showToast(`Пакетно схвалено чистих зв’язків: ${res.approved || 0}!`);
           await loadAdminReports();
         } catch (err) {
-          showToast('Помилка: ' + err.message);
+          showToast(cabText('Помилка: ', 'Error: ', 'Błąd: ') + err.message);
           btn.disabled = false; btn.classList.remove('opacity-60');
         }
       });
@@ -11597,7 +11597,7 @@ ${_shareCtx.url}`;
           showToast(action === 'approve' ? 'Зв’язок схвалено й додано до дерева села!' : (action === 'reject' ? 'Зв’язок відхилено' : (action === 'delete' ? 'Зв’язок видалено' : 'Зміни збережено')));
           await loadAdminReports();
         } catch (err) {
-          showToast('Помилка: ' + err.message);
+          showToast(cabText('Помилка: ', 'Error: ', 'Błąd: ') + err.message);
           btn.disabled = false; btn.classList.remove('opacity-60');
         }
       }));
@@ -11618,7 +11618,7 @@ ${_shareCtx.url}`;
           showToast(action === 'approve' ? 'Правку схвалено та застосовано!' : (action === 'reject' ? 'Правку відхилено' : 'Заявку видалено'));
           await loadAdminReports();
         } catch (err) {
-          showToast('Помилка: ' + err.message);
+          showToast(cabText('Помилка: ', 'Error: ', 'Błąd: ') + err.message);
           btn.disabled = false; btn.classList.remove('opacity-60');
         }
       }));
@@ -11633,7 +11633,7 @@ ${_shareCtx.url}`;
             : 'Запит на прив’язку відхилено');
           await loadAdminReports();
         } catch (err) {
-          showToast('Помилка: ' + err.message);
+          showToast(cabText('Помилка: ', 'Error: ', 'Błąd: ') + err.message);
           btn.disabled = false; btn.classList.remove('opacity-60');
         }
       }));
@@ -11646,7 +11646,7 @@ ${_shareCtx.url}`;
           await apiPost('admin/persons/merge', { source_person_id: src, target_person_id: tgt }, adminHeaders());
           showToast(`Особу #${src} об’єднано в #${tgt}!`);
           await loadAdminReports();
-        } catch (err) { showToast('Помилка: ' + err.message); }
+        } catch (err) { showToast(cabText('Помилка: ', 'Error: ', 'Błąd: ') + err.message); }
       });
       document.getElementById('admin-newp-btn')?.addEventListener('click', async () => {
         const name = (document.getElementById('admin-newp-name')?.value || '').trim();
@@ -11662,7 +11662,7 @@ ${_shareCtx.url}`;
           }, adminHeaders());
           showToast(`Створено особу #${res?.person?.id || ''}!`);
           await loadAdminReports();
-        } catch (err) { showToast('Помилка: ' + err.message); }
+        } catch (err) { showToast(cabText('Помилка: ', 'Error: ', 'Błąd: ') + err.message); }
       });
       document.getElementById('admin-persons-search-btn')?.addEventListener('click', () => {
         state.admin.personsQuery = (document.getElementById('admin-persons-q')?.value || '').trim();
@@ -11978,7 +11978,7 @@ ${_shareCtx.url}`;
         } catch (err) {
           btn.disabled = false;
           btn.classList.remove('opacity-60');
-          showToast('Помилка: ' + err.message);
+          showToast(cabText('Помилка: ', 'Error: ', 'Błąd: ') + err.message);
         }
       }));
       document.getElementById('admin-lib-add-btn')?.addEventListener('click', () => openLibraryEditorModal(null));
@@ -12027,7 +12027,7 @@ ${_shareCtx.url}`;
           await apiPost('library/delete', { id }, { 'X-Admin-Key': state.admin.key });
           showToast('Матеріал видалено');
           await loadLibraryData();
-        } catch (err) { showToast('Помилка: ' + err.message); }
+        } catch (err) { showToast(cabText('Помилка: ', 'Error: ', 'Błąd: ') + err.message); }
       }));
       document.querySelectorAll('.admin-st-tab').forEach(btn => btn.addEventListener('click', () => {
         state.admin.status = btn.dataset.ast;
@@ -12068,7 +12068,7 @@ ${_shareCtx.url}`;
           const res = await apiPost('admin/users/invite', { email, role, admin_note }, adminHeaders());
           showToast(res.appliedImmediately ? `Роль для ${email} оновлено одразу!` : `Запрошення для ${email} збережено`);
           loadAdminUsers();
-        } catch (err) { showToast('Помилка: ' + err.message); }
+        } catch (err) { showToast(cabText('Помилка: ', 'Error: ', 'Błąd: ') + err.message); }
       });
       document.getElementById('admin-broadcast-form')?.addEventListener('submit', async (ev) => {
         ev.preventDefault();
@@ -12097,7 +12097,7 @@ ${_shareCtx.url}`;
           await apiPost('admin/users/invite-delete', { email }, adminHeaders());
           showToast('Запрошення скасовано');
           loadAdminUsers();
-        } catch (err) { showToast('Помилка: ' + err.message); }
+        } catch (err) { showToast(cabText('Помилка: ', 'Error: ', 'Błąd: ') + err.message); }
       }));
       document.querySelectorAll('.admin-user-role-sel').forEach(sel => sel.addEventListener('change', async () => {
         const user_id = Number(sel.dataset.uid);
@@ -12105,7 +12105,7 @@ ${_shareCtx.url}`;
           await apiPost('admin/users/update', { user_id, role: sel.value }, adminHeaders());
           showToast('Роль користувача оновлено');
           loadAdminUsers();
-        } catch (err) { showToast('Помилка: ' + err.message); loadAdminUsers(); }
+        } catch (err) { showToast(cabText('Помилка: ', 'Error: ', 'Błąd: ') + err.message); loadAdminUsers(); }
       }));
       document.querySelectorAll('.admin-user-vip-btn').forEach(btn => btn.addEventListener('click', async () => {
         const user_id = Number(btn.dataset.uid);
@@ -12114,7 +12114,7 @@ ${_shareCtx.url}`;
           await apiPost('admin/users/update', { user_id, ai_vip: !cur }, adminHeaders());
           showToast(!cur ? 'Увімкнено VIP ШІ-квоту' : 'Вимкнено VIP ШІ-квоту');
           loadAdminUsers();
-        } catch (err) { showToast('Помилка: ' + err.message); }
+        } catch (err) { showToast(cabText('Помилка: ', 'Error: ', 'Błąd: ') + err.message); }
       }));
       document.querySelectorAll('.admin-user-blk-btn').forEach(btn => btn.addEventListener('click', async () => {
         const user_id = Number(btn.dataset.uid);
@@ -12123,7 +12123,7 @@ ${_shareCtx.url}`;
           await apiPost('admin/users/update', { user_id, is_blocked: !cur }, adminHeaders());
           showToast(!cur ? 'Користувача заблоковано' : 'Користувача розблоковано');
           loadAdminUsers();
-        } catch (err) { showToast('Помилка: ' + err.message); }
+        } catch (err) { showToast(cabText('Помилка: ', 'Error: ', 'Błąd: ') + err.message); }
       }));
       document.querySelectorAll('.admin-user-note-save').forEach(btn => btn.addEventListener('click', async () => {
         const user_id = Number(btn.dataset.uid);
@@ -12132,7 +12132,7 @@ ${_shareCtx.url}`;
         try {
           await apiPost('admin/users/update', { user_id, admin_note }, adminHeaders());
           showToast('Примітку збережено');
-        } catch (err) { showToast('Помилка: ' + err.message); }
+        } catch (err) { showToast(cabText('Помилка: ', 'Error: ', 'Błąd: ') + err.message); }
       }));
       document.getElementById('toggle-online-list-btn')?.addEventListener('click', () => {
         state.admin.analytics.showOnlineList = !state.admin.analytics.showOnlineList;
@@ -12289,7 +12289,7 @@ ${_shareCtx.url}`;
           showToast('Налаштування Cloudflare Web Analytics збережено!');
           await loadAdminAnalytics();
         } catch (err) {
-          showToast('Помилка: ' + err.message);
+          showToast(cabText('Помилка: ', 'Error: ', 'Błąd: ') + err.message);
         } finally {
           an.cfSaving = false;
         }
@@ -12306,7 +12306,7 @@ ${_shareCtx.url}`;
           showToast('Токен скинуто');
           await loadAdminAnalytics();
         } catch (err) {
-          showToast('Помилка: ' + err.message);
+          showToast(cabText('Помилка: ', 'Error: ', 'Błąd: ') + err.message);
         }
       });
       document.querySelectorAll('.admin-mst-tab').forEach(btn => btn.addEventListener('click', () => {
@@ -12319,7 +12319,7 @@ ${_shareCtx.url}`;
           showToast('Статус звернення оновлено');
           loadAdminReports();
         } catch (err) {
-          showToast('Помилка: ' + err.message);
+          showToast(cabText('Помилка: ', 'Error: ', 'Błąd: ') + err.message);
         }
       }));
       document.querySelectorAll('.open-rep-card-btn').forEach(btn => btn.addEventListener('click', () => {
@@ -12335,7 +12335,7 @@ ${_shareCtx.url}`;
           showToast(res.notifiedReset ? 'Збережено! Користувач побачить сповіщення при візиті.' : 'Звернення оновлено');
           loadAdminReports();
         } catch (err) {
-          showToast('Помилка: ' + err.message);
+          showToast(cabText('Помилка: ', 'Error: ', 'Błąd: ') + err.message);
         }
       }
       document.querySelectorAll('.rep-status-select').forEach(sel => sel.addEventListener('change', () => {
@@ -12400,6 +12400,54 @@ ${_shareCtx.url}`;
       ['source', 'Джерело / скан']
     ];
     const NOTE_FIELD_MAP = Object.fromEntries(NOTE_FIELDS);
+    function cabText(ua, en, pl) {
+      return state.lang === 'en' ? en : (state.lang === 'pl' ? pl : ua);
+    }
+    function treeStatusLabel(key) {
+      const m = {
+        to_add: cabText('Додати в дерево', 'Add to tree', 'Dodać do drzewa'),
+        in_tree: cabText('Додано в дерево', 'In my tree', 'W moim drzewie'),
+        verify: cabText('Потребує перевірки', 'Needs verification', 'Do sprawdzenia'),
+        not_mine: cabText('Не моя лінія', 'Not my line', 'Nie moja linia')
+      };
+      return m[key] || TREE_STATUS_MAP[key]?.label || key;
+    }
+    function cabTagLabel(tag) {
+      const m = {
+        'Лінія батька': cabText('Лінія батька', "Father's line", 'Linia ojca'),
+        'Лінія матері': cabText('Лінія матері', "Mother's line", 'Linia matki'),
+        'Рідня / свідки': cabText('Рідня / свідки', 'Relatives / witnesses', 'Krewni / świadkowie'),
+        'Перевірити': cabText('Перевірити', 'Verify', 'Sprawdzić'),
+        'Інше': cabText('Інше', 'Other', 'Inne'),
+        'Без мітки': cabText('Без мітки', 'No tag', 'Bez etykiety')
+      };
+      return m[tag] || tag;
+    }
+    function noteFieldLabel(key) {
+      const m = {
+        general: cabText('Загальна нотатка', 'General note', 'Notatka ogólna'),
+        birth: cabText('Народження', 'Birth', 'Urodzenie'),
+        parents: cabText('Батьки / родина', 'Parents / family', 'Rodzice / rodzina'),
+        marriage: cabText('Шлюб', 'Marriage', 'Ślub'),
+        death: cabText('Смерть', 'Death', 'Zgon'),
+        grave: cabText("Пам'ятник", 'Gravestone', 'Nagrobek'),
+        source: cabText('Джерело / скан', 'Source / scan', 'Źródło / skan')
+      };
+      return m[key] || NOTE_FIELD_MAP[key] || key;
+    }
+    function reportCatLabel(cat) {
+      const m = {
+        "Помилковий зв'язок у дереві": cabText("Помилковий зв'язок у дереві", 'Wrong tree link', 'Błędne powiązanie w drzewie'),
+        'Не той батько / мати': cabText('Не той батько / мати', 'Wrong father / mother', 'Błędny ojciec / matka'),
+        'Не той чоловік / дружина': cabText('Не той чоловік / дружина', 'Wrong spouse', 'Błędny małżonek'),
+        'Не та дитина': cabText('Не та дитина', 'Wrong child', 'Błędne dziecko'),
+        "Прізвище / ім'я": cabText("Прізвище / ім'я", 'Surname / given name', 'Nazwisko / imię'),
+        'Дата / рік': cabText('Дата / рік', 'Date / year', 'Data / rok'),
+        'Село / будинок': cabText('Село / будинок', 'Village / house', 'Wieś / numer domu'),
+        'Інше': cabText('Інше', 'Other', 'Inne')
+      };
+      return m[cat] || cat || cabText('Інше', 'Other', 'Inne');
+    }
 
     function renderUserAvatarHtml(u, sizeCls = 'w-7 h-7 sm:w-5 sm:h-5 rounded-full text-xs sm:text-[10px]') {
       const pic = String(u?.picture || '').trim();
@@ -12419,22 +12467,22 @@ ${_shareCtx.url}`;
       if (!slot) return;
       const u = state.auth.user;
       if (u) {
-        const firstName = (u.name || 'Кабінет').split(' ')[0];
+        const firstName = (u.name || cabText('Кабінет', 'Cabinet', 'Panel')).split(' ')[0];
         const pendTotal = isStaff() ? Number(state.staffPending?.total || 0) : 0;
         const unreadNotifs = Number(state.userNotifs?.unreadCount || 0);
         slot.innerHTML = `
           <div class="inline-flex items-center gap-1.5">
             ${pendTotal > 0 ? `
-              <button id="hdr-staff-mod-btn" type="button" title="Очікують на модерацію: ${pendTotal}" class="inline-flex items-center gap-1 px-2 py-1.5 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundyHover transition-colors shrink-0 shadow-xs">
+              <button id="hdr-staff-mod-btn" type="button" title="${cabText('Очікують на модерацію', 'Pending moderation', 'Oczekują na moderację')}: ${pendTotal}" class="inline-flex items-center gap-1 px-2 py-1.5 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundyHover transition-colors shrink-0 shadow-xs">
                 <i data-lucide="shield-alert" class="w-3.5 h-3.5"></i>
                 <span>${pendTotal}</span>
               </button>
             ` : ''}
-            <button id="hdr-user-notif-btn" type="button" title="Сповіщення та підписки" aria-label="Сповіщення" class="relative inline-flex items-center justify-center w-9 h-9 sm:w-8 sm:h-8 rounded-full sm:rounded-xl border border-borderwarm bg-white hover:border-burgundy text-muted hover:text-burgundy transition-colors shrink-0">
+            <button id="hdr-user-notif-btn" type="button" title="${cabText('Сповіщення та підписки', 'Notifications & subscriptions', 'Powiadomienia i subskrypcje')}" aria-label="${cabText('Сповіщення', 'Notifications', 'Powiadomienia')}" class="relative inline-flex items-center justify-center w-9 h-9 sm:w-8 sm:h-8 rounded-full sm:rounded-xl border border-borderwarm bg-white hover:border-burgundy text-muted hover:text-burgundy transition-colors shrink-0">
               <i data-lucide="bell" class="w-4 h-4"></i>
               ${unreadNotifs > 0 ? `<span class="absolute -top-1 -right-1 min-w-[17px] h-[17px] px-1 rounded-full bg-sage text-white text-[10px] font-bold flex items-center justify-center leading-none">${unreadNotifs > 9 ? '9+' : unreadNotifs}</span>` : ''}
             </button>
-            <button id="hdr-cabinet-btn" type="button" aria-label="Кабінет дослідника" class="inline-flex items-center justify-center sm:justify-start gap-2 w-9 h-9 sm:w-auto sm:h-auto p-0 sm:px-2.5 sm:py-1.5 rounded-full sm:rounded-xl shrink-0 border ${state.route === 'cabinet' ? 'border-burgundy bg-burgundyLight text-burgundy' : 'border-borderwarm bg-parchment hover:border-burgundy text-ink'} text-xs font-semibold transition-colors">
+            <button id="hdr-cabinet-btn" type="button" aria-label="${cabText('Кабінет дослідника', 'Researcher cabinet', 'Panel badacza')}" class="inline-flex items-center justify-center sm:justify-start gap-2 w-9 h-9 sm:w-auto sm:h-auto p-0 sm:px-2.5 sm:py-1.5 rounded-full sm:rounded-xl shrink-0 border ${state.route === 'cabinet' ? 'border-burgundy bg-burgundyLight text-burgundy' : 'border-borderwarm bg-parchment hover:border-burgundy text-ink'} text-xs font-semibold transition-colors">
               ${renderUserAvatarHtml(u, 'w-7 h-7 sm:w-5 sm:h-5 rounded-full text-xs sm:text-[10px]')}
               <span class="hidden sm:inline max-w-[110px] truncate">${esc(firstName)}</span>
             </button>
@@ -12448,7 +12496,7 @@ ${_shareCtx.url}`;
         slot.innerHTML = `
           <button id="hdr-login-btn" type="button" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl shrink-0 whitespace-nowrap border border-borderwarm bg-white hover:border-burgundy hover:text-burgundy text-xs font-semibold text-ink transition-colors">
             <i data-lucide="user" class="w-3.5 h-3.5 text-burgundy"></i>
-            <span>Увійти</span>
+            <span>${cabText('Увійти', 'Sign in', 'Zaloguj się')}</span>
           </button>
         `;
         document.getElementById('hdr-login-btn')?.addEventListener('click', openAuthModal);
@@ -12557,12 +12605,12 @@ ${_shareCtx.url}`;
       const items = state.userNotifs?.items || [];
       const unread = Number(state.userNotifs?.unreadCount || 0);
       const kindMeta = {
-        tree_memory: { icon: 'camera', badge: 'bg-sageLight text-sage', label: 'Моє дерево' },
-        tree_fix: { icon: 'check-circle-2', badge: 'bg-ochreLight text-ochre', label: 'Виправлення' },
-        surname_memory: { icon: 'users', badge: 'bg-sageLight text-sage', label: 'Мій рід' },
+        tree_memory: { icon: 'camera', badge: 'bg-sageLight text-sage', label: cabText('Моє дерево', 'My tree', 'Moje drzewo') },
+        tree_fix: { icon: 'check-circle-2', badge: 'bg-ochreLight text-ochre', label: cabText('Виправлення', 'Correction', 'Poprawka') },
+        surname_memory: { icon: 'users', badge: 'bg-sageLight text-sage', label: cabText('Мій рід', 'My surname', 'Mój ród') },
         surname_fb: { icon: 'messages-square', badge: 'bg-parchment text-burgundy border border-borderwarm', label: 'Facebook' },
-        site_news: { icon: 'newspaper', badge: 'bg-burgundyLight text-burgundy', label: 'Новини сайту' },
-        admin_broadcast: { icon: 'megaphone', badge: 'bg-burgundyLight text-burgundy', label: 'Оголошення' }
+        site_news: { icon: 'newspaper', badge: 'bg-burgundyLight text-burgundy', label: cabText('Новини сайту', 'Site news', 'Nowości portalu') },
+        admin_broadcast: { icon: 'megaphone', badge: 'bg-burgundyLight text-burgundy', label: cabText('Оголошення', 'Announcement', 'Ogłoszenie') }
       };
       m.innerHTML = `
         <div class="bg-white rounded-2xl border border-borderwarm shadow-2xl max-w-lg w-full overflow-hidden">
@@ -12572,10 +12620,10 @@ ${_shareCtx.url}`;
               <div class="w-9 h-9 rounded-xl bg-sageLight text-sage flex items-center justify-center shrink-0"><i data-lucide="bell" class="w-4.5 h-4.5"></i></div>
               <div>
                 <div class="flex items-center gap-2">
-                  <h3 class="font-serif text-lg font-bold text-ink">Центр сповіщень</h3>
+                  <h3 class="font-serif text-lg font-bold text-ink">${cabText('Центр сповіщень', 'Notification Center', 'Centrum powiadomień')}</h3>
                   ${unread > 0 ? `<span class="px-2 py-0.5 rounded-full bg-sage text-white text-[11px] font-bold">${unread}</span>` : ''}
                 </div>
-                <p class="text-xs text-muted">Оновлення вашого дерева, родів та новини порталу</p>
+                <p class="text-xs text-muted">${cabText('Оновлення вашого дерева, родів та новини порталу', 'Updates to your tree, surnames & portal news', 'Aktualizacje drzewa, rodów i nowości portalu')}</p>
               </div>
             </div>
             <button type="button" id="unotif-close" class="p-1.5 rounded-lg text-muted hover:text-ink hover:bg-ivory"><i data-lucide="x" class="w-4 h-4"></i></button>
@@ -12600,14 +12648,14 @@ ${_shareCtx.url}`;
             }).join('') : `
               <div class="py-10 text-center space-y-2">
                 <div class="w-11 h-11 rounded-2xl bg-parchment text-muted mx-auto flex items-center justify-center"><i data-lucide="bell-off" class="w-5 h-5"></i></div>
-                <p class="text-sm font-semibold text-ink">Поки що сповіщень немає</p>
-                <p class="text-xs text-muted max-w-xs mx-auto">Додайте предків у статус «У моєму дереві» або вкажіть свої прізвища в профілі, щоб отримувати оновлення.</p>
+                <p class="text-sm font-semibold text-ink">${cabText('Поки що сповіщень немає', 'No notifications yet', 'Brak powiadomień')}</p>
+                <p class="text-xs text-muted max-w-xs mx-auto">${cabText('Додайте предків у статус «У моєму дереві» або вкажіть свої прізвища в профілі, щоб отримувати оновлення.', 'Mark ancestors as "In my tree" or list your surnames in your profile to receive updates.', 'Oznacz przodków jako „W moim drzewie” lub podaj swoje nazwiska w profilu, aby otrzymywać powiadomienia.')}</p>
               </div>
             `}
           </div>
           <div class="px-5 py-3 border-t border-borderwarm bg-parchment/40 flex flex-wrap items-center justify-between gap-2">
-            <button type="button" id="unotif-settings-btn" class="inline-flex items-center gap-1 text-xs font-semibold text-burgundy hover:underline"><i data-lucide="sliders-horizontal" class="w-3.5 h-3.5"></i>Налаштувати підписки</button>
-            ${unread > 0 ? `<button type="button" id="unotif-readall-btn" class="px-3 py-1.5 rounded-xl bg-white border border-borderwarm text-xs font-semibold text-ink hover:border-burgundy">Позначити все прочитаним</button>` : `<button type="button" id="unotif-ok-btn" class="px-3.5 py-1.5 rounded-xl bg-burgundy text-white text-xs font-semibold">Закрити</button>`}
+            <button type="button" id="unotif-settings-btn" class="inline-flex items-center gap-1 text-xs font-semibold text-burgundy hover:underline"><i data-lucide="sliders-horizontal" class="w-3.5 h-3.5"></i>${cabText('Налаштувати підписки', 'Manage subscriptions', 'Ustawienia subskrypcji')}</button>
+            ${unread > 0 ? `<button type="button" id="unotif-readall-btn" class="px-3 py-1.5 rounded-xl bg-white border border-borderwarm text-xs font-semibold text-ink hover:border-burgundy">${cabText('Позначити все прочитаним', 'Mark all as read', 'Oznacz wszystkie jako przeczytane')}</button>` : `<button type="button" id="unotif-ok-btn" class="px-3.5 py-1.5 rounded-xl bg-burgundy text-white text-xs font-semibold">${cabText('Закрити', 'Close', 'Zamknij')}</button>`}
           </div>
         </div>
       `;
@@ -12961,6 +13009,14 @@ ${_shareCtx.url}`;
       const mount = document.getElementById('google-signin-mount');
       const hint = document.getElementById('auth-modal-hint');
       const errEl = document.getElementById('auth-modal-err');
+      const authTitle = modal.querySelector('h3');
+      if (authTitle) authTitle.innerHTML = `<i data-lucide="bookmark" class="w-4 h-4 text-burgundy"></i>${cabText('Кабінет дослідника', 'Researcher Cabinet', 'Panel badacza')}`;
+      const authDesc = modal.querySelector('.p-5 > p.text-sm');
+      if (authDesc) authDesc.innerHTML = cabText(
+        'Увійдіть через свій Google-акаунт, щоб зберігати <strong>обрані картки</strong> з мітками та додавати <strong>приватні нотатки</strong> до будь-якого поля — їх бачитимете лише ви на всіх ваших пристроях.',
+        'Sign in with your Google account to save <strong>bookmarked cards</strong> with tags and add <strong>private notes</strong> to any record — visible only to you across all your devices.',
+        'Zaloguj się przez konto Google, aby zapisywać <strong>ulubione karty</strong> z etykietami i dodawać <strong>prywatne notatki</strong> do dowolnego wpisu — widoczne tylko dla Ciebie na wszystkich urządzeniach.'
+      );
       errEl.classList.add('hidden');
       mount.innerHTML = '';
       modal.classList.remove('hidden');
@@ -12968,18 +13024,19 @@ ${_shareCtx.url}`;
       lucide.createIcons();
 
       if (window.__DEMO_AUTH_MODE__) {
-        hint.textContent = 'Інтерактивне прев\'ю Canvas — натисніть для тестового входу дослідника:';
-        mount.innerHTML = `<button id="demo-google-login-btn" type="button" class="inline-flex items-center gap-2.5 px-5 py-2.5 rounded-xl bg-white border border-borderwarm shadow-sm hover:border-burgundy text-sm font-semibold text-ink"><span class="w-5 h-5 rounded-full bg-[#4285F4] text-white flex items-center justify-center text-xs font-bold">G</span>Демо-вхід дослідника (Google)</button>`;
+        hint.textContent = cabText("Інтерактивне прев'ю Canvas — натисніть для тестового входу дослідника:", 'Interactive preview — click for demo researcher sign-in:', 'Podgląd interaktywny — kliknij, aby zalogować się testowo:');
+        mount.innerHTML = `<button id="demo-google-login-btn" type="button" class="inline-flex items-center gap-2.5 px-5 py-2.5 rounded-xl bg-white border border-borderwarm shadow-sm hover:border-burgundy text-sm font-semibold text-ink"><span class="w-5 h-5 rounded-full bg-[#4285F4] text-white flex items-center justify-center text-xs font-bold">G</span>${cabText('Демо-вхід дослідника (Google)', 'Demo sign-in (Google)', 'Logowanie demo (Google)')}</button>`;
         document.getElementById('demo-google-login-btn')?.addEventListener('click', () => handleGoogleCredential({ credential: 'demo-token' }));
         return;
       }
 
       if (!state.auth.googleClientId) {
-        hint.textContent = 'Вхід через Google буде активний одразу після додавання змінної GOOGLE_CLIENT_ID у налаштуваннях Cloudflare Pages.';
+        hint.textContent = cabText('Вхід через Google буде активний одразу після додавання змінної GOOGLE_CLIENT_ID у налаштуваннях Cloudflare Pages.', 'Google sign-in will be active once GOOGLE_CLIENT_ID is configured.', 'Logowanie przez Google będzie aktywne po skonfigurowaniu GOOGLE_CLIENT_ID.');
         return;
       }
 
-      hint.textContent = 'Натисніть кнопку нижче, щоб безпечно увійти через Google';
+      hint.textContent = cabText('Натисніть кнопку нижче, щоб безпечно увійти через Google', 'Click the button below to sign in securely with Google', 'Kliknij przycisk poniżej, aby bezpiecznie zalogować się przez Google');
+      const gsiLocale = state.lang === 'en' ? 'en' : (state.lang === 'pl' ? 'pl' : 'uk');
       const tryRenderGsi = (tries = 0) => {
         if (window.google && window.google.accounts && window.google.accounts.id) {
           window.google.accounts.id.initialize({
@@ -12987,12 +13044,12 @@ ${_shareCtx.url}`;
             callback: handleGoogleCredential
           });
           window.google.accounts.id.renderButton(mount, {
-            theme: 'outline', size: 'large', text: 'signin_with', shape: 'pill', locale: 'uk', width: 280
+            theme: 'outline', size: 'large', text: 'signin_with', shape: 'pill', locale: gsiLocale, width: 280
           });
         } else if (tries < 20) {
           setTimeout(() => tryRenderGsi(tries + 1), 150);
         } else {
-          hint.textContent = 'Не вдалося завантажити кнопку Google (перевірте блокувальник скриптів).';
+          hint.textContent = cabText('Не вдалося завантажити кнопку Google (перевірте блокувальник скриптів).', 'Could not load the Google sign-in button (check your script blocker).', 'Nie udało się załadować przycisku Google (sprawdź blokowanie skryptów).');
         }
       };
       tryRenderGsi();
@@ -13976,9 +14033,13 @@ ${_shareCtx.url}`;
         return `
           <div class="max-w-lg mx-auto bg-white rounded-2xl border border-borderwarm p-7 sm:p-9 shadow-sm text-center space-y-4">
             <div class="w-14 h-14 rounded-2xl bg-burgundyLight text-burgundy mx-auto flex items-center justify-center"><i data-lucide="bookmark" class="w-7 h-7"></i></div>
-            <h1 class="font-serif text-2xl font-bold text-ink">Кабінет дослідника</h1>
-            <p class="text-sm text-muted leading-relaxed">Увійдіть через Google, щоб мати власний приватний архів: зберігати обрані картки предків із мітками та вести особисті нотатки до будь-яких записів порталу.</p>
-            <button type="button" id="cab-login-btn" class="px-5 py-2.5 rounded-xl bg-burgundy text-white text-sm font-semibold hover:bg-burgundy/90">Увійти через Google</button>
+            <h1 class="font-serif text-2xl font-bold text-ink">${cabText('Кабінет дослідника', 'Researcher Cabinet', 'Panel badacza')}</h1>
+            <p class="text-sm text-muted leading-relaxed">${cabText(
+              'Увійдіть через Google, щоб мати власний приватний архів: зберігати обрані картки предків із мітками та вести особисті нотатки до будь-яких записів порталу.',
+              'Sign in with Google to keep your private archive: bookmark ancestor cards with tags, track your family tree, import GEDCOM files, and keep personal notes on any portal record.',
+              'Zaloguj się przez Google, aby prowadzić własne prywatne archiwum: zapisywać wybrane karty przodków z etykietami, importować pliki GEDCOM i dodawać osobiste notatki do wpisów portalu.'
+            )}</p>
+            <button type="button" id="cab-login-btn" class="px-5 py-2.5 rounded-xl bg-burgundy text-white text-sm font-semibold hover:bg-burgundy/90">${cabText('Увійти через Google', 'Sign in with Google', 'Zaloguj się przez Google')}</button>
           </div>
         `;
       }
@@ -13994,7 +14055,12 @@ ${_shareCtx.url}`;
       c.bookmarks.forEach(b => { if (b.tree_status && treeCounts[b.tree_status] !== undefined) treeCounts[b.tree_status]++; });
       const q = (c.noteQuery || '').toLowerCase().trim();
       const filteredNotes = q ? c.notes.filter(n => (n.note_text || '').toLowerCase().includes(q) || (n.person_label || '').toLowerCase().includes(q)) : c.notes;
-      const typeLab = { birth: 'Народження', marriage: 'Шлюб', death: 'Смерть', grave: "Пам'ятник" };
+      const typeLab = {
+        birth: cabText('Народження', 'Birth', 'Urodzenie'),
+        marriage: cabText('Шлюб', 'Marriage', 'Ślub'),
+        death: cabText('Смерть', 'Death', 'Zgon'),
+        grave: cabText("Пам'ятник", 'Gravestone', 'Nagrobek')
+      };
 
       return `
         <div class="space-y-5">
@@ -14002,38 +14068,38 @@ ${_shareCtx.url}`;
             <div class="flex items-center gap-3.5">
               ${renderUserAvatarHtml(u, 'w-14 h-14 rounded-2xl font-serif text-2xl')}
               <div>
-                <h1 class="font-serif text-2xl font-bold text-ink">${esc(u.name || 'Дослідник')}</h1>
-                <p class="text-xs text-muted">${esc(u.email || '')} · Обраних карток: <strong>${c.bookmarks.length}</strong> · Приватних нотаток: <strong>${c.notes.length}</strong> · Звернень: <strong>${(c.reports || []).length}</strong></p>
+                <h1 class="font-serif text-2xl font-bold text-ink">${esc(u.name || cabText('Дослідник', 'Researcher', 'Badacz'))}</h1>
+                <p class="text-xs text-muted">${esc(u.email || '')} · ${cabText('Обраних карток', 'Bookmarked cards', 'Ulubione karty')}: <strong>${c.bookmarks.length}</strong> · ${cabText('Приватних нотаток', 'Private notes', 'Prywatne notatki')}: <strong>${c.notes.length}</strong> · ${cabText('Звернень', 'Reports', 'Zgłoszenia')}: <strong>${(c.reports || []).length}</strong></p>
               </div>
             </div>
             <div class="flex flex-wrap gap-2">
-              <button type="button" id="cab-export-btn" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sageLight text-sage text-xs font-semibold hover:bg-sage hover:text-white transition-colors"><i data-lucide="download" class="w-3.5 h-3.5"></i>Експорт архіву (JSON)</button>
-              <button type="button" id="cab-logout-btn" class="px-3.5 py-2 rounded-xl border border-borderwarm text-xs font-semibold text-muted hover:text-burgundy">Вийти</button>
+              <button type="button" id="cab-export-btn" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sageLight text-sage text-xs font-semibold hover:bg-sage hover:text-white transition-colors"><i data-lucide="download" class="w-3.5 h-3.5"></i>${cabText('Експорт архіву (JSON)', 'Export archive (JSON)', 'Eksport archiwum (JSON)')}</button>
+              <button type="button" id="cab-logout-btn" class="px-3.5 py-2 rounded-xl border border-borderwarm text-xs font-semibold text-muted hover:text-burgundy">${cabText('Вийти', 'Sign out', 'Wyloguj się')}</button>
             </div>
           </section>
 
           <nav class="bg-white rounded-xl border border-borderwarm px-2 flex flex-wrap">
-            <button type="button" data-ctab="bookmarks" class="cab-tab-btn px-4 py-3 text-sm font-semibold ${c.tab === 'bookmarks' ? 'tab-active' : 'text-muted hover:text-ink'}">Обрані картки (${c.bookmarks.length})</button>
-            <button type="button" data-ctab="notes" class="cab-tab-btn px-4 py-3 text-sm font-semibold ${c.tab === 'notes' ? 'tab-active' : 'text-muted hover:text-ink'}">Усі мої нотатки (${c.notes.length})</button>
-            <button type="button" data-ctab="reports" class="cab-tab-btn inline-flex items-center gap-1.5 px-4 py-3 text-sm font-semibold ${c.tab === 'reports' ? 'tab-active' : 'text-muted hover:text-ink'}">Мої звернення (${(c.reports || []).length})${(state.myUnreadReports || []).length ? '<span class="w-2 h-2 rounded-full bg-sage"></span>' : ''}</button>
-            <button type="button" data-ctab="profile" class="cab-tab-btn inline-flex items-center gap-1.5 px-4 py-3 text-sm font-semibold ${c.tab === 'profile' ? 'tab-active' : 'text-muted hover:text-ink'}"><i data-lucide="sliders-horizontal" class="w-3.5 h-3.5"></i>Профіль і підписки</button>
-            <button type="button" data-ctab="gedcom" class="cab-tab-btn inline-flex items-center gap-1.5 px-4 py-3 text-sm font-semibold ${c.tab === 'gedcom' ? 'tab-active' : 'text-muted hover:text-ink'}"><i data-lucide="git-merge" class="w-3.5 h-3.5"></i>Імпорт GEDCOM</button>
+            <button type="button" data-ctab="bookmarks" class="cab-tab-btn px-4 py-3 text-sm font-semibold ${c.tab === 'bookmarks' ? 'tab-active' : 'text-muted hover:text-ink'}">${cabText('Обрані картки', 'Bookmarks', 'Ulubione karty')} (${c.bookmarks.length})</button>
+            <button type="button" data-ctab="notes" class="cab-tab-btn px-4 py-3 text-sm font-semibold ${c.tab === 'notes' ? 'tab-active' : 'text-muted hover:text-ink'}">${cabText('Усі мої нотатки', 'My notes', 'Moje notatki')} (${c.notes.length})</button>
+            <button type="button" data-ctab="reports" class="cab-tab-btn inline-flex items-center gap-1.5 px-4 py-3 text-sm font-semibold ${c.tab === 'reports' ? 'tab-active' : 'text-muted hover:text-ink'}">${cabText('Мої звернення', 'My reports', 'Moje zgłoszenia')} (${(c.reports || []).length})${(state.myUnreadReports || []).length ? '<span class="w-2 h-2 rounded-full bg-sage"></span>' : ''}</button>
+            <button type="button" data-ctab="profile" class="cab-tab-btn inline-flex items-center gap-1.5 px-4 py-3 text-sm font-semibold ${c.tab === 'profile' ? 'tab-active' : 'text-muted hover:text-ink'}"><i data-lucide="sliders-horizontal" class="w-3.5 h-3.5"></i>${cabText('Профіль і підписки', 'Profile & alerts', 'Profil i subskrypcje')}</button>
+            <button type="button" data-ctab="gedcom" class="cab-tab-btn inline-flex items-center gap-1.5 px-4 py-3 text-sm font-semibold ${c.tab === 'gedcom' ? 'tab-active' : 'text-muted hover:text-ink'}"><i data-lucide="git-merge" class="w-3.5 h-3.5"></i>${cabText('Імпорт GEDCOM', 'GEDCOM import', 'Import GEDCOM')}</button>
           </nav>
 
           ${c.tab === 'bookmarks' ? `
             <div class="space-y-4">
               <div class="bg-white rounded-2xl border border-borderwarm p-3.5 space-y-2.5">
                 <div class="flex flex-wrap items-center gap-1.5">
-                  <span class="text-[11px] font-semibold uppercase tracking-wide text-muted mr-1">Статус для дерева:</span>
-                  <button type="button" data-ctree="all" class="cab-tree-btn px-2.5 py-1 rounded-xl text-xs font-semibold border border-borderwarm ${(c.treeFilter || 'all') === 'all' ? 'pill-active' : 'bg-parchment/60 text-ink hover:border-burgundy'}">Усі (${c.bookmarks.length})</button>
+                  <span class="text-[11px] font-semibold uppercase tracking-wide text-muted mr-1">${cabText('Статус для дерева:', 'Tree status:', 'Status w drzewie:')}</span>
+                  <button type="button" data-ctree="all" class="cab-tree-btn px-2.5 py-1 rounded-xl text-xs font-semibold border border-borderwarm ${(c.treeFilter || 'all') === 'all' ? 'pill-active' : 'bg-parchment/60 text-ink hover:border-burgundy'}">${cabText('Усі', 'All', 'Wszystkie')} (${c.bookmarks.length})</button>
                   ${TREE_STATUSES.map(ts => `
-                    <button type="button" data-ctree="${ts.key}" class="cab-tree-btn px-2.5 py-1 rounded-xl text-xs font-semibold border ${(c.treeFilter || 'all') === ts.key ? ts.active : 'bg-white border-borderwarm text-ink hover:border-burgundy'}">${esc(ts.label)} (${treeCounts[ts.key] || 0})</button>
+                    <button type="button" data-ctree="${ts.key}" class="cab-tree-btn px-2.5 py-1 rounded-xl text-xs font-semibold border ${(c.treeFilter || 'all') === ts.key ? ts.active : 'bg-white border-borderwarm text-ink hover:border-burgundy'}">${esc(treeStatusLabel(ts.key))} (${treeCounts[ts.key] || 0})</button>
                   `).join('')}
                 </div>
                 <div class="flex flex-wrap items-center gap-1.5 pt-2 border-t border-borderwarm/60">
-                  <span class="text-[11px] font-semibold uppercase tracking-wide text-muted mr-1">Мітка лінії:</span>
+                  <span class="text-[11px] font-semibold uppercase tracking-wide text-muted mr-1">${cabText('Мітка лінії:', 'Line tag:', 'Etykieta linii:')}</span>
                   ${['all', ...CABINET_TAGS, 'Без мітки'].map(t => `
-                    <button type="button" data-ctag="${esc(t)}" class="cab-tag-btn px-2.5 py-1 rounded-xl text-xs font-semibold border border-borderwarm ${c.tagFilter === t ? 'pill-active' : 'bg-white text-ink hover:border-burgundy'}">${t === 'all' ? 'Усі мітки' : esc(t)}</button>
+                    <button type="button" data-ctag="${esc(t)}" class="cab-tag-btn px-2.5 py-1 rounded-xl text-xs font-semibold border border-borderwarm ${c.tagFilter === t ? 'pill-active' : 'bg-white text-ink hover:border-burgundy'}">${t === 'all' ? cabText('Усі мітки', 'All tags', 'Wszystkie etykiety') : esc(cabTagLabel(t))}</button>
                   `).join('')}
                 </div>
               </div>
@@ -14047,36 +14113,45 @@ ${_shareCtx.url}`;
                         <div class="flex flex-wrap items-center justify-between gap-1.5">
                           <span class="px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-ivory text-muted">${typeLab[b.entry_type] || b.entry_type} #${esc(b.entry_id)}</span>
                           <div class="flex flex-wrap items-center gap-1">
-                            ${tsInfo ? `<span class="px-2 py-0.5 rounded-full text-[10.5px] font-semibold border ${tsInfo.badge}">${esc(tsInfo.label)}</span>` : ''}
-                            ${b.tag ? `<span class="px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-burgundyLight text-burgundy">${esc(b.tag)}</span>` : ''}
+                            ${tsInfo ? `<span class="px-2 py-0.5 rounded-full text-[10.5px] font-semibold border ${tsInfo.badge}">${esc(treeStatusLabel(tsInfo.key))}</span>` : ''}
+                            ${b.tag ? `<span class="px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-burgundyLight text-burgundy">${esc(cabTagLabel(b.tag))}</span>` : ''}
                           </div>
                         </div>
-                        <p class="font-serif text-lg font-bold text-ink mt-1.5">${esc(b.person_label || '—')}</p>
-                        ${b.meta_text ? `<p class="text-xs text-muted mt-0.5">${esc(b.meta_text)}</p>` : ''}
-                        ${nCnt ? `<p class="text-[11px] text-sage font-semibold mt-1.5">📝 Нотаток: ${nCnt}</p>` : ''}
+                        <p class="font-serif text-lg font-bold text-ink mt-1.5">${esc(gedTr(b.person_label || '—'))}</p>
+                        ${b.meta_text ? `<p class="text-xs text-muted mt-0.5">${esc(gedTr(b.meta_text))}</p>` : ''}
+                        ${nCnt ? `<p class="text-[11px] text-sage font-semibold mt-1.5">📝 ${cabText('Нотаток', 'Notes', 'Notatek')}: ${nCnt}</p>` : ''}
                       </div>
                       <div class="space-y-2 pt-2 border-t border-borderwarm/60">
                         <div class="flex items-center gap-1.5">
-                          <label class="text-[10.5px] font-semibold text-muted shrink-0">Дерево:</label>
+                          <label class="text-[10.5px] font-semibold text-muted shrink-0">${cabText('Дерево:', 'Tree:', 'Drzewo:')}</label>
                           <select data-bm-type="${esc(b.entry_type)}" data-bm-id="${esc(b.entry_id)}" class="cab-tree-status-select flex-1 px-2 py-1 rounded-lg border border-borderwarm bg-parchment/50 text-[11.5px] font-medium text-ink focus:outline-none focus:border-burgundy">
-                            <option value="" ${!b.tree_status ? 'selected' : ''}>Без статусу</option>
-                            ${TREE_STATUSES.map(ts => `<option value="${ts.key}" ${b.tree_status === ts.key ? 'selected' : ''}>${esc(ts.label)}</option>`).join('')}
+                            <option value="" ${!b.tree_status ? 'selected' : ''}>${cabText('Без статусу', 'No status', 'Bez statusu')}</option>
+                            ${TREE_STATUSES.map(ts => `<option value="${ts.key}" ${b.tree_status === ts.key ? 'selected' : ''}>${esc(treeStatusLabel(ts.key))}</option>`).join('')}
                           </select>
                         </div>
                         <div class="flex items-center justify-between gap-2">
-                          <button type="button" data-open-cab-type="${esc(b.entry_type)}" data-open-cab-id="${esc(b.entry_id)}" class="open-cab-card-btn px-3 py-1.5 rounded-lg bg-parchment border border-borderwarm text-xs font-semibold text-burgundy hover:border-burgundy">Відкрити картку →</button>
-                          <button type="button" data-rm-bm-type="${esc(b.entry_type)}" data-rm-bm-id="${esc(b.entry_id)}" class="cab-rm-bm-btn text-xs text-muted hover:text-burgundy">Прибрати</button>
+                          <button type="button" data-open-cab-type="${esc(b.entry_type)}" data-open-cab-id="${esc(b.entry_id)}" class="open-cab-card-btn px-3 py-1.5 rounded-lg bg-parchment border border-borderwarm text-xs font-semibold text-burgundy hover:border-burgundy">${cabText('Відкрити картку →', 'Open card →', 'Otwórz kartę →')}</button>
+                          <button type="button" data-rm-bm-type="${esc(b.entry_type)}" data-rm-bm-id="${esc(b.entry_id)}" class="cab-rm-bm-btn text-xs text-muted hover:text-burgundy">${cabText('Прибрати', 'Remove', 'Usuń')}</button>
                         </div>
                       </div>
                     </div>
                   `;
-                }).join('') : '<div class="sm:col-span-2 lg:col-span-3 bg-white rounded-2xl border border-borderwarm p-8 text-center text-sm text-muted">Обраних карток у цій категорії ще немає. Відкрийте будь-яку особу та оберіть статус для дерева або натисніть «★ В обране».</div>'}
+                }).join('') : `<div class="sm:col-span-2 lg:col-span-3 bg-white rounded-2xl border border-borderwarm p-8 text-center text-sm text-muted">${cabText(
+                  'Обраних карток у цій категорії ще немає. Відкрийте будь-яку особу та оберіть статус для дерева або натисніть «★ В обране».',
+                  'No bookmarked cards in this category yet. Open any person card and select a tree status or click "★ Bookmark".',
+                  'Brak zapisanych kart w tej kategorii. Otwórz dowolną kartę osoby i wybierz status w drzewie lub kliknij „★ Do ulubionych”.'
+                )}</div>`}
               </div>
             </div>
           ` : ((c.tab === 'profile' || c.tab === 'gedcom') ? '' : (c.tab === 'reports' ? `
             <div class="space-y-3">
               ${(c.reports || []).length ? (c.reports || []).map(r => {
-                const stLabels = { new: 'Нове', in_progress: 'У роботі', fixed: 'Виправлено', rejected: 'Розглянуто (без змін)' };
+                const stLabels = {
+                  new: cabText('Нове', 'New', 'Nowe'),
+                  in_progress: cabText('У роботі', 'In progress', 'W trakcie'),
+                  fixed: cabText('Виправлено', 'Fixed', 'Poprawiono'),
+                  rejected: cabText('Розглянуто (без змін)', 'Reviewed (no changes)', 'Rozpatrzono (bez zmian)')
+                };
                 const stColors = { new: 'bg-burgundyLight text-burgundy', in_progress: 'bg-ochreLight text-ochre', fixed: 'bg-sageLight text-sage', rejected: 'bg-ivory text-muted' };
                 return `
                   <div class="bg-white rounded-2xl border border-borderwarm p-4 sm:p-5 shadow-sm space-y-2.5">
@@ -14085,44 +14160,48 @@ ${_shareCtx.url}`;
                         <div class="flex flex-wrap items-center gap-2">
                           <span class="text-xs font-mono font-bold text-muted">#${r.id}</span>
                           <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold ${stColors[r.status] || 'bg-ivory text-muted'}">${stLabels[r.status] || r.status}</span>
-                          <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-ivory text-ink">${esc(r.category || 'Інше')}</span>
+                          <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-ivory text-ink">${esc(reportCatLabel(r.category))}</span>
                           <span class="text-xs text-muted">${esc(r.created_at || '')}</span>
                         </div>
-                        <p class="font-semibold text-sm text-ink mt-1">${esc(r.person_label || 'Картка')} <span class="text-xs font-normal text-muted">(${typeLab[r.entry_type] || r.entry_type} #${esc(r.entry_id)})</span></p>
+                        <p class="font-semibold text-sm text-ink mt-1">${esc(gedTr(r.person_label || cabText('Картка', 'Card', 'Karta')))} <span class="text-xs font-normal text-muted">(${typeLab[r.entry_type] || r.entry_type} #${esc(r.entry_id)})</span></p>
                       </div>
-                      <button type="button" data-open-cab-type="${esc(r.entry_type)}" data-open-cab-id="${esc(r.entry_id)}" class="open-cab-card-btn px-2.5 py-1 rounded-lg bg-parchment border border-borderwarm text-xs font-semibold text-burgundy hover:border-burgundy">Відкрити картку →</button>
+                      <button type="button" data-open-cab-type="${esc(r.entry_type)}" data-open-cab-id="${esc(r.entry_id)}" class="open-cab-card-btn px-2.5 py-1 rounded-lg bg-parchment border border-borderwarm text-xs font-semibold text-burgundy hover:border-burgundy">${cabText('Відкрити картку →', 'Open card →', 'Otwórz kartę →')}</button>
                     </div>
                     <p class="text-sm text-ink bg-parchment/50 border border-borderwarm/70 rounded-xl p-3 whitespace-pre-wrap">${esc(r.message || '')}</p>
                     ${(r.admin_note || r.status === 'fixed' || r.status === 'rejected') ? `
                       <div class="rounded-xl border border-sage/30 bg-sageLight/40 p-3 space-y-1">
                         <div class="flex items-center justify-between gap-2">
-                          <span class="text-xs font-semibold text-sage">Відповідь адміністратора</span>
+                          <span class="text-xs font-semibold text-sage">${cabText('Відповідь адміністратора', 'Administrator reply', 'Odpowiedź administratora')}</span>
                           ${r.resolved_at ? `<span class="text-[11px] text-muted">${esc(r.resolved_at)}</span>` : ''}
                         </div>
-                        <p class="text-sm text-ink whitespace-pre-wrap">${esc(r.admin_note || (r.status === 'fixed' ? 'Помилку виправлено в базі даних. Дякуємо за допомогу!' : 'Звернення розглянуто адміністратором.'))}</p>
+                        <p class="text-sm text-ink whitespace-pre-wrap">${esc(r.admin_note || (r.status === 'fixed' ? cabText('Помилку виправлено в базі даних. Дякуємо за допомогу!', 'The error has been fixed in the database. Thank you for helping!', 'Błąd został poprawiony w bazie danych. Dziękujemy za pomoc!') : cabText('Звернення розглянуто адміністратором.', 'Reviewed by administrator.', 'Zgłoszenie rozpatrzone przez administratora.')))}</p>
                       </div>
-                    ` : `<p class="text-xs text-muted">Очікує перевірки адміністратором.</p>`}
+                    ` : `<p class="text-xs text-muted">${cabText('Очікує перевірки адміністратором.', 'Awaiting administrator review.', 'Oczekuje na weryfikację administratora.')}</p>`}
                   </div>
                 `;
-              }).join('') : '<div class="bg-white rounded-2xl border border-borderwarm p-8 text-center text-sm text-muted">Ви ще не надсилали повідомлень про помилки. Якщо помітите неточність у будь-якій картці, натисніть «Знайшли помилку?» — тут з’явиться статус і відповідь адміністратора.</div>'}
+              }).join('') : `<div class="bg-white rounded-2xl border border-borderwarm p-8 text-center text-sm text-muted">${cabText(
+                'Ви ще не надсилали повідомлень про помилки. Якщо помітите неточність у будь-якій картці, натисніть «Знайшли помилку?» — тут з’явиться статус і відповідь адміністратора.',
+                'You have not submitted any error reports yet. If you spot an inaccuracy on any card, click "Found an error?" — its status and admin reply will appear here.',
+                'Nie wysłano jeszcze żadnych zgłoszeń błędów. Jeśli zauważysz nieścisłość na dowolnej karcie, kliknij „Znalazłeś błąd?” — tutaj pojawi się status i odpowiedź administratora.'
+              )}</div>`}
             </div>
           ` : `
             <div class="space-y-3">
-              <input id="cab-note-search" type="text" value="${esc(c.noteQuery || '')}" placeholder="Пошук по ваших нотатках або іменах..." class="w-full max-w-md px-3.5 py-2 rounded-xl border border-borderwarm bg-white text-sm focus:outline-none focus:border-burgundy" />
+              <input id="cab-note-search" type="text" value="${esc(c.noteQuery || '')}" placeholder="${cabText('Пошук по ваших нотатках або іменах...', 'Search your notes or names...', 'Szukaj w notatkach lub nazwiskach...')}" class="w-full max-w-md px-3.5 py-2 rounded-xl border border-borderwarm bg-white text-sm focus:outline-none focus:border-burgundy" />
               <div class="space-y-2.5">
                 ${filteredNotes.length ? filteredNotes.map(n => `
                   <div class="bg-white rounded-2xl border border-borderwarm p-4 sm:p-5 shadow-sm space-y-2">
                     <div class="flex flex-wrap items-center justify-between gap-2">
                       <div class="flex flex-wrap items-center gap-2">
-                        <span class="font-semibold text-sm text-ink">${esc(n.person_label || 'Картка')}</span>
-                        <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-ochreLight text-ochre">${esc(NOTE_FIELD_MAP[n.field_key] || n.field_key)}</span>
+                        <span class="font-semibold text-sm text-ink">${esc(gedTr(n.person_label || cabText('Картка', 'Card', 'Karta')))}</span>
+                        <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-ochreLight text-ochre">${esc(noteFieldLabel(n.field_key))}</span>
                         <span class="text-xs text-muted">${esc(n.updated_at || '')}</span>
                       </div>
-                      <button type="button" data-open-cab-type="${esc(n.entry_type)}" data-open-cab-id="${esc(n.entry_id)}" data-open-cab-tab="notes" class="open-cab-card-btn px-2.5 py-1 rounded-lg bg-parchment border border-borderwarm text-xs font-semibold text-burgundy hover:border-burgundy">До картки →</button>
+                      <button type="button" data-open-cab-type="${esc(n.entry_type)}" data-open-cab-id="${esc(n.entry_id)}" data-open-cab-tab="notes" class="open-cab-card-btn px-2.5 py-1 rounded-lg bg-parchment border border-borderwarm text-xs font-semibold text-burgundy hover:border-burgundy">${cabText('До картки →', 'Open card →', 'Do karty →')}</button>
                     </div>
                     <p class="text-sm text-ink whitespace-pre-wrap">${esc(n.note_text)}</p>
                   </div>
-                `).join('') : '<div class="bg-white rounded-2xl border border-borderwarm p-8 text-center text-sm text-muted">Нотаток не знайдено.</div>'}
+                `).join('') : `<div class="bg-white rounded-2xl border border-borderwarm p-8 text-center text-sm text-muted">${cabText('Нотаток не знайдено.', 'No notes found.', 'Nie znaleziono notatek.')}</div>`}
               </div>
             </div>
           `))}
@@ -14131,22 +14210,22 @@ ${_shareCtx.url}`;
               <section class="lg:col-span-5 bg-white rounded-2xl border border-borderwarm p-5 sm:p-6 shadow-sm space-y-4">
                 <div class="flex items-center gap-2">
                   <i data-lucide="user-cog" class="w-4.5 h-4.5 text-burgundy"></i>
-                  <h2 class="font-serif text-lg font-bold text-ink">Профіль дослідника</h2>
+                  <h2 class="font-serif text-lg font-bold text-ink">${cabText('Профіль дослідника', 'Researcher Profile', 'Profil badacza')}</h2>
                 </div>
                 <div class="flex items-center gap-4 p-3.5 rounded-xl bg-parchment/50 border border-borderwarm/70">
                   <div id="prof-avatar-preview">${renderUserAvatarHtml(u, 'w-16 h-16 rounded-2xl font-serif text-2xl')}</div>
                   <div class="space-y-2 flex-1 min-w-0">
                     <div class="flex flex-wrap gap-1.5">
                       <label class="cursor-pointer inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-borderwarm text-xs font-semibold text-ink hover:border-burgundy transition-colors">
-                        <i data-lucide="upload" class="w-3.5 h-3.5 text-burgundy"></i>Своє фото
+                        <i data-lucide="upload" class="w-3.5 h-3.5 text-burgundy"></i>${cabText('Своє фото', 'Custom photo', 'Własne zdjęcie')}
                         <input id="prof-avatar-file" type="file" accept="image/*" class="hidden" />
                       </label>
-                      <button type="button" id="prof-avatar-google" class="px-2.5 py-1.5 rounded-lg bg-white border border-borderwarm text-xs font-medium text-muted hover:text-ink hover:border-ink/40">З Google</button>
+                      <button type="button" id="prof-avatar-google" class="px-2.5 py-1.5 rounded-lg bg-white border border-borderwarm text-xs font-medium text-muted hover:text-ink hover:border-ink/40">${cabText('З Google', 'From Google', 'Z Google')}</button>
                     </div>
                     <div class="flex items-center gap-1.5">
-                      <span class="text-[11px] text-muted mr-1">Або ініціал:</span>
+                      <span class="text-[11px] text-muted mr-1">${cabText('Або ініціал:', 'Or initial:', 'Lub inicjał:')}</span>
                       ${['#8B3A3A', '#2E6B52', '#A36B1E', '#1E242B'].map(col => `
-                        <button type="button" data-av-preset="initial:${col}" style="background:${col}" class="prof-av-preset w-5 h-5 rounded-full border-2 ${u.custom_avatar === 'initial:' + col ? 'border-ink scale-110' : 'border-white'} shadow-xs transition-transform" title="Ініціал-іконка"></button>
+                        <button type="button" data-av-preset="initial:${col}" style="background:${col}" class="prof-av-preset w-5 h-5 rounded-full border-2 ${u.custom_avatar === 'initial:' + col ? 'border-ink scale-110' : 'border-white'} shadow-xs transition-transform" title="${cabText('Ініціал-іконка', 'Initial avatar', 'Ikona z inicjałem')}"></button>
                       `).join('')}
                     </div>
                   </div>
@@ -14154,25 +14233,25 @@ ${_shareCtx.url}`;
                 <input type="hidden" id="prof-custom-avatar" value="${esc(u.custom_avatar || '')}" />
                 <div class="space-y-3">
                   <div>
-                    <label class="block text-xs font-semibold text-ink mb-1">Нік / ім’я для відображення</label>
-                    <input id="prof-display-name" type="text" maxlength="80" value="${esc(u.display_name || u.name || '')}" placeholder="Наприклад: Павло Солтис" class="w-full px-3 py-2 rounded-xl border border-borderwarm bg-parchment/30 text-sm focus:outline-none focus:border-burgundy focus:bg-white" />
-                    <p class="text-[11px] text-muted mt-1">Email облікового запису: <strong>${esc(u.email)}</strong></p>
+                    <label class="block text-xs font-semibold text-ink mb-1">${cabText('Нік / ім’я для відображення', 'Display name / nickname', 'Nazwa wyświetlana / pseudonim')}</label>
+                    <input id="prof-display-name" type="text" maxlength="80" value="${esc(u.display_name || u.name || '')}" placeholder="${cabText('Наприклад: Павло Солтис', 'e.g. Pavlo Soltys', 'np. Paweł Sołtys')}" class="w-full px-3 py-2 rounded-xl border border-borderwarm bg-parchment/30 text-sm focus:outline-none focus:border-burgundy focus:bg-white" />
+                    <p class="text-[11px] text-muted mt-1">${cabText('Email облікового запису:', 'Account email:', 'Email konta:')} <strong>${esc(u.email)}</strong></p>
                   </div>
                   <div>
                     <div class="flex items-center justify-between gap-2 mb-1">
-                      <label class="text-xs font-semibold text-ink">Прізвища, які я досліджую</label>
-                      <button type="button" id="prof-fill-tree-surnames" class="text-[11px] font-semibold text-burgundy hover:underline">Підтягнути з мого дерева</button>
+                      <label class="text-xs font-semibold text-ink">${cabText('Прізвища, які я досліджую', 'Surnames I research', 'Badane nazwiska')}</label>
+                      <button type="button" id="prof-fill-tree-surnames" class="text-[11px] font-semibold text-burgundy hover:underline">${cabText('Підтягнути з мого дерева', 'Pull from my tree', 'Pobierz z mojego drzewa')}</button>
                     </div>
-                    <input id="prof-surnames" type="text" maxlength="400" value="${esc(u.research_surnames || '')}" placeholder="Солтис, Бадан, Оліярник, Сулим" class="w-full px-3 py-2 rounded-xl border border-borderwarm bg-parchment/30 text-sm focus:outline-none focus:border-burgundy focus:bg-white" />
-                    <p class="text-[11px] text-muted mt-1">Через кому — використовується для сповіщень про нові фото й теми Facebook.</p>
+                    <input id="prof-surnames" type="text" maxlength="400" value="${esc(u.research_surnames || '')}" placeholder="${cabText('Солтис, Бадан, Оліярник, Сулим', 'Soltys, Badan, Oliyarnyk, Sulym', 'Sołtys, Badan, Olijarnyk, Sułym')}" class="w-full px-3 py-2 rounded-xl border border-borderwarm bg-parchment/30 text-sm focus:outline-none focus:border-burgundy focus:bg-white" />
+                    <p class="text-[11px] text-muted mt-1">${cabText('Через кому — використовується для сповіщень про нові фото й теми Facebook.', 'Comma-separated — used for alerts about new photos and Facebook discussions.', 'Oddzielone przecinkiem — używane do powiadomień o nowych zdjęciach i wątkach na Facebooku.')}</p>
                   </div>
                   <div>
-                    <label class="block text-xs font-semibold text-ink mb-1">Села та присілки</label>
-                    <input id="prof-villages" type="text" maxlength="300" value="${esc(u.research_villages || '')}" placeholder="Помлинів, Буди, Липник" class="w-full px-3 py-2 rounded-xl border border-borderwarm bg-parchment/30 text-sm focus:outline-none focus:border-burgundy focus:bg-white" />
+                    <label class="block text-xs font-semibold text-ink mb-1">${cabText('Села та присілки', 'Villages & hamlets', 'Wsie i przysiółki')}</label>
+                    <input id="prof-villages" type="text" maxlength="300" value="${esc(u.research_villages || '')}" placeholder="${cabText('Помлинів, Буди, Липник', 'Pomlyniv, Budy, Lypnyk', 'Pomłynów, Budy, Lipnik')}" class="w-full px-3 py-2 rounded-xl border border-borderwarm bg-parchment/30 text-sm focus:outline-none focus:border-burgundy focus:bg-white" />
                   </div>
                   <div>
-                    <label class="block text-xs font-semibold text-ink mb-1">Контакт для зв’язку (необов’язково)</label>
-                    <input id="prof-contact" type="text" maxlength="200" value="${esc(u.contact_link || '')}" placeholder="Telegram (@username) або посилання на Facebook" class="w-full px-3 py-2 rounded-xl border border-borderwarm bg-parchment/30 text-sm focus:outline-none focus:border-burgundy focus:bg-white" />
+                    <label class="block text-xs font-semibold text-ink mb-1">${cabText('Контакт для зв’язку (необов’язково)', 'Contact link (optional)', 'Kontakt (opcjonalnie)')}</label>
+                    <input id="prof-contact" type="text" maxlength="200" value="${esc(u.contact_link || '')}" placeholder="${cabText('Telegram (@username) або посилання на Facebook', 'Telegram (@username) or Facebook link', 'Telegram (@username) lub link do Facebooka')}" class="w-full px-3 py-2 rounded-xl border border-borderwarm bg-parchment/30 text-sm focus:outline-none focus:border-burgundy focus:bg-white" />
                   </div>
                 </div>
               </section>
@@ -14182,60 +14261,60 @@ ${_shareCtx.url}`;
                   <div class="flex flex-wrap items-center justify-between gap-2">
                     <div class="flex items-center gap-2">
                       <i data-lucide="bell-ring" class="w-4.5 h-4.5 text-sage"></i>
-                      <h2 class="font-serif text-lg font-bold text-ink">Підписки та сповіщення</h2>
+                      <h2 class="font-serif text-lg font-bold text-ink">${cabText('Підписки та сповіщення', 'Subscriptions & Alerts', 'Subskrypcje i powiadomienia')}</h2>
                     </div>
                     <span class="px-2.5 py-1 rounded-full text-[11px] font-semibold ${u.email_service_configured ? 'bg-sageLight text-sage' : 'bg-parchment text-muted border border-borderwarm'}">
-                      ${u.email_service_configured ? 'Портал + Email (Resend) активні' : 'Центр сповіщень активний'}
+                      ${u.email_service_configured ? cabText('Портал + Email (Resend) активні', 'Portal + Email alerts active', 'Portal + Email aktywne') : cabText('Центр сповіщень активний', 'Notification Center active', 'Centrum powiadomień aktywne')}
                     </span>
                   </div>
-                  <p class="text-xs text-muted leading-relaxed">Оберіть, про які події на порталі ви хочете дізнаватися одразу:</p>
+                  <p class="text-xs text-muted leading-relaxed">${cabText('Оберіть, про які події на порталі ви хочете дізнаватися одразу:', 'Choose which portal updates you want to be notified about:', 'Wybierz, o których wydarzeniach na portalu chcesz otrzymywać powiadomienia:')}</p>
 
                   <div class="space-y-2.5">
                     <label class="flex items-start gap-3 p-3.5 rounded-xl border border-borderwarm bg-parchment/30 hover:border-burgundy/50 cursor-pointer transition-colors">
                       <input id="sub-tree-updates" type="checkbox" ${u.sub_tree_updates ? 'checked' : ''} class="mt-0.5 w-4 h-4 accent-burgundy rounded" />
                       <div>
-                        <span class="block text-sm font-semibold text-ink">Оновлення карток «У моєму дереві»</span>
-                        <span class="block text-xs text-muted mt-0.5">Миттєве сповіщення, коли хтось додає родинне фото, спогад або адміністратор уточнює дані на картці, яку ви позначили статусом «У моєму дереві».</span>
+                        <span class="block text-sm font-semibold text-ink">${cabText('Оновлення карток «У моєму дереві»', 'Updates to "In my tree" cards', 'Aktualizacje kart „W moim drzewie”')}</span>
+                        <span class="block text-xs text-muted mt-0.5">${cabText('Миттєве сповіщення, коли хтось додає родинне фото, спогад або адміністратор уточнює дані на картці, яку ви позначили статусом «У моєму дереві».', 'Instant alert when someone adds a family photo, memory, or an admin updates a card you marked as "In my tree".', 'Natychmiastowe powiadomienie, gdy ktoś doda zdjęcie rodzinne, wspomnienie lub administrator zaktualizuje kartę oznaczoną jako „W moim drzewie”.')}</span>
                       </div>
                     </label>
 
                     <label class="flex items-start gap-3 p-3.5 rounded-xl border border-borderwarm bg-parchment/30 hover:border-burgundy/50 cursor-pointer transition-colors">
                       <input id="sub-bookmarks-updates" type="checkbox" ${u.sub_bookmarks_updates ? 'checked' : ''} class="mt-0.5 w-4 h-4 accent-burgundy rounded" />
                       <div>
-                        <span class="block text-sm font-semibold text-ink">Оновлення в усіх обраних картках</span>
-                        <span class="block text-xs text-muted mt-0.5">Сповіщати про зміни й фото не лише для статусу «У моєму дереві», а й для всіх карток у закладках («Додати», «Перевірити» тощо).</span>
+                        <span class="block text-sm font-semibold text-ink">${cabText('Оновлення в усіх обраних картках', 'Updates across all bookmarked cards', 'Aktualizacje wszystkich ulubionych kart')}</span>
+                        <span class="block text-xs text-muted mt-0.5">${cabText('Сповіщати про зміни й фото не лише для статусу «У моєму дереві», а й для всіх карток у закладках («Додати», «Перевірити» тощо).', 'Notify about changes and photos not only for "In my tree", but for all bookmarked cards ("Add to tree", "Verify", etc.).', 'Powiadamiaj o zmianach i zdjęciach nie tylko dla „W moim drzewie”, ale dla wszystkich zapisanych kart („Dodać”, „Sprawdzić” itd.).')}</span>
                       </div>
                     </label>
 
                     <label class="flex items-start gap-3 p-3.5 rounded-xl border border-borderwarm bg-parchment/30 hover:border-burgundy/50 cursor-pointer transition-colors">
                       <input id="sub-surname-activity" type="checkbox" ${u.sub_surname_activity ? 'checked' : ''} class="mt-0.5 w-4 h-4 accent-burgundy rounded" />
                       <div>
-                        <span class="block text-sm font-semibold text-ink">Активність по моїх прізвищах</span>
-                        <span class="block text-xs text-muted mt-0.5">Нові спогади нащадків та обговорення у Facebook, що згадують прізвища зі списку «Прізвища, які я досліджую».</span>
+                        <span class="block text-sm font-semibold text-ink">${cabText('Активність по моїх прізвищах', 'Activity on my surnames', 'Aktywność dla moich nazwisk')}</span>
+                        <span class="block text-xs text-muted mt-0.5">${cabText('Нові спогади нащадків та обговорення у Facebook, що згадують прізвища зі списку «Прізвища, які я досліджую».', 'New descendant memories and Facebook threads mentioning surnames from your "Surnames I research" list.', 'Nowe wspomnienia potomków i dyskusje na Facebooku dotyczące nazwisk z listy „Badane nazwiska”.')}</span>
                       </div>
                     </label>
 
                     <label class="flex items-start gap-3 p-3.5 rounded-xl border border-borderwarm bg-parchment/30 hover:border-burgundy/50 cursor-pointer transition-colors">
                       <input id="sub-site-news" type="checkbox" ${u.sub_site_news ? 'checked' : ''} class="mt-0.5 w-4 h-4 accent-burgundy rounded" />
                       <div>
-                        <span class="block text-sm font-semibold text-ink">Новини сайту та нові матеріали бібліотеки</span>
-                        <span class="block text-xs text-muted mt-0.5">Поповнення архівної бази, нові індексовані книги, статті та важливі оголошення від автора проєкту.</span>
+                        <span class="block text-sm font-semibold text-ink">${cabText('Новини сайту та нові матеріали бібліотеки', 'Portal news & new library materials', 'Nowości portalu i materiały w bibliotece')}</span>
+                        <span class="block text-xs text-muted mt-0.5">${cabText('Поповнення архівної бази, нові індексовані книги, статті та важливі оголошення від автора проєкту.', 'Archive additions, newly indexed metric books, articles, and important announcements from the project author.', 'Rozbudowa bazy archiwalnej, nowe zindeksowane księgi metrykalne, artykuły i ważne ogłoszenia autora projektu.')}</span>
                       </div>
                     </label>
 
                     <label class="flex items-start gap-3 p-3.5 rounded-xl border border-sage/40 bg-sageLight/25 hover:border-sage cursor-pointer transition-colors">
                       <input id="sub-email-enabled" type="checkbox" ${u.email_enabled ? 'checked' : ''} class="mt-0.5 w-4 h-4 accent-sage rounded" />
                       <div>
-                        <span class="block text-sm font-semibold text-ink">Дублювати сповіщення на email (${esc(u.email)})</span>
-                        <span class="block text-xs text-muted mt-0.5">Отримувати акуратні листи на пошту з прямим посиланням на картку та відпискою в один клік.</span>
+                        <span class="block text-sm font-semibold text-ink">${cabText('Дублювати сповіщення на email', 'Also send notifications by email', 'Wysyłaj powiadomienia także na email')} (${esc(u.email)})</span>
+                        <span class="block text-xs text-muted mt-0.5">${cabText('Отримувати акуратні листи на пошту з прямим посиланням на картку та відпискою в один клік.', 'Receive concise emails with a direct link to the card and one-click unsubscribe.', 'Otrzymuj zwięzłe wiadomości z bezpośrednim linkiem do karty i możliwością rezygnacji jednym kliknięciem.')}</span>
                       </div>
                     </label>
                   </div>
                 </div>
 
                 <div class="pt-3 border-t border-borderwarm flex flex-wrap items-center justify-between gap-3">
-                  <button type="button" id="prof-open-notifs-btn" class="inline-flex items-center gap-1.5 text-xs font-semibold text-muted hover:text-burgundy"><i data-lucide="bell" class="w-3.5 h-3.5"></i>Відкрити історію сповіщень</button>
-                  <button type="button" id="prof-save-btn" class="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-burgundy text-white text-sm font-semibold hover:bg-burgundyHover transition-colors"><i data-lucide="save" class="w-4 h-4"></i>Зберегти профіль і підписки</button>
+                  <button type="button" id="prof-open-notifs-btn" class="inline-flex items-center gap-1.5 text-xs font-semibold text-muted hover:text-burgundy"><i data-lucide="bell" class="w-3.5 h-3.5"></i>${cabText('Відкрити історію сповіщень', 'Open notification history', 'Otwórz historię powiadomień')}</button>
+                  <button type="button" id="prof-save-btn" class="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-burgundy text-white text-sm font-semibold hover:bg-burgundyHover transition-colors"><i data-lucide="save" class="w-4 h-4"></i>${cabText('Зберегти профіль і підписки', 'Save profile & alerts', 'Zapisz profil i subskrypcje')}</button>
                 </div>
               </section>
             </div>
@@ -14345,7 +14424,7 @@ ${_shareCtx.url}`;
 
     function decodeGedcomBytes(buf) {
       let bytes = new Uint8Array(buf);
-      // v25.46.0: support UTF-16 LE/BE BOM (Ancestry/Windows) and Windows-1251/ANSI (Drevo Zhizni)
+      // v25.47.0: support UTF-16 LE/BE BOM (Ancestry/Windows) and Windows-1251/ANSI (Drevo Zhizni)
       if (bytes.length >= 2 && bytes[0] === 0xFF && bytes[1] === 0xFE) {
         return new TextDecoder('utf-16le', { fatal: false }).decode(bytes.subarray(2)).replace(/\r?\n\s*\d+\s+CONC\s+/g, '');
       }
@@ -14995,7 +15074,7 @@ ${_shareCtx.url}`;
           const sur = String(d.surname || '').trim();
           if (isInvalidExpGiven(given)) continue;
 
-          // Locate parent FAM — v25.46.0: NEVER add unattached floating relatives without a real parent FAM
+          // Locate parent FAM — v25.47.0: NEVER add unattached floating relatives without a real parent FAM
           let targetFamId = d.sibling_ged_id ? (childGedToFamId.get(d.sibling_ged_id) || '') : '';
           const faMatch = String(d.relationHint || '').match(/(?:батько|father|ojciec):?\s+([^\s,)]+)/i);
           const faName = d.father_name || (faMatch ? faMatch[1] : '');
@@ -15200,7 +15279,7 @@ ${_shareCtx.url}`;
                 <p class="text-xs text-muted mt-1 leading-relaxed">${gedText('Завантажте файл <code>.ged</code> із MyHeritage, FamilySearch чи Gramps. Портал автоматично звірить ваших предків із архівом Кам’янки Волоської (1784–1938), прив’яже знайдених до вашого Кабінету, підкаже нових родичів і дозволить зберегти всі знахідки назад у ваш файл.', 'Upload a <code>.ged</code> file from MyHeritage, FamilySearch, or Gramps. The portal matches your ancestors with the Kamianka Voloska archive (1784–1938), links them to your Cabinet, finds missing relatives, and lets you save findings back into your file.', 'Prześlij plik <code>.ged</code> z MyHeritage, FamilySearch lub Gramps. Portal porówna przodków z archiwum Kamionki Wołoskiej (1784–1938), powiąże ich w Gabinecie, wskaże krewnych i pozwoli zapisać wyniki z powrotem do pliku.')}</p>
               </div>
               <div class="flex items-center gap-2 shrink-0">
-                <span class="px-2 py-1 rounded-lg bg-parchment border border-borderwarm text-[10.5px] font-semibold text-muted">v25.46.0</span>
+                <span class="px-2 py-1 rounded-lg bg-parchment border border-borderwarm text-[10.5px] font-semibold text-muted">v25.47.0</span>
                 <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sageLight text-sage text-xs font-semibold">
                   <i data-lucide="shield-check" class="w-4 h-4"></i>${gedText('Живі особи не надсилаються', 'Living persons are never sent', 'Osoby żyjące nie są wysyłane')}
                 </span>
@@ -15668,7 +15747,7 @@ ${_shareCtx.url}`;
     function bindCabinetEvents() {
       document.getElementById('cab-login-btn')?.addEventListener('click', openAuthModal);
       document.getElementById('prof-open-notifs-btn')?.addEventListener('click', () => openUserNotificationsModal());
-      // GEDCOM v25.46.0 bindings (plain-language UX, built-in 4-step guide, enriched .ged export, unmatched diagnostics, delta re-import, UA/EN/PL)
+      // GEDCOM v25.47.0 bindings (plain-language UX, built-in 4-step guide, enriched .ged export, unmatched diagnostics, delta re-import, UA/EN/PL)
       document.querySelectorAll('.ged-sub-btn').forEach(btn => btn.addEventListener('click', () => {
         if (!state.gedcom) return;
         state.gedcom.subTab = btn.dataset.gsub || 'matches';
@@ -16174,9 +16253,9 @@ ${_shareCtx.url}`;
           const prev = document.getElementById('prof-avatar-preview');
           if (inp) inp.value = dataUrl;
           if (prev) prev.innerHTML = renderUserAvatarHtml({ ...state.auth.user, picture: dataUrl }, 'w-16 h-16 rounded-2xl font-serif text-2xl');
-          showToast('Фото підготовлено — натисніть «Зберегти»');
+          showToast(cabText('Фото підготовлено — натисніть «Зберегти»', 'Photo ready — click Save', 'Zdjęcie gotowe — kliknij Zapisz'));
         } catch (err) {
-          showToast('Помилка фото: ' + err.message);
+          showToast(cabText('Помилка фото: ', 'Photo error: ', 'Błąd zdjęcia: ') + err.message);
         }
       });
       document.getElementById('prof-fill-tree-surnames')?.addEventListener('click', () => {
@@ -16187,11 +16266,11 @@ ${_shareCtx.url}`;
           if (first && first.length >= 2 && !/^#/.test(first)) set.add(first);
         });
         const inp = document.getElementById('prof-surnames');
-        if (!set.size) return showToast('У закладках поки немає карток із прізвищами');
+        if (!set.size) return showToast(cabText('У закладках поки немає карток із прізвищами', 'No bookmarked cards with surnames yet', 'Brak jeszcze zapisanych kart z nazwiskami'));
         const existing = String(inp?.value || '').split(',').map(x => x.trim()).filter(Boolean);
         const merged = [...new Set([...existing, ...set])];
         if (inp) inp.value = merged.join(', ');
-        showToast(`Підтягнуто прізвищ: ${set.size}`);
+        showToast(cabText(`Підтягнуто прізвищ: ${set.size}`, `Pulled surnames: ${set.size}`, `Pobrano nazwisk: ${set.size}`));
       });
       document.getElementById('prof-save-btn')?.addEventListener('click', async (ev) => {
         const btn = ev.currentTarget;
@@ -16215,10 +16294,10 @@ ${_shareCtx.url}`;
           document.getElementById('app-root').innerHTML = renderCabinetPage();
           bindCabinetEvents();
           lucide.createIcons();
-          showToast('Профіль і підписки збережено!');
+          showToast(cabText('Профіль і підписки збережено!', 'Profile & subscriptions saved!', 'Profil i subskrypcje zapisane!'));
         } catch (err) {
           btn.disabled = false; btn.classList.remove('opacity-60');
-          showToast('Помилка: ' + err.message);
+          showToast(cabText('Помилка: ', 'Error: ', 'Błąd: ') + err.message);
         }
       });
       document.getElementById('cab-logout-btn')?.addEventListener('click', async () => {
@@ -16227,7 +16306,7 @@ ${_shareCtx.url}`;
         state.cabinet.loaded = false;
         state.cardCabinet = { key: '', bookmark: null, notes: [], editingNoteId: null };
         renderAuthHeader();
-        showToast('Ви вийшли з Кабінету дослідника');
+        showToast(cabText('Ви вийшли з Кабінету дослідника', 'Signed out of Researcher Cabinet', 'Wylogowano z Panelu badacza'));
         document.getElementById('app-root').innerHTML = renderCabinetPage();
         bindCabinetEvents();
         lucide.createIcons();
@@ -16264,11 +16343,11 @@ ${_shareCtx.url}`;
           });
           const item = state.cabinet.bookmarks.find(x => x.entry_type === sel.dataset.bmType && String(x.entry_id) === String(sel.dataset.bmId));
           if (item) item.tree_status = sel.value;
-          showToast(sel.value ? `Статус оновлено: ${TREE_STATUS_MAP[sel.value]?.label || sel.value}` : 'Статус для дерева знято');
+          showToast(sel.value ? cabText(`Статус оновлено: ${treeStatusLabel(sel.value)}`, `Status updated: ${treeStatusLabel(sel.value)}`, `Zaktualizowano status: ${treeStatusLabel(sel.value)}`) : cabText('Статус для дерева знято', 'Tree status cleared', 'Usunięto status w drzewie'));
           document.getElementById('app-root').innerHTML = renderCabinetPage();
           bindCabinetEvents();
           lucide.createIcons();
-        } catch (err) { showToast('Помилка: ' + err.message); }
+        } catch (err) { showToast(cabText('Помилка: ', 'Error: ', 'Błąd: ') + err.message); }
       }));
       document.querySelectorAll('.cab-tag-btn').forEach(b => b.addEventListener('click', () => {
         state.cabinet.tagFilter = b.dataset.ctag;
@@ -16290,7 +16369,7 @@ ${_shareCtx.url}`;
       }));
       document.querySelectorAll('.cab-rm-bm-btn').forEach(b => b.addEventListener('click', async () => {
         await apiPost('cabinet/bookmark', { entryType: b.dataset.rmBmType, entryId: b.dataset.rmBmId, action: 'remove' });
-        showToast('Картку прибрано з обраного');
+        showToast(cabText('Картку прибрано з обраного', 'Card removed from bookmarks', 'Kartę usunięto z ulubionych'));
         loadCabinetData();
       }));
     }
@@ -20278,7 +20357,7 @@ ${_shareCtx.url}`;
           document.getElementById('app-root').innerHTML = renderPersonPage();
           bindPersonEvents();
           lucide.createIcons();
-        } catch (err) { showToast('Помилка: ' + err.message); }
+        } catch (err) { showToast(cabText('Помилка: ', 'Error: ', 'Błąd: ') + err.message); }
       });
       // Вкладка "Мої нотатки" у картці особи
       document.getElementById('notes-tab-login-btn')?.addEventListener('click', openAuthModal);
@@ -20299,7 +20378,7 @@ ${_shareCtx.url}`;
         await apiPost('cabinet/bookmark', { entryType: idn.entryType, entryId: idn.entryId, action: 'remove' });
         state.cardCabinet.bookmark = null;
         state.cabinet.loaded = false;
-        showToast('Картку прибрано з обраного');
+        showToast(cabText('Картку прибрано з обраного', 'Card removed from bookmarks', 'Kartę usunięto z ulubionych'));
         document.getElementById('app-root').innerHTML = renderPersonPage();
         bindPersonEvents(); lucide.createIcons();
       });
@@ -20564,6 +20643,7 @@ ${_shareCtx.url}`;
       state.library.featured = [];
       if (state.ai) { state.ai.bio = ''; state.ai.relatives = null; state.ai.eventExplain = null; state.ai.eventOcr = null; state.ai.bioError = ''; state.ai.relError = ''; }
       applyStaticI18n();
+      renderAuthHeader();
       renderRouteShell();
     }));
     loadI18nDict();
