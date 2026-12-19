@@ -6148,8 +6148,15 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
           }
         }
 
-        // 3b. Fallback to deaths if no strong birth match and deathYear known
+        // 3b. Fallback to deaths if no strong birth match and deathYear known (v25.46.0: age sanity check)
         if ((!best || best.score < 80) && dYear > 1750 && dYear < 1960) {
+          const parseDeathAgeYears = (ageStr) => {
+            const s = String(ageStr || '').trim().toLowerCase();
+            if (!s) return null;
+            if (/міс|мес|тиж|нед|дн|год\.?\s*0|нов|немов/.test(s) && !/\d+\s*(р|л|г|y|lat)/.test(s)) return 0;
+            const m = s.match(/(\d+(?:[.,]\d+)?)/);
+            return m ? parseFloat(m[1].replace(',', '.')) : null;
+          };
           const seenDeathIds = new Set();
           for (const v of variants) {
             const bucket = deathsBySur.get(norm(v)) || [];
@@ -6160,10 +6167,17 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
               if (!nSc) continue;
               const ry = Number(row.year || 0);
               if (!ry || Math.abs(ry - dYear) > 2) continue;
+              const dbAgeY = parseDeathAgeYears(row.age);
+              if (bYear > 1600 && dbAgeY !== null) {
+                const estAge = ry - bYear;
+                if (estAge >= 0 && Math.abs(dbAgeY - estAge) > 12) continue;
+              }
               let sc = 40 + nSc + (ry === dYear ? 22 : 14);
               const reasons = [L.nameSur, `${L.deathYr} ${ry}`];
+              if (bYear > 1600 && dbAgeY !== null && Math.abs(dbAgeY - (ry - bYear)) <= 3) { sc += 6; }
               if (gVillage && row.village && norm(row.village).includes(norm(gVillage).slice(0, 4))) { sc += 8; reasons.push(row.village); }
               if (gHouse && row.house && gHouse === String(row.house).trim()) { sc += 8; reasons.push(`${L.house}${row.house}`); }
+              if (gp.isKamianka === false && gVillage) sc = Math.min(sc, 78);
               sc = Math.min(96, sc);
               if (sc >= 75 && (!best || sc > best.score)) {
                 best = { entry_type: 'death', row, score: sc, reasons };
@@ -6172,8 +6186,11 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
           }
         }
 
-        // 3c. Fallback to marriages if still no strong match and marriageYear known
+        // 3c. Fallback to marriages if still no strong match and marriageYear known (v25.46.0: sex + spouse check)
         if ((!best || best.score < 78) && mYear > 1750 && mYear < 1960) {
+          const gSex = String(gp.sex || '').toUpperCase();
+          const gSpouseRaw = String(gp.spouseName || '').trim();
+          const gSpouseWords = gSpouseRaw ? norm(gSpouseRaw).split(/\s+/).filter(w => w.length >= 2) : [];
           const seenMarrIds = new Set();
           for (const v of variants) {
             const bucket = marriagesBySur.get(norm(v)) || [];
@@ -6181,20 +6198,32 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
               const mk = `${row.id}:${row._role}`;
               if (seenMarrIds.has(mk)) continue;
               seenMarrIds.add(mk);
+              if ((gSex === 'M' && row._role === 'bride') || (gSex === 'F' && row._role === 'groom')) continue;
               const rName = row._role === 'groom' ? row.groom_name : row.bride_name;
               const rSur = row._role === 'groom' ? row.groom_surname : row.bride_surname;
               const rVil = row._role === 'groom' ? row.groom_village : row.bride_village;
               const rHouse = row._role === 'groom' ? row.groom_house : row.bride_house;
               const rFa = row._role === 'groom' ? row.groom_father_name : row.bride_father_name;
+              const otherName = row._role === 'groom' ? row.bride_name : row.groom_name;
+              const otherSur = row._role === 'groom' ? row.bride_surname : row.groom_surname;
               const nSc = nameMatches(gName, rName);
               if (!nSc) continue;
               const ry = Number(row.year || 0);
               if (!ry || Math.abs(ry - mYear) > 2) continue;
+              let spouseMatched = false;
+              if (gSpouseWords.length && (otherName || otherSur)) {
+                const hitName = otherName && gSpouseWords.some(w => nameMatches(w, otherName) >= 22);
+                const hitSur = otherSur && gSpouseWords.some(w => surnameMatches([w], otherSur) >= 30);
+                if (otherName ? !hitName : !hitSur) continue;
+                spouseMatched = Boolean(hitName);
+              }
               let sc = 40 + nSc + (ry === mYear ? 20 : 12);
               const reasons = [L.nameSur, `${L.marrYr} ${ry}`];
+              if (spouseMatched) { sc += 10; reasons.push(`${L.fSpouse} ${otherName}`); }
               if (gFather && rFa && nameMatches(gFather, rFa) >= 22) { sc += 12; reasons.push(`${L.father} ${rFa}`); }
               if (gVillage && rVil && norm(rVil).includes(norm(gVillage).slice(0, 4))) { sc += 8; reasons.push(rVil); }
               if (gHouse && rHouse && gHouse === String(rHouse).trim()) { sc += 6; reasons.push(`${L.house}${rHouse}`); }
+              if (gp.isKamianka === false && gVillage) sc = Math.min(sc, 78);
               sc = Math.min(94, sc);
               if (sc >= 75 && (!best || sc > best.score)) {
                 best = {
@@ -6270,8 +6299,22 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
           if (best.entry_type === 'birth' && (!r.birth_date || String(r.birth_date).length <= 4) && gp.birthDate && String(gp.birthDate).length > 4) {
             missingFacts.push(`${L.fBirth} ${gp.birthDate}`);
           }
-          if (gp.note && String(gp.note).trim().length >= 12) {
-            missingFacts.push(`${L.fNote} ${String(gp.note).trim().slice(0, 260)}`);
+          if (gp.note) {
+            const cleanNote = String(gp.note)
+              .replace(/<br\s*\/?>/gi, ' ')
+              .replace(/<[^>]+>/g, ' ')
+              .replace(/&nbsp;/gi, ' ')
+              .replace(/&ndash;/gi, '–')
+              .replace(/&mdash;/gi, '—')
+              .replace(/&amp;/gi, '&')
+              .replace(/&quot;/gi, '"')
+              .replace(/&#39;|&apos;/gi, "'")
+              .replace(/&lt;|&gt;/gi, ' ')
+              .replace(/\s+/g, ' ')
+              .trim();
+            if (cleanNote.length >= 12) {
+              missingFacts.push(`${L.fNote} ${cleanNote.slice(0, 260)}`);
+            }
           }
           if (missingFacts.length) {
             reverseSuggestions.push({
@@ -6401,11 +6444,25 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       const body = await request.json().catch(() => ({}));
       const items = Array.isArray(body.items) ? body.items.slice(0, 30) : [];
       if (!items.length) return jsonNoCache({ error: 'Не обрано жодного доповнення' }, 400);
+      // v25.46.0: strip any leftover HTML & deduplicate against existing non-rejected descendant_memories
+      const targetIds = [...new Set(items.map(it => String(it.entry_id || '').trim().slice(0, 120)).filter(Boolean))];
+      const existingStoryKeys = new Set();
+      if (targetIds.length) {
+        const ph = targetIds.map(() => '?').join(',');
+        const exRows = await db.prepare(`SELECT target_id, story FROM descendant_memories WHERE target_type = 'person' AND status != 'rejected' AND target_id IN (${ph})`).bind(...targetIds).all();
+        for (const er of (exRows.results || [])) {
+          existingStoryKeys.add(`${er.target_id}|${String(er.story || '').trim().toLowerCase()}`);
+        }
+      }
       const stmts = [];
+      let skippedDuplicates = 0;
       for (const it of items) {
-        const story = String(it.story || '').trim().slice(0, 2000);
+        const story = String(it.story || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 2000);
         const targetId = String(it.entry_id || '').trim().slice(0, 120);
         if (!story || !targetId) continue;
+        const dedupKey = `${targetId}|${story.toLowerCase()}`;
+        if (existingStoryKeys.has(dedupKey)) { skippedDuplicates++; continue; }
+        existingStoryKeys.add(dedupKey);
         stmts.push(db.prepare(`
           INSERT INTO descendant_memories (target_type, target_id, person_name, surname, village, house, photo_year, story, photo_data, author_name, author_contact, user_id, profile_hash, status)
           VALUES ('person', ?, ?, ?, ?, ?, 'GEDCOM', ?, '', ?, ?, ?, ?, 'pending')
@@ -6423,7 +6480,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         ));
       }
       if (stmts.length) await db.batch(stmts);
-      return jsonNoCache({ ok: true, submitted: stmts.length });
+      return jsonNoCache({ ok: true, submitted: stmts.length, skippedDuplicates });
     }
 
     // 0a3b2. POST /api/cabinet/gedcom-relations (надсилання родинних зв'язків із GEDCOM на пре-модерацію)
@@ -6469,7 +6526,61 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         };
       };
 
+      // v25.46.0: batch-preload all birth & person cards in 1-2 SQL queries instead of N*2 individual SELECTs
       const cardCache = new Map();
+      const preBirthIds = new Set();
+      const prePersonIds = new Set();
+      for (const raw of items) {
+        const ft = String(raw.from_entry_type || 'birth').trim();
+        const fi = String(raw.from_entry_id || '').trim().slice(0, 120);
+        const tt = String(raw.to_entry_type || 'birth').trim();
+        const ti = String(raw.to_entry_id || '').trim().slice(0, 120);
+        if (ft === 'birth' && fi) preBirthIds.add(fi);
+        else if (ft === 'person' && fi) prePersonIds.add(fi);
+        if (tt === 'birth' && ti) preBirthIds.add(ti);
+        else if (tt === 'person' && ti) prePersonIds.add(ti);
+      }
+      if (preBirthIds.size) {
+        const bArr = [...preBirthIds];
+        for (let bi = 0; bi < bArr.length; bi += 80) {
+          const sl = bArr.slice(bi, bi + 80);
+          const ph = sl.map(() => '?').join(',');
+          const rows = await db.prepare(`SELECT id, surname, name, birth_date, year, village, house, father_name, mother_name, mother_maiden FROM births WHERE id IN (${ph})`).bind(...sl).all();
+          for (const row of (rows.results || [])) {
+            cardCache.set(`birth:${row.id}`, {
+              id: String(row.id),
+              name: String(row.name || '').trim(),
+              surname: String(row.surname || '').trim(),
+              father_name: String(row.father_name || '').trim(),
+              mother_name: String(row.mother_name || '').trim(),
+              mother_maiden: String(row.mother_maiden || '').trim(),
+              label: `${row.surname || ''} ${row.name || ''}`.trim() || String(row.id),
+              year: Number(row.year || 0),
+              meta: [row.birth_date || row.year || '', row.village || '', row.house ? `буд. №${row.house}` : ''].filter(Boolean).join(' · ')
+            });
+          }
+        }
+      }
+      if (prePersonIds.size) {
+        await ensurePersonsSchema(db);
+        const pArr = [...prePersonIds];
+        for (let pi = 0; pi < pArr.length; pi += 80) {
+          const sl = pArr.slice(pi, pi + 80);
+          const ph = sl.map(() => '?').join(',');
+          const rows = await db.prepare(`SELECT id, surname, name, birth_date, birth_year AS year, village, house FROM persons WHERE id IN (${ph}) AND merged_into_id IS NULL`).bind(...sl).all();
+          for (const row of (rows.results || [])) {
+            cardCache.set(`person:${row.id}`, {
+              id: String(row.id),
+              name: String(row.name || '').trim(),
+              surname: String(row.surname || '').trim(),
+              father_name: '', mother_name: '', mother_maiden: '',
+              label: `${row.surname || ''} ${row.name || ''}`.trim() || String(row.id),
+              year: Number(row.year || 0),
+              meta: [row.birth_date || row.year || '', row.village || '', row.house ? `буд. №${row.house}` : ''].filter(Boolean).join(' · ')
+            });
+          }
+        }
+      }
       const getCard = async (type, id) => {
         const key = `${type}:${id}`;
         if (cardCache.has(key)) return cardCache.get(key);
