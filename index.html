@@ -2848,7 +2848,13 @@
           .replace(/^У метриці не вказано дівоче прізвище матері — варто перевірити скан\./i, 'W metryce brak panieńskiego nazwiska matki — warto sprawdzić skan.')
           .replace(/^У базі є можливі тезки або інший номер будинку — варто звірити запис\./i, 'W bazie są możliwi imiennicy lub inny numer domu — warto zweryfikować wpis.')
           .replace(/^Окремого запису про шлюб і збігу дідів не знайдено — ймовірний автозбіг за іменами батьків\./i, 'Nie znaleziono osobnego aktu ślubu ani zgodności dziadków — prawdopodobne dopasowanie po imionach rodziców.')
-          .replace(/^Автозбіг за батьками у таблиці народжень — варто звірити номер будинку на скані\./i, 'Automatyczne dopasowanie po rodzicach w księdze urodzeń — warto sprawdzić numer domu na skanie.');
+          .replace(/^Автозбіг за батьками у таблиці народжень — варто звірити номер будинку на скані\./i, 'Automatyczne dopasowanie po rodzicach w księdze urodzeń — warto sprawdzić numer domu na skanie.')
+          .replace(/Батько \(([^)]+)\):/g, (_, nm) => `Ojciec (${typeof translitCyr === 'function' ? translitCyr(nm, 'pl') : nm}):`)
+          .replace(/Мати \(([^)]+)\):/g, (_, nm) => `Matka (${typeof translitCyr === 'function' ? translitCyr(nm, 'pl') : nm}):`)
+          .replace(/підтверджено по 3 поколіннях/g, 'potwierdzone w 3 pokoleniach')
+          .replace(/з метрики шлюбу\/народження/g, 'z metryki ślubu/urodzenia')
+          .replace(/алгоритмічний збіг/g, 'dopasowanie algorytmiczne')
+          .replace(/без картки в базі/g, 'brak karty w bazie');
       } else if (lang === 'en') {
         s = s
           .replace(/^Батьківство підтверджено дослідником та схвалено модератором\./i, 'Parentage confirmed by a researcher and approved by a moderator.')
@@ -2899,7 +2905,13 @@
           .replace(/^У метриці не вказано дівоче прізвище матері — варто перевірити скан\./i, "Mother's maiden surname is missing in the birth record — please check the scan.")
           .replace(/^У базі є можливі тезки або інший номер будинку — варто звірити запис\./i, 'Possible homonym couples or different house number in the database — please verify the record.')
           .replace(/^Окремого запису про шлюб і збігу дідів не знайдено — ймовірний автозбіг за іменами батьків\./i, 'No separate marriage record or grandparent match found — probable match by parent names.')
-          .replace(/^Автозбіг за батьками у таблиці народжень — варто звірити номер будинку на скані\./i, 'Algorithmic match by parents in the birth register — please verify the house number on the scan.');
+          .replace(/^Автозбіг за батьками у таблиці народжень — варто звірити номер будинку на скані\./i, 'Algorithmic match by parents in the birth register — please verify the house number on the scan.')
+          .replace(/Батько \(([^)]+)\):/g, (_, nm) => `Father (${typeof translitCyr === 'function' ? translitCyr(nm, 'en') : nm}):`)
+          .replace(/Мати \(([^)]+)\):/g, (_, nm) => `Mother (${typeof translitCyr === 'function' ? translitCyr(nm, 'en') : nm}):`)
+          .replace(/підтверджено по 3 поколіннях/g, 'verified across 3 generations')
+          .replace(/з метрики шлюбу\/народження/g, 'from marriage/birth record')
+          .replace(/алгоритмічний збіг/g, 'algorithmic match')
+          .replace(/без картки в базі/g, 'no card in database');
       }
       if (/[А-Яа-яІіЇїЄєҐґ]/.test(s) && typeof translitCyr === 'function') s = translitCyr(s, lang);
       return s;
@@ -3730,6 +3742,124 @@
             const activeSpKey = `spouse:${activeIdx}`;
             const scopedEx = allEx.filter(c => c.ownerKey === 'root' || c.ownerKey === activeSpKey);
             if (!scopedEx.length) return '';
+            const lg = state.lang === 'en' ? 'en' : (state.lang === 'pl' ? 'pl' : 'ua');
+            const tr = (val, kind = 'any') => (lg !== 'ua' && typeof translitCyr === 'function' && val) ? translitCyr(val, lg, kind) : (val || '');
+            const exT = {
+              ua: {
+                title: 'Не потрапили в дерево',
+                subPrefix: 'Потенційні родичі для',
+                subAnd: 'та',
+                subSuffix: ', відсіяні автоматичними перевірками',
+                expand: 'Розгорнути',
+                collapse: 'Згорнути',
+                all: 'Усі',
+                allReasons: 'Усі причини',
+                colRole: 'Роль',
+                colOwner: 'Стосується',
+                colPerson: 'Особа',
+                colReason: 'Чому не в дереві',
+                colActions: 'Дії',
+                forOwner: 'для',
+                recsShort: 'зап.',
+                open: 'Відкрити',
+                find: 'Знайти',
+                confirm: 'Це родич',
+                empty: 'За вибраним фільтром кандидатів немає.',
+                footer: 'Якщо в метриці була описка, натисніть «Це родич» — після схвалення модератором зв’язок завжди відображатиметься в дереві як підтверджений.',
+                roles: { child: 'Дитина', spouse: 'Шлюб', father: 'Батько', mother: 'Мати' },
+                reasons: { death_conflict: 'Конфлікт смерті', marriage_conflict: 'Шлюб', ambiguous_namesake: 'Тезки', gp_mismatch: 'Дід/баба', age_conflict: 'Вік' }
+              },
+              pl: {
+                title: 'Poza drzewem',
+                subPrefix: 'Potencjalni krewni dla',
+                subAnd: 'i',
+                subSuffix: ', odrzuceni przez automatyczne reguły',
+                expand: 'Rozwiń',
+                collapse: 'Zwiń',
+                all: 'Wszystkie',
+                allReasons: 'Wszystkie powody',
+                colRole: 'Rola',
+                colOwner: 'Dotyczy',
+                colPerson: 'Osoba',
+                colReason: 'Dlaczego poza drzewem',
+                colActions: 'Akcje',
+                forOwner: 'dla',
+                recsShort: 'wpis.',
+                open: 'Otwórz',
+                find: 'Szukaj',
+                confirm: 'To krewny',
+                empty: 'Brak kandydatów dla wybranego filtra.',
+                footer: 'Jeśli w metryce była omyłka, kliknij «To krewny» — po zatwierdzeniu przez moderatora powiązanie będzie zawsze widoczne w drzewie jako potwierdzone.',
+                roles: { child: 'Dziecko', spouse: 'Ślub', father: 'Ojciec', mother: 'Matka' },
+                reasons: { death_conflict: 'Konflikt zgonu', marriage_conflict: 'Ślub', ambiguous_namesake: 'Imiennicy', gp_mismatch: 'Dziadkowie', age_conflict: 'Wiek' }
+              },
+              en: {
+                title: 'Excluded from tree',
+                subPrefix: 'Potential relatives for',
+                subAnd: 'and',
+                subSuffix: ', filtered out by automatic checks',
+                expand: 'Expand',
+                collapse: 'Collapse',
+                all: 'All',
+                allReasons: 'All reasons',
+                colRole: 'Role',
+                colOwner: 'Applies to',
+                colPerson: 'Person',
+                colReason: 'Why excluded',
+                colActions: 'Actions',
+                forOwner: 'for',
+                recsShort: 'rec.',
+                open: 'Open',
+                find: 'Find',
+                confirm: 'Confirm relative',
+                empty: 'No candidates match the selected filter.',
+                footer: 'If the register had a clerical error, click "Confirm relative" — once approved by a moderator, the link will always appear in the tree as verified.',
+                roles: { child: 'Child', spouse: 'Marriage', father: 'Father', mother: 'Mother' },
+                reasons: { death_conflict: 'Death conflict', marriage_conflict: 'Marriage', ambiguous_namesake: 'Namesakes', gp_mismatch: 'Grandparents', age_conflict: 'Age' }
+              }
+            }[lg];
+            const trReasonBadge = (c) => {
+              if (lg === 'ua') return c.reasonBadge || '';
+              if (c.reasonCode === 'ambiguous_namesake' && c.candidatesCount) {
+                return lg === 'pl' ? `${c.candidatesCount} imienników` : `${c.candidatesCount} namesakes`;
+              }
+              return exT.reasons[c.reasonCode] || c.reasonBadge || '';
+            };
+            const trReasonDetail = (c) => {
+              const s = String(c.reasonDetail || '');
+              if (lg === 'ua' || !s) return s;
+              if (lg === 'pl') {
+                return s
+                  .replace(/^Знайдено (\d+) тезки у віковому вікні — неможливо обрати автоматично\./i, 'Znaleziono $1 imienników w przedziale wiekowym — nie można wybrać automatycznie.')
+                  .replace(/^Народження ([^\s]+) після смерті матері \(([^)]+)\)\./i, 'Urodzenie $1 po śmierci matki ($2).')
+                  .replace(/^Народження ([^\s]+) після смерті батька \(([^)]+)\)\./i, 'Urodzenie $1 po śmierci ojca ($2).')
+                  .replace(/^Народження ([^\s]+) пізніше ніж через 300 днів після смерті батька \(([^)]+)\)\./i, 'Urodzenie $1 ponad 300 dni po śmierci ojca ($2).')
+                  .replace(/^Батько дитини \(([^)]+)\) має дітей з цією матір[’']ю після смерті ([^(]+) \(([^)]+)\) — союз належить тезці\./i, (_, fn, rn, dd) => `Ojciec dziecka (${tr(fn.trim())}) ma dzieci z tą matką po śmierci ${tr(rn.trim())} (${dd}) — związek należy do imienniczki.`)
+                  .replace(/^У метриці дитини вказані інші дід\/баба(?: по матері)? \(([^)]+)\) — імовірно дитина тезки\./i, (_, inner) => {
+                    const parts = inner.split(' замість ');
+                    const a = tr(parts[0].replace(/\s+і\s+/g, ' i '));
+                    const b = parts[1] ? tr(parts[1].replace(/\s+і\s+/g, ' i ')) : '';
+                    return `W akcie urodzenia wskazano innych dziadków (${a}${b ? ` zamiast ${b}` : ''}) — prawdopodobnie dziecko imiennika.`;
+                  });
+              }
+              return s
+                .replace(/^Знайдено (\d+) тезки у віковому вікні — неможливо обрати автоматично\./i, 'Found $1 namesakes in the expected age range — cannot select automatically.')
+                .replace(/^Народження ([^\s]+) після смерті матері \(([^)]+)\)\./i, 'Birth $1 occurred after the mother’s death ($2).')
+                .replace(/^Народження ([^\s]+) після смерті батька \(([^)]+)\)\./i, 'Birth $1 occurred after the father’s death ($2).')
+                .replace(/^Народження ([^\s]+) пізніше ніж через 300 днів після смерті батька \(([^)]+)\)\./i, 'Birth $1 occurred more than 300 days after the father’s death ($2).')
+                .replace(/^Батько дитини \(([^)]+)\) має дітей з цією матір[’']ю після смерті ([^(]+) \(([^)]+)\) — союз належить тезці\./i, (_, fn, rn, dd) => `The child’s father (${tr(fn.trim())}) has children with this mother after ${tr(rn.trim())}’s death (${dd}) — this union belongs to a namesake.`)
+                .replace(/^У метриці дитини вказані інші дід\/баба(?: по матері)? \(([^)]+)\) — імовірно дитина тезки\./i, (_, inner) => {
+                  const parts = inner.split(' замість ');
+                  const a = tr(parts[0].replace(/\s+і\s+/g, ' and '));
+                  const b = parts[1] ? tr(parts[1].replace(/\s+і\s+/g, ' and ')) : '';
+                  return `Child’s record lists different grandparents (${a}${b ? ` instead of ${b}` : ''}) — likely a namesake’s child.`;
+                });
+            };
+            const trBirthDate = (bd) => {
+              const s = String(bd || '?');
+              if (lg === 'ua') return s;
+              return s.replace(/^ор\.\s*~/i, lg === 'pl' ? 'ok. ~' : 'ca. ~');
+            };
             const ownerF = state.treeExcludedOwner || 'all';
             const reasonF = state.treeExcludedReason || 'all';
             const visEx = scopedEx.filter(c => {
@@ -3739,8 +3869,8 @@
             });
             const rootCnt = scopedEx.filter(c => c.ownerKey === 'root').length;
             const spCnt = scopedEx.filter(c => c.ownerKey === activeSpKey).length;
-            const rootNm = `${r.name || ''} ${r.surname || ''}`.trim();
-            const spNm = activeSpouse ? `${activeSpouse.name || ''} ${activeSpouse.surname || ''}`.trim() : '';
+            const rootNm = tr(`${r.name || ''} ${r.surname || ''}`.trim());
+            const spNm = activeSpouse ? tr(`${activeSpouse.name || ''} ${activeSpouse.surname || ''}`.trim()) : '';
             const roleStyle = (rk) => rk === 'child'
               ? 'bg-sageLight text-sage border-sage/25'
               : (rk === 'spouse' ? 'bg-ochreLight text-ochre border-ochre/25' : 'bg-burgundyLight text-burgundy border-burgundy/25');
@@ -3749,15 +3879,14 @@
               : (rc === 'marriage_conflict' ? 'bg-amber-50 text-amber-800 border-amber-200' : (rc === 'ambiguous_namesake' ? 'bg-ochreLight text-ochre border-ochre/30' : 'bg-slate-100 text-slate-700 border-slate-200'));
             const reasonCounts = {};
             for (const c of scopedEx) reasonCounts[c.reasonCode] = (reasonCounts[c.reasonCode] || 0) + 1;
-            const reasonLabels = { death_conflict: 'Конфлікт смерті', marriage_conflict: 'Шлюб', ambiguous_namesake: 'Тезки', gp_mismatch: 'Дід/баба', age_conflict: 'Вік' };
-            const presentReasons = Object.keys(reasonLabels).filter(k => reasonCounts[k]);
+            const presentReasons = Object.keys(exT.reasons).filter(k => reasonCounts[k]);
             const isOpen = !!state.treeExcludedOpen;
             const mkConfirmAttrs = (c) => {
               const isCh = c.role === 'child';
               const childId = isCh ? (c.id || '') : (c.ownerBirthId || rootBid || rootId || '');
               const currentId = isCh ? (c.ownerBirthId || rootBid || rootId || '') : (c.id || '');
               const qStr = `${c.surname || ''} ${c.name || ''}`.trim();
-              return `data-ex-rel-type="${esc(c.relType || 'father_of')}" data-ex-child-id="${esc(childId)}" data-ex-current-id="${esc(currentId)}" data-ex-label="${esc(`${c.name || ''} ${c.surname || ''}`.trim())}" data-ex-role="${esc(c.roleLabel || '')}" data-ex-query="${esc(qStr)}" data-ex-reason="${esc(c.reasonDetail || '')}" data-ex-reason-badge="${esc(c.reasonBadge || '')}"`;
+              return `data-ex-rel-type="${esc(c.relType || 'father_of')}" data-ex-child-id="${esc(childId)}" data-ex-current-id="${esc(currentId)}" data-ex-label="${esc(`${c.name || ''} ${c.surname || ''}`.trim())}" data-ex-role="${esc(exT.roles[c.role] || c.roleLabel || '')}" data-ex-query="${esc(qStr)}" data-ex-reason="${esc(trReasonDetail(c))}" data-ex-reason-badge="${esc(trReasonBadge(c))}"`;
             };
             const mkOpenAttrs = (c) => {
               if (c.entryType === 'search') {
@@ -3776,14 +3905,14 @@
                   </span>
                   <div class="min-w-0">
                     <div class="flex flex-wrap items-center gap-2">
-                      <span class="text-sm font-semibold text-ink">Не потрапили в дерево</span>
+                      <span class="text-sm font-semibold text-ink">${esc(exT.title)}</span>
                       <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-ochreLight text-ochre border border-ochre/25">${scopedEx.length}</span>
                     </div>
-                    <p class="text-xs text-muted truncate">Потенційні родичі для <span class="font-medium text-ink">${esc(rootNm)}</span>${spNm && spCnt ? ` та <span class="font-medium text-ink">${esc(spNm)}</span>` : ''}, відсіяні автоматичними перевірками</p>
+                    <p class="text-xs text-muted truncate">${esc(exT.subPrefix)} <span class="font-medium text-ink">${esc(rootNm)}</span>${spNm && spCnt ? ` ${esc(exT.subAnd)} <span class="font-medium text-ink">${esc(spNm)}</span>` : ''}${esc(exT.subSuffix)}</p>
                   </div>
                 </div>
                 <span class="inline-flex items-center gap-1.5 text-xs font-semibold text-burgundy shrink-0">
-                  <span class="hidden sm:inline">${isOpen ? 'Згорнути' : 'Розгорнути'}</span>
+                  <span class="hidden sm:inline">${esc(isOpen ? exT.collapse : exT.expand)}</span>
                   <i data-lucide="chevron-down" class="w-4 h-4 transition-transform ${isOpen ? 'rotate-180' : ''}"></i>
                 </span>
               </button>
@@ -3791,14 +3920,14 @@
               <div class="border-t border-borderwarm bg-white">
                 <div class="px-4 py-2.5 bg-parchment/60 border-b border-borderwarm flex flex-wrap items-center justify-between gap-2">
                   <div class="flex flex-wrap items-center gap-1.5">
-                    <button type="button" data-ex-owner="all" class="ft-ex-owner-btn px-2.5 py-1 rounded-lg text-xs font-semibold border ${ownerF === 'all' ? 'bg-burgundy text-white border-burgundy' : 'bg-white text-muted border-borderwarm hover:text-ink'}">Усі (${scopedEx.length})</button>
+                    <button type="button" data-ex-owner="all" class="ft-ex-owner-btn px-2.5 py-1 rounded-lg text-xs font-semibold border ${ownerF === 'all' ? 'bg-burgundy text-white border-burgundy' : 'bg-white text-muted border-borderwarm hover:text-ink'}">${esc(exT.all)} (${scopedEx.length})</button>
                     ${rootCnt ? `<button type="button" data-ex-owner="root" class="ft-ex-owner-btn px-2.5 py-1 rounded-lg text-xs font-semibold border ${ownerF === 'root' ? 'bg-burgundy text-white border-burgundy' : 'bg-white text-muted border-borderwarm hover:text-ink'}">${esc(rootNm)} (${rootCnt})</button>` : ''}
                     ${spCnt && spNm ? `<button type="button" data-ex-owner="${esc(activeSpKey)}" class="ft-ex-owner-btn px-2.5 py-1 rounded-lg text-xs font-semibold border ${ownerF === activeSpKey ? 'bg-burgundy text-white border-burgundy' : 'bg-white text-muted border-borderwarm hover:text-ink'}">${esc(spNm)} (${spCnt})</button>` : ''}
                   </div>
                   ${presentReasons.length > 1 ? `
                   <div class="flex flex-wrap items-center gap-1.5">
-                    <button type="button" data-ex-reason="all" class="ft-ex-reason-btn px-2 py-1 rounded-lg text-[11px] font-medium border ${reasonF === 'all' ? 'bg-ink text-white border-ink' : 'bg-white text-muted border-borderwarm hover:text-ink'}">Усі причини</button>
-                    ${presentReasons.map(rk => `<button type="button" data-ex-reason="${rk}" class="ft-ex-reason-btn px-2 py-1 rounded-lg text-[11px] font-medium border ${reasonF === rk ? 'bg-ink text-white border-ink' : 'bg-white text-muted border-borderwarm hover:text-ink'}">${esc(reasonLabels[rk])}</button>`).join('')}
+                    <button type="button" data-ex-reason="all" class="ft-ex-reason-btn px-2 py-1 rounded-lg text-[11px] font-medium border ${reasonF === 'all' ? 'bg-ink text-white border-ink' : 'bg-white text-muted border-borderwarm hover:text-ink'}">${esc(exT.allReasons)}</button>
+                    ${presentReasons.map(rk => `<button type="button" data-ex-reason="${rk}" class="ft-ex-reason-btn px-2 py-1 rounded-lg text-[11px] font-medium border ${reasonF === rk ? 'bg-ink text-white border-ink' : 'bg-white text-muted border-borderwarm hover:text-ink'}">${esc(exT.reasons[rk])}</button>`).join('')}
                   </div>` : ''}
                 </div>
                 ${visEx.length ? `
@@ -3806,44 +3935,48 @@
                   <table class="w-full text-left border-collapse">
                     <thead>
                       <tr class="border-b border-borderwarm bg-ivory/40 text-[11px] uppercase tracking-wider text-muted font-semibold">
-                        <th class="py-2.5 px-4 w-24">Роль</th>
-                        <th class="py-2.5 px-3 w-40">Стосується</th>
-                        <th class="py-2.5 px-3 w-52">Особа</th>
-                        <th class="py-2.5 px-3">Чому не в дереві</th>
-                        <th class="py-2.5 px-4 text-right w-44">Дії</th>
+                        <th class="py-2.5 px-4 w-24">${esc(exT.colRole)}</th>
+                        <th class="py-2.5 px-3 w-40">${esc(exT.colOwner)}</th>
+                        <th class="py-2.5 px-3 w-52">${esc(exT.colPerson)}</th>
+                        <th class="py-2.5 px-3">${esc(exT.colReason)}</th>
+                        <th class="py-2.5 px-4 text-right w-44">${esc(exT.colActions)}</th>
                       </tr>
                     </thead>
                     <tbody class="divide-y divide-borderwarm/70 text-sm">
                       ${visEx.map(c => {
-                        const dispId = c.personId ? `#${c.personId}` : (c.id ? `#${c.id}` : (c.candidatesCount ? `${c.candidatesCount} зап.` : ''));
+                        const dispId = c.personId ? `#${c.personId}` : (c.id ? `#${c.id}` : (c.candidatesCount ? `${c.candidatesCount} ${exT.recsShort}` : ''));
                         const isSearch = c.entryType === 'search';
+                        const cName = tr(`${c.name || ''} ${c.surname || ''}`.trim());
+                        const cOwner = tr(c.ownerName || '');
+                        const cVill = tr(c.village || '', 'village');
+                        const cRole = exT.roles[c.role] || c.roleLabel || '';
                         return `
                         <tr class="hover:bg-parchment/60 transition-colors">
-                          <td class="py-3 px-4 align-top"><span class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold border ${roleStyle(c.role)}">${esc(c.roleLabel || '')}</span></td>
+                          <td class="py-3 px-4 align-top"><span class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold border ${roleStyle(c.role)}">${esc(cRole)}</span></td>
                           <td class="py-3 px-3 align-top">
-                            <div class="text-xs font-semibold text-ink">${esc(c.ownerName || '')}</div>
+                            <div class="text-xs font-semibold text-ink">${esc(cOwner)}</div>
                             ${c.ownerPersonId ? `<div class="text-[11px] font-mono text-muted">#${esc(c.ownerPersonId)}</div>` : ''}
                           </td>
                           <td class="py-3 px-3 align-top">
                             <div class="flex items-center gap-1.5 flex-wrap">
-                              <span class="font-semibold text-ink">${esc(c.name || '')} ${esc(c.surname || '')}</span>
+                              <span class="font-semibold text-ink">${esc(cName)}</span>
                               ${dispId ? `<span class="text-[11px] font-mono text-muted">${esc(dispId)}</span>` : ''}
                             </div>
-                            <div class="text-xs text-muted mt-0.5">${esc(c.birthDate || '?')}${c.village ? ` · ${esc(c.village)}` : ''}</div>
+                            <div class="text-xs text-muted mt-0.5">${esc(trBirthDate(c.birthDate))}${cVill ? ` · ${esc(cVill)}` : ''}</div>
                           </td>
                           <td class="py-3 px-3 align-top">
-                            <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10.5px] font-semibold border ${reasonStyle(c.reasonCode)} mb-1">${esc(c.reasonBadge || '')}</span>
-                            <p class="text-xs text-muted leading-snug">${esc(c.reasonDetail || '')}</p>
+                            <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10.5px] font-semibold border ${reasonStyle(c.reasonCode)} mb-1">${esc(trReasonBadge(c))}</span>
+                            <p class="text-xs text-muted leading-snug">${esc(trReasonDetail(c))}</p>
                           </td>
                           <td class="py-3 px-4 align-top text-right">
                             <div class="inline-flex items-center justify-end gap-1.5">
                               <button type="button" class="${isSearch ? 'ft-find-person-btn' : 'ft-ex-open-btn'} px-2.5 py-1.5 rounded-lg border border-borderwarm bg-white text-xs font-semibold text-ink hover:border-burgundy hover:text-burgundy inline-flex items-center gap-1" ${mkOpenAttrs(c)}>
                                 <i data-lucide="${isSearch ? 'search' : 'external-link'}" class="w-3 h-3"></i>
-                                ${isSearch ? 'Знайти' : 'Відкрити'}
+                                ${esc(isSearch ? exT.find : exT.open)}
                               </button>
                               <button type="button" class="ft-ex-confirm-btn px-2.5 py-1.5 rounded-lg bg-sage text-white text-xs font-semibold hover:opacity-95 inline-flex items-center gap-1" ${mkConfirmAttrs(c)}>
                                 <i data-lucide="user-check" class="w-3 h-3"></i>
-                                Це родич
+                                ${esc(exT.confirm)}
                               </button>
                             </div>
                           </td>
@@ -3854,36 +3987,40 @@
                 </div>
                 <div class="md:hidden divide-y divide-borderwarm/70">
                   ${visEx.map(c => {
-                    const dispId = c.personId ? `#${c.personId}` : (c.id ? `#${c.id}` : (c.candidatesCount ? `${c.candidatesCount} зап.` : ''));
+                    const dispId = c.personId ? `#${c.personId}` : (c.id ? `#${c.id}` : (c.candidatesCount ? `${c.candidatesCount} ${exT.recsShort}` : ''));
                     const isSearch = c.entryType === 'search';
+                    const cName = tr(`${c.name || ''} ${c.surname || ''}`.trim());
+                    const cOwner = tr(c.ownerName || '');
+                    const cVill = tr(c.village || '', 'village');
+                    const cRole = exT.roles[c.role] || c.roleLabel || '';
                     return `
                     <div class="p-3.5 space-y-2">
                       <div class="flex items-start justify-between gap-2">
                         <div>
                           <div class="flex flex-wrap items-center gap-1.5">
-                            <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10.5px] font-semibold border ${roleStyle(c.role)}">${esc(c.roleLabel || '')}</span>
-                            <span class="text-[11px] text-muted">для <strong class="text-ink">${esc(c.ownerName || '')}</strong></span>
+                            <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10.5px] font-semibold border ${roleStyle(c.role)}">${esc(cRole)}</span>
+                            <span class="text-[11px] text-muted">${esc(exT.forOwner)} <strong class="text-ink">${esc(cOwner)}</strong></span>
                           </div>
-                          <p class="font-semibold text-sm text-ink mt-1">${esc(c.name || '')} ${esc(c.surname || '')} ${dispId ? `<span class="text-xs font-mono font-normal text-muted">${esc(dispId)}</span>` : ''}</p>
-                          <p class="text-xs text-muted">${esc(c.birthDate || '?')}${c.village ? ` · ${esc(c.village)}` : ''}</p>
+                          <p class="font-semibold text-sm text-ink mt-1">${esc(cName)} ${dispId ? `<span class="text-xs font-mono font-normal text-muted">${esc(dispId)}</span>` : ''}</p>
+                          <p class="text-xs text-muted">${esc(trBirthDate(c.birthDate))}${cVill ? ` · ${esc(cVill)}` : ''}</p>
                         </div>
-                        <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold border shrink-0 ${reasonStyle(c.reasonCode)}">${esc(c.reasonBadge || '')}</span>
+                        <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold border shrink-0 ${reasonStyle(c.reasonCode)}">${esc(trReasonBadge(c))}</span>
                       </div>
-                      <p class="text-xs text-muted leading-snug">${esc(c.reasonDetail || '')}</p>
+                      <p class="text-xs text-muted leading-snug">${esc(trReasonDetail(c))}</p>
                       <div class="flex items-center gap-2 pt-1">
                         <button type="button" class="${isSearch ? 'ft-find-person-btn' : 'ft-ex-open-btn'} flex-1 py-1.5 rounded-lg border border-borderwarm bg-white text-xs font-semibold text-ink hover:border-burgundy inline-flex items-center justify-center gap-1" ${mkOpenAttrs(c)}>
-                          <i data-lucide="${isSearch ? 'search' : 'external-link'}" class="w-3 h-3"></i> ${isSearch ? 'Знайти' : 'Відкрити'}
+                          <i data-lucide="${isSearch ? 'search' : 'external-link'}" class="w-3 h-3"></i> ${esc(isSearch ? exT.find : exT.open)}
                         </button>
                         <button type="button" class="ft-ex-confirm-btn flex-1 py-1.5 rounded-lg bg-sage text-white text-xs font-semibold inline-flex items-center justify-center gap-1" ${mkConfirmAttrs(c)}>
-                          <i data-lucide="user-check" class="w-3 h-3"></i> Це родич
+                          <i data-lucide="user-check" class="w-3 h-3"></i> ${esc(exT.confirm)}
                         </button>
                       </div>
                     </div>`;
                   }).join('')}
-                </div>` : `<div class="p-5 text-center text-xs text-muted">За вибраним фільтром кандидатів немає.</div>`}
+                </div>` : `<div class="p-5 text-center text-xs text-muted">${esc(exT.empty)}</div>`}
                 <div class="px-4 py-2.5 bg-parchment/60 border-t border-borderwarm text-[11px] text-muted flex items-center gap-1.5">
                   <i data-lucide="info" class="w-3.5 h-3.5 text-ochre shrink-0"></i>
-                  <span>Якщо в метриці була описка, натисніть «Це родич» — після схвалення модератором зв’язок завжди відображатиметься в дереві як підтверджений.</span>
+                  <span>${esc(exT.footer)}</span>
                 </div>
               </div>` : ''}
             </div>`;
