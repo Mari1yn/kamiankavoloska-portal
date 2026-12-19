@@ -2577,7 +2577,7 @@
             </span>
           </div>
           <p class="ft-name">${esc(node.name || '—')} ${esc(node.surname || '')}</p>
-          ${yrText ? `<p class="ft-meta">${esc(yrText)}${node.village ? ` · ${esc((state.lang && state.lang !== 'ua') ? translitCyr(node.village, state.lang, 'village') : node.village)}` : ''}</p>` : ''}
+          ${yrText ? `<p class="ft-meta">${esc(yrText)}${node.deathDate ? ` — ${esc(node.deathDate)}` : ''}${node.village ? ` · ${esc((state.lang && state.lang !== 'ua') ? translitCyr(node.village, state.lang, 'village') : node.village)}` : ''}</p>` : ''}
           <div class="ft-actions ${hasCard ? 'justify-end' : 'justify-between'}">
             ${hasCard
               ? `<button type="button" ${dataAttrs} class="ft-find-person-btn ft-btn ft-btn-icon" title="${esc(tUi('Шукати всі записи цієї особи'))}"><i data-lucide="search" class="w-3 h-3"></i></button>${editBtn}<button type="button" class="ft-report-err-btn ft-btn ft-btn-icon" data-err-type="${dispId ? 'person' : 'tree'}" data-err-id="${esc(dispId || childBirthId || '')}" data-err-label="${esc(`${node.label || 'Предок'}: ${(node.name || '')} ${(node.surname || '')}`.trim())}" data-err-cat="Не той батько / мати" title="${esc(tUi('Повідомити про помилку'))}"><i data-lucide="flag" class="w-3 h-3"></i></button>`

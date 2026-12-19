@@ -789,6 +789,59 @@ function parseBirthDayUtc(ds) {
   return Math.floor(Date.UTC(Number(m[3]), Number(m[2]) - 1, Number(m[1])) / 86400000);
 }
 
+// v25.33.0: Пакетне завантаження дат смерті для списку записів births (1 запит у deaths) та жорсткий біологічний фільтр смерті
+async function loadDeathMapForBirths(db, birthRows) {
+  const out = new Map();
+  if (!birthRows || !birthRows.length) return out;
+  const bidToDid = new Map();
+  const dIds = new Set();
+  for (const r of birthRows) {
+    if (!r || !r.id || !r.death_ids) continue;
+    const firstDid = splitIds(r.death_ids)[0];
+    if (firstDid) {
+      bidToDid.set(String(r.id), firstDid);
+      dIds.add(firstDid);
+    }
+  }
+  if (!dIds.size) return out;
+  const idList = [...dIds].slice(0, 60);
+  const ph = idList.map(() => '?').join(',');
+  try {
+    const res = await db.prepare(`SELECT id, death_date, year FROM deaths WHERE id IN (${ph})`).bind(...idList).all();
+    const byDid = new Map();
+    for (const d of (res.results || [])) {
+      byDid.set(String(d.id), {
+        deathDate: d.death_date || (d.year ? String(d.year) : ''),
+        deathYear: d.year ? Number(d.year) : null
+      });
+    }
+    for (const [bid, did] of bidToDid.entries()) {
+      const info = byDid.get(did);
+      if (info) out.set(bid, info);
+    }
+  } catch (_) {}
+  return out;
+}
+
+function isDeadBeforeChild(deathInfo, childYear, childBirthDate, isMother) {
+  if (!deathInfo) return false;
+  const dDay = parseBirthDayUtc(deathInfo.deathDate);
+  const cDay = parseBirthDayUtc(childBirthDate);
+  if (dDay !== null && cDay !== null) {
+    // Мати: не може народити навіть через 1 день після смерті (допускається лише dDay === cDay — смерть під час пологів)
+    if (isMother) return dDay < cDay;
+    // Батько: допускаємо посмертну дитину до 300 днів (~10 міс.) після смерті
+    return (cDay - dDay) > 300;
+  }
+  const dy = deathInfo.deathYear ? Number(deathInfo.deathYear) : null;
+  const cy = childYear ? Number(childYear) : null;
+  if (dy && cy) {
+    if (isMother) return dy < cy;
+    return dy < (cy - 1);
+  }
+  return false;
+}
+
 function surnamesMatch(a, b) {
   if (!a || !b) return false;
   const sa = String(a).toLowerCase().trim();
@@ -800,8 +853,8 @@ function surnamesMatch(a, b) {
   return sta.length >= 3 && sta === stb;
 }
 
-async function resolveAncestorBirth(db, vocab, { name, surname, fatherName, motherName, motherMaiden, childYear, village }) {
-  if (!name || !surname) return { birth: null, candidatesCount: 0 };
+async function resolveAncestorBirth(db, vocab, { name, surname, fatherName, motherName, motherMaiden, childYear, childBirthDate, isMother, village }) {
+  if (!name || !surname) return { birth: null, candidatesCount: 0, deathDate: '' };
   const sExp = expandTerms([surname], 'surname', 'variants', vocab, 12);
   const nExp = expandTerms([name], 'name', 'variants', vocab, 12);
   if (!sExp.values.length || !nExp.values.length) return { birth: null, candidatesCount: 0 };
@@ -817,13 +870,15 @@ async function resolveAncestorBirth(db, vocab, { name, surname, fatherName, moth
   const sql = `SELECT id, name, surname, birth_date, year, village, house, father_name, mother_name, mother_maiden, ff_name, fm_name, fm_maiden, mf_name, mm_name, mm_maiden, death_ids FROM births WHERE ${conds.join(' AND ')} ORDER BY year ASC LIMIT 30`;
   const res = await db.prepare(sql).bind(...binds).all();
   const rows = res.results || [];
-  if (!rows.length) return { birth: null, candidatesCount: 0 };
+  const deathMap1 = await loadDeathMapForBirths(db, rows);
 
   let best = null;
   let bestScore = -1;
   let secondScore = -1;
   let bestReasons = [];
   for (const r of rows) {
+    // v25.33.0: жорсткий біологічний фільтр дати смерті кандидата (мати не могла померти до пологів; батько > 300 днів до народження)
+    if (isDeadBeforeChild(deathMap1.get(String(r.id)), childYear, childBirthDate, Boolean(isMother))) continue;
     let score = 0;
     const reasons = [];
     if (fatherName) {
@@ -859,7 +914,8 @@ async function resolveAncestorBirth(db, vocab, { name, surname, fatherName, moth
       birth: best,
       candidatesCount: rows.length,
       matchScore: bestScore,
-      matchReasons: bestReasons
+      matchReasons: bestReasons,
+      deathDate: deathMap1.get(String(best.id))?.deathDate || ''
     };
   }
 
@@ -881,12 +937,14 @@ async function resolveAncestorBirth(db, vocab, { name, surname, fatherName, moth
       }
       const nSql = `SELECT id, name, surname, birth_date, year, village, house, father_name, mother_name, mother_maiden, ff_name, fm_name, fm_maiden, mf_name, mm_name, mm_maiden, death_ids FROM births WHERE ${nConds.join(' AND ')} ORDER BY year ASC LIMIT 30`;
       const nRows = (await db.prepare(nSql).bind(...nBinds).all()).results || [];
+      const deathMap2 = await loadDeathMapForBirths(db, nRows);
       let nBest = null;
       let nBestScore = -1;
       let nSecondScore = -1;
       let nBestReasons = [];
       for (const r of nRows) {
         if (!namesNearMatch(name, r.name)) continue;
+        if (isDeadBeforeChild(deathMap2.get(String(r.id)), childYear, childBirthDate, Boolean(isMother))) continue;
         let score = 0;
         const reasons = ["близьке ім'я"];
         if (fatherName) {
@@ -922,7 +980,8 @@ async function resolveAncestorBirth(db, vocab, { name, surname, fatherName, moth
           birth: nBest,
           candidatesCount: rows.length + nRows.length,
           matchScore: nBestScore,
-          matchReasons: nBestReasons
+          matchReasons: nBestReasons,
+          deathDate: deathMap2.get(String(nBest.id))?.deathDate || ''
         };
       }
     }
@@ -940,6 +999,7 @@ async function buildAncestorBranch(db, vocab, info, level, maxLevel) {
   if (!info || (!info.name && !info.surname) || level > maxLevel) return null;
   const estBirthYear = info.childYear ? (info.childYear - (info.isMother ? 25 : 28)) : null;
   let matchedBirth = null;
+  let matchedDeathDate = '';
   let candidatesCount = 0;
   let matchScore = 0;
   let matchReasons = [];
@@ -952,9 +1012,12 @@ async function buildAncestorBranch(db, vocab, info, level, maxLevel) {
       motherName: info.motherName || '',
       motherMaiden: info.motherMaiden || '',
       childYear: info.childYear || null,
+      childBirthDate: info.childBirthDate || '',
+      isMother: Boolean(info.isMother),
       village: info.village || ''
     });
     matchedBirth = resolved.birth;
+    matchedDeathDate = resolved.deathDate || '';
     candidatesCount = resolved.candidatesCount;
     matchScore = resolved.matchScore || 0;
     matchReasons = resolved.matchReasons || [];
@@ -1036,6 +1099,7 @@ async function buildAncestorBranch(db, vocab, info, level, maxLevel) {
     candidatesCount,
     year: matchedBirth?.year || null,
     birthDate: matchedBirth?.birth_date || '',
+    deathDate: matchedDeathDate || '',
     village: matchedBirth?.village || info.village || '',
     estBirthYear: matchedBirth?.year || estBirthYear,
     parentsText: '',
@@ -1139,7 +1203,7 @@ async function findMarriageForCouple(db, opts) {
     if (bF && m.bride_father_name && namesNearMatch(bF, m.bride_father_name)) { sc += namesMatch(bF, m.bride_father_name) ? 15 : 10; gpHits++; }
     if (bMm && m.bride_mother_maiden && surnamesMatch(bMm, m.bride_mother_maiden)) { sc += 15; gpHits++; }
     if (cYr && m.year && Number(m.year) <= cYr && (cYr - Number(m.year)) <= 12) sc += 5;
-    scored.push({ m, sc, gpHits });
+    scored.push({ m, sc, gpHits, usedNearName: Boolean(gNear || bNear) });
   }
   scored.sort((a, b) => b.sc - a.sc);
   const best = scored[0] || null;
@@ -10210,6 +10274,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
             motherName: birth.fm_name || '',
             motherMaiden: birth.fm_maiden || '',
             childYear: birth.year || null,
+            childBirthDate: birth.birth_date || '',
             village: birth.village || '',
             isMother: false
           }, 1, 3) : Promise.resolve(null),
@@ -10221,6 +10286,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
             motherName: birth.mm_name || '',
             motherMaiden: birth.mm_maiden || '',
             childYear: birth.year || null,
+            childBirthDate: birth.birth_date || '',
             village: birth.village || '',
             isMother: true
           }, 1, 3) : Promise.resolve(null)
@@ -10367,12 +10433,29 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       }
 
       // 2) НАЩАДКИ (до 3 поколінь ВНИЗ: діти -> онуки -> правнуки)
+      // v25.33.0: Визначаємо дату смерті root заздалегідь для жорсткого біологічного фільтра дітей
+      let rootDeathInfo = null;
+      if (death0 && (death0.death_date || death0.year)) {
+        rootDeathInfo = { deathDate: death0.death_date || (death0.year ? String(death0.year) : ''), deathYear: death0.year ? Number(death0.year) : null };
+      } else if (canonicalPerson && (canonicalPerson.death_date || canonicalPerson.death_year)) {
+        rootDeathInfo = { deathDate: canonicalPerson.death_date || (canonicalPerson.death_year ? String(canonicalPerson.death_year) : ''), deathYear: canonicalPerson.death_year ? Number(canonicalPerson.death_year) : null };
+      } else if (birth?.death_ids) {
+        const rdm = await loadDeathMapForBirths(db, [birth]);
+        rootDeathInfo = rdm.get(String(birth.id)) || null;
+      }
+
       const gen1Map = new Map();
       let inferredChildrenRole = ''; // 'father' | 'mother' when children are found without a marriage record
       if (marriages.length) {
-        const chLists = await Promise.all(marriages.slice(0, 3).map(m => fetchChildrenForMarriage(db, m, 18)));
-        for (const list of chLists) {
-          for (const ch of list) {
+        const mSlice = marriages.slice(0, 3);
+        const chLists = await Promise.all(mSlice.map(m => fetchChildrenForMarriage(db, m, 18)));
+        for (let mi = 0; mi < chLists.length; mi++) {
+          const mItem = mSlice[mi];
+          const rootIsBrideHere = (entryType === 'marriage' && role === 'bride' && String(mItem.id) === String(primaryMarriage?.id))
+            || (birth && String(mItem.bride_birth_id) === String(birth.id))
+            || (namesNearMatch(mItem.bride_name, rootName) && surnamesMatch(mItem.bride_surname, rootSurname));
+          for (const ch of chLists[mi]) {
+            if (isDeadBeforeChild(rootDeathInfo, ch.year, ch.birth_date, rootIsBrideHere)) continue;
             if (!gen1Map.has(String(ch.id))) gen1Map.set(String(ch.id), ch);
           }
         }
@@ -10406,6 +10489,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
           const rootMotherMaidenIsMarried = Boolean(birth.mother_maiden && birth.surname && surnamesMatch(birth.mother_maiden, birth.surname));
           for (const ch of candF) {
             if (String(ch.id) === String(birth.id) || gen1Map.has(String(ch.id))) continue;
+            if (isDeadBeforeChild(rootDeathInfo, ch.year, ch.birth_date, false)) continue;
             const fmOk = birth.mother_maiden && ch.fm_maiden ? surnamesMatch(ch.fm_maiden, birth.mother_maiden) : null;
             let ffOk = birth.father_name && ch.ff_name ? namesMatch(ch.ff_name, birth.father_name) : null;
             let fmNameOk = birth.mother_name && ch.fm_name ? namesMatch(ch.fm_name, birth.mother_name) : null;
@@ -10438,8 +10522,28 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
               mSpansByFather.set(fk, sp);
             }
           }
+          // v25.33.0: Якщо в іншого батька (не з підтверджених шлюбів root) є діти після смерті матері — весь цей союз належить живій сестрі/тезці!
+          const confirmedHusbandKeys = new Set();
+          for (const mItem of marriages) {
+            if (mItem.groom_name && mItem.groom_surname) {
+              confirmedHusbandKeys.add(`${surnameStem(mItem.groom_surname)}|${normPhonetic(mItem.groom_name)}`);
+            }
+          }
+          const posthumousOtherFathers = new Set();
+          if (rootDeathInfo) {
+            for (const ch of candM) {
+              if (!isDeadBeforeChild(rootDeathInfo, ch.year, ch.birth_date, true)) continue;
+              const fk = `${surnameStem(ch.surname || '')}|${normPhonetic(ch.father_name || '')}`;
+              if (fk !== '|' && !confirmedHusbandKeys.has(fk)) posthumousOtherFathers.add(fk);
+            }
+          }
           for (const ch of candM) {
             if (String(ch.id) === String(birth.id) || gen1Map.has(String(ch.id))) continue;
+            if (isDeadBeforeChild(rootDeathInfo, ch.year, ch.birth_date, true)) continue;
+            if (posthumousOtherFathers.size) {
+              const fk = `${surnameStem(ch.surname || '')}|${normPhonetic(ch.father_name || '')}`;
+              if (posthumousOtherFathers.has(fk)) continue;
+            }
             const mmOk = birth.mother_maiden && ch.mm_maiden ? surnamesMatch(ch.mm_maiden, birth.mother_maiden) : null;
             let mfOk = birth.father_name && ch.mf_name ? namesMatch(ch.mf_name, birth.father_name) : null;
             let mmNameOk = birth.mother_name && ch.mm_name ? namesMatch(ch.mm_name, birth.mother_name) : null;
@@ -10673,6 +10777,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       };
 
       const gen1RawLookup = new Map(gen1Raw.map(c => [String(c.id), c]));
+      const gen1DeathMap = await loadDeathMapForBirths(db, gen1Raw);
       for (const res of gpResults) {
         for (const gc of res.rows) {
           const gid = String(gc.id);
@@ -10705,6 +10810,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
             }
           });
           if (targetParent) {
+            if (isDeadBeforeChild(gen1DeathMap.get(String(targetParent.id)), gc.year, gc.birth_date, res.side === 'mat')) continue;
             if (res.side === 'mat' && hasMaternalConflictGen2(targetParent, gc)) continue;
             const cpFirst = res.side === 'pat' ? (gc.mother_name || '') : (gc.father_name || '');
             const cpLast = res.side === 'pat' ? (gc.mother_maiden || '') : (gc.surname || '');
@@ -11350,7 +11456,11 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
                 groomFather: rootF, groomMotherMaiden: rootMm,
                 brideFather: grp.fatherName, brideMotherMaiden: grp.motherMaiden
               });
-          if (foundM?.m && !seenM.has(String(foundM.m.id))) {
+          const hasSimultaneousMarriageConflict = Boolean(
+            foundM?.usedNearName && foundM?.m?.year &&
+            spouses.some(s => s.marriageYear && Math.abs(Number(s.marriageYear) - Number(foundM.m.year)) <= 2)
+          );
+          if (foundM?.m && !seenM.has(String(foundM.m.id)) && !hasSimultaneousMarriageConflict) {
             matchedCoupleM = foundM.m;
             seenM.add(String(matchedCoupleM.id));
             // Якщо у знайденому шлюбі прив'язаний birth_id партнера, а sb ще не було — підтягуємо
@@ -11699,10 +11809,13 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
                   mSpansSp.set(fk, span);
                 }
               }
+              const spDeathMap = await loadDeathMapForBirths(db, [spBirth]);
+              const spDeathInfo = spDeathMap.get(String(spBirth.id)) || null;
               const spMotherMaidenIsMarried = Boolean(spBirth.mother_maiden && spBirth.surname && surnamesMatch(spBirth.mother_maiden, spBirth.surname));
               const coGroupsSp = new Map();
               for (const ch of spKidRows) {
                 if (String(ch.id) === String(spBirth.id)) continue;
+                if (isDeadBeforeChild(spDeathInfo, ch.year, ch.birth_date, spIsBride)) continue;
                 const coFirst = String(spIsBride ? (ch.father_name || '') : (ch.mother_name || '')).trim();
                 const coLast = String(spIsBride ? (ch.surname || '') : (ch.mother_maiden || '')).trim();
                 if (!coFirst || !coLast) continue;
