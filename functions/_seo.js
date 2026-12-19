@@ -223,8 +223,27 @@ export async function handleLibrarySeoRequest({ params, env }, lang) {
   const homeUrl = `${BASE_URL}/?lang=${spaLang}`;
 
   const bodyText = content || description || '';
+  const fmtInlineSeo = (s) => escHtml(s)
+    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/`([^`]+)`/g, '<code>$1</code>');
+  const renderBlockSeo = (raw) => {
+    const b = raw.trim();
+    if (!b) return '';
+    const imgM = b.match(/^!\[([^\]]*)\]\((\/assets\/[^\s)]+)\)$/);
+    if (imgM) {
+      return `<figure style="margin:18px 0;border:1px solid #E5DCCB;border-radius:14px;overflow:hidden;background:#FAF7F2;"><img src="${escHtml(imgM[2])}" alt="${escHtml(imgM[1])}" style="width:100%;height:auto;display:block;" />${imgM[1] ? `<figcaption style="padding:8px 12px;font-size:13px;color:#6B6258;">${escHtml(imgM[1])}</figcaption>` : ''}</figure>`;
+    }
+    if (b.startsWith('## ')) return `<h2>${fmtInlineSeo(b.slice(3))}</h2>`;
+    if (b.startsWith('### ')) return `<h3>${fmtInlineSeo(b.slice(4))}</h3>`;
+    if (b.startsWith('> ')) return `<blockquote style="border-left:4px solid #2D5A47;background:#ECF4F0;padding:10px 14px;border-radius:0 10px 10px 0;margin:14px 0;">${fmtInlineSeo(b.replace(/^>\s?/gm, ''))}</blockquote>`;
+    const lines = b.split('\n').map(l => l.trim()).filter(Boolean);
+    if (lines.length && lines.every(l => l.startsWith('- ') || l.startsWith('• '))) {
+      return `<ul>${lines.map(l => `<li>${fmtInlineSeo(l.slice(2))}</li>`).join('')}</ul>`;
+    }
+    return `<p>${fmtInlineSeo(b).replace(/\n/g, '<br />')}</p>`;
+  };
   const bodyHtml = bodyText
-    ? bodyText.split(/\n{2,}/).map(p => `<p>${escHtml(p.trim())}</p>`).join('')
+    ? bodyText.split(/\n{2,}/).map(renderBlockSeo).join('')
     : `<p>${escHtml(subtitle || title)}</p>`;
 
   const metaParts = [catLabel];

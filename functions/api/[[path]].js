@@ -13434,7 +13434,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
     if (path === 'surname' && request.method === 'GET') {
       const rawQ = (url.searchParams.get('q') || '').trim();
       if (!rawQ) return jsonResp({ error: 'Вкажіть прізвище' }, 400);
-      const vocab = await getVocab(db);
+      const { vocab } = await getVocabAndFilters(db);
       let variants = expandTerms([rawQ], 'surname', 'variants', vocab, 20);
       if (!variants.length) variants = [rawQ];
       const ph = variants.map(() => '?').join(',');
