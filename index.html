@@ -685,7 +685,7 @@
       treeKey: '',
       treeZoom: 1,
       treeFullscreen: false,
-      treeSpouseIdx: 0,
+      treeSpouseIdx: null,
       treePartnerOtherIdx: -1,
       treeDescSpouseIdx: {},
       treeExcludedOpen: false,
@@ -3348,7 +3348,10 @@
       const rootId = String(r.id || '');
       const rootBid = String(r.birthId || ((rootType === 'birth') ? rootId : '') || '');
       const spouses = r.spouses || [];
-      const activeIdx = Math.min(Math.max(0, state.treeSpouseIdx || 0), Math.max(0, spouses.length - 1));
+      let defaultSpIdx = spouses.findIndex(s => s && s.relationStatus !== 'marriage_not_found' && s.relationStatus !== 'unmarried_partners');
+      if (defaultSpIdx < 0) defaultSpIdx = 0;
+      const rawSpIdx = (state.treeSpouseIdx === null || state.treeSpouseIdx === undefined) ? defaultSpIdx : Number(state.treeSpouseIdx);
+      const activeIdx = Math.min(Math.max(0, rawSpIdx || 0), Math.max(0, spouses.length - 1));
       const activeSpouse = spouses.length ? spouses[activeIdx] : null;
       const showDual = Boolean(activeSpouse);
       const kidsBySpouse = spouses.map((_, idx) =>
@@ -3639,6 +3642,28 @@
             <span class="inline-flex items-center gap-1.5"><span class="w-3 h-2.5 rounded-sm bg-white border border-borderwarm border-t-2 border-t-sage inline-block"></span>Є картка в базі</span>
             <span class="inline-flex items-center gap-1.5"><span class="w-3 h-2.5 rounded-sm bg-parchment border border-dashed border-[#CBBFA9] inline-block"></span>Без прив’язки — «Знайти»</span>
           </div>
+
+          ${spouses.length > 1 ? (() => {
+            const _lg = state.lang === 'en' ? 'en' : (state.lang === 'pl' ? 'pl' : 'ua');
+            const _barLbl = _lg === 'en' ? `Marriages (${spouses.length}):` : (_lg === 'pl' ? `Małżeństwa (${spouses.length}):` : `Шлюби (${spouses.length}):`);
+            const _kidU = _lg === 'en' ? 'ch.' : (_lg === 'pl' ? 'dz.' : 'дит.');
+            const _pills = spouses.map((sp, idx) => {
+              const isAct = idx === activeIdx && partnerOtherIdx < 0;
+              const nm = `${sp.name || ''} ${sp.surname || ''}`.trim() || '—';
+              const dispNm = _lg !== 'ua' ? translitCyr(nm) : nm;
+              const isD = sp.relationStatus === 'marriage_not_found' || sp.relationStatus === 'unmarried_partners' || sp.relationStatus === 'divorced';
+              const yrTag = sp.marriageYear ? `♡ ${sp.marriageYear}` : (isD ? '?' : '♡');
+              const kCnt = (kidsBySpouse[idx] || []).length;
+              return `<button type="button" data-ft-spouse-idx="${idx}" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border transition-colors ${isAct ? 'bg-burgundy text-white border-burgundy shadow-sm' : 'bg-white text-ink border-borderwarm hover:border-burgundy hover:text-burgundy'}">
+                <span>${esc(dispNm)}</span>
+                <span class="text-[10.5px] ${isAct ? 'text-white/85' : 'text-ochre'}">${esc(yrTag)}${kCnt ? ` · ${kCnt} ${esc(_kidU)}` : ''}</span>
+              </button>`;
+            }).join('');
+            return `<div class="flex flex-wrap items-center gap-2 px-3 py-2 mb-2 rounded-xl bg-ivory border border-borderwarm text-xs">
+              <span class="font-semibold text-muted">${esc(_barLbl)}</span>
+              ${_pills}
+            </div>`;
+          })() : ''}
 
           <div id="ft-viewport" class="ft-viewport">
             <div id="ft-sizer" class="ft-sizer">
@@ -4277,7 +4302,7 @@
       state.treeError = '';
       state.treeLoading = true;
       if (!state.treeZoom) state.treeZoom = 1;
-      state.treeSpouseIdx = 0;
+      state.treeSpouseIdx = null;
       state.treePartnerOtherIdx = -1;
       state.treeDescSpouseIdx = {};
       state.treeExcludedOpen = false;
@@ -4332,7 +4357,7 @@
         state.treeKey = `${type || 'birth'}:${id}:${role || ''}`;
         state.treeError = '';
         state.treeLoading = false;
-        state.treeSpouseIdx = 0;
+        state.treeSpouseIdx = null;
         state.treePartnerOtherIdx = -1;
       state.treeDescSpouseIdx = {};
         state.treeExcludedOpen = false;
