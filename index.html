@@ -11007,9 +11007,16 @@ ${_shareCtx.url}`;
     function renderAdminRelationsHtml() {
       const a = state.admin;
       const curSt = a.relStatus || 'all';
+      const curFlt = a.relWarnFilter || 'all';
       const all = a.relations || [];
-      const list = curSt === 'all' ? all : all.filter(r => r.status === curSt);
-      const cnt = a.relCounts || { all: all.length, pending: 0, approved: 0, rejected: 0 };
+      const list = all.filter(r => {
+        if (curSt !== 'all' && r.status !== curSt) return false;
+        const hasW = Array.isArray(r.warnings) && r.warnings.length > 0;
+        if (curFlt === 'clean' && hasW) return false;
+        if (curFlt === 'warnings' && !hasW) return false;
+        return true;
+      });
+      const cnt = a.relCounts || { all: all.length, pending: 0, approved: 0, rejected: 0, clean_pending: 0, warning_pending: 0 };
       const relTypeLabels = {
         father_of: 'Батько → Дитина',
         mother_of: 'Мати → Дитина',
@@ -11030,6 +11037,19 @@ ${_shareCtx.url}`;
             ].map(([k, lbl]) => `
               <button type="button" data-rel-st="${k}" class="admin-rel-st-btn px-3 py-1.5 rounded-xl text-xs font-semibold border border-borderwarm ${curSt === k ? 'pill-active' : 'bg-white text-ink hover:border-burgundy'}">${lbl}</button>
             `).join('')}
+            <span class="mx-1 text-borderwarm">|</span>
+            ${[
+              ['all', 'Усі (з/без попереджень)'],
+              ['clean', `Чисті (${cnt.clean_pending ?? '—'})`],
+              ['warnings', `Із попередженнями (${cnt.warning_pending ?? '—'})`]
+            ].map(([k, lbl]) => `
+              <button type="button" data-rel-wflt="${k}" class="admin-rel-wflt-btn px-3 py-1.5 rounded-xl text-xs font-semibold border border-borderwarm ${curFlt === k ? 'bg-burgundy text-white border-burgundy' : 'bg-white text-ink hover:border-burgundy'}">${lbl}</button>
+            `).join('')}
+            ${(cnt.clean_pending || 0) > 0 ? `
+              <button type="button" id="admin-rel-bulk-approve-btn" class="ml-auto inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-sage text-white text-xs font-semibold hover:opacity-90">
+                <i data-lucide="check-check" class="w-3.5 h-3.5"></i>Схвалити чисті без конфліктів (до 250 із ${cnt.clean_pending})
+              </button>
+            ` : ''}
           </div>
 
           ${list.length ? `
@@ -11544,6 +11564,26 @@ ${_shareCtx.url}`;
         bindAdminEvents();
         lucide.createIcons();
       }));
+      document.querySelectorAll('.admin-rel-wflt-btn').forEach(btn => btn.addEventListener('click', () => {
+        state.admin.relWarnFilter = btn.dataset.relWflt || 'all';
+        document.getElementById('app-root').innerHTML = renderAdminPage();
+        bindAdminEvents();
+        lucide.createIcons();
+      }));
+      document.getElementById('admin-rel-bulk-approve-btn')?.addEventListener('click', async (ev) => {
+        const cleanCnt = state.admin.relCounts?.clean_pending || 0;
+        if (!confirm(`Схвалити пакетно до 250 чистих зв’язків без жодного конфлікту (у черзі чистих: ${cleanCnt})?`)) return;
+        const btn = ev.currentTarget;
+        btn.disabled = true; btn.classList.add('opacity-60');
+        try {
+          const res = await apiPost('admin/relations/bulk-moderate', { action: 'approve_clean', limit: 250 }, adminHeaders());
+          showToast(`Пакетно схвалено чистих зв’язків: ${res.approved || 0}!`);
+          await loadAdminReports();
+        } catch (err) {
+          showToast('Помилка: ' + err.message);
+          btn.disabled = false; btn.classList.remove('opacity-60');
+        }
+      });
       document.querySelectorAll('.admin-rel-act-btn').forEach(btn => btn.addEventListener('click', async () => {
         const id = Number(btn.dataset.relId);
         const action = btn.dataset.relAct;
@@ -14626,8 +14666,18 @@ ${_shareCtx.url}`;
       const seen = new Set();
       const out = [];
       const hPref = gedText('буд. №', 'house #', 'dom nr ');
+      const normN = s => cleanGedHomoglyphs(stripGedParens(s)).trim().toLowerCase().replace(/[’'`"ʼ?]/g, '').replace(/ї/g, 'і').replace(/є/g, 'е').split(/[\s,/(]+/)[0] || '';
+      const givenClose = (a, b) => {
+        const na = normN(a), nb = normN(b);
+        if (!na || !nb) return true;
+        const ca = (GED_GIVEN_MAP[na] || na).toLowerCase(), cb = (GED_GIVEN_MAP[nb] || nb).toLowerCase();
+        if (ca === cb) return true;
+        return ca.length >= 4 && cb.length >= 4 && (ca.startsWith(cb.slice(0, 4)) || cb.startsWith(ca.slice(0, 4)));
+      };
       const addRel = (fromM, toM, relType, relStatus, eventYear, note) => {
         if (!fromM || !toM || (fromM.entry_type === toM.entry_type && fromM.entry_id === toM.entry_id)) return;
+        // Підтримуємо лише картки birth/person (щоб сервер нічого не відкидав мовчки)
+        if (!['birth', 'person'].includes(fromM.entry_type || 'birth') || !['birth', 'person'].includes(toM.entry_type || 'birth')) return;
         let f = fromM, t = toM;
         if ((relType === 'spouse_of' || relType === 'partner_of') && String(f.entry_id) > String(t.entry_id)) {
           [f, t] = [t, f];
@@ -14641,6 +14691,14 @@ ${_shareCtx.url}`;
           if (diff < 14) warnings.push(gedText(`Замала різниця у віці (${diff} р.)`, `Age gap too small (${diff} yrs)`, `Zbyt mała różnica wieku (${diff} l.)`));
           if (relType === 'mother_of' && diff > 55) warnings.push(gedText(`Велика різниця у віці (${diff} р.)`, `Large age gap (${diff} yrs)`, `Duża różnica wieku (${diff} l.)`));
           if (relType === 'father_of' && diff > 72) warnings.push(gedText(`Велика різниця у віці (${diff} р.)`, `Large age gap (${diff} yrs)`, `Duża różnica wieku (${diff} l.)`));
+        }
+        // Перевірка конфлікту імені батька/матері з метрикою дитини
+        const parentFirst = String(f.person_label || '').replace(String(f.surname || ''), '').trim();
+        if (relType === 'father_of' && t.father_name && parentFirst && !givenClose(t.father_name, parentFirst)) {
+          warnings.push(gedText(`У метриці дитини інший батько: ${t.father_name}`, `Child's metric lists different father: ${t.father_name}`, `W metryce dziecka inny ojciec: ${t.father_name}`));
+        }
+        if (relType === 'mother_of' && t.mother_name && parentFirst && !givenClose(t.mother_name, parentFirst)) {
+          warnings.push(gedText(`У метриці дитини інша мати: ${t.mother_name}`, `Child's metric lists different mother: ${t.mother_name}`, `W metryce dziecka inna matka: ${t.mother_name}`));
         }
         out.push({
           key,
@@ -14691,6 +14749,7 @@ ${_shareCtx.url}`;
     }
 
     function gedMatchKey(m) {
+      if (m.entry_type === 'marriage' && m.entry_role) return `marriage:${m.entry_id}:${m.entry_role}`;
       return `${m.entry_type || 'birth'}:${m.entry_id}`;
     }
 
@@ -15063,7 +15122,7 @@ ${_shareCtx.url}`;
                 <p class="text-xs text-muted mt-1 leading-relaxed">${gedText('Завантажте файл <code>.ged</code> із MyHeritage, FamilySearch чи Gramps. Портал автоматично звірить ваших предків із архівом Кам’янки Волоської (1784–1938), прив’яже знайдених до вашого Кабінету, підкаже нових родичів і дозволить зберегти всі знахідки назад у ваш файл.', 'Upload a <code>.ged</code> file from MyHeritage, FamilySearch, or Gramps. The portal matches your ancestors with the Kamianka Voloska archive (1784–1938), links them to your Cabinet, finds missing relatives, and lets you save findings back into your file.', 'Prześlij plik <code>.ged</code> z MyHeritage, FamilySearch lub Gramps. Portal porówna przodków z archiwum Kamionki Wołoskiej (1784–1938), powiąże ich w Gabinecie, wskaże krewnych i pozwoli zapisać wyniki z powrotem do pliku.')}</p>
               </div>
               <div class="flex items-center gap-2 shrink-0">
-                <span class="px-2 py-1 rounded-lg bg-parchment border border-borderwarm text-[10.5px] font-semibold text-muted">v25.43.0</span>
+                <span class="px-2 py-1 rounded-lg bg-parchment border border-borderwarm text-[10.5px] font-semibold text-muted">v25.44.0</span>
                 <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sageLight text-sage text-xs font-semibold">
                   <i data-lucide="shield-check" class="w-4 h-4"></i>${gedText('Живі особи не надсилаються', 'Living persons are never sent', 'Osoby żyjące nie są wysyłane')}
                 </span>
@@ -15531,7 +15590,7 @@ ${_shareCtx.url}`;
     function bindCabinetEvents() {
       document.getElementById('cab-login-btn')?.addEventListener('click', openAuthModal);
       document.getElementById('prof-open-notifs-btn')?.addEventListener('click', () => openUserNotificationsModal());
-      // GEDCOM v25.43.0 bindings (plain-language UX, built-in 4-step guide, enriched .ged export, unmatched diagnostics, delta re-import, UA/EN/PL)
+      // GEDCOM v25.44.0 bindings (plain-language UX, built-in 4-step guide, enriched .ged export, unmatched diagnostics, delta re-import, UA/EN/PL)
       document.querySelectorAll('.ged-sub-btn').forEach(btn => btn.addEventListener('click', () => {
         if (!state.gedcom) return;
         state.gedcom.subTab = btn.dataset.gsub || 'matches';
