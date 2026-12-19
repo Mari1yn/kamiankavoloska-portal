@@ -677,6 +677,7 @@
       treeZoom: 1,
       treeFullscreen: false,
       treeSpouseIdx: 0,
+      treePartnerOtherIdx: -1,
       treeAnimDir: '',
       treeDepthUp: (() => { try { const v = parseInt(localStorage.getItem('kv_tree_depth_up'), 10); return (v >= 1 && v <= 3) ? v : 2; } catch (_) { return 2; } })(),
       treeDepthDown: (() => { try { const v = parseInt(localStorage.getItem('kv_tree_depth_down'), 10); return (v >= 1 && v <= 3) ? v : 2; } catch (_) { return 2; } })(),
@@ -3298,17 +3299,30 @@
       if (spouses.length > 0 && unmatchedDesc.length) {
         kidsBySpouse[activeIdx] = [...kidsBySpouse[activeIdx], ...unmatchedDesc];
       }
-      const visibleDesc = showDual
-        ? (kidsBySpouse[activeIdx] || [])
-        : (tree.descendants || []);
       const ownExtraSpouses = (showDual && spouses.length > 1)
         ? spouses.map((sp, idx) => ({ sp, idx, kids: kidsBySpouse[idx] || [], fromActiveSpouse: false })).filter(x => x.idx !== activeIdx)
         : [];
-      const partnerExtraSpouses = (!ownExtraSpouses.length && showDual && Array.isArray(activeSpouse?.otherMarriages) && activeSpouse.otherMarriages.length)
-        ? activeSpouse.otherMarriages.map((om, j) => ({ sp: om, idx: 100 + j, kids: om.children || [], fromActiveSpouse: true }))
+      const partnerOtherList = (!ownExtraSpouses.length && showDual && Array.isArray(activeSpouse?.otherMarriages) && activeSpouse.otherMarriages.length)
+        ? activeSpouse.otherMarriages
+        : [];
+      const partnerOtherIdx = (partnerOtherList.length && state.treePartnerOtherIdx >= 0 && state.treePartnerOtherIdx < partnerOtherList.length)
+        ? state.treePartnerOtherIdx
+        : -1;
+      const swappedOm = partnerOtherIdx >= 0 ? partnerOtherList[partnerOtherIdx] : null;
+      const visibleDesc = swappedOm
+        ? (swappedOm.children || [])
+        : (showDual ? (kidsBySpouse[activeIdx] || []) : (tree.descendants || []));
+      const partnerExtraSpouses = partnerOtherList.length
+        ? (swappedOm
+            ? [
+                { isRoot: true, sp: activeSpouse, idx: -1, kids: kidsBySpouse[activeIdx] || [], fromActiveSpouse: false },
+                ...partnerOtherList.map((om, j) => ({ sp: om, idx: 100 + j, kids: om.children || [], fromActiveSpouse: true })).filter((_, j) => j !== partnerOtherIdx)
+              ]
+            : partnerOtherList.map((om, j) => ({ sp: om, idx: 100 + j, kids: om.children || [], fromActiveSpouse: true })))
         : [];
       const extraSpouses = ownExtraSpouses.length ? ownExtraSpouses : partnerExtraSpouses;
       const spHasAncestors = Boolean(showDual && activeSpouse?.ancestors && (activeSpouse.ancestors.father || activeSpouse.ancestors.mother));
+      const swappedHasAncestors = Boolean(swappedOm?.ancestors && (swappedOm.ancestors.father || swappedOm.ancestors.mother));
 
       const formatSpouseBadge = (sp) => {
         const st = sp.relationStatus || 'married';
@@ -3324,14 +3338,20 @@
       };
 
       const rootIsWife = Boolean(activeSpouse && activeSpouse.role === 'groom');
-      // Додаткові дружини завжди праворуч, додаткові чоловіки — ліворуч (як у MyHeritage)
-      // Інші шлюби партнера мають розміщуватись з боку цього партнера (якщо партнер праворуч — праворуч, якщо ліворуч — ліворуч)
-      const extraOnLeft = rootIsWife;
+      // Уніфіковане правило: дружини завжди праворуч від чоловіка, чоловіки завжди ліворуч від дружини (незалежно від поточної картки)
+      const firstExtraRole = extraSpouses.length
+        ? (extraSpouses[0].isRoot ? (rootIsWife ? 'bride' : 'groom') : (extraSpouses[0].sp?.role || ''))
+        : '';
+      const extraOnLeft = firstExtraRole ? (firstExtraRole === 'groom') : rootIsWife;
 
       const rootDispId = r.personId || r.id || '';
       const rootMemId = r.personId || rootBid || r.id || '';
-      const renderRootCard = (cardId = '') => `
-        <div ${cardId ? `id="${cardId}"` : ''} class="ft-node ft-node-root ${state.treeAnimDir ? 'ft-focus-pulse' : ''}">
+      const renderRootCard = (cardId = '', opts = {}) => {
+        const isRootInactive = Boolean(opts && opts.isInactive);
+        const rootAncPillTxt = state.lang === 'en' ? '↑ Ancestors' : (state.lang === 'pl' ? '↑ Przodkowie' : '↑ Предки');
+        const rootAncPillTitle = state.lang === 'en' ? 'Return to active pair and show ancestors' : (state.lang === 'pl' ? 'Wróć do aktywnej pary i pokaż przodków' : 'Повернути як активну пару та показати предків');
+        return `
+        <div ${cardId ? `id="${cardId}"` : ''} class="ft-node ft-node-root ${state.treeAnimDir ? 'ft-focus-pulse' : ''} ${isRootInactive ? 'ft-spouse-pick-card ft-node-clickable' : ''}" ${isRootInactive ? `data-ft-spouse-idx="-1" title="${esc(rootAncPillTitle)}"` : ''}>
           <div>
             <div class="flex items-center justify-between gap-1">
               <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-burgundy text-white text-[9px] font-bold uppercase tracking-wider">Ви тут</span>
@@ -3351,7 +3371,9 @@
             })()}
           </div>
           <div class="ft-actions justify-between">
-            <span class="text-[10px] font-semibold text-burgundy/80">${rootIsWife ? 'Дружина · поточна картка' : (activeSpouse ? 'Чоловік · поточна картка' : 'Поточна картка')}</span>
+            ${isRootInactive
+              ? `<button type="button" data-ft-spouse-idx="-1" class="ft-spouse-pick-btn ft-extra-anc-pill" title="${esc(rootAncPillTitle)}">${esc(rootAncPillTxt)}</button>`
+              : `<span class="text-[10px] font-semibold text-burgundy/80">${rootIsWife ? 'Дружина · поточна картка' : (activeSpouse ? 'Чоловік · поточна картка' : 'Поточна картка')}</span>`}
             <span class="inline-flex items-center gap-1">
               <button type="button" class="ft-add-mem-btn ft-btn ft-btn-icon" data-mem-id="${esc(rootMemId)}" data-mem-name="${esc((r.name || '') + ' ' + (r.surname || ''))}" data-mem-surname="${esc(r.surname || '')}" data-mem-village="${esc(r.village || '')}" title="${esc(tUi('Додати фото або спогад'))}"><i data-lucide="camera" class="w-3 h-3"></i></button>
               <button type="button" class="ft-report-err-btn ft-btn ft-btn-icon" data-err-type="person" data-err-id="${esc(rootMemId)}" data-err-label="${esc(`${(r.name || '')} ${(r.surname || '')}`.trim())}" data-err-cat="Помилковий зв'язок у дереві" title="${esc(tUi('Повідомити про помилку'))}"><i data-lucide="flag" class="w-3 h-3"></i></button>
@@ -3359,6 +3381,7 @@
           </div>
         </div>
       `;
+      };
 
       const renderSpouseCard = (sp, cardId = '', opts = {}) => {
         const isInactive = Boolean(opts && opts.isInactive);
@@ -3380,8 +3403,9 @@
         const findBtnTxt = state.lang === 'en' ? 'Find' : (state.lang === 'pl' ? 'Szukaj' : 'Знайти');
         const ancPillTxt = state.lang === 'en' ? '↑ Ancestors' : (state.lang === 'pl' ? '↑ Przodkowie' : '↑ Предки');
         const ancPillTitle = state.lang === 'en' ? 'Make active pair and show ancestors' : (state.lang === 'pl' ? 'Ustaw jako aktywną parę i pokaż przodków' : 'Зробити активною парою та показати предків');
+        const canCardPickSpouse = (!hasSpCard && isInactive && spIdxVal !== null);
         return `
-          <div ${cardId ? `id="${cardId}"` : ''} class="ft-node ft-node-spouse ${!hasSpCard ? 'ft-node-spouse-unlinked' : (isInactive ? 'ft-node-spouse-inactive' : '')} ${clickAttrs ? 'ft-node-clickable ft-tree-nav-card' : ''}" ${clickAttrs} ${clickAttrs ? 'title="Натисніть, щоб перенести фокус на цю особу"' : ''}>
+          <div ${cardId ? `id="${cardId}"` : ''} class="ft-node ft-node-spouse ${!hasSpCard ? 'ft-node-spouse-unlinked' : (isInactive ? 'ft-node-spouse-inactive' : '')} ${clickAttrs ? 'ft-node-clickable ft-tree-nav-card' : (canCardPickSpouse ? 'ft-node-clickable ft-spouse-pick-card' : '')}" ${clickAttrs || (canCardPickSpouse ? `data-ft-spouse-idx="${spIdxVal}"` : '')} ${clickAttrs ? 'title="Натисніть, щоб перенести фокус на цю особу"' : (canCardPickSpouse ? `title="${esc(ancPillTitle)}"` : '')}>
             <div>
               <div class="flex items-center justify-between gap-1">
                 <span class="ft-role text-ochre">${esc(roleTxt)}</span>
@@ -3408,7 +3432,8 @@
         `;
       };
 
-      const spBadge = activeSpouse ? formatSpouseBadge(activeSpouse) : null;
+      const activeUnionSp = swappedOm || activeSpouse;
+      const spBadge = activeUnionSp ? formatSpouseBadge(activeUnionSp) : null;
       const renderDownChildCol = (ch) => {
         const ep = ch.edgeProvenance || null;
         const eCls = ep && ep.level ? `ft-edge-${ep.level}` : '';
@@ -3426,13 +3451,13 @@
         }) : '';
         return `<div class="ft-down-col ${eCls}">${badge}${renderDescendantSubtree(ch, 1, state.treeDepthDown || 2)}</div>`;
       };
-      const extraUnionsHtml = extraSpouses.map(({ sp, idx, kids }) => {
+      const extraUnionsHtml = extraSpouses.map(({ sp, idx, kids, isRoot }) => {
         const eb = formatSpouseBadge(sp);
         return `
           <div class="ft-union-extra" data-extra-idx="${idx}">
             <div class="ft-extra-top-spacer" data-extra-spacer="${idx}"></div>
             <div class="ft-extra-card-wrap">
-              ${renderSpouseCard(sp, `ft-extra-card-${idx}`, { isInactive: true, spouseIdx: idx })}
+              ${isRoot ? renderRootCard(`ft-extra-card-${idx}`, { isInactive: true, spouseIdx: -1 }) : renderSpouseCard(sp, `ft-extra-card-${idx}`, { isInactive: true, spouseIdx: idx })}
             </div>
             ${kids.length > 0 ? `
               <div class="ft-extra-descendants">
@@ -3444,11 +3469,11 @@
             ` : ''}
           </div>`;
       }).join('');
-      const extraBridgesHtml = extraSpouses.map(({ sp, idx, fromActiveSpouse }) => {
+      const extraBridgesHtml = extraSpouses.map(({ sp, idx, fromActiveSpouse, isRoot }) => {
         const eb = formatSpouseBadge(sp);
         const ep = sp.edgeProvenance || null;
         const verCls = ep && ep.level === 'verified' ? 'is-verified' : '';
-        const spLabel = `${sp.name || ''} ${sp.surname || ''}`.trim();
+        const spLabel = isRoot ? `${r.name || ''} ${r.surname || ''}`.trim() : `${sp.name || ''} ${sp.surname || ''}`.trim();
         const ownerLbl = (fromActiveSpouse && activeSpouse)
           ? `${activeSpouse.name || ''} ${activeSpouse.surname || ''}`.trim()
           : `${r.name || ''} ${r.surname || ''}`.trim();
@@ -3563,16 +3588,16 @@
               ${extraSpouses.length ? `<div id="ft-multi-unions" class="ft-multi-unions" data-root-is-wife="${extraOnLeft ? '1' : '0'}">${extraOnLeft ? extraUnionsHtml : ''}<div id="ft-union-active" class="ft-union-active">` : ''}
               ${showDual ? (() => {
                 const maxUp = state.treeDepthUp || 2;
-                const leftHasAnc = rootIsWife ? spHasAncestors : hasAncestors;
-                const leftAnc = rootIsWife ? activeSpouse.ancestors : tree.ancestors;
-                const leftOwnerId = rootIsWife ? String(activeSpouse.birthId || '') : String(rootId || '');
-                const leftOwnerType = rootIsWife ? 'birth' : rootType;
-                const leftCard = rootIsWife ? renderSpouseCard(activeSpouse, 'ft-left-card') : renderRootCard('ft-left-card');
-                const rightHasAnc = rootIsWife ? hasAncestors : spHasAncestors;
-                const rightAnc = rootIsWife ? tree.ancestors : activeSpouse.ancestors;
-                const rightOwnerId = rootIsWife ? String(rootId || '') : String(activeSpouse.birthId || '');
-                const rightOwnerType = rootIsWife ? rootType : 'birth';
-                const rightCard = rootIsWife ? renderRootCard('ft-right-card') : renderSpouseCard(activeSpouse, 'ft-right-card');
+                const leftHasAnc = swappedOm ? (rootIsWife ? spHasAncestors : swappedHasAncestors) : (rootIsWife ? spHasAncestors : hasAncestors);
+                const leftAnc = swappedOm ? (rootIsWife ? activeSpouse.ancestors : swappedOm.ancestors) : (rootIsWife ? activeSpouse.ancestors : tree.ancestors);
+                const leftOwnerId = swappedOm ? (rootIsWife ? String(activeSpouse.birthId || '') : String(swappedOm.birthId || '')) : (rootIsWife ? String(activeSpouse.birthId || '') : String(rootId || ''));
+                const leftOwnerType = swappedOm ? 'birth' : (rootIsWife ? 'birth' : rootType);
+                const leftCard = swappedOm ? (rootIsWife ? renderSpouseCard(activeSpouse, 'ft-left-card') : renderSpouseCard(swappedOm, 'ft-left-card')) : (rootIsWife ? renderSpouseCard(activeSpouse, 'ft-left-card') : renderRootCard('ft-left-card'));
+                const rightHasAnc = swappedOm ? (rootIsWife ? swappedHasAncestors : spHasAncestors) : (rootIsWife ? hasAncestors : spHasAncestors);
+                const rightAnc = swappedOm ? (rootIsWife ? swappedOm.ancestors : activeSpouse.ancestors) : (rootIsWife ? tree.ancestors : activeSpouse.ancestors);
+                const rightOwnerId = swappedOm ? (rootIsWife ? String(swappedOm.birthId || '') : String(activeSpouse.birthId || '')) : (rootIsWife ? String(rootId || '') : String(activeSpouse.birthId || ''));
+                const rightOwnerType = swappedOm ? 'birth' : (rootIsWife ? rootType : 'birth');
+                const rightCard = swappedOm ? (rootIsWife ? renderSpouseCard(swappedOm, 'ft-right-card') : renderSpouseCard(activeSpouse, 'ft-right-card')) : (rootIsWife ? renderRootCard('ft-right-card') : renderSpouseCard(activeSpouse, 'ft-right-card'));
                 const spTargetType = activeSpouse.birthId ? 'birth' : (activeSpouse.marriageId ? 'marriage' : 'birth');
                 const spTargetId = activeSpouse.birthId || activeSpouse.marriageId || '';
                 const bridgeEditAttrs = rootId ? `data-edit-rel-type="spouse_of" data-edit-child-id="${esc(rootId)}" data-edit-child-type="${esc(rootType)}" data-edit-current-id="${esc(spTargetId)}" data-edit-current-type="${esc(spTargetType)}" data-edit-current-role="${esc(activeSpouse.role || '')}" data-edit-label="${esc((activeSpouse.name || '') + ' ' + (activeSpouse.surname || ''))}" data-edit-role="Шлюб / партнерство" data-edit-query="${esc((activeSpouse.surname || '') + ' ' + (activeSpouse.name || ''))}" data-edit-year="${esc(activeSpouse.marriageYear || '')}"` : '';
@@ -3593,9 +3618,13 @@
                   }) : '';
                   return `<div class="ft-up-col ${eCls}">${renderAncestorSubtree(parentNode, 1, maxUp, ownerId, rType)}${badge}</div>`;
                 };
-                const leftOwnerLabel = rootIsWife ? `${activeSpouse.name || ''} ${activeSpouse.surname || ''}`.trim() : `${r.name || ''} ${r.surname || ''}`.trim();
-                const rightOwnerLabel = rootIsWife ? `${r.name || ''} ${r.surname || ''}`.trim() : `${activeSpouse.name || ''} ${activeSpouse.surname || ''}`.trim();
-                const spEp = activeSpouse.edgeProvenance || null;
+                const leftOwnerLabel = swappedOm
+                  ? (rootIsWife ? `${activeSpouse.name || ''} ${activeSpouse.surname || ''}`.trim() : `${swappedOm.name || ''} ${swappedOm.surname || ''}`.trim())
+                  : (rootIsWife ? `${activeSpouse.name || ''} ${activeSpouse.surname || ''}`.trim() : `${r.name || ''} ${r.surname || ''}`.trim());
+                const rightOwnerLabel = swappedOm
+                  ? (rootIsWife ? `${swappedOm.name || ''} ${swappedOm.surname || ''}`.trim() : `${activeSpouse.name || ''} ${activeSpouse.surname || ''}`.trim())
+                  : (rootIsWife ? `${r.name || ''} ${r.surname || ''}`.trim() : `${activeSpouse.name || ''} ${activeSpouse.surname || ''}`.trim());
+                const spEp = activeUnionSp?.edgeProvenance || null;
                 const bridgeVerCls = spEp && spEp.level === 'verified' ? 'is-verified' : '';
                 const spEpAttrs = spEp ? `data-ep-level="${esc(spEp.level || '')}" data-ep-code="${esc(spEp.code || '')}" data-ep-label="${esc(spEp.label || '')}" data-ep-detail="${esc(spEp.detail || '')}" data-ep-subject="Подружжя: ${esc(leftOwnerLabel)} ↔ ${esc(rightOwnerLabel)}"` : '';
                 return `
@@ -3649,7 +3678,7 @@
               `}
 
               ${visibleDesc.length > 0 ? (() => {
-                const unionDashed = showDual && activeSpouse ? !!formatSpouseBadge(activeSpouse).dashed : false;
+                const unionDashed = showDual && activeUnionSp ? !!formatSpouseBadge(activeUnionSp).dashed : false;
                 return `
                 <div id="ft-descendants-anchor" class="ft-descendants-anchor">
                   <div id="ft-down-stem" class="ft-down-stem ${unionDashed ? 'is-dashed' : ''}"></div>
@@ -3902,6 +3931,7 @@
       state.treeLoading = true;
       if (!state.treeZoom) state.treeZoom = 1;
       state.treeSpouseIdx = 0;
+      state.treePartnerOtherIdx = -1;
       const mount = document.getElementById('family-tree-mount');
       if (mount) { mount.innerHTML = renderFamilyTreeBlock(); lucide.createIcons(); }
       try {
@@ -3952,6 +3982,7 @@
         state.treeError = '';
         state.treeLoading = false;
         state.treeSpouseIdx = 0;
+        state.treePartnerOtherIdx = -1;
         if (!state.treeZoom) state.treeZoom = 1;
         state.treeAnimDir = dir || 'side';
         const newHash = type === 'birth'
@@ -17618,9 +17649,18 @@ ${_shareCtx.url}`;
         if (m) { m.innerHTML = renderFamilyTreeBlock(); bindPersonEvents(); lucide.createIcons(); syncTreeCanvasSize(true); }
       });
 
-      document.querySelectorAll('.ft-spouse-pick-btn').forEach(btn => btn.addEventListener('click', (e) => {
+      document.querySelectorAll('.ft-spouse-pick-btn, .ft-spouse-pick-card').forEach(btn => btn.addEventListener('click', (e) => {
+        if (btn.classList.contains('ft-spouse-pick-card') && e.target.closest('button, a')) return;
         e.stopPropagation();
-        state.treeSpouseIdx = Number(btn.dataset.ftSpouseIdx) || 0;
+        const rawIdx = Number(btn.dataset.ftSpouseIdx);
+        if (rawIdx >= 100) {
+          state.treePartnerOtherIdx = rawIdx - 100;
+        } else if (rawIdx < 0) {
+          state.treePartnerOtherIdx = -1;
+        } else {
+          state.treeSpouseIdx = rawIdx || 0;
+          state.treePartnerOtherIdx = -1;
+        }
         state.treeAnimDir = 'side';
         const m = document.getElementById('family-tree-mount');
         if (m) { m.innerHTML = renderFamilyTreeBlock(); bindPersonEvents(); lucide.createIcons(); syncTreeCanvasSize(true); }

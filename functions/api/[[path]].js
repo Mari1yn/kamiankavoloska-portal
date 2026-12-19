@@ -11864,6 +11864,58 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
             });
             for (const om of omAuto) if (om && !seenM.has(String(om.id))) otherMMap.set(String(om.id), om);
           }
+          const buildOmAncestors = async ({ coBirthRow, omRow, coIsBride, surname, village, estYr, hints }) => {
+            const omAnc = { father: null, mother: null };
+            try {
+              if (coBirthRow && (coBirthRow.father_name || coBirthRow.mother_name || coBirthRow.mother_maiden)) {
+                const [fb, mb] = await Promise.all([
+                  coBirthRow.father_name ? buildAncestorBranch(db, vocab, {
+                    label: 'Батько', name: coBirthRow.father_name, surname: coBirthRow.surname || surname || '',
+                    fatherName: coBirthRow.ff_name || '', motherName: coBirthRow.fm_name || '', motherMaiden: coBirthRow.fm_maiden || '',
+                    childYear: coBirthRow.year || estYr || null, village: coBirthRow.village || village || '', isMother: false
+                  }, 1, 2) : Promise.resolve(null),
+                  (coBirthRow.mother_name || coBirthRow.mother_maiden) ? buildAncestorBranch(db, vocab, {
+                    label: 'Мати', name: coBirthRow.mother_name || '', surname: coBirthRow.mother_maiden || '',
+                    fatherName: coBirthRow.mf_name || '', motherName: coBirthRow.mm_name || '', motherMaiden: coBirthRow.mm_maiden || '',
+                    childYear: coBirthRow.year || estYr || null, village: coBirthRow.village || village || '', isMother: true
+                  }, 1, 2) : Promise.resolve(null)
+                ]);
+                if (fb) omAnc.father = fb;
+                if (mb) omAnc.mother = mb;
+              }
+              if ((!omAnc.father || !omAnc.mother) && omRow) {
+                const sf = String(coIsBride ? (omRow.bride_father_name || '') : (omRow.groom_father_name || '')).trim();
+                const sm = String(coIsBride ? (omRow.bride_mother_name || '') : (omRow.groom_mother_name || '')).trim();
+                const smm = String(coIsBride ? (omRow.bride_mother_maiden || '') : (omRow.groom_mother_maiden || '')).trim();
+                const [fb, mb] = await Promise.all([
+                  (!omAnc.father && sf) ? buildAncestorBranch(db, vocab, {
+                    label: 'Батько', name: sf, surname: surname || '', childYear: estYr || null, village: village || '', isMother: false
+                  }, 1, 2) : Promise.resolve(null),
+                  (!omAnc.mother && (sm || smm)) ? buildAncestorBranch(db, vocab, {
+                    label: 'Мати', name: sm, surname: smm, childYear: estYr || null, village: village || '', isMother: true
+                  }, 1, 2) : Promise.resolve(null)
+                ]);
+                if (fb && !omAnc.father) { fb.inferredSource = 'marriage'; fb.inferredSourceLabel = 'зі шлюбу'; omAnc.father = fb; }
+                if (mb && !omAnc.mother) { mb.inferredSource = 'marriage'; mb.inferredSourceLabel = 'зі шлюбу'; omAnc.mother = mb; }
+              }
+              if ((!omAnc.father || !omAnc.mother) && hints) {
+                const [fb, mb] = await Promise.all([
+                  (!omAnc.father && hints.fatherName) ? buildAncestorBranch(db, vocab, {
+                    label: 'Батько', name: hints.fatherName, surname: surname || '', childYear: estYr || null, village: village || '', isMother: false
+                  }, 1, 2) : Promise.resolve(null),
+                  (!omAnc.mother && (hints.motherName || hints.motherMaiden)) ? buildAncestorBranch(db, vocab, {
+                    label: 'Мати', name: hints.motherName || '', surname: hints.motherMaiden || '', childYear: estYr || null, village: village || '', isMother: true
+                  }, 1, 2) : Promise.resolve(null)
+                ]);
+                if (fb && !omAnc.father) omAnc.father = fb;
+                if (mb && !omAnc.mother) omAnc.mother = mb;
+              }
+              if (omAnc.father && omAnc.mother) {
+                await enrichAncestorCoupleViaMarriage(db, vocab, omAnc.father, omAnc.mother, 1, 2);
+              }
+            } catch (_) {}
+            return omAnc;
+          };
           const otherMList = [...otherMMap.values()].sort((a, b) => (Number(a.year) || 9999) - (Number(b.year) || 9999)).slice(0, 4);
           const spKnownMarriageKids = [];
           if (sp.marriageId) {
@@ -11929,8 +11981,23 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
                 edgeProvenance: combinedProv,
               };
             });
+            const firstRawK = rawKids[0] || null;
+            const omAnc = await buildOmAncestors({
+              coBirthRow,
+              omRow: om,
+              coIsBride,
+              surname: coSurname,
+              village: coBirthRow?.village || coVillage,
+              estYr: coBirthRow?.year || coEstBy || (om.year ? om.year - 23 : null),
+              hints: firstRawK ? {
+                fatherName: coIsBride ? (firstRawK.mf_name || '') : (firstRawK.ff_name || ''),
+                motherName: coIsBride ? (firstRawK.mm_name || '') : (firstRawK.fm_name || ''),
+                motherMaiden: coIsBride ? (firstRawK.mm_maiden || '') : (firstRawK.fm_maiden || '')
+              } : null
+            });
             sp.otherMarriages.push({
               marriageId: String(om.id),
+              ancestors: omAnc,
               marriageDate: om.marriage_date || (om.year ? String(om.year) : ''),
               marriageYear: om.year || null,
               role: coIsBride ? 'bride' : 'groom',
@@ -12162,8 +12229,18 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
                     edgeProvenance: combinedProv,
                   };
                 });
+                const coAncU = await buildOmAncestors({
+                  coBirthRow: coB,
+                  omRow: null,
+                  coIsBride: !spIsBride,
+                  surname: g.surname,
+                  village: coB?.village || firstK?.village || sp.village || '',
+                  estYr: coB?.year || (minKYr ? minKYr - 24 : null),
+                  hints: { fatherName: hintF, motherName: hintM, motherMaiden: hintMm }
+                });
                 sp.otherMarriages.push({
                   marriageId: null,
+                  ancestors: coAncU,
                   marriageDate: '',
                   marriageYear: null,
                   role: spIsBride ? 'groom' : 'bride',
