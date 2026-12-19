@@ -14309,6 +14309,7 @@ ${_shareCtx.url}`;
 
     const GED_MONTHS_MAP = {
       jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12,
+      sty: 1, lut: 2, kwi: 4, maj: 5, cze: 6, lip: 7, sie: 8, wrz: 9, paz: 10, 'paź': 10, lis: 11, gru: 12,
       'січ': 1, 'лют': 2, 'бер': 3, 'кві': 4, 'тра': 5, 'чер': 6, 'лип': 7, 'сер': 8, 'вер': 9, 'жов': 10, 'лис': 11, 'гру': 12,
       'янв': 1, 'фев': 2, 'мар': 3, 'апр': 4, 'май': 5, 'мая': 5, 'июн': 6, 'июл': 7, 'авг': 8, 'сен': 9, 'окт': 10, 'ноя': 11, 'дек': 12
     };
@@ -14344,6 +14345,13 @@ ${_shareCtx.url}`;
 
     function decodeGedcomBytes(buf) {
       let bytes = new Uint8Array(buf);
+      // v25.46.0: support UTF-16 LE/BE BOM (Ancestry/Windows) and Windows-1251/ANSI (Drevo Zhizni)
+      if (bytes.length >= 2 && bytes[0] === 0xFF && bytes[1] === 0xFE) {
+        return new TextDecoder('utf-16le', { fatal: false }).decode(bytes.subarray(2)).replace(/\r?\n\s*\d+\s+CONC\s+/g, '');
+      }
+      if (bytes.length >= 2 && bytes[0] === 0xFE && bytes[1] === 0xFF) {
+        return new TextDecoder('utf-16be', { fatal: false }).decode(bytes.subarray(2)).replace(/\r?\n\s*\d+\s+CONC\s+/g, '');
+      }
       if (bytes.length >= 3 && bytes[0] === 0xEF && bytes[1] === 0xBB && bytes[2] === 0xBF) {
         bytes = bytes.subarray(3);
       }
@@ -14363,7 +14371,16 @@ ${_shareCtx.url}`;
         }
         out.push(bytes[i++]);
       }
-      return new TextDecoder('utf-8', { fatal: false }).decode(new Uint8Array(out));
+      const u8 = new Uint8Array(out);
+      try {
+        return new TextDecoder('utf-8', { fatal: true }).decode(u8);
+      } catch (_) {
+        try {
+          return new TextDecoder('windows-1251', { fatal: false }).decode(u8);
+        } catch (__) {
+          return new TextDecoder('utf-8', { fatal: false }).decode(u8);
+        }
+      }
     }
 
     function parseGedcomDate(dateStr) {
@@ -14375,7 +14392,7 @@ ${_shareCtx.url}`;
       if (!ym) return { year: 0, month: 0, day: 0, approx };
       const year = Number(ym[1]);
       let month = 0, day = 0;
-      const dm = low.match(new RegExp(`(?:^|\\D)(\\d{1,2})\\s+([a-zа-яіїєґ]+)\\.?\\s+${year}`));
+      const dm = low.match(new RegExp(`(?:^|\\D)(\\d{1,2})\\s+([a-zа-яіїєґąćęłńóśźż]+)\\.?\\s+${year}`));
       if (dm) {
         const d = Number(dm[1]);
         const m = GED_MONTHS_MAP[dm[2].slice(0, 3)] || 0;
@@ -14638,6 +14655,7 @@ ${_shareCtx.url}`;
           spouseName,
           marriageDate,
           marriagePlace,
+          sex: ind.sex || '',
           note: String(ind.note || '').trim().slice(0, 300)
         });
       }
@@ -14977,7 +14995,7 @@ ${_shareCtx.url}`;
           const sur = String(d.surname || '').trim();
           if (isInvalidExpGiven(given)) continue;
 
-          // Locate parent FAM — v25.45.0: NEVER add unattached floating relatives without a real parent FAM
+          // Locate parent FAM — v25.46.0: NEVER add unattached floating relatives without a real parent FAM
           let targetFamId = d.sibling_ged_id ? (childGedToFamId.get(d.sibling_ged_id) || '') : '';
           const faMatch = String(d.relationHint || '').match(/(?:батько|father|ojciec):?\s+([^\s,)]+)/i);
           const faName = d.father_name || (faMatch ? faMatch[1] : '');
@@ -15182,7 +15200,7 @@ ${_shareCtx.url}`;
                 <p class="text-xs text-muted mt-1 leading-relaxed">${gedText('Завантажте файл <code>.ged</code> із MyHeritage, FamilySearch чи Gramps. Портал автоматично звірить ваших предків із архівом Кам’янки Волоської (1784–1938), прив’яже знайдених до вашого Кабінету, підкаже нових родичів і дозволить зберегти всі знахідки назад у ваш файл.', 'Upload a <code>.ged</code> file from MyHeritage, FamilySearch, or Gramps. The portal matches your ancestors with the Kamianka Voloska archive (1784–1938), links them to your Cabinet, finds missing relatives, and lets you save findings back into your file.', 'Prześlij plik <code>.ged</code> z MyHeritage, FamilySearch lub Gramps. Portal porówna przodków z archiwum Kamionki Wołoskiej (1784–1938), powiąże ich w Gabinecie, wskaże krewnych i pozwoli zapisać wyniki z powrotem do pliku.')}</p>
               </div>
               <div class="flex items-center gap-2 shrink-0">
-                <span class="px-2 py-1 rounded-lg bg-parchment border border-borderwarm text-[10.5px] font-semibold text-muted">v25.45.0</span>
+                <span class="px-2 py-1 rounded-lg bg-parchment border border-borderwarm text-[10.5px] font-semibold text-muted">v25.46.0</span>
                 <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sageLight text-sage text-xs font-semibold">
                   <i data-lucide="shield-check" class="w-4 h-4"></i>${gedText('Живі особи не надсилаються', 'Living persons are never sent', 'Osoby żyjące nie są wysyłane')}
                 </span>
@@ -15650,7 +15668,7 @@ ${_shareCtx.url}`;
     function bindCabinetEvents() {
       document.getElementById('cab-login-btn')?.addEventListener('click', openAuthModal);
       document.getElementById('prof-open-notifs-btn')?.addEventListener('click', () => openUserNotificationsModal());
-      // GEDCOM v25.45.0 bindings (plain-language UX, built-in 4-step guide, enriched .ged export, unmatched diagnostics, delta re-import, UA/EN/PL)
+      // GEDCOM v25.46.0 bindings (plain-language UX, built-in 4-step guide, enriched .ged export, unmatched diagnostics, delta re-import, UA/EN/PL)
       document.querySelectorAll('.ged-sub-btn').forEach(btn => btn.addEventListener('click', () => {
         if (!state.gedcom) return;
         state.gedcom.subTab = btn.dataset.gsub || 'matches';
@@ -15844,10 +15862,10 @@ ${_shareCtx.url}`;
         const btn = ev.currentTarget; btn.disabled = true; btn.classList.add('opacity-60');
         try {
           let totalSub = 0, totalConf = 0;
-          for (let i = 0; i < items.length; i += 80) {
-            const res = await apiPost('cabinet/gedcom-relations', { items: items.slice(i, i + 80) });
+          for (let i = 0; i < items.length; i += 30) {
+            const res = await apiPost('cabinet/gedcom-relations', { items: items.slice(i, i + 30) });
             totalSub += Number(res.submitted || 0);
-            totalConf += Number(res.confirmed || 0);
+            totalConf += Number(res.confirmedExisting ?? res.confirmed ?? 0);
           }
           showToast(gedText(`Надіслано на модерацію: ${totalSub}, підтверджено існуючих: ${totalConf}!`, `Submitted: ${totalSub}, confirmed existing: ${totalConf}!`, `Wysłano do moderacji: ${totalSub}, potwierdzono: ${totalConf}!`));
         } catch (err) {
