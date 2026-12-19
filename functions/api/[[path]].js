@@ -6282,6 +6282,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
                 village: s.village || '',
                 house: s.house || '',
                 relationHint: `${L.sibFor} ${label} (${L.sibFa} ${s.father_name}${s.mother_name ? ', ' + L.sibMo + ' ' + s.mother_name : ''})`,
+                sibling_ged_id: gp.gedId || '',
                 hash: `#/person/${encodeURIComponent(s.id)}`
               });
               if (++sibAdded >= 8) break;
