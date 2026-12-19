@@ -6289,13 +6289,35 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
           }
 
           // Discoveries: siblings in births from the already-loaded in-memory bucket (ZERO extra SQL!)
+          // v25.45.0: require mother_name & mother_maiden compatibility, <=22y age gap, and reject stillborn/placeholder names
           if (best.entry_type === 'birth' && r.father_name && r.village) {
             const sibBucket = birthsBySur.get(norm(r.surname)) || [];
             const rVilN = norm(r.village), rFaN = canonGiven(r.father_name);
+            const rMoN = canonGiven(r.mother_name || '');
+            const rMoM = norm(r.mother_maiden || '');
+            const gpMoN = canonGiven(gp.motherName || '');
+            const rYear = Number(r.year) || 0;
+            const isInvalidGiven = (nm) => {
+              const raw = String(nm || '').trim().toLowerCase();
+              if (!raw || raw.includes('?') || /мертвонародж|невідом|без ім|безімен|невизнач|unnamed|stillborn|unknown|martwo/i.test(raw)) return true;
+              const letters = raw.replace(/[^a-zа-яіїєґąćęłńóśźż]/gi, '');
+              return letters.length < 2;
+            };
             let sibAdded = 0;
             for (const s of sibBucket) {
               if (s.id === r.id) continue;
+              if (isInvalidGiven(s.name)) continue;
               if (norm(s.village) !== rVilN || canonGiven(s.father_name) !== rFaN) continue;
+              const sMoN = canonGiven(s.mother_name || '');
+              if (rMoN) {
+                if (!sMoN || (sMoN !== rMoN && nameMatches(r.mother_name, s.mother_name) === 0)) continue;
+              } else if (gpMoN && sMoN) {
+                if (sMoN !== gpMoN && nameMatches(gp.motherName, s.mother_name) === 0) continue;
+              }
+              const sMoM = norm(s.mother_maiden || '');
+              if (rMoM && sMoM && surnameMatches([r.mother_maiden], s.mother_maiden) === 0) continue;
+              const sYear = Number(s.year) || 0;
+              if (rYear && sYear && Math.abs(sYear - rYear) > 22) continue;
               const k = `${norm(s.surname)}|${firstWord(s.name)}|${s.year || ''}`;
               if (knownKeys.has(k) || discoveriesMap.has(String(s.id))) continue;
               discoveriesMap.set(String(s.id), {
@@ -6308,6 +6330,9 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
                 birth_date: s.birth_date || '',
                 village: s.village || '',
                 house: s.house || '',
+                father_name: s.father_name || '',
+                mother_name: s.mother_name || '',
+                mother_maiden: s.mother_maiden || '',
                 relationHint: `${L.sibFor} ${label} (${L.sibFa} ${s.father_name}${s.mother_name ? ', ' + L.sibMo + ' ' + s.mother_name : ''})`,
                 sibling_ged_id: gp.gedId || '',
                 hash: `#/person/${encodeURIComponent(s.id)}`
