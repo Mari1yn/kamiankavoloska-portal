@@ -832,12 +832,16 @@ async function loadDeathMapForBirths(db, birthRows) {
     const ph = missingBids.map(() => '?').join(',');
     try {
       const pRes = await db.prepare(
-        `SELECT ps.entry_id AS bid, p.death_date, p.death_year
+        `SELECT ps.entry_id AS bid,
+                COALESCE(NULLIF(p.death_date, ''), d.death_date, '') AS death_date,
+                COALESCE(p.death_year, d.year) AS death_year
          FROM person_sources ps
          JOIN persons p ON p.id = ps.person_id
+         LEFT JOIN person_sources psd ON psd.person_id = p.id AND psd.entry_type = 'death'
+         LEFT JOIN deaths d ON d.id = psd.entry_id
          WHERE ps.entry_type = 'birth' AND ps.entry_id IN (${ph})
            AND p.status = 'active' AND p.merged_into_id IS NULL
-           AND ((p.death_date IS NOT NULL AND p.death_date != '') OR p.death_year IS NOT NULL)`
+           AND (COALESCE(NULLIF(p.death_date, ''), d.death_date, '') != '' OR COALESCE(p.death_year, d.year) IS NOT NULL)`
       ).bind(...missingBids).all();
       for (const pr of (pRes.results || [])) {
         const bid = String(pr.bid);
