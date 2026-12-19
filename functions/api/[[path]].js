@@ -874,6 +874,105 @@ function isDeadBeforeChild(deathInfo, childYear, childBirthDate, isMother) {
   return false;
 }
 
+// v25.35.0: Єдина глобальна двостороння функція оцінки зв'язку «батько/мати ↔ дитина» (незалежна від поточної картки)
+const EDGE_RANK = { verified: 4, metric: 3, auto: 2, unlinked: 1 };
+
+function evaluateParentChildEdge(parent, child, opts = {}) {
+  if (opts.confirmed) {
+    return {
+      level: 'verified', code: '✓', label: 'Підтверджено вручну',
+      short: '✓ підтверджено вручну',
+      detail: 'Батьківство підтверджено дослідником та схвалено модератором.'
+    };
+  }
+  const hasCard = Boolean(parent && (parent.birthId || parent.marriageId));
+  if (!parent || !hasCard) {
+    return {
+      level: 'unlinked', code: '?', label: 'З метрики (без картки)',
+      short: '? без картки в базі',
+      detail: 'Ім’я взято з акта народження дитини, але окрему картку цієї особи в базі не прив’язано.'
+    };
+  }
+  const isMother = Boolean(opts.isMother);
+  const pYr = parent.year ? Number(parent.year) : null;
+  const cYr = child?.year ? Number(child.year) : null;
+  const cBd = child?.birth_date || child?.birthDate || '';
+  let veto = '';
+  if (pYr && cYr) {
+    const diff = cYr - pYr;
+    if (isMother && (diff < 14 || diff > 50)) veto = `вік матері ${diff} р.`;
+    else if (!isMother && (diff < 15 || diff > 68)) veto = `вік батька ${diff} р.`;
+  }
+  if (!veto && (parent.deathDate || parent.deathYear)) {
+    const dInfo = { deathDate: parent.deathDate || '', deathYear: parent.deathYear || null };
+    if (isDeadBeforeChild(dInfo, cYr, cBd, isMother)) {
+      veto = `${isMother ? 'мати померла' : 'батько помер'} (${parent.deathDate || parent.deathYear}) до народження (${cYr || cBd})`;
+    }
+  }
+  const pF = String(parent.fatherName || '').trim();
+  const pM = String(parent.motherName || '').trim();
+  const pMm = String(parent.motherMaiden || '').trim();
+  const cGpF = String(isMother ? (child?.mf_name || '') : (child?.ff_name || '')).trim();
+  const cGpM = String(isMother ? (child?.mm_name || '') : (child?.fm_name || '')).trim();
+  const cGpMm = String(isMother ? (child?.mm_maiden || '') : (child?.fm_maiden || '')).trim();
+
+  let gpMatch = false;
+  let gpConflict = false;
+  if (pF && cGpF) {
+    const fOk = namesNearMatch(pF, cGpF);
+    const mOk = (!pM || !cGpM) || namesNearMatch(pM, cGpM);
+    const mmOk = (!pMm || !cGpMm) || surnamesMatch(pMm, cGpMm);
+    if (fOk && mOk && mmOk) gpMatch = true;
+    else if (!fOk || (pMm && cGpMm && !mmOk)) gpConflict = true;
+  }
+  if (!veto && gpConflict) {
+    veto = `розбіжність дідів (${pF} vs ${cGpF})`;
+  }
+  if (veto) {
+    return {
+      level: 'auto', code: '~', label: 'Потребує перевірки',
+      short: `~ потребує перевірки (${veto})`,
+      detail: `Автоматичне підтвердження заблоковано: ${veto}.`
+    };
+  }
+  if (gpMatch && parent.birthId) {
+    return {
+      level: 'verified', code: '✓', label: 'Вірний зв’язок (3 покоління)',
+      short: '✓ підтверджено по 3 поколіннях',
+      detail: `Автоматично підтверджено: збіг батьків та діда/баби (${pF}${pM ? ' і ' + pM : ''}) у метриці народження.`
+    };
+  }
+  if (opts.hasMarriage || (opts.matchScore && opts.matchScore >= 95)) {
+    return {
+      level: 'metric', code: 'М', label: 'З метрики',
+      short: 'М з метрики шлюбу/народження',
+      detail: opts.hasMarriage
+        ? 'У метриці народження збігаються імена обох батьків та запис шлюбу.'
+        : 'Високий збіг за метрикою народження.'
+    };
+  }
+  return {
+    level: 'auto', code: '~', label: 'Ймовірний зв’язок',
+    short: '~ алгоритмічний автозбіг',
+    detail: 'Ймовірний автозбіг за іменами батьків — рекомендується звірити скан.'
+  };
+}
+
+function combineCoupleChildEdge(fatherEval, motherEval, fatherLabel, motherLabel) {
+  const rF = EDGE_RANK[fatherEval?.level] || 0;
+  const rM = EDGE_RANK[motherEval?.level] || 0;
+  const best = rF >= rM ? fatherEval : motherEval;
+  const parts = [];
+  if (fatherLabel && fatherEval?.short) parts.push(`Батько (${fatherLabel}): ${fatherEval.short}`);
+  if (motherLabel && motherEval?.short) parts.push(`Мати (${motherLabel}): ${motherEval.short}`);
+  return {
+    level: best.level,
+    code: best.code,
+    label: best.label,
+    detail: parts.length ? parts.join(' · ') : best.detail
+  };
+}
+
 function surnamesMatch(a, b) {
   if (!a || !b) return false;
   const sa = String(a).toLowerCase().trim();
@@ -10756,6 +10855,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       }
       const gen2FromMarriages = await Promise.all(gen1MarriageJobs.map(j => fetchChildrenForMarriage(db, j.cm, 15)));
       const gen2Seen = new Set();
+      const gen2RawById = new Map();
       const allGen2Nodes = [];
 
       gen1MarriageJobs.forEach(({ pNode, spouseKey }, idx) => {
@@ -10763,6 +10863,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
           const gid = String(gc.id);
           if (gen2Seen.has(gid)) continue;
           gen2Seen.add(gid);
+          gen2RawById.set(gid, gc);
           pNode._marriageKids.push(gc);
           const gcNode = {
             id: gid, name: gc.name, surname: gc.surname,
@@ -10904,6 +11005,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
               }
             );
             gen2Seen.add(gid);
+            gen2RawById.set(gid, gc);
             const gcNode = {
               id: gid, name: gc.name, surname: gc.surname,
               birthDate: gc.birth_date || (gc.year ? String(gc.year) : ''),
@@ -10950,6 +11052,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
               };
             }
             gen2Seen.add(gid);
+            gen2RawById.set(gid, gc);
             const gcNode = {
               id: gid, name: gc.name, surname: gc.surname,
               birthDate: gc.birth_date || (gc.year ? String(gc.year) : ''),
@@ -11775,7 +11878,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
             const coAge = parseAgeYears(coIsBride ? om.bride_age : om.groom_age);
             const coEstBy = (om.year && coAge !== null && coAge >= 14 && coAge <= 85) ? (Number(om.year) - coAge) : null;
             const [coBirthRow, coPidRow, rawKids] = await Promise.all([
-              coBid ? db.prepare('SELECT id, birth_date, year, village FROM births WHERE id = ?').bind(coBid).first().catch(() => null) : Promise.resolve(null),
+              coBid ? db.prepare('SELECT id, birth_date, year, village, father_name, mother_name, mother_maiden, death_ids FROM births WHERE id = ?').bind(coBid).first().catch(() => null) : Promise.resolve(null),
               coBid
                 ? db.prepare("SELECT person_id FROM person_sources WHERE entry_type = 'birth' AND entry_id = ? AND status = 'approved' LIMIT 1").bind(coBid).first().catch(() => null)
                 : db.prepare("SELECT person_id FROM person_sources WHERE entry_type = 'marriage' AND entry_id = ? AND entry_role = ? AND status = 'approved' LIMIT 1").bind(String(om.id), coIsBride ? 'bride' : 'groom').first().catch(() => null),
@@ -11788,22 +11891,44 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
                 .bind(...kidIds).all().then(r => r.results || []).catch(() => []);
               for (const kp of kpRows) kidPidMap.set(String(kp.entry_id), String(kp.person_id));
             }
-            const coKids = rawKids.map(k => ({
-              id: String(k.id),
-              personId: kidPidMap.get(String(k.id)) || null,
-              name: k.name || '',
-              surname: k.surname || '',
-              birthDate: k.birth_date || (k.year ? String(k.year) : ''),
-              year: k.year || null,
-              village: k.village || '',
-              children: [],
-              edgeProvenance: {
-                level: 'metric',
-                code: 'М',
-                label: 'З метрики народження',
-                detail: `Дитина зі шлюбу #${om.id}${om.year ? ` (${om.year} р.)` : ''}.`,
-              },
-            }));
+            const spParentEvalObj = {
+              birthId: spBirth ? String(spBirth.id) : (sp.birthId || null),
+              marriageId: String(om.id),
+              year: spBirth?.year || sp.year || null,
+              deathDate: sp.deathDate || '',
+              fatherName: spBirth?.father_name || (coIsBride ? om.groom_father_name : om.bride_father_name) || '',
+              motherName: spBirth?.mother_name || (coIsBride ? om.groom_mother_name : om.bride_mother_name) || '',
+              motherMaiden: spBirth?.mother_maiden || (coIsBride ? om.groom_mother_maiden : om.bride_mother_maiden) || ''
+            };
+            const coParentEvalObj = {
+              birthId: coBirthRow ? String(coBirthRow.id) : (coBid || null),
+              marriageId: String(om.id),
+              year: coBirthRow?.year || null,
+              deathDate: '',
+              fatherName: coBirthRow?.father_name || (coIsBride ? om.bride_father_name : om.groom_father_name) || '',
+              motherName: coBirthRow?.mother_name || (coIsBride ? om.bride_mother_name : om.groom_mother_name) || '',
+              motherMaiden: coBirthRow?.mother_maiden || (coIsBride ? om.bride_mother_maiden : om.groom_mother_maiden) || ''
+            };
+            const spLbl = `${sp.name || ''} ${sp.surname || ''}`.trim();
+            const coLbl = `${coName} ${coSurname}`.trim();
+            const coKids = rawKids.map(k => {
+              const evSp = evaluateParentChildEdge(spParentEvalObj, k, { isMother: !coIsBride, hasMarriage: true });
+              const evCo = evaluateParentChildEdge(coParentEvalObj, k, { isMother: coIsBride, hasMarriage: true });
+              const combinedProv = coIsBride
+                ? combineCoupleChildEdge(evSp, evCo, spLbl, coLbl)
+                : combineCoupleChildEdge(evCo, evSp, coLbl, spLbl);
+              return {
+                id: String(k.id),
+                personId: kidPidMap.get(String(k.id)) || null,
+                name: k.name || '',
+                surname: k.surname || '',
+                birthDate: k.birth_date || (k.year ? String(k.year) : ''),
+                year: k.year || null,
+                village: k.village || '',
+                children: [],
+                edgeProvenance: combinedProv,
+              };
+            });
             sp.otherMarriages.push({
               marriageId: String(om.id),
               marriageDate: om.marriage_date || (om.year ? String(om.year) : ''),
@@ -11998,22 +12123,45 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
                     : Promise.resolve([])
                 ]);
                 const kidPidMapSp = new Map(kpRowsSp.map(kp => [String(kp.entry_id), String(kp.person_id)]));
-                const coKidsSp = g.kids.map(k => ({
-                  id: String(k.id),
-                  personId: kidPidMapSp.get(String(k.id)) || null,
-                  name: k.name || '',
-                  surname: k.surname || '',
-                  birthDate: k.birth_date || (k.year ? String(k.year) : ''),
-                  year: k.year || null,
-                  village: k.village || '',
-                  children: [],
-                  edgeProvenance: {
-                    level: 'metric',
-                    code: 'М',
-                    label: 'З метрики народження',
-                    detail: `Дитина від іншого союзу партнера (метрика народження #${k.id}).`,
-                  },
-                }));
+                const spParentObjU = {
+                  birthId: spBirth ? String(spBirth.id) : null,
+                  marriageId: null,
+                  year: spBirth?.year || null,
+                  deathDate: spDeathInfo?.deathDate || sp.deathDate || '',
+                  deathYear: spDeathInfo?.deathYear || null,
+                  fatherName: spBirth?.father_name || '',
+                  motherName: spBirth?.mother_name || '',
+                  motherMaiden: spBirth?.mother_maiden || ''
+                };
+                const coParentObjU = coB ? {
+                  birthId: String(coB.id),
+                  marriageId: null,
+                  year: coB.year || null,
+                  deathDate: coRes?.deathDate || '',
+                  fatherName: coB.father_name || '',
+                  motherName: coB.mother_name || '',
+                  motherMaiden: coB.mother_maiden || ''
+                } : null;
+                const spLblU = `${sp.name || ''} ${sp.surname || ''}`.trim();
+                const coLblU = `${g.name || ''} ${g.surname || ''}`.trim();
+                const coKidsSp = g.kids.map(k => {
+                  const evSp = evaluateParentChildEdge(spParentObjU, k, { isMother: spIsBride, hasMarriage: false });
+                  const evCo = evaluateParentChildEdge(coParentObjU, k, { isMother: !spIsBride, hasMarriage: false });
+                  const combinedProv = spIsBride
+                    ? combineCoupleChildEdge(evCo, evSp, coLblU, spLblU)
+                    : combineCoupleChildEdge(evSp, evCo, spLblU, coLblU);
+                  return {
+                    id: String(k.id),
+                    personId: kidPidMapSp.get(String(k.id)) || null,
+                    name: k.name || '',
+                    surname: k.surname || '',
+                    birthDate: k.birth_date || (k.year ? String(k.year) : ''),
+                    year: k.year || null,
+                    village: k.village || '',
+                    children: [],
+                    edgeProvenance: combinedProv,
+                  };
+                });
                 sp.otherMarriages.push({
                   marriageId: null,
                   marriageDate: '',
@@ -12320,9 +12468,59 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         }
       }
 
-      // Для онуків/правнуків (2–3 рівні вниз)
-      const markSubDescProv = (nodes) => {
+      // v25.35.0: Двостороннє узгодження edgeProvenance (Варіант А: max + обидва батьки в detail) для дітей 1-го рівня
+      const rootShortLabel = `${rootName || ''} ${rootSurname || ''}`.trim();
+      for (const d of (cleanDesc || [])) {
+        const cb = ruleGen1RawById.get(String(d.id));
+        if (!cb || !d.edgeProvenance) continue;
+        const sp = (d.spouseIdx !== undefined && d.spouseIdx >= 0 && spouses[d.spouseIdx]) ? spouses[d.spouseIdx] : null;
+        if (!sp) continue;
+        const rootEv = {
+          level: d.edgeProvenance.level,
+          code: d.edgeProvenance.code,
+          label: d.edgeProvenance.label,
+          short: d.edgeProvenance.level === 'verified'
+            ? '✓ підтверджено по 3 поколіннях'
+            : (d.edgeProvenance.level === 'metric' ? 'М з метрики шлюбу/народження' : (d.edgeProvenance.level === 'unlinked' ? '? без картки в базі' : '~ потребує перевірки')),
+          detail: d.edgeProvenance.detail
+        };
+        const spParentObj = (sp.birthId || sp.marriageId) ? {
+          birthId: sp.birthId || null,
+          marriageId: sp.marriageId || null,
+          year: sp.year || null,
+          deathDate: sp.deathDate || '',
+          fatherName: sp.ancestors?.father?.name || '',
+          motherName: sp.ancestors?.mother?.name || '',
+          motherMaiden: sp.ancestors?.mother?.surname || ''
+        } : null;
+        const spEv = evaluateParentChildEdge(spParentObj, cb, {
+          isMother: !rootIsMother,
+          hasMarriage: Boolean(sp.marriageId)
+        });
+        const spLabel = `${sp.name || ''} ${sp.surname || ''}`.trim();
+        d.edgeProvenance = rootIsMother
+          ? combineCoupleChildEdge(spEv, rootEv, spLabel, rootShortLabel)
+          : combineCoupleChildEdge(rootEv, spEv, rootShortLabel, spLabel);
+      }
+
+      // v25.35.0: Єдина глобальна оцінка для онуків/правнуків (2–3 рівні вниз)
+      const markSubDescProv = (nodes, parentNode = null) => {
+        const parentRaw = parentNode ? gen1RawLookup.get(String(parentNode.id)) : null;
+        const parentDeath = parentNode ? gen1DeathMap.get(String(parentNode.id)) : null;
+        const pIsMother = Boolean(parentNode?.isFemale);
+        const parentEvalBase = parentRaw ? {
+          birthId: String(parentRaw.id),
+          marriageId: parentNode?._marriage ? String(parentNode._marriage.id) : null,
+          year: parentRaw.year || null,
+          deathDate: parentDeath?.deathDate || '',
+          deathYear: parentDeath?.deathYear || null,
+          fatherName: parentRaw.father_name || '',
+          motherName: parentRaw.mother_name || '',
+          motherMaiden: parentRaw.mother_maiden || ''
+        } : null;
+        const parentLabel = parentNode ? `${parentNode.name || ''} ${parentNode.surname || ''}`.trim() : '';
         for (const d of (nodes || [])) {
+          const gcRaw = gen2RawById.get(String(d.id)) || null;
           if (d.confirmedRelation) {
             d.edgeProvenance = {
               level: 'verified',
@@ -12330,6 +12528,23 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
               label: 'Підтверджено вручну',
               detail: 'Батьківство підтверджено дослідником та схвалено модератором.'
             };
+          } else if (parentEvalBase && gcRaw) {
+            const spObj = (parentNode?.spouses || []).find(s => s.spouseKey && s.spouseKey === d.spouseKey) || parentNode?.spouseObj || null;
+            const hasM = Boolean(spObj?.marriageId);
+            const evP = evaluateParentChildEdge(parentEvalBase, gcRaw, { isMother: pIsMother, hasMarriage: hasM });
+            const spEvalObj = (spObj && (spObj.birthId || spObj.marriageId)) ? {
+              birthId: spObj.birthId || null,
+              marriageId: spObj.marriageId || null,
+              year: spObj.year || null,
+              fatherName: spObj._hints?.fatherName || '',
+              motherName: spObj._hints?.motherName || '',
+              motherMaiden: spObj._hints?.motherMaiden || ''
+            } : null;
+            const evSp = evaluateParentChildEdge(spEvalObj, gcRaw, { isMother: !pIsMother, hasMarriage: hasM });
+            const spLbl = spObj ? `${spObj.name || ''} ${spObj.surname || ''}`.trim() : '';
+            d.edgeProvenance = pIsMother
+              ? combineCoupleChildEdge(evSp, evP, spLbl, parentLabel)
+              : combineCoupleChildEdge(evP, evSp, parentLabel, spLbl);
           } else if (d.spouseObj && d.spouseObj.marriageId) {
             d.edgeProvenance = {
               level: 'metric',
@@ -12345,11 +12560,11 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
               detail: 'Автозбіг за батьками у таблиці народжень — варто звірити номер будинку на скані.'
             };
           }
-          if (d.children && d.children.length) markSubDescProv(d.children);
+          if (d.children && d.children.length) markSubDescProv(d.children, d);
         }
       };
       for (const d of (cleanDesc || [])) {
-        if (d.children && d.children.length) markSubDescProv(d.children);
+        if (d.children && d.children.length) markSubDescProv(d.children, d);
       }
 
       // Універсальна звірка підтверджених зв'язків (person_relations) для ВСЬОГО видимого дерева:
