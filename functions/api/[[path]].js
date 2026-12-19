@@ -11259,19 +11259,50 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
               relationStatus: 'married'
             };
             gc.spouseMarriageId = String(cm.id);
-            gc.extraSpousesCount = Math.max(0, (gc._marriageIds || []).filter(id => gcMMap.has(id)).length - 1);
+            const allGcMs = (gc._marriageIds || []).map(id => gcMMap.get(id)).filter(Boolean);
+            gc.extraSpousesCount = Math.max(0, allGcMs.length - 1);
             gc._marriage = cm;
+            gc._allMarriages = allGcMs.slice(0, 3);
+            if (gc._allMarriages.length >= 2) {
+              gc.spouses = gc._allMarriages.map(mRow => {
+                const isG = namesMatch(mRow.groom_name, gc.name) && (surnamesMatch(mRow.groom_surname, gc.surname) || !surnamesMatch(mRow.bride_surname, gc.surname));
+                const sN = isG ? (mRow.bride_name || '') : (mRow.groom_name || '');
+                const sS = isG ? (mRow.bride_surname || '') : (mRow.groom_surname || '');
+                return {
+                  spouseKey: `m:${mRow.id}`,
+                  name: sN, surname: sS,
+                  birthId: isG ? (mRow.bride_birth_id ? String(mRow.bride_birth_id) : null) : (mRow.groom_birth_id ? String(mRow.groom_birth_id) : null),
+                  marriageId: String(mRow.id),
+                  marriageYear: mRow.year || null,
+                  role: isG ? 'bride' : 'groom',
+                  village: isG ? (mRow.bride_village || gc.village || '') : (mRow.groom_village || gc.village || ''),
+                  relationStatus: 'married'
+                };
+              });
+            }
             marriedGen2.push(gc);
           }
         }
-        const gen3Lists = await Promise.all(marriedGen2.slice(0, 8).map(gc => fetchChildrenForMarriage(db, gc._marriage, 12)));
-        marriedGen2.slice(0, 8).forEach((gc, idx) => {
-          gc.children = gen3Lists[idx].map(ggc => ({
-            id: String(ggc.id), name: ggc.name, surname: ggc.surname,
-            birthDate: ggc.birth_date || (ggc.year ? String(ggc.year) : ''),
-            year: ggc.year || null, village: ggc.village || '',
-            children: []
-          }));
+        const gen3Tasks = [];
+        marriedGen2.slice(0, 8).forEach(gc => {
+          const mList = (gc._allMarriages && gc._allMarriages.length >= 2) ? gc._allMarriages : [gc._marriage];
+          mList.forEach(mRow => gen3Tasks.push({ gc, mRow, spKey: `m:${mRow.id}` }));
+        });
+        const gen3Lists = await Promise.all(gen3Tasks.map(t => fetchChildrenForMarriage(db, t.mRow, 12)));
+        gen3Tasks.forEach((t, idx) => {
+          if (!Array.isArray(t.gc.children)) t.gc.children = [];
+          const seenGgc = new Set(t.gc.children.map(x => String(x.id)));
+          for (const ggc of gen3Lists[idx]) {
+            if (seenGgc.has(String(ggc.id))) continue;
+            seenGgc.add(String(ggc.id));
+            t.gc.children.push({
+              id: String(ggc.id), name: ggc.name, surname: ggc.surname,
+              birthDate: ggc.birth_date || (ggc.year ? String(ggc.year) : ''),
+              year: ggc.year || null, village: ggc.village || '',
+              spouseKey: t.spKey,
+              children: []
+            });
+          }
         });
       }
 
