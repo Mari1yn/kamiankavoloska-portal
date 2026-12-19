@@ -3391,7 +3391,7 @@
                 </span>
               </div>
               <p class="ft-name text-sm mt-1 truncate" title="${esc((sp.name || '—') + ' ' + (sp.surname || ''))}">${esc(sp.name || '—')} ${esc(sp.surname || '')}</p>
-              <p class="ft-meta truncate">${esc(spDateDisp)}${sp.village ? ` · ${esc((state.lang && state.lang !== 'ua') ? translitCyr(sp.village, state.lang, 'village') : sp.village)}` : ''}</p>
+              <p class="ft-meta truncate">${esc(spDateDisp)}${sp.deathDate ? ` — ${esc(sp.deathDate)}` : ''}${sp.village ? ` · ${esc((state.lang && state.lang !== 'ua') ? translitCyr(sp.village, state.lang, 'village') : sp.village)}` : ''}</p>
             </div>
             <div class="ft-actions ${(!hasSpCard || (isInactive && spIdxVal !== null)) ? 'justify-between' : 'justify-end'}">
               ${isInactive && spIdxVal !== null ? `<button type="button" data-ft-spouse-idx="${spIdxVal}" class="ft-spouse-pick-btn ft-extra-anc-pill" title="${esc(ancPillTitle)}">${esc(ancPillTxt)}</button>` : ''}
