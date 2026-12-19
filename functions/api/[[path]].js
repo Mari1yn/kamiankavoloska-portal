@@ -7628,24 +7628,27 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       if (_staffErr) return _staffErr;
       await ensurePersonsSchema(db);
       const q = String(url.searchParams.get('q') || '').trim();
-      const sql = q
-        ? `SELECT p.*,
-            (SELECT COUNT(*) FROM person_sources s WHERE s.person_id = p.id) AS sources_count,
-            (SELECT COUNT(*) FROM person_events e WHERE e.person_id = p.id) AS events_count
-           FROM persons p
-           WHERE p.status != 'merged' AND (p.name LIKE ? OR p.surname LIKE ? OR p.village LIKE ? OR CAST(p.id AS TEXT) = ?)
-           ORDER BY p.updated_at DESC, p.id DESC LIMIT 100`
-        : `SELECT p.*,
-            (SELECT COUNT(*) FROM person_sources s WHERE s.person_id = p.id) AS sources_count,
-            (SELECT COUNT(*) FROM person_events e WHERE e.person_id = p.id) AS events_count
-           FROM persons p
-           WHERE p.status != 'merged'
-           ORDER BY p.updated_at DESC, p.id DESC LIMIT 100`;
+      const limit = Math.min(200, Math.max(10, parseInt(url.searchParams.get('limit') || '100', 10) || 100));
+      const page = Math.max(1, parseInt(url.searchParams.get('page') || '1', 10) || 1);
+      const offset = (page - 1) * limit;
       const like = `%${q}%`;
-      const rows = q
-        ? await db.prepare(sql).bind(like, like, like, q).all()
-        : await db.prepare(sql).all();
-      return jsonNoCache({ items: rows.results || [] });
+      const whereSql = q
+        ? "p.status != 'merged' AND (p.name LIKE ? OR p.surname LIKE ? OR p.village LIKE ? OR CAST(p.id AS TEXT) = ?)"
+        : "p.status != 'merged'";
+      const countSql = `SELECT COUNT(*) AS cnt FROM persons p WHERE ${whereSql}`;
+      const listSql = `SELECT p.*,
+          (SELECT COUNT(*) FROM person_sources s WHERE s.person_id = p.id) AS sources_count,
+          (SELECT COUNT(*) FROM person_events e WHERE e.person_id = p.id) AS events_count
+         FROM persons p
+         WHERE ${whereSql}
+         ORDER BY p.updated_at DESC, p.id DESC LIMIT ? OFFSET ?`;
+      const [countRow, rows] = await Promise.all([
+        q ? db.prepare(countSql).bind(like, like, like, q).first() : db.prepare(countSql).first(),
+        q ? db.prepare(listSql).bind(like, like, like, q, limit, offset).all() : db.prepare(listSql).bind(limit, offset).all()
+      ]);
+      const total = Number(countRow?.cnt || 0);
+      const totalPages = Math.max(1, Math.ceil(total / limit));
+      return jsonNoCache({ items: rows.results || [], total, page, limit, totalPages });
     }
 
     if (path === 'admin/persons/merge' && request.method === 'POST') {
