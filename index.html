@@ -294,15 +294,17 @@
     .ft-mini-stem-from-couple { width: 2px; height: 46px; margin-top: -36px; background: #C59F59; position: relative; z-index: 0; flex-shrink: 0; }
     .ft-mini-stem-from-couple.is-dashed { width: 0; background: none; border-left: 2px dashed #A36B1E; }
     .ft-multi-child-wrap { display: inline-flex; align-items: flex-start; gap: 56px; position: relative; }
-    .ft-desc-multi-wrap { display: inline-flex; align-items: flex-start; position: relative; }
+    .ft-desc-multi-wrap { display: inline-flex; align-items: flex-start; gap: 22px; position: relative; }
     .ft-desc-active-pair { display: flex; flex-direction: column; align-items: center; position: relative; z-index: 2; }
-    .ft-desc-inactive-side { display: inline-flex; align-items: center; align-self: flex-start; margin-top: 4px; position: relative; z-index: 2; }
-    .ft-desc-inactive-gap { width: 14px; height: 2px; border-top: 1.5px dashed #C7B28E; flex-shrink: 0; }
-    .ft-desc-inactive-card { width: 168px; border: 1.5px dashed #C7B28E !important; background: #FBF8F1 !important; opacity: 0.78; cursor: pointer; transition: opacity .15s, border-color .15s, transform .15s, box-shadow .15s; }
-    .ft-desc-inactive-card.ft-node-sm { width: 152px; }
-    .ft-desc-inactive-card:hover { opacity: 1; border-style: solid !important; border-color: #7D2E2E !important; transform: translateY(-2px); box-shadow: 0 6px 14px rgba(125,46,46,.14); }
-    .ft-desc-switch-pill { margin-top: 6px; padding: 3px 7px; border-radius: 7px; background: #FBF4E4; color: #9A6B2F; font-size: 10px; font-weight: 700; display: flex; align-items: center; justify-content: space-between; gap: 4px; }
-    .ft-desc-inactive-card:hover .ft-desc-switch-pill { background: #7D2E2E; color: #FFFFFF; }
+    .ft-desc-inactive-union { display: flex; flex-direction: column; align-items: center; position: relative; z-index: 2; }
+    .ft-desc-inact-bridge { position: absolute; height: 0; border-top: 2px dashed #C7B28E; z-index: 1; pointer-events: none; opacity: 0; }
+    .ft-desc-inactive-card { border: 1.5px dashed #C7B28E !important; background: #FBF8F1 !important; opacity: 0.84; cursor: pointer; transition: opacity .15s, border-color .15s, transform .15s, box-shadow .15s; }
+    .ft-desc-inactive-card:hover { opacity: 1; border-style: solid !important; border-color: #8B3A3A !important; transform: translateY(-2px); box-shadow: 0 6px 14px rgba(139,58,58,.14); }
+    .ft-desc-inactive-card .ft-actions { flex-wrap: nowrap; justify-content: space-between; gap: 3px; }
+    .ft-desc-inactive-card .ft-actions-btns { display: inline-flex; align-items: center; gap: 3px; flex-shrink: 0; }
+    .ft-desc-inactive-card .ft-btn-icon { padding: 2px 4px; }
+    .ft-desc-switch-pill { display: inline-flex; align-items: center; gap: 3px; padding: 1px 5px; border-radius: 6px; background: #FBF4E4; border: 1px solid #E5D4B3; color: #8A5A1E; font-size: 9px; font-weight: 700; line-height: 1.3; white-space: nowrap; flex-shrink: 0; transition: background .15s, color .15s, border-color .15s; }
+    .ft-desc-inactive-card:hover .ft-desc-switch-pill { background: #8B3A3A; border-color: #8B3A3A; color: #FFFFFF; }
     .ft-mc-union, .ft-mc-center { display: flex; flex-direction: column; align-items: center; position: relative; z-index: 2; }
     .ft-mc-bridge { position: absolute; height: 24px; display: flex; align-items: center; justify-content: center; transform: translateY(-50%); z-index: 1; pointer-events: none; opacity: 0; }
     .ft-mc-bridge::before { content: ''; position: absolute; left: 0; right: 0; top: 50%; border-top: 2px solid #C59F59; transform: translateY(-50%); z-index: 0; }
@@ -2671,7 +2673,7 @@
       `;
 
       const renderInlawCard = (spItem) => {
-        const spRoleTxt = spItem.role === 'bride' ? 'Дружина' : 'Чоловік';
+        const spRoleTxt = spItem.role === 'bride' ? (state.lang === 'en' ? 'Wife' : (state.lang === 'pl' ? 'Żona' : 'Дружина')) : (state.lang === 'en' ? 'Husband' : (state.lang === 'pl' ? 'Mąż' : 'Чоловік'));
         const spNav = spItem.personId
           ? `data-tree-nav-person="${esc(spItem.personId)}" data-tree-nav-type="person" data-tree-dir="down"`
           : (spItem.birthId
@@ -2759,46 +2761,55 @@
             ` : ''}
           </div>
         `;
-        const kidUnit = state.lang === 'en' ? 'ch.' : (state.lang === 'pl' ? 'dz.' : 'дит.');
         const switchTitle = state.lang === 'en'
           ? 'Click to switch active marriage'
           : (state.lang === 'pl' ? 'Kliknij, aby przełączyć aktywne małżeństwo' : 'Натисніть, щоб перемкнути активний шлюб');
         const renderInactiveSpCard = (s, idx) => {
           const info = spInfo(s);
-          const uKidsCount = (kidsByKey.get(s.spouseKey) || []).length;
+          const uKids = kidsByKey.get(s.spouseKey) || [];
           const spRoleLab = s.role === 'groom'
             ? (state.lang === 'en' ? 'Husband' : (state.lang === 'pl' ? 'Mąż' : 'Чоловік'))
             : (state.lang === 'en' ? 'Wife' : (state.lang === 'pl' ? 'Żona' : 'Дружина'));
-          const dispName = state.lang !== 'ua' ? translitCyr(`${s.name || ''} ${s.surname || ''}`.trim()) : `${s.name || ''} ${s.surname || ''}`.trim();
-          const dispVil = s.village ? (state.lang !== 'ua' ? translitCyr(s.village) : s.village) : '';
-          const metaStr = [s.birthDate || (s.marriageYear ? `${state.lang === 'en' ? 'm.' : (state.lang === 'pl' ? 'śl.' : 'шл.')} ${s.marriageYear}` : ''), dispVil].filter(Boolean).join(' · ');
-          const dispId = s.personId || s.birthId || s.marriageId || '';
+          const spDispId = s.personId || s.birthId || '';
+          const spMemId = s.personId || s.birthId || s.marriageId || '';
+          const inlawEstPref = state.lang === 'en' ? 'est. ~' : (state.lang === 'pl' ? 'ok. ~' : 'ор. ~');
+          const inlawDateTxt = s.birthDate || (s.marriageYear ? (state.lang === 'pl' ? 'śl. ' : (state.lang === 'en' ? 'm. ' : 'шл. ')) + s.marriageYear : (s.estBirthYear ? `${inlawEstPref}${s.estBirthYear}` : ''));
+          const dispName = (state.lang && state.lang !== 'ua') ? translitCyr(`${s.name || ''} ${s.surname || ''}`.trim(), state.lang) : `${s.name || ''} ${s.surname || ''}`.trim();
+          const dispVil = s.village ? ((state.lang && state.lang !== 'ua') ? translitCyr(s.village, state.lang, 'village') : s.village) : '';
+          const metaStr = [inlawDateTxt, dispVil].filter(Boolean).join(' · ');
+          const hasLink = Boolean(s.personId || s.birthId || s.marriageId);
           return `
-            <div class="ft-desc-inactive-side">
-              ${childIsWife ? '' : '<div class="ft-desc-inactive-gap"></div>'}
-              <div class="ft-node ft-node-spouse ft-desc-inactive-card ${sm}" data-desc-sp-switch="${esc(nodeKey)}" data-desc-sp-idx="${idx}" title="${esc(switchTitle)}">
+            <div class="ft-desc-inactive-union">
+              <div class="ft-node ft-node-inlaw ft-desc-inactive-card ${sm}" data-desc-sp-switch="${esc(nodeKey)}" data-desc-sp-idx="${idx}" title="${esc(switchTitle)}">
                 <div class="flex items-center justify-between gap-1">
-                  <span class="ft-role">${esc(spRoleLab)}</span>
-                  ${dispId ? `<span class="text-[9.5px] font-mono font-semibold text-ochre">#${esc(dispId)}</span>` : ''}
+                  <span class="ft-role text-ochre">${esc(spRoleLab)}</span>
+                  ${spDispId ? `<span class="text-[9.5px] font-mono font-semibold text-ochre">#${esc(spDispId)}</span>` : ''}
                 </div>
                 <p class="ft-name">${esc(dispName || '—')}</p>
-                ${metaStr ? `<p class="ft-meta">${esc(metaStr)}</p>` : ''}
-                <div class="ft-desc-switch-pill">
-                  <span>${esc(info.pillText)}${uKidsCount ? ` · ${uKidsCount} ${esc(kidUnit)}` : ''}</span>
-                  <span>⇄</span>
+                <p class="ft-meta">${esc(metaStr)}</p>
+                <div class="ft-actions">
+                  <span class="ft-desc-switch-pill">${esc(info.pillText)} ⇄</span>
+                  <span class="ft-actions-btns">
+                    <button type="button" data-find-sur="${esc(s.surname || '')}" data-find-name="${esc(s.name || '')}" data-find-year="${esc(s.year || (s.marriageYear ? s.marriageYear - 23 : (node.year || '')))}" class="ft-find-person-btn ft-btn ft-btn-icon" title="${esc(descSearchTitle)}"><i data-lucide="search" class="w-3 h-3"></i></button>${hasLink && spMemId ? `<button type="button" class="ft-add-mem-btn ft-btn ft-btn-icon" data-mem-id="${esc(spMemId)}" data-mem-name="${esc((s.name || '') + ' ' + (s.surname || ''))}" data-mem-surname="${esc(s.surname || '')}" data-mem-village="${esc(s.village || '')}" title="${esc(descMemTitle)}"><i data-lucide="camera" class="w-3 h-3"></i></button>` : ''}<button type="button" class="ft-report-err-btn ft-btn ft-btn-icon" data-err-type="${spDispId ? 'person' : 'tree'}" data-err-id="${esc(spDispId || descDispId)}" data-err-label="${esc(`${spRoleLab}: ${(s.name || '')} ${(s.surname || '')}`.trim())}" data-err-cat="Не той чоловік / дружина" title="${esc(tUi('Повідомити про помилку'))}"><i data-lucide="flag" class="w-3 h-3"></i></button>
+                  </span>
                 </div>
               </div>
-              ${childIsWife ? '<div class="ft-desc-inactive-gap"></div>' : ''}
+              ${uKids.length > 0 ? `
+                <div class="ft-down-stem ${info.isDashed ? 'is-dashed' : ''}"></div>
+                <div class="ft-down-children">${renderKidsList(uKids)}</div>
+              ` : ''}
             </div>
           `;
         };
-        const inactiveHtml = multiSp
-          .map((s, idx) => idx === activeSpIdx ? '' : renderInactiveSpCard(s, idx))
-          .join('');
+        const inactiveEntries = multiSp
+          .map((s, idx) => idx === activeSpIdx ? null : renderInactiveSpCard(s, idx))
+          .filter(Boolean);
+        const inactiveBridges = inactiveEntries.map(() => '<div class="ft-desc-inact-bridge"></div>').join('');
         return `
           <div class="ft-down-wrap">
             <div class="ft-desc-multi-wrap">
-              ${childIsWife ? inactiveHtml + activePairHtml : activePairHtml + inactiveHtml}
+              ${inactiveBridges}
+              ${childIsWife ? inactiveEntries.join('') + activePairHtml : activePairHtml + inactiveEntries.join('')}
             </div>
           </div>
         `;
@@ -4123,6 +4134,35 @@
           const x1 = (fR.right - wR.left) / z;
           const x2 = (tR.left - wR.left) / z;
           const yMid = ((fR.top + fR.height / 2) - wR.top) / z;
+          if (x2 > x1) {
+            br.style.left = `${x1.toFixed(1)}px`;
+            br.style.top = `${yMid.toFixed(1)}px`;
+            br.style.width = `${(x2 - x1).toFixed(1)}px`;
+            br.style.opacity = '1';
+          }
+        });
+      });
+
+      document.querySelectorAll('#ft-canvas .ft-desc-multi-wrap').forEach(mw => {
+        const wR = mw.getBoundingClientRect();
+        const cols = Array.from(mw.children).filter(c => c.classList.contains('ft-desc-inactive-union') || c.classList.contains('ft-desc-active-pair'));
+        const bridges = Array.from(mw.querySelectorAll(':scope > .ft-desc-inact-bridge'));
+        bridges.forEach((br, bi) => {
+          const cLeft = cols[bi];
+          const cRight = cols[bi + 1];
+          if (!cLeft || !cRight) return;
+          const leftCard = cLeft.classList.contains('ft-desc-active-pair')
+            ? cLeft.querySelector(':scope > .ft-mini-couple > .ft-node:last-of-type')
+            : cLeft.querySelector(':scope > .ft-node');
+          const rightCard = cRight.classList.contains('ft-desc-active-pair')
+            ? cRight.querySelector(':scope > .ft-mini-couple > .ft-node:first-of-type')
+            : cRight.querySelector(':scope > .ft-node');
+          if (!leftCard || !rightCard) return;
+          const lR = leftCard.getBoundingClientRect();
+          const rR = rightCard.getBoundingClientRect();
+          const x1 = (lR.right - wR.left) / z;
+          const x2 = (rR.left - wR.left) / z;
+          const yMid = ((lR.top + lR.height / 2) - wR.top) / z;
           if (x2 > x1) {
             br.style.left = `${x1.toFixed(1)}px`;
             br.style.top = `${yMid.toFixed(1)}px`;
@@ -18080,6 +18120,7 @@ ${_shareCtx.url}`;
         if (m) { m.innerHTML = renderFamilyTreeBlock(); bindPersonEvents(); lucide.createIcons(); syncTreeCanvasSize(true); }
       }));
       document.querySelectorAll('[data-desc-sp-switch]').forEach(el => el.addEventListener('click', (e) => {
+        if (e.target.closest('button')) return;
         e.stopPropagation();
         const key = el.dataset.descSpSwitch;
         const idx = Number(el.dataset.descSpIdx);
