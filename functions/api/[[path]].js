@@ -6053,15 +6053,23 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       const discoveriesMap = new Map();
       const reverseSuggestions = [];
 
+      const extractAnyYr = (v) => {
+        const m = String(v || '').match(/(1[7-9]\d{2}|20[0-2]\d)/);
+        return m ? parseInt(m[1], 10) : 0;
+      };
+
       // 3. Score each GEDCOM person against in-memory candidate buckets
       for (const { gp, variants } of normalizedPersons) {
         if (!variants.length) continue;
-        const bYear = Number(gp.birthYear || 0) || 0;
+        const bYear = Number(gp.birthYear || 0) || extractAnyYr(gp.birthDate);
         const bMonth = Number(gp.birthMonth || 0) || 0;
         const bDay = Number(gp.birthDay || 0) || 0;
         const estYear = Number(gp.estBirthYear || 0) || 0;
-        const dYear = Number(gp.deathYear || 0) || 0;
-        const mYear = Number(gp.marriageYear || 0) || 0;
+        const dYear = Number(gp.deathYear || 0) || extractAnyYr(gp.deathDate);
+        const mYear = Number(gp.marriageYear || 0) || extractAnyYr(gp.marriageDate);
+        // Hard privacy & archive-era guard (1784-1938): never match living or post-1938 persons
+        if (bYear >= 1939 || (!bYear && estYear >= 1939)) continue;
+        if (!bYear && mYear >= 1965) continue;
         const gName = String(gp.name || '').trim();
         const gFather = String(gp.fatherName || '').trim();
         const gMother = String(gp.motherName || '').trim();
@@ -6083,6 +6091,9 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
             let sc = 40 + nSc;
             const reasons = [L.nameSur];
             const ry = Number(row.year || 0);
+            // Chronological sanity guards: impossible marriage age or lifespan
+            if (mYear && ry && (mYear - ry < 13 || mYear - ry > 70)) continue;
+            if (dYear && ry && (dYear < ry || dYear - ry > 110)) continue;
             if (bYear && ry) {
               const diff = Math.abs(ry - bYear);
               if (diff > 4) continue;
@@ -6117,7 +6128,8 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
               sc += 8; reasons.push(`${L.house}${row.house}`);
             }
             sc = Math.min(100, sc);
-            if (reasons.length >= 2 && sc >= 72 && (!best || sc > best.score)) {
+            const minReq = (!bYear && !estYear && !gVillage && !gHouse && !gMotherMaiden) ? 82 : 72;
+            if (reasons.length >= 2 && sc >= minReq && (!best || sc > best.score)) {
               best = { entry_type: 'birth', row, score: sc, reasons };
             }
           }
