@@ -14447,7 +14447,7 @@ ${_shareCtx.url}`;
             indis.set(xref, curObj);
           } else if (tag === 'FAM' && xref) {
             curType = 'FAM';
-            curObj = { famId: xref, husb: '', wife: '', chil: [], hasMarr: false, marrDate: '', marrPlace: '', hasDiv: false, divDate: '', divPlace: '', famStatus: '' };
+            curObj = { id: xref, famId: xref, husb: '', wife: '', chil: [], hasMarr: false, marrDate: '', marrPlace: '', hasDiv: false, divDate: '', divPlace: '', famStatus: '' };
             fams.set(xref, curObj);
           } else {
             curType = ''; curObj = null;
@@ -14843,7 +14843,9 @@ ${_shareCtx.url}`;
       if (!clean) return [];
       const out = [];
       const paragraphs = clean.split('\n');
-      const maxLen = 200;
+      const maxChars = 110;
+      const maxUtf8Bytes = 210; // GEDCOM 5.5.1 max 255 UTF-8 bytes per line including level+tag
+      const charUtf8Len = (cp) => (cp <= 0x7F ? 1 : cp <= 0x7FF ? 2 : cp <= 0xFFFF ? 3 : 4);
       paragraphs.forEach((para, pIdx) => {
         let curTag = pIdx === 0 ? tag : 'CONT';
         let curLvl = pIdx === 0 ? level : level + 1;
@@ -14853,9 +14855,17 @@ ${_shareCtx.url}`;
         }
         let pos = 0;
         while (pos < para.length) {
-          let end = Math.min(para.length, pos + maxLen);
-          // Avoid splitting surrogate pairs
-          if (end < para.length && para.charCodeAt(end - 1) >= 0xD800 && para.charCodeAt(end - 1) <= 0xDBFF) end--;
+          let end = pos, bytes = 0, chars = 0;
+          while (end < para.length && chars < maxChars) {
+            const cp = para.codePointAt(end);
+            const step = cp > 0xFFFF ? 2 : 1;
+            const b = charUtf8Len(cp);
+            if (bytes + b > maxUtf8Bytes && end > pos) break;
+            bytes += b;
+            end += step;
+            chars++;
+          }
+          if (end === pos) end = Math.min(para.length, pos + 1);
           const slice = para.slice(pos, end);
           out.push(`${curLvl} ${curTag} ${slice}`);
           pos = end;
@@ -14903,18 +14913,50 @@ ${_shareCtx.url}`;
 
       // Map matched portal entry_id -> FAM id (where that person is CHIL) so discoveries can attach as siblings
       const childGedToFamId = new Map();
+      const famById = new Map();
       for (const fm of (g.families || [])) {
-        if (!fm || !fm.id) continue;
+        const fid = fm && (fm.id || fm.famId);
+        if (!fid) continue;
+        famById.set(fid, fm);
         for (const cId of (fm.chil || [])) {
-          if (!childGedToFamId.has(cId)) childGedToFamId.set(cId, fm.id);
+          if (!childGedToFamId.has(cId)) childGedToFamId.set(cId, fid);
         }
       }
+      // Extract given names of all INDI records for parent mother-name verification
+      const indiGivenById = new Map();
+      for (const rec of records) {
+        if (rec.tag !== 'INDI' || !rec.id) continue;
+        let givn = '';
+        for (const ln of rec.lines) {
+          const mg = ln.match(/^2\s+GIVN\s+(.+)$/);
+          if (mg) { givn = mg[1].trim(); break; }
+          const mn = ln.match(/^1\s+NAME\s+(.+)$/);
+          if (mn && !givn) givn = mn[1].replace(/\/[^/]*\//g, '').trim();
+        }
+        if (givn) indiGivenById.set(rec.id, givn);
+      }
+      const normExpGiven = (s) => {
+        const fw = cleanGedHomoglyphs(stripGedParens(s || '')).trim().toLowerCase()
+          .replace(/[’'`"ʼ?]/g, '').replace(/ї/g, 'і').replace(/є/g, 'е').replace(/ґ/g, 'г').split(/[\s,/(]+/)[0] || '';
+        return (GED_GIVEN_MAP[fw] || fw).toLowerCase();
+      };
+      const expGivenCompat = (a, b) => {
+        const ca = normExpGiven(a), cb = normExpGiven(b);
+        if (!ca || !cb) return true;
+        if (ca === cb) return true;
+        return ca.length >= 4 && cb.length >= 4 && (ca.startsWith(cb.slice(0, 4)) || cb.startsWith(ca.slice(0, 4)));
+      };
+      const isInvalidExpGiven = (nm) => {
+        const raw = String(nm || '').trim().toLowerCase();
+        if (!raw || raw.includes('?') || /мертвонародж|невідом|без ім|безімен|невизнач|unnamed|stillborn|unknown|martwo/i.test(raw)) return true;
+        return raw.replace(/[^a-zа-яіїєґąćęłńóśźż]/gi, '').length < 2;
+      };
       const famByPortalSurnameFather = new Map();
       (g.matches || []).forEach(m => {
         if (!m || !m.gedId || !m.surname || !m.father_name) return;
         const fId = childGedToFamId.get(m.gedId);
         if (!fId) return;
-        const key = `${String(m.surname).toLowerCase()}|${String(m.father_name).split(' ')[0].toLowerCase()}|${String(m.village || '').toLowerCase()}`;
+        const key = `${String(m.surname).toLowerCase()}|${normExpGiven(m.father_name)}|${String(m.village || '').toLowerCase()}`;
         if (!famByPortalSurnameFather.has(key)) famByPortalSurnameFather.set(key, fId);
       });
 
@@ -14922,6 +14964,8 @@ ${_shareCtx.url}`;
       const newIndiRecords = [];
       let addedRelativesCount = 0;
       let linkedToFamCount = 0;
+      let skippedUnattachedCount = 0;
+      let skippedMotherConflictCount = 0;
 
       if (o.addDiscoveries) {
         const selectedDiscs = (g.discoveries || []).filter(d => g.selectedDiscIds && g.selectedDiscIds[`${d.entry_type || 'birth'}:${d.entry_id}`]);
@@ -14929,9 +14973,33 @@ ${_shareCtx.url}`;
         for (const d of selectedDiscs) {
           const baseId = `@I_KV_${String(d.entry_id || '').replace(/[^A-Za-z0-9_]/g, '')}@`;
           if (usedIds.has(baseId)) continue;
-          usedIds.add(baseId);
           const given = String(d.name || '').trim() || String(d.person_label || '').replace(d.surname || '', '').trim();
           const sur = String(d.surname || '').trim();
+          if (isInvalidExpGiven(given)) continue;
+
+          // Locate parent FAM — v25.45.0: NEVER add unattached floating relatives without a real parent FAM
+          let targetFamId = d.sibling_ged_id ? (childGedToFamId.get(d.sibling_ged_id) || '') : '';
+          const faMatch = String(d.relationHint || '').match(/(?:батько|father|ojciec):?\s+([^\s,)]+)/i);
+          const faName = d.father_name || (faMatch ? faMatch[1] : '');
+          if (!targetFamId && faName && d.surname) {
+            const fk = `${String(d.surname).toLowerCase()}|${normExpGiven(faName)}|${String(d.village || '').toLowerCase()}`;
+            targetFamId = famByPortalSurnameFather.get(fk) || '';
+          }
+          if (!targetFamId || !famById.has(targetFamId)) {
+            skippedUnattachedCount++;
+            continue;
+          }
+          // Cross-check mother name against target FAM's WIFE before attaching CHIL
+          const targetFam = famById.get(targetFamId);
+          const moMatch = String(d.relationHint || '').match(/(?:мати|mother|matka):?\s+([^\s,)]+)/i);
+          const discMo = d.mother_name || (moMatch ? moMatch[1] : '');
+          const famWifeGiven = targetFam && targetFam.wife ? (indiGivenById.get(targetFam.wife) || '') : '';
+          if (discMo && famWifeGiven && !expGivenCompat(discMo, famWifeGiven)) {
+            skippedMotherConflictCount++;
+            continue;
+          }
+
+          usedIds.add(baseId);
           const recLines = [
             `0 ${baseId} INDI`,
             `1 NAME ${given} /${sur}/`,
@@ -14945,19 +15013,11 @@ ${_shareCtx.url}`;
             if (bDate) recLines.push(`2 DATE ${bDate}`);
             if (bPlac) recLines.push(`2 PLAC ${bPlac}`);
           }
-          // Try to locate parent FAM via relationHint or surname/village match
-          let targetFamId = d.sibling_ged_id ? (childGedToFamId.get(d.sibling_ged_id) || '') : '';
-          const faMatch = String(d.relationHint || '').match(/(?:батько|father|ojciec)\s+([^\s,)]+)/i);
-          if (!targetFamId && faMatch && d.surname) {
-            const fk = `${String(d.surname).toLowerCase()}|${faMatch[1].toLowerCase()}|${String(d.village || '').toLowerCase()}`;
-            targetFamId = famByPortalSurnameFather.get(fk) || '';
-          }
-          if (targetFamId) {
-            recLines.push(`1 FAMC ${targetFamId}`);
-            if (!famExtraChildren.has(targetFamId)) famExtraChildren.set(targetFamId, []);
-            famExtraChildren.get(targetFamId).push(baseId);
-            linkedToFamCount++;
-          }
+          recLines.push(`1 FAMC ${targetFamId}`);
+          if (!famExtraChildren.has(targetFamId)) famExtraChildren.set(targetFamId, []);
+          famExtraChildren.get(targetFamId).push(baseId);
+          linkedToFamCount++;
+
           if (o.addSources) {
             recLines.push('1 SOUR @S_KV_PORTAL@');
             recLines.push(`2 PAGE ${origin}/${d.hash || ''}`);
@@ -15122,7 +15182,7 @@ ${_shareCtx.url}`;
                 <p class="text-xs text-muted mt-1 leading-relaxed">${gedText('Завантажте файл <code>.ged</code> із MyHeritage, FamilySearch чи Gramps. Портал автоматично звірить ваших предків із архівом Кам’янки Волоської (1784–1938), прив’яже знайдених до вашого Кабінету, підкаже нових родичів і дозволить зберегти всі знахідки назад у ваш файл.', 'Upload a <code>.ged</code> file from MyHeritage, FamilySearch, or Gramps. The portal matches your ancestors with the Kamianka Voloska archive (1784–1938), links them to your Cabinet, finds missing relatives, and lets you save findings back into your file.', 'Prześlij plik <code>.ged</code> z MyHeritage, FamilySearch lub Gramps. Portal porówna przodków z archiwum Kamionki Wołoskiej (1784–1938), powiąże ich w Gabinecie, wskaże krewnych i pozwoli zapisać wyniki z powrotem do pliku.')}</p>
               </div>
               <div class="flex items-center gap-2 shrink-0">
-                <span class="px-2 py-1 rounded-lg bg-parchment border border-borderwarm text-[10.5px] font-semibold text-muted">v25.44.0</span>
+                <span class="px-2 py-1 rounded-lg bg-parchment border border-borderwarm text-[10.5px] font-semibold text-muted">v25.45.0</span>
                 <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sageLight text-sage text-xs font-semibold">
                   <i data-lucide="shield-check" class="w-4 h-4"></i>${gedText('Живі особи не надсилаються', 'Living persons are never sent', 'Osoby żyjące nie są wysyłane')}
                 </span>
@@ -15590,7 +15650,7 @@ ${_shareCtx.url}`;
     function bindCabinetEvents() {
       document.getElementById('cab-login-btn')?.addEventListener('click', openAuthModal);
       document.getElementById('prof-open-notifs-btn')?.addEventListener('click', () => openUserNotificationsModal());
-      // GEDCOM v25.44.0 bindings (plain-language UX, built-in 4-step guide, enriched .ged export, unmatched diagnostics, delta re-import, UA/EN/PL)
+      // GEDCOM v25.45.0 bindings (plain-language UX, built-in 4-step guide, enriched .ged export, unmatched diagnostics, delta re-import, UA/EN/PL)
       document.querySelectorAll('.ged-sub-btn').forEach(btn => btn.addEventListener('click', () => {
         if (!state.gedcom) return;
         state.gedcom.subTab = btn.dataset.gsub || 'matches';
