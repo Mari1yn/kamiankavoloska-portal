@@ -5595,7 +5595,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         ? db.prepare("SELECT * FROM error_reports WHERE user_id = ? OR (reporter_token != '' AND reporter_token = ?) ORDER BY id DESC LIMIT 100").bind(user.id, token).all()
         : db.prepare('SELECT * FROM error_reports WHERE user_id = ? ORDER BY id DESC LIMIT 100').bind(user.id).all();
       const [bRes, nRes, rRes] = await Promise.all([
-        db.prepare('SELECT * FROM user_bookmarks WHERE user_id = ? ORDER BY created_at DESC LIMIT 500').bind(user.id).all(),
+        db.prepare('SELECT * FROM user_bookmarks WHERE user_id = ? ORDER BY created_at DESC LIMIT 5000').bind(user.id).all(),
         db.prepare('SELECT * FROM user_notes WHERE user_id = ? ORDER BY updated_at DESC LIMIT 1000').bind(user.id).all(),
         repQuery
       ]);
@@ -5870,22 +5870,56 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       return jsonNoCache({ ok: true, user: normalizeUserRecord(updated, env) });
     }
 
-    // 0a3b2. POST /api/cabinet/gedcom-match, gedcom-apply, gedcom-contribute (v21.0 GEDCOM Smart Matcher)
+    // 0a3b2. POST /api/cabinet/gedcom-match, gedcom-apply, gedcom-contribute (v25.41.0 GEDCOM Smart Matcher v2)
     if (path === 'cabinet/gedcom-match' && request.method === 'POST') {
       const user = await getAuthUser(request, env, db);
       if (!user) return jsonNoCache({ error: 'Потрібна авторизація' }, 401);
       const body = await request.json().catch(() => ({}));
-      const persons = Array.isArray(body.persons) ? body.persons.slice(0, 40) : [];
+      const persons = Array.isArray(body.persons) ? body.persons.slice(0, 120) : [];
+      const lang = ['en', 'pl', 'ua'].includes(String(body.lang || '').toLowerCase()) ? String(body.lang).toLowerCase() : 'ua';
       const knownKeys = new Set(Array.isArray(body.knownKeys) ? body.knownKeys.map(x => String(x || '').toLowerCase()) : []);
       if (!persons.length) return jsonNoCache({ matches: [], discoveries: [], reverseSuggestions: [] });
 
-      const norm = s => String(s || '').trim().toLowerCase().replace(/[’'`"ʼ]/g, '').replace(/ї/g, 'і').replace(/є/g, 'е').replace(/ґ/g, 'г').replace(/\s+/g, ' ');
-      const firstWord = s => norm(s).split(' ')[0] || '';
+      const cleanHomoglyphs = s => /[А-Яа-яІіЇїЄєҐґ]/.test(String(s || ''))
+        ? String(s).replace(/i/g, 'і').replace(/I/g, 'І')
+        : String(s || '');
+      const stripParens = s => {
+        let out = String(s || ''), prev = '';
+        while (out !== prev) { prev = out; out = out.replace(/\([^()]*\)/g, ' '); }
+        return out.replace(/\s+/g, ' ').trim();
+      };
+      const norm = s => cleanHomoglyphs(stripParens(s)).trim().toLowerCase()
+        .replace(/[’'`"ʼ?]/g, '').replace(/ї/g, 'і').replace(/є/g, 'е').replace(/ґ/g, 'г').replace(/\s+/g, ' ');
+      const firstWord = s => (norm(s).split(/[ /\-]+/)[0] || '');
+
+      const GIVEN_CANON = {
+        'анна': 'ганна', 'anna': 'ганна', 'hanna': 'ганна',
+        'парасковія': 'параскевія', 'параскева': 'параскевія', 'пракседа': 'параскевія', 'параска': 'параскевія',
+        'теодор': 'федір', 'теодорій': 'федір', 'федор': 'федір', 'theodor': 'федір',
+        'стефан': 'степан', 'stephan': 'степан', 'stefan': 'степан',
+        'ян': 'іван', 'johann': 'іван', 'jan': 'іван', 'иван': 'іван',
+        'явдоха': 'евдокія', 'евдокія': 'евдокія', 'авдотья': 'евдокія',
+        'йосиф': 'йосип', 'осип': 'йосип', 'іосиф': 'йосип',
+        'пелагея': 'пелагія', 'палажка': 'пелагія',
+        'елена': 'олена', 'гелена': 'олена',
+        'татьяна': 'тетяна', 'таня': 'тетяна',
+        'григорий': 'григорій', 'грицько': 'григорій',
+        'ксения': 'оксана', 'ксенія': 'оксана',
+        'прокіп': 'прокопій', 'прокоп': 'прокопій',
+        'фома': 'тома', 'матеуш': 'матвій', 'павел': 'павло',
+        'александр': 'олександр', 'володимр': 'володимир',
+        'марина': 'марія', 'maria': 'марія', 'георгій': 'юрій',
+        'феодосія': 'федора', 'агафія': 'гафія'
+      };
+      const canonGiven = s => {
+        const fw = firstWord(s);
+        return GIVEN_CANON[fw] || fw;
+      };
       const nameMatches = (a, b) => {
-        const na = firstWord(a), nb = firstWord(b);
-        if (!na || !nb) return 0;
-        if (na === nb) return 30;
-        if (na.length >= 3 && nb.length >= 3 && (na.startsWith(nb.slice(0, 3)) || nb.startsWith(na.slice(0, 3)))) return 22;
+        const ca = canonGiven(a), cb = canonGiven(b);
+        if (!ca || !cb) return 0;
+        if (ca === cb) return 30;
+        if (ca.length >= 3 && cb.length >= 3 && (ca.startsWith(cb.slice(0, 3)) || cb.startsWith(ca.slice(0, 3)))) return 22;
         return 0;
       };
       const surnameMatches = (variants, dbSur) => {
@@ -5899,122 +5933,278 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         }
         return 0;
       };
+      const parseDbDate = s => {
+        const m = String(s || '').trim().match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})/);
+        return m ? { y: Number(m[3]), m: Number(m[2]), d: Number(m[1]) } : null;
+      };
+      const capWord = s => s ? s.charAt(0).toUpperCase() + s.slice(1).toLowerCase() : '';
+
+      // Localized strings helper for UA/EN/PL
+      const L = lang === 'en' ? {
+        nameSur: 'surname & name', yr: 'year', exactDate: 'exact date', estYr: 'est. year',
+        father: 'father', mother: 'mother', maidenM: 'mother maiden', house: 'house #',
+        deathYr: 'death year', marrYr: 'marriage year',
+        eExactBirth: 'Exact birth date:', eVillage: 'Village:', eMaiden: "Mother's maiden surname:",
+        eFather: 'Father:', eHasDeath: 'Death record exists in DB', eHasGrave: 'Grave photo exists in DB',
+        eDeathDate: 'Death date:', eAge: 'Age:', eMarrDate: 'Marriage date:',
+        fDeath: 'Death:', fMarr: 'Marriage:', fSpouse: 'spouse', fBirth: 'Exact birth date:',
+        fNote: 'Family note:', fPrefix: 'From family tree (GEDCOM):',
+        sibFor: 'Sibling of', sibFa: 'father:', sibMo: 'mother:'
+      } : (lang === 'pl' ? {
+        nameSur: 'nazwisko i imię', yr: 'rok', exactDate: 'dokładna data', estYr: 'ok. rok',
+        father: 'ojciec', mother: 'matka', maidenM: 'panieńskie matki', house: 'dom nr',
+        deathYr: 'rok zgonu', marrYr: 'rok ślubu',
+        eExactBirth: 'Dokładna data ur.:', eVillage: 'Wieś:', eMaiden: 'Nazwisko panieńskie matki:',
+        eFather: 'Ojciec:', eHasDeath: 'W bazie jest akt zgonu', eHasGrave: 'W bazie jest zdjęcie nagrobka',
+        eDeathDate: 'Data zgonu:', eAge: 'Wiek:', eMarrDate: 'Data ślubu:',
+        fDeath: 'Zgon:', fMarr: 'Ślub:', fSpouse: 'małżonek', fBirth: 'Dokładna data ur.:',
+        fNote: 'Notatka rodzinna:', fPrefix: 'Z drzewa rodzinnego (GEDCOM):',
+        sibFor: 'Rodzeństwo dla', sibFa: 'ojciec:', sibMo: 'matka:'
+      } : {
+        nameSur: 'прізвище та ім’я', yr: 'рік', exactDate: 'точна дата', estYr: 'ор. рік',
+        father: 'батько', mother: 'мати', maidenM: 'дівоче мат.', house: 'буд. №',
+        deathYr: 'рік смерті', marrYr: 'рік шлюбу',
+        eExactBirth: 'Точна дата нар.:', eVillage: 'Село:', eMaiden: 'Дівоче прізвище матері:',
+        eFather: 'Батько:', eHasDeath: 'Є запис про смерть у базі', eHasGrave: 'Є фото пам’ятника на цвинтарі',
+        eDeathDate: 'Дата смерті:', eAge: 'Вік:', eMarrDate: 'Дата шлюбу:',
+        fDeath: 'Смерть:', fMarr: 'Шлюб:', fSpouse: 'подружжя', fBirth: 'Точна дата народження:',
+        fNote: 'Родинна примітка:', fPrefix: 'Із родинного дерева (GEDCOM):',
+        sibFor: 'Брат/сестра для', sibFa: 'батько:', sibMo: 'мати:'
+      });
+
+      // 1. Collect all unique surname query variants in this batch (avoids SQLite Cyrillic LOWER()/LIKE bug!)
+      const querySurnamesSet = new Set();
+      const normalizedPersons = persons.map(gp => {
+        const rawList = [gp.surname, ...(Array.isArray(gp.surnameVariants) ? gp.surnameVariants : [])];
+        const variants = [];
+        for (const rawS of rawList) {
+          const cleaned = cleanHomoglyphs(stripParens(rawS)).trim();
+          if (cleaned.length < 2) continue;
+          for (const part of cleaned.split('/')) {
+            const p = part.trim();
+            if (p.length >= 2 && !variants.includes(p)) variants.push(p);
+          }
+        }
+        const clipped = variants.slice(0, 4);
+        for (const v of clipped) {
+          querySurnamesSet.add(v);
+          querySurnamesSet.add(capWord(v));
+        }
+        return { gp, variants: clipped };
+      });
+
+      const querySurnames = [...querySurnamesSet];
+      const birthsBySur = new Map();
+      const deathsBySur = new Map();
+      const marriagesBySur = new Map();
+      const addToMap = (map, key, row) => {
+        if (!key) return;
+        let arr = map.get(key);
+        if (!arr) { arr = []; map.set(key, arr); }
+        arr.push(row);
+      };
+
+      // 2. Batch SQL queries in chunks of <= 60 params (safe under D1's 100-param limit)
+      const needsDeaths = normalizedPersons.some(x => Number(x.gp.deathYear || 0) > 1750 && Number(x.gp.deathYear || 0) < 1960);
+      const needsMarriages = normalizedPersons.some(x => Number(x.gp.marriageYear || 0) > 1750 && Number(x.gp.marriageYear || 0) < 1960);
+
+      for (let i = 0; i < querySurnames.length; i += 60) {
+        const chunk = querySurnames.slice(i, i + 60);
+        const ph = chunk.map(() => '?').join(',');
+        try {
+          const br = await db.prepare(`
+            SELECT id, name, surname, birth_date, year, village, house, father_name, mother_name, mother_maiden, marriage_ids, death_ids, grave_ids
+            FROM births
+            WHERE surname IN (${ph})
+          `).bind(...chunk).all();
+          for (const r of (br.results || [])) addToMap(birthsBySur, norm(r.surname), r);
+        } catch (_) {}
+
+        if (needsDeaths) {
+          try {
+            const dr = await db.prepare(`
+              SELECT id, name, surname, death_date, year, village, house, age, birth_ids, marriage_ids, grave_ids
+              FROM deaths
+              WHERE surname IN (${ph})
+            `).bind(...chunk).all();
+            for (const r of (dr.results || [])) addToMap(deathsBySur, norm(r.surname), r);
+          } catch (_) {}
+        }
+
+        if (needsMarriages) {
+          try {
+            const mrG = await db.prepare(`
+              SELECT id, marriage_date, year, groom_name, groom_surname, groom_village, groom_house, groom_father_name, groom_birth_id, bride_name, bride_surname
+              FROM marriages
+              WHERE groom_surname IN (${ph})
+            `).bind(...chunk).all();
+            for (const r of (mrG.results || [])) addToMap(marriagesBySur, norm(r.groom_surname), { ...r, _role: 'groom' });
+            const mrB = await db.prepare(`
+              SELECT id, marriage_date, year, bride_name, bride_surname, bride_village, bride_house, bride_father_name, bride_birth_id, groom_name, groom_surname
+              FROM marriages
+              WHERE bride_surname IN (${ph})
+            `).bind(...chunk).all();
+            for (const r of (mrB.results || [])) addToMap(marriagesBySur, norm(r.bride_surname), { ...r, _role: 'bride' });
+          } catch (_) {}
+        }
+      }
 
       const matches = [];
       const discoveriesMap = new Map();
       const reverseSuggestions = [];
 
-      for (const gp of persons) {
-        const variants = [...new Set([gp.surname, ...(Array.isArray(gp.surnameVariants) ? gp.surnameVariants : [])].map(x => String(x || '').trim()).filter(x => x.length >= 2))].slice(0, 3);
+      // 3. Score each GEDCOM person against in-memory candidate buckets
+      for (const { gp, variants } of normalizedPersons) {
         if (!variants.length) continue;
         const bYear = Number(gp.birthYear || 0) || 0;
+        const bMonth = Number(gp.birthMonth || 0) || 0;
+        const bDay = Number(gp.birthDay || 0) || 0;
+        const estYear = Number(gp.estBirthYear || 0) || 0;
         const dYear = Number(gp.deathYear || 0) || 0;
+        const mYear = Number(gp.marriageYear || 0) || 0;
         const gName = String(gp.name || '').trim();
         const gFather = String(gp.fatherName || '').trim();
         const gMother = String(gp.motherName || '').trim();
         const gMotherMaiden = String(gp.motherMaiden || '').trim();
         const gVillage = String(gp.village || '').trim();
+        const gHouse = String(gp.house || '').trim();
 
         let best = null;
 
-        // 1. Search births
-        const likeClauses = variants.map(() => 'LOWER(surname) LIKE ?').join(' OR ');
-        const likeBinds = variants.map(v => `${v.slice(0, Math.min(v.length, 5)).toLowerCase()}%`);
-        let bRows = [];
-        try {
-          if (bYear > 1700 && bYear < 1960) {
-            const r = await db.prepare(`
-              SELECT id, name, surname, birth_date, year, village, house, father_name, mother_name, mother_maiden, marriage_ids, death_ids, grave_ids
-              FROM births
-              WHERE (${likeClauses}) AND year BETWEEN ? AND ?
-              LIMIT 50
-            `).bind(...likeBinds, bYear - 4, bYear + 4).all();
-            bRows = r.results || [];
-          } else {
-            const r = await db.prepare(`
-              SELECT id, name, surname, birth_date, year, village, house, father_name, mother_name, mother_maiden, marriage_ids, death_ids, grave_ids
-              FROM births
-              WHERE (${likeClauses})
-              LIMIT 40
-            `).bind(...likeBinds).all();
-            bRows = r.results || [];
-          }
-        } catch (_) {}
-
-        for (const row of bRows) {
-          let sc = surnameMatches(variants, row.surname);
-          if (!sc) continue;
-          const nSc = nameMatches(gName, row.name);
-          if (!nSc) continue;
-          sc += nSc;
-          const reasons = ['прізвище та ім’я'];
-          if (bYear && row.year) {
-            const diff = Math.abs(Number(row.year) - bYear);
-            if (diff === 0) { sc += 20; reasons.push(`рік ${row.year}`); }
-            else if (diff === 1) { sc += 17; reasons.push(`рік ±1 (${row.year})`); }
-            else if (diff === 2) { sc += 13; reasons.push(`рік ±2 (${row.year})`); }
-            else if (diff === 3) { sc += 8; reasons.push(`рік ±3 (${row.year})`); }
-            else if (diff === 4) { sc += 4; }
-          }
-          if (gFather && row.father_name && nameMatches(gFather, row.father_name) >= 22) {
-            sc += 12; reasons.push(`батько ${row.father_name}`);
-          }
-          if ((gMother && row.mother_name && nameMatches(gMother, row.mother_name) >= 22) ||
-              (gMotherMaiden && row.mother_maiden && surnameMatches([gMotherMaiden], row.mother_maiden) >= 30)) {
-            sc += 10; reasons.push(`мати ${row.mother_name || ''} ${row.mother_maiden || ''}`.trim());
-          }
-          if (gVillage && row.village && norm(row.village).includes(norm(gVillage).slice(0, 4))) {
-            sc += 8; reasons.push(row.village);
-          }
-          sc = Math.min(100, sc);
-          if (sc >= 62 && (!best || sc > best.score)) {
-            best = { entry_type: 'birth', row, score: sc, reasons };
+        // 3a. Match against births
+        const seenBirthIds = new Set();
+        for (const v of variants) {
+          const bucket = birthsBySur.get(norm(v)) || [];
+          for (const row of bucket) {
+            if (seenBirthIds.has(row.id)) continue;
+            seenBirthIds.add(row.id);
+            const nSc = nameMatches(gName, row.name);
+            if (!nSc) continue;
+            let sc = 40 + nSc;
+            const reasons = [L.nameSur];
+            const ry = Number(row.year || 0);
+            if (bYear && ry) {
+              const diff = Math.abs(ry - bYear);
+              if (diff > 4) continue;
+              if (diff === 0) {
+                sc += 20; reasons.push(`${L.yr} ${ry}`);
+                const dbD = parseDbDate(row.birth_date);
+                if (bMonth && bDay && dbD && dbD.m === bMonth && dbD.d === bDay) {
+                  sc += 15; reasons.push(L.exactDate);
+                }
+              } else if (diff === 1) { sc += 16; reasons.push(`${L.yr} ±1 (${ry})`); }
+              else if (diff === 2) { sc += 12; reasons.push(`${L.yr} ±2 (${ry})`); }
+              else if (diff === 3) { sc += 7; reasons.push(`${L.yr} ±3 (${ry})`); }
+              else { sc += 3; }
+            } else if (estYear && ry) {
+              const diff = Math.abs(ry - estYear);
+              if (diff > 12) continue;
+              if (diff <= 5) { sc += 8; reasons.push(`${L.estYr} ${ry}`); }
+            }
+            if (gFather && row.father_name && nameMatches(gFather, row.father_name) >= 22) {
+              sc += 14; reasons.push(`${L.father} ${row.father_name}`);
+            }
+            if (gMother && row.mother_name && nameMatches(gMother, row.mother_name) >= 22) {
+              sc += 10; reasons.push(`${L.mother} ${row.mother_name}`);
+            }
+            if (gMotherMaiden && row.mother_maiden && surnameMatches([gMotherMaiden], row.mother_maiden) >= 30) {
+              sc += 10; reasons.push(`${L.maidenM} ${row.mother_maiden}`);
+            }
+            if (gVillage && row.village && norm(row.village).includes(norm(gVillage).slice(0, 4))) {
+              sc += 8; reasons.push(row.village);
+            }
+            if (gHouse && row.house && gHouse === String(row.house).trim()) {
+              sc += 8; reasons.push(`${L.house}${row.house}`);
+            }
+            sc = Math.min(100, sc);
+            if (reasons.length >= 2 && sc >= 72 && (!best || sc > best.score)) {
+              best = { entry_type: 'birth', row, score: sc, reasons };
+            }
           }
         }
 
-        // 2. Fallback to deaths if no strong birth match and deathYear known
-        if ((!best || best.score < 75) && dYear > 1750 && dYear < 1960) {
-          try {
-            const dr = await db.prepare(`
-              SELECT id, name, surname, death_date, year, village, house, age, birth_ids, marriage_ids, grave_ids
-              FROM deaths
-              WHERE (${likeClauses}) AND year BETWEEN ? AND ?
-              LIMIT 30
-            `).bind(...likeBinds, dYear - 2, dYear + 2).all();
-            for (const row of (dr.results || [])) {
-              let sc = surnameMatches(variants, row.surname);
+        // 3b. Fallback to deaths if no strong birth match and deathYear known
+        if ((!best || best.score < 80) && dYear > 1750 && dYear < 1960) {
+          const seenDeathIds = new Set();
+          for (const v of variants) {
+            const bucket = deathsBySur.get(norm(v)) || [];
+            for (const row of bucket) {
+              if (seenDeathIds.has(row.id)) continue;
+              seenDeathIds.add(row.id);
               const nSc = nameMatches(gName, row.name);
-              if (!sc || !nSc) continue;
-              sc += nSc;
-              const diff = Math.abs(Number(row.year || 0) - dYear);
-              sc += diff === 0 ? 22 : (diff === 1 ? 16 : 10);
-              const reasons = ['прізвище та ім’я', `рік смерті ${row.year}`];
+              if (!nSc) continue;
+              const ry = Number(row.year || 0);
+              if (!ry || Math.abs(ry - dYear) > 2) continue;
+              let sc = 40 + nSc + (ry === dYear ? 22 : 14);
+              const reasons = [L.nameSur, `${L.deathYr} ${ry}`];
               if (gVillage && row.village && norm(row.village).includes(norm(gVillage).slice(0, 4))) { sc += 8; reasons.push(row.village); }
+              if (gHouse && row.house && gHouse === String(row.house).trim()) { sc += 8; reasons.push(`${L.house}${row.house}`); }
               sc = Math.min(96, sc);
-              if (sc >= 65 && (!best || sc > best.score)) {
+              if (sc >= 75 && (!best || sc > best.score)) {
                 best = { entry_type: 'death', row, score: sc, reasons };
               }
             }
-          } catch (_) {}
+          }
+        }
+
+        // 3c. Fallback to marriages if still no strong match and marriageYear known
+        if ((!best || best.score < 78) && mYear > 1750 && mYear < 1960) {
+          const seenMarrIds = new Set();
+          for (const v of variants) {
+            const bucket = marriagesBySur.get(norm(v)) || [];
+            for (const row of bucket) {
+              const mk = `${row.id}:${row._role}`;
+              if (seenMarrIds.has(mk)) continue;
+              seenMarrIds.add(mk);
+              const rName = row._role === 'groom' ? row.groom_name : row.bride_name;
+              const rSur = row._role === 'groom' ? row.groom_surname : row.bride_surname;
+              const rVil = row._role === 'groom' ? row.groom_village : row.bride_village;
+              const rHouse = row._role === 'groom' ? row.groom_house : row.bride_house;
+              const rFa = row._role === 'groom' ? row.groom_father_name : row.bride_father_name;
+              const nSc = nameMatches(gName, rName);
+              if (!nSc) continue;
+              const ry = Number(row.year || 0);
+              if (!ry || Math.abs(ry - mYear) > 2) continue;
+              let sc = 40 + nSc + (ry === mYear ? 20 : 12);
+              const reasons = [L.nameSur, `${L.marrYr} ${ry}`];
+              if (gFather && rFa && nameMatches(gFather, rFa) >= 22) { sc += 12; reasons.push(`${L.father} ${rFa}`); }
+              if (gVillage && rVil && norm(rVil).includes(norm(gVillage).slice(0, 4))) { sc += 8; reasons.push(rVil); }
+              if (gHouse && rHouse && gHouse === String(rHouse).trim()) { sc += 6; reasons.push(`${L.house}${rHouse}`); }
+              sc = Math.min(94, sc);
+              if (sc >= 75 && (!best || sc > best.score)) {
+                best = {
+                  entry_type: 'marriage',
+                  row: { id: row.id, surname: rSur, name: rName, year: ry, marriage_date: row.marriage_date, village: rVil, house: rHouse },
+                  score: sc,
+                  reasons
+                };
+              }
+            }
+          }
         }
 
         if (!best) continue;
 
         const r = best.row;
-        const hash = best.entry_type === 'birth' ? `#/person/${encodeURIComponent(r.id)}` : `#/profile/${best.entry_type}/${encodeURIComponent(r.id)}`;
+        const hash = best.entry_type === 'birth'
+          ? `#/person/${encodeURIComponent(r.id)}`
+          : `#/profile/${best.entry_type}/${encodeURIComponent(r.id)}`;
         const label = `${r.surname || ''} ${r.name || ''}`.trim();
         const enrichments = [];
         if (best.entry_type === 'birth') {
-          if (r.birth_date && (!gp.birthDate || gp.birthDate.length <= 4)) enrichments.push(`Точна дата нар.: ${r.birth_date}`);
-          if (r.village) enrichments.push(`Село: ${r.village}${r.house ? ', буд. №' + r.house : ''}`);
-          if (r.mother_maiden && !gMotherMaiden) enrichments.push(`Дівоче прізвище матері: ${r.mother_maiden}`);
-          if (r.father_name && !gFather) enrichments.push(`Батько: ${r.father_name}`);
-          if (r.death_ids) enrichments.push('Є запис про смерть у базі');
-          if (r.grave_ids) enrichments.push('Є фото пам’ятника на цвинтарі');
-        } else {
-          if (r.death_date) enrichments.push(`Дата смерті: ${r.death_date}`);
-          if (r.village) enrichments.push(`Село: ${r.village}${r.house ? ', буд. №' + r.house : ''}`);
-          if (r.age) enrichments.push(`Вік: ${r.age}`);
+          if (r.birth_date && (!gp.birthDate || String(gp.birthDate).length <= 4)) enrichments.push(`${L.eExactBirth} ${r.birth_date}`);
+          if (r.village) enrichments.push(`${L.eVillage} ${r.village}${r.house ? ', ' + L.house + r.house : ''}`);
+          if (r.mother_maiden && !gMotherMaiden) enrichments.push(`${L.eMaiden} ${r.mother_maiden}`);
+          if (r.father_name && !gFather) enrichments.push(`${L.eFather} ${r.father_name}`);
+          if (r.death_ids) enrichments.push(L.eHasDeath);
+          if (r.grave_ids) enrichments.push(L.eHasGrave);
+        } else if (best.entry_type === 'death') {
+          if (r.death_date) enrichments.push(`${L.eDeathDate} ${r.death_date}`);
+          if (r.village) enrichments.push(`${L.eVillage} ${r.village}${r.house ? ', ' + L.house + r.house : ''}`);
+          if (r.age) enrichments.push(`${L.eAge} ${r.age}`);
+        } else if (best.entry_type === 'marriage') {
+          if (r.marriage_date) enrichments.push(`${L.eMarrDate} ${r.marriage_date}`);
+          if (r.village) enrichments.push(`${L.eVillage} ${r.village}${r.house ? ', ' + L.house + r.house : ''}`);
         }
 
         matches.push({
@@ -6028,7 +6218,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
           person_label: label,
           surname: r.surname || '',
           year: r.year || null,
-          date: best.entry_type === 'birth' ? (r.birth_date || '') : (r.death_date || ''),
+          date: best.entry_type === 'birth' ? (r.birth_date || '') : (best.entry_type === 'death' ? (r.death_date || '') : (r.marriage_date || '')),
           village: r.village || '',
           house: r.house || '',
           father_name: r.father_name || '',
@@ -6042,19 +6232,19 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         });
 
         // Reverse contributions (GEDCOM facts missing from D1 card)
-        if (best.score >= 72) {
+        if (best.score >= 76) {
           const missingFacts = [];
           if (best.entry_type === 'birth' && !r.death_ids && (gp.deathDate || gp.deathPlace)) {
-            missingFacts.push(`Смерть: ${[gp.deathDate, gp.deathPlace].filter(Boolean).join(', ')}`);
+            missingFacts.push(`${L.fDeath} ${[gp.deathDate, gp.deathPlace].filter(Boolean).join(', ')}`);
           }
           if (best.entry_type === 'birth' && !r.marriage_ids && (gp.spouseName || gp.marriageDate || gp.marriagePlace)) {
-            missingFacts.push(`Шлюб: ${[gp.spouseName ? 'подружжя ' + gp.spouseName : '', gp.marriageDate, gp.marriagePlace].filter(Boolean).join(', ')}`);
+            missingFacts.push(`${L.fMarr} ${[gp.spouseName ? L.fSpouse + ' ' + gp.spouseName : '', gp.marriageDate, gp.marriagePlace].filter(Boolean).join(', ')}`);
           }
           if (best.entry_type === 'birth' && (!r.birth_date || String(r.birth_date).length <= 4) && gp.birthDate && String(gp.birthDate).length > 4) {
-            missingFacts.push(`Точна дата народження: ${gp.birthDate}`);
+            missingFacts.push(`${L.fBirth} ${gp.birthDate}`);
           }
           if (gp.note && String(gp.note).trim().length >= 12) {
-            missingFacts.push(`Родинна примітка: ${String(gp.note).trim().slice(0, 260)}`);
+            missingFacts.push(`${L.fNote} ${String(gp.note).trim().slice(0, 260)}`);
           }
           if (missingFacts.length) {
             reverseSuggestions.push({
@@ -6067,43 +6257,42 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
               house: r.house || '',
               profile_hash: hash,
               facts: missingFacts,
-              suggestedStory: `Із родинного дерева (GEDCOM): ${missingFacts.join('; ')}.`
+              suggestedStory: `${L.fPrefix} ${missingFacts.join('; ')}.`
             });
           }
 
-          // Discoveries: siblings in births not present in user's GEDCOM
+          // Discoveries: siblings in births from the already-loaded in-memory bucket (ZERO extra SQL!)
           if (best.entry_type === 'birth' && r.father_name && r.village) {
-            try {
-              const sibRes = await db.prepare(`
-                SELECT id, name, surname, birth_date, year, village, house, father_name, mother_name, mother_maiden
-                FROM births
-                WHERE LOWER(surname) = LOWER(?) AND LOWER(village) = LOWER(?) AND LOWER(father_name) = LOWER(?) AND id != ?
-                ORDER BY year ASC LIMIT 8
-              `).bind(r.surname, r.village, r.father_name, r.id).all();
-              for (const s of (sibRes.results || [])) {
-                const k = `${norm(s.surname)}|${firstWord(s.name)}|${s.year || ''}`;
-                if (knownKeys.has(k) || discoveriesMap.has(String(s.id))) continue;
-                discoveriesMap.set(String(s.id), {
-                  entry_type: 'birth',
-                  entry_id: String(s.id),
-                  person_label: `${s.surname} ${s.name}`.trim(),
-                  surname: s.surname || '',
-                  year: s.year || null,
-                  birth_date: s.birth_date || '',
-                  village: s.village || '',
-                  house: s.house || '',
-                  relationHint: `Брат/сестра для ${label} (батько: ${s.father_name}${s.mother_name ? ', мати: ' + s.mother_name : ''})`,
-                  hash: `#/person/${encodeURIComponent(s.id)}`
-                });
-              }
-            } catch (_) {}
+            const sibBucket = birthsBySur.get(norm(r.surname)) || [];
+            const rVilN = norm(r.village), rFaN = canonGiven(r.father_name);
+            let sibAdded = 0;
+            for (const s of sibBucket) {
+              if (s.id === r.id) continue;
+              if (norm(s.village) !== rVilN || canonGiven(s.father_name) !== rFaN) continue;
+              const k = `${norm(s.surname)}|${firstWord(s.name)}|${s.year || ''}`;
+              if (knownKeys.has(k) || discoveriesMap.has(String(s.id))) continue;
+              discoveriesMap.set(String(s.id), {
+                entry_type: 'birth',
+                entry_id: String(s.id),
+                person_label: `${s.surname} ${s.name}`.trim(),
+                surname: s.surname || '',
+                name: s.name || '',
+                year: s.year || null,
+                birth_date: s.birth_date || '',
+                village: s.village || '',
+                house: s.house || '',
+                relationHint: `${L.sibFor} ${label} (${L.sibFa} ${s.father_name}${s.mother_name ? ', ' + L.sibMo + ' ' + s.mother_name : ''})`,
+                hash: `#/person/${encodeURIComponent(s.id)}`
+              });
+              if (++sibAdded >= 8) break;
+            }
           }
         }
       }
 
       return jsonNoCache({
         matches,
-        discoveries: [...discoveriesMap.values()].slice(0, 40),
+        discoveries: [...discoveriesMap.values()].slice(0, 60),
         reverseSuggestions
       });
     }
@@ -6116,7 +6305,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       const items = Array.isArray(body.items) ? body.items.slice(0, 200) : [];
       const stmts = [];
       for (const it of items) {
-        const eType = ['birth', 'marriage', 'death', 'grave'].includes(it.entry_type) ? it.entry_type : 'birth';
+        const eType = ['person', 'birth', 'marriage', 'death', 'grave'].includes(it.entry_type) ? it.entry_type : 'birth';
         const eId = String(it.entry_id || '').trim().slice(0, 80);
         if (!eId) continue;
         const pLabel = String(it.person_label || '').trim().slice(0, 180);
