@@ -10689,14 +10689,19 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
           for (const ch of candF) {
             if (String(ch.id) === String(birth.id) || gen1Map.has(String(ch.id))) continue;
             if (isDeadBeforeChild(rootDeathInfo, ch.year, ch.birth_date, false)) {
-              pushExcluded({
-                ownerKey: 'root', ownerName: rootFullName, ownerBirthId: birth ? String(birth.id) : '', ownerPersonId: '',
-                role: 'child', roleLabel: 'Дитина', relType: 'father_of',
-                entryType: 'birth', id: String(ch.id), name: ch.name || '', surname: ch.surname || '',
-                birthDate: ch.birth_date || (ch.year ? String(ch.year) : ''), year: ch.year || null, village: ch.village || '',
-                reasonCode: 'death_conflict', reasonBadge: 'Конфлікт смерті',
-                reasonDetail: `Народження ${ch.birth_date || ch.year || '?'} пізніше ніж через 300 днів після смерті батька (${rootDeathInfo?.deathDate || rootDeathInfo?.deathYear || '?'}).`
-              });
+              const fmOkD = birth.mother_maiden && ch.fm_maiden ? surnamesMatch(ch.fm_maiden, birth.mother_maiden) : null;
+              const ffOkD = birth.father_name && ch.ff_name ? namesNearMatch(ch.ff_name, birth.father_name) : null;
+              const fmNameOkD = birth.mother_name && ch.fm_name ? namesNearMatch(ch.fm_name, birth.mother_name) : null;
+              if (ffOkD !== false && fmNameOkD !== false && fmOkD !== false && (ffOkD === true || fmOkD === true)) {
+                pushExcluded({
+                  ownerKey: 'root', ownerName: rootFullName, ownerBirthId: birth ? String(birth.id) : '', ownerPersonId: '',
+                  role: 'child', roleLabel: 'Дитина', relType: 'father_of',
+                  entryType: 'birth', id: String(ch.id), name: ch.name || '', surname: ch.surname || '',
+                  birthDate: ch.birth_date || (ch.year ? String(ch.year) : ''), year: ch.year || null, village: ch.village || '',
+                  reasonCode: 'death_conflict', reasonBadge: 'Конфлікт смерті',
+                  reasonDetail: `Народження ${ch.birth_date || ch.year || '?'} пізніше ніж через 300 днів після смерті батька (${rootDeathInfo?.deathDate || rootDeathInfo?.deathYear || '?'}).`
+                });
+              }
               continue;
             }
             const fmOk = birth.mother_maiden && ch.fm_maiden ? surnamesMatch(ch.fm_maiden, birth.mother_maiden) : null;
@@ -10762,27 +10767,37 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
           for (const ch of candM) {
             if (String(ch.id) === String(birth.id) || gen1Map.has(String(ch.id))) continue;
             if (isDeadBeforeChild(rootDeathInfo, ch.year, ch.birth_date, true)) {
-              pushExcluded({
-                ownerKey: 'root', ownerName: rootFullName, ownerBirthId: birth ? String(birth.id) : '', ownerPersonId: '',
-                role: 'child', roleLabel: 'Дитина', relType: 'mother_of',
-                entryType: 'birth', id: String(ch.id), name: ch.name || '', surname: ch.surname || '',
-                birthDate: ch.birth_date || (ch.year ? String(ch.year) : ''), year: ch.year || null, village: ch.village || '',
-                reasonCode: 'death_conflict', reasonBadge: 'Конфлікт смерті',
-                reasonDetail: `Народження ${ch.birth_date || ch.year || '?'} після смерті матері (${rootDeathInfo?.deathDate || rootDeathInfo?.deathYear || '?'}).`
-              });
-              continue;
-            }
-            if (posthumousOtherFathers.size) {
-              const fk = `${surnameStem(ch.surname || '')}|${normPhonetic(ch.father_name || '')}`;
-              if (posthumousOtherFathers.has(fk)) {
+              const mmOkD = birth.mother_maiden && ch.mm_maiden ? surnamesMatch(ch.mm_maiden, birth.mother_maiden) : null;
+              const mfOkD = birth.father_name && ch.mf_name ? namesNearMatch(ch.mf_name, birth.father_name) : null;
+              const mmNameOkD = birth.mother_name && ch.mm_name ? namesNearMatch(ch.mm_name, birth.mother_name) : null;
+              if (mfOkD !== false && mmNameOkD !== false && mmOkD !== false && (mfOkD === true || mmOkD === true)) {
                 pushExcluded({
                   ownerKey: 'root', ownerName: rootFullName, ownerBirthId: birth ? String(birth.id) : '', ownerPersonId: '',
                   role: 'child', roleLabel: 'Дитина', relType: 'mother_of',
                   entryType: 'birth', id: String(ch.id), name: ch.name || '', surname: ch.surname || '',
                   birthDate: ch.birth_date || (ch.year ? String(ch.year) : ''), year: ch.year || null, village: ch.village || '',
                   reasonCode: 'death_conflict', reasonBadge: 'Конфлікт смерті',
-                  reasonDetail: `Батько дитини (${ch.father_name || ''} ${ch.surname || ''}) має дітей з цією матір’ю після смерті ${rootFullName} (${rootDeathInfo?.deathDate || rootDeathInfo?.deathYear || '?'}) — союз належить тезці.`
+                  reasonDetail: `Народження ${ch.birth_date || ch.year || '?'} після смерті матері (${rootDeathInfo?.deathDate || rootDeathInfo?.deathYear || '?'}).`
                 });
+              }
+              continue;
+            }
+            if (posthumousOtherFathers.size) {
+              const fk = `${surnameStem(ch.surname || '')}|${normPhonetic(ch.father_name || '')}`;
+              if (posthumousOtherFathers.has(fk)) {
+                const mmOkP = birth.mother_maiden && ch.mm_maiden ? surnamesMatch(ch.mm_maiden, birth.mother_maiden) : null;
+                const mfOkP = birth.father_name && ch.mf_name ? namesNearMatch(ch.mf_name, birth.father_name) : null;
+                const mmNameOkP = birth.mother_name && ch.mm_name ? namesNearMatch(ch.mm_name, birth.mother_name) : null;
+                if (mfOkP !== false && mmNameOkP !== false && mmOkP !== false && (mfOkP === true || mmOkP === true)) {
+                  pushExcluded({
+                    ownerKey: 'root', ownerName: rootFullName, ownerBirthId: birth ? String(birth.id) : '', ownerPersonId: '',
+                    role: 'child', roleLabel: 'Дитина', relType: 'mother_of',
+                    entryType: 'birth', id: String(ch.id), name: ch.name || '', surname: ch.surname || '',
+                    birthDate: ch.birth_date || (ch.year ? String(ch.year) : ''), year: ch.year || null, village: ch.village || '',
+                    reasonCode: 'death_conflict', reasonBadge: 'Конфлікт смерті',
+                    reasonDetail: `Батько дитини (${ch.father_name || ''} ${ch.surname || ''}) має дітей з цією матір’ю після смерті ${rootFullName} (${rootDeathInfo?.deathDate || rootDeathInfo?.deathYear || '?'}) — союз належить тезці.`
+                  });
+                }
                 continue;
               }
             }
@@ -13195,10 +13210,20 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         }
 
         const prio = { death_conflict: 1, marriage_conflict: 2, ambiguous_namesake: 3, gp_mismatch: 4, age_conflict: 5, rejected_manual: 6 };
+        const gpCountByOwner = new Map();
         finalExcluded = filteredEx
           .filter(c => !(c.personId && inTreePids.has(String(c.personId))))
           .sort((a, b) => (prio[a.reasonCode] || 9) - (prio[b.reasonCode] || 9) || (Number(a.year) || 9999) - (Number(b.year) || 9999))
-          .slice(0, 25);
+          .filter(c => {
+            if (c.reasonCode !== 'gp_mismatch') return true;
+            if (rootVillage && c.village && c.ownerKey === 'root' && c.village.toLowerCase() !== rootVillage.toLowerCase()) return false;
+            const k = c.ownerKey || 'root';
+            const n = gpCountByOwner.get(k) || 0;
+            if (n >= 5) return false;
+            gpCountByOwner.set(k, n + 1);
+            return true;
+          })
+          .slice(0, 20);
       } catch (_) {}
 
       return jsonResp({
