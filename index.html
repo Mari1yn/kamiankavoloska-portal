@@ -15047,10 +15047,10 @@ ${_shareCtx.url}`;
       const expOpts = g.exportOpts || { addSources: true, addNotes: true, addDiscoveries: true };
 
       const bucketBadge = (b) => {
-        if (b === 'parish') return `<span class="px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-burgundyLight text-burgundy">${gedText('Кам’янка / присілки', 'Kamianka parish', 'Parafia Kamionka')}</span>`;
-        if (b === 'no_place') return `<span class="px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-ochreLight text-ochre">${gedText('Немає місця (PLAC)', 'No birthplace', 'Brak miejsca')}</span>`;
-        if (b === 'out_of_range') return `<span class="px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-parchment text-muted">${gedText('Поза 1784–1938', 'Outside 1784–1938', 'Poza 1784–1938')}</span>`;
-        return `<span class="px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-parchment text-muted">${gedText('Інший регіон', 'Other region', 'Inny region')}</span>`;
+        if (b === 'parish') return `<span class="px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-burgundyLight text-burgundy">${gedText('З Кам’янки та присілків', 'From Kamianka & hamlets', 'Z Kamionki i przysiółków')}</span>`;
+        if (b === 'no_place') return `<span class="px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-ochreLight text-ochre">${gedText('У файлі не вказано село', 'Village not specified', 'Nie podano wsi')}</span>`;
+        if (b === 'out_of_range') return `<span class="px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-parchment text-muted">${gedText('До 1784 або після 1938', 'Before 1784 or after 1938', 'Przed 1784 lub po 1938')}</span>`;
+        return `<span class="px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-parchment text-muted">${gedText('Інше місто / село', 'Other town / village', 'Inna miejscowość')}</span>`;
       };
 
       return `
@@ -15059,13 +15059,28 @@ ${_shareCtx.url}`;
           <section class="bg-white rounded-2xl border border-borderwarm p-5 sm:p-6 shadow-sm space-y-4">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
-                <h2 class="font-serif text-xl font-bold text-ink">${gedText('Імпорт і збагачення GEDCOM (MyHeritage, FamilySearch, Gramps)', 'GEDCOM Import & Enrichment (MyHeritage, FamilySearch, Gramps)', 'Import i wzbogacanie GEDCOM (MyHeritage, FamilySearch, Gramps)')}</h2>
-                <p class="text-xs text-muted mt-1 leading-relaxed">${gedText('Завантажте файл <code>.ged</code> — портал знайде предків серед 71 860+ записів, покаже нові збіги порівняно з уже прив’язаними, пояснить незнайдені записи та дасть завантажити збагачений <code>.ged</code> назад у ваше дерево.', 'Upload a <code>.ged</code> file — the portal matches ancestors across 71,860+ records, highlights new delta matches, diagnoses unmatched entries, and exports an enriched <code>.ged</code> back to your tree.', 'Prześlij plik <code>.ged</code> — portal dopasuje przodków wśród 71 860+ wpisów, wskaże nowe dopasowania, zdiagnozuje brakujące osoby i wyeksportuje wzbogacony plik <code>.ged</code>.')}</p>
+                <h2 class="font-serif text-xl font-bold text-ink">${gedText('Імпорт вашого родинного дерева (файл .ged)', 'Import Your Family Tree (.ged file)', 'Import Twojego drzewa rodzinnego (plik .ged)')}</h2>
+                <p class="text-xs text-muted mt-1 leading-relaxed">${gedText('Завантажте файл <code>.ged</code> із MyHeritage, FamilySearch чи Gramps. Портал автоматично звірить ваших предків із архівом Кам’янки Волоської (1784–1938), прив’яже знайдених до вашого Кабінету, підкаже нових родичів і дозволить зберегти всі знахідки назад у ваш файл.', 'Upload a <code>.ged</code> file from MyHeritage, FamilySearch, or Gramps. The portal matches your ancestors with the Kamianka Voloska archive (1784–1938), links them to your Cabinet, finds missing relatives, and lets you save findings back into your file.', 'Prześlij plik <code>.ged</code> z MyHeritage, FamilySearch lub Gramps. Portal porówna przodków z archiwum Kamionki Wołoskiej (1784–1938), powiąże ich w Gabinecie, wskaże krewnych i pozwoli zapisać wyniki z powrotem do pliku.')}</p>
               </div>
-              <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sageLight text-sage text-xs font-semibold shrink-0">
-                <i data-lucide="shield-check" class="w-4 h-4"></i>${gedText('Живі особи не надсилаються', 'Living persons are never sent', 'Osoby żyjące nie są wysyłane')}
-              </span>
+              <div class="flex items-center gap-2 shrink-0">
+                <span class="px-2 py-1 rounded-lg bg-parchment border border-borderwarm text-[10.5px] font-semibold text-muted">v25.43.0</span>
+                <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sageLight text-sage text-xs font-semibold">
+                  <i data-lucide="shield-check" class="w-4 h-4"></i>${gedText('Живі особи не надсилаються', 'Living persons are never sent', 'Osoby żyjące nie są wysyłane')}
+                </span>
+              </div>
             </div>
+
+            <details class="rounded-xl border border-borderwarm/80 bg-parchment/40 px-4 py-3 text-xs text-ink">
+              <summary class="cursor-pointer font-semibold text-burgundy flex items-center gap-1.5 select-none">
+                <i data-lucide="help-circle" class="w-4 h-4"></i>${gedText('Як це працює? Коротка інструкція за 4 прості кроки', 'How does this work? Quick 4-step guide', 'Jak to działa? Krótka instrukcja w 4 krokach')}
+              </summary>
+              <ol class="mt-2.5 space-y-1.5 list-decimal list-inside text-muted leading-relaxed">
+                <li><strong class="text-ink">${gedText('Завантажте файл дерева (.ged)', 'Upload your tree file (.ged)', 'Prześlij plik drzewa (.ged)')}</strong> — ${gedText('експортуйте його з MyHeritage, FamilySearch чи Gramps. Живі родичі автоматично приховуються ще у вашому браузері й нікуди не передаються.', 'export it from MyHeritage, FamilySearch, or Gramps. Living relatives are hidden right in your browser and never sent.', 'wyeksportuj go z MyHeritage, FamilySearch lub Gramps. Osoby żyjące są automatycznie ukrywane w przeglądarce.')}</li>
+                <li><strong class="text-ink">${gedText('Прив’яжіть знайдених предків', 'Link matched ancestors', 'Powiąż znalezionych przodków')}</strong> — ${gedText('у вкладці «Збіги з базою» натисніть «Прив’язати всі точні», щоб позначити їх як «У моєму дереві». Якщо завантажите оновлений файл пізніше, уже прив’язані картки будуть позначені зеленою міткою «Уже в дереві».', 'on “Database matches”, click “Link all exact” to mark them as “In my tree”. On future uploads, already-linked cards get a green “Already in tree” badge.', 'w zakładce „Dopasowania w bazie” kliknij „Powiąż wszystkie dokładne”. Przy kolejnym imporcie zapisane osoby otrzymają zieloną odznakę „Już w drzewie”.')}</li>
+                <li><strong class="text-ink">${gedText('Перевірте нових родичів і кого не знайшло', 'Review new relatives & unmatched entries', 'Sprawdź nowych krewnych i brakujących')}</strong> — ${gedText('портал підкаже братів/сестер, яких ще немає у вашому дереві, а у вкладці «Кого не знайшло на порталі» пояснить, чому частина осіб не збіглася (інше село, немає села в записі або роки поза 1784–1938).', 'the portal suggests siblings missing from your tree, and “Not found on portal” explains why some people did not match (other village, missing village, or outside 1784–1938).', 'portal podpowie brakujące rodzeństwo, a zakładka „Nie znaleziono na portalu” wyjaśni przyczynę braku dopasowania.')}</li>
+                <li><strong class="text-ink">${gedText('Завантажте оновлений файл назад у своє дерево', 'Download your updated file back into your tree', 'Pobierz zaktualizowany plik z powrotem do drzewa')}</strong> — ${gedText('кнопка «Завантажити оновлений файл (.ged)» збереже копію вашого дерева з посиланнями на архівні картки, знайденими датами в примітках та обраними новими родичами. Ваші живі родичі й записи не змінюються.', 'clicking “Download updated file (.ged)” saves a copy of your tree with archive links, found dates in notes, and selected new siblings. Living relatives and existing entries stay untouched.', 'przycisk „Pobierz zaktualizowany plik (.ged)” zapisze kopię drzewa z linkami do archiwum, datami w notatkach i nowym rodzeństwem bez naruszania żyjących osób.')}</li>
+              </ol>
+            </details>
 
             ${!g.totalIndis && !g.processing && lastSummary && lastSummary.fileName ? `
               <div class="rounded-xl border border-borderwarm bg-parchment/50 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
@@ -15079,14 +15094,14 @@ ${_shareCtx.url}`;
                 <i data-lucide="file-up" class="w-5 h-5"></i>
               </div>
               <p class="text-sm font-semibold text-ink">${g.fileName ? `${gedText('Обрано файл:', 'Selected file:', 'Wybrany plik:')} ${esc(g.fileName)}` : gedText('Натисніть, щоб обрати файл GEDCOM (.ged)', 'Click to choose a GEDCOM file (.ged)', 'Kliknij, aby wybrać plik GEDCOM (.ged)')}</p>
-              <p class="text-xs text-muted mt-1">${gedText('Парсинг і збірка збагаченого .ged виконуються локально у браузері · підтримуються кирилиця, дужки, польська та англійська латиниця', 'Parsing & enriched .ged export run locally in your browser · supports Cyrillic, aliases, Polish & English Latin', 'Parsowanie i eksport .ged działają lokalnie w przeglądarce · obsługuje cyrylicę, nawiasy, alfabet polski i angielski')}</p>
+              <p class="text-xs text-muted mt-1">${gedText('Файл обробляється прямо у вашому браузері · живі родичі автоматично ховаються й нікуди не передаються · підтримуються українська, польська та латиниця', 'Processed right in your browser · living relatives are hidden automatically and never uploaded · supports Ukrainian, Polish, and Latin spellings', 'Plik jest przetwarzany lokalnie w przeglądarce · osoby żyjące są automatycznie ukrywane · obsługuje pisownię ukraińską, polską i łacińską')}</p>
               <input id="ged-file-input" type="file" accept=".ged,.gedcom,text/plain" class="hidden" ${g.processing ? 'disabled' : ''} />
             </label>
 
             ${g.processing ? `
               <div class="rounded-xl border border-burgundy/25 bg-burgundyLight/25 p-3.5 space-y-2">
                 <div class="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-burgundy">
-                  <span id="ged-progress-text">${gedText('Звіряю історичних предків із базою D1...', 'Matching historical ancestors against D1 database...', 'Dopasowuję historycznych przodków do bazy D1...')}</span>
+                  <span id="ged-progress-text">${gedText('Шукаю ваших предків в архіві порталу...', 'Searching for your ancestors in the portal archive...', 'Szukam Twoich przodków w archiwum portalu...')}</span>
                   <div class="flex items-center gap-3">
                     <span id="ged-progress-pct">${g.progress}%</span>
                     <button type="button" id="ged-cancel-btn" class="px-2.5 py-1 rounded-lg border border-burgundy/40 bg-white text-burgundy hover:bg-burgundy hover:text-white transition-colors text-[11px]">${gedText('Зупинити', 'Stop', 'Zatrzymaj')}</button>
@@ -15143,16 +15158,16 @@ ${_shareCtx.url}`;
                 <div class="rounded-xl border border-sage/35 bg-sageLight/25 p-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                   <div class="space-y-1.5">
                     <p class="text-xs font-bold text-sage flex items-center gap-1.5">
-                      <i data-lucide="file-down" class="w-4 h-4"></i>${gedText('Збагачений експорт GEDCOM 5.5.1 (для імпорту назад у MyHeritage / Gramps)', 'Enriched GEDCOM 5.5.1 Export (for MyHeritage / Gramps)', 'Eksport wzbogaconego GEDCOM 5.5.1 (do MyHeritage / Gramps)')}
+                      <i data-lucide="file-down" class="w-4 h-4"></i>${gedText('Зберегти знайдене назад у файл вашого дерева (для MyHeritage / Gramps)', 'Save portal findings back into your tree file (for MyHeritage / Gramps)', 'Zapisz znaleziska z powrotem do pliku drzewa (dla MyHeritage / Gramps)')}
                     </p>
                     <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11.5px] text-ink">
-                      <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" id="ged-exp-sources" class="accent-sage" ${expOpts.addSources ? 'checked' : ''} />${gedText('Джерела SOUR + посилання на картки', 'SOUR citations + portal links', 'Źródła SOUR + linki do kart')}</label>
-                      <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" id="ged-exp-notes" class="accent-sage" ${expOpts.addNotes ? 'checked' : ''} />${gedText('Нові факти у NOTE (без перезапису)', 'New facts in NOTE (non-destructive)', 'Nowe fakty w NOTE (bez nadpisywania)')}</label>
-                      <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" id="ged-exp-disc" class="accent-sage" ${expOpts.addDiscoveries ? 'checked' : ''} />${gedText(`Додати обраних нових родичів (${selectedDiscCount})`, `Add selected new relatives (${selectedDiscCount})`, `Dodaj wybranych nowych krewnych (${selectedDiscCount})`)}</label>
+                      <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" id="ged-exp-sources" class="accent-sage" ${expOpts.addSources ? 'checked' : ''} />${gedText('Додати посилання на архівні картки порталу (як джерело для кожного знайденого предка)', 'Add links to portal archive cards (as a source for each matched ancestor)', 'Dodaj linki do kart archiwalnych portalu (jako źródło dla przodków)')}</label>
+                      <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" id="ged-exp-notes" class="accent-sage" ${expOpts.addNotes ? 'checked' : ''} />${gedText('Дописати знайдені дати й номери будинків у примітки (ваші записи не перезаписуються)', 'Add found dates and house numbers to notes (your entries are not overwritten)', 'Dopisz znalezione daty i numery domów w notatkach (bez nadpisywania)')}</label>
+                      <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" id="ged-exp-disc" class="accent-sage" ${expOpts.addDiscoveries ? 'checked' : ''} />${gedText(`Додати обраних братів і сестер у відповідні сім’ї (${selectedDiscCount})`, `Add selected missing siblings into their families (${selectedDiscCount})`, `Dodaj wybrane rodzeństwo do odpowiednich rodzin (${selectedDiscCount})`)}</label>
                     </div>
                   </div>
                   <button type="button" id="ged-export-gedcom-btn" class="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-sage text-white text-xs font-semibold hover:opacity-90 shrink-0">
-                    <i data-lucide="download" class="w-4 h-4"></i>${gedText('Завантажити збагачений .ged', 'Download enriched .ged', 'Pobierz wzbogacony .ged')}
+                    <i data-lucide="download" class="w-4 h-4"></i>${gedText('Завантажити оновлений файл (.ged)', 'Download updated file (.ged)', 'Pobierz zaktualizowany plik (.ged)')}
                   </button>
                 </div>
               ` : ''}
@@ -15165,7 +15180,7 @@ ${_shareCtx.url}`;
               <button type="button" data-gsub="discoveries" class="ged-sub-btn px-3.5 py-2 rounded-xl text-xs font-semibold border border-borderwarm ${g.subTab === 'discoveries' ? 'pill-active' : 'bg-white text-ink hover:border-burgundy'}">${gedText('Нові родичі', 'New relatives', 'Nowi krewni')} (${g.discoveries.length})</button>
               <button type="button" data-gsub="relations" class="ged-sub-btn px-3.5 py-2 rounded-xl text-xs font-semibold border border-borderwarm ${g.subTab === 'relations' ? 'pill-active' : 'bg-white text-ink hover:border-burgundy'}">${gedText('Родинні зв’язки', 'Family relations', 'Powiązania rodzinne')} (${(g.proposedRelations || []).length})</button>
               <button type="button" data-gsub="reverse" class="ged-sub-btn px-3.5 py-2 rounded-xl text-xs font-semibold border border-borderwarm ${g.subTab === 'reverse' ? 'pill-active' : 'bg-white text-ink hover:border-burgundy'}">${gedText('Доповнити портал', 'Contribute facts', 'Uzupełnij portal')} (${g.reverseSuggestions.length})</button>
-              <button type="button" data-gsub="unmatched" class="ged-sub-btn px-3.5 py-2 rounded-xl text-xs font-semibold border border-borderwarm ${g.subTab === 'unmatched' ? 'pill-active' : 'bg-white text-ink hover:border-burgundy'}">${gedText('Незнайдені / Діагностика', 'Unmatched / Diagnostics', 'Niedopasowane / Diagnostyka')} (${uCounts.all})</button>
+              <button type="button" data-gsub="unmatched" class="ged-sub-btn px-3.5 py-2 rounded-xl text-xs font-semibold border border-borderwarm ${g.subTab === 'unmatched' ? 'pill-active' : 'bg-white text-ink hover:border-burgundy'}">${gedText('Кого не знайшло на порталі', 'Not found on portal', 'Nie znaleziono na portalu')} (${uCounts.all})</button>
               <button type="button" data-gsub="houses" class="ged-sub-btn px-3.5 py-2 rounded-xl text-xs font-semibold border border-borderwarm ${g.subTab === 'houses' ? 'pill-active' : 'bg-white text-ink hover:border-burgundy'}">${gedText('Присілки, будинки та підписки', 'Hamlets, houses & subscriptions', 'Przysiółki, domy i subskrypcje')}</button>
             </div>
 
@@ -15200,7 +15215,7 @@ ${_shareCtx.url}`;
                     ${alreadyLinkedCnt > 0 ? `
                       <label class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-borderwarm bg-white text-xs font-medium text-ink cursor-pointer">
                         <input type="checkbox" id="ged-filter-only-new" class="accent-burgundy" ${g.filterOnlyNew ? 'checked' : ''} />
-                        <span>${gedText(`Лише нові (${g.matches.length - alreadyLinkedCnt})`, `Only new (${g.matches.length - alreadyLinkedCnt})`, `Tylko nowe (${g.matches.length - alreadyLinkedCnt})`)}</span>
+                        <span>${gedText(`Показати лише нові, ще не прив’язані (${g.matches.length - alreadyLinkedCnt})`, `Show only new, not yet linked (${g.matches.length - alreadyLinkedCnt})`, `Pokaż tylko nowe, jeszcze niepowiązane (${g.matches.length - alreadyLinkedCnt})`)}</span>
                       </label>
                     ` : ''}
                     <select id="ged-filter-vil" class="px-2.5 py-1.5 rounded-xl border border-borderwarm bg-white text-xs font-medium text-ink">
@@ -15418,8 +15433,8 @@ ${_shareCtx.url}`;
               <section class="bg-white rounded-2xl border border-borderwarm p-5 shadow-sm space-y-4">
                 <div class="flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <h3 class="font-serif text-lg font-bold text-ink">${gedText('Діагностика незнайдених історичних осіб', 'Unmatched Historical Persons Diagnostics', 'Diagnostyka niedopasowanych osób historycznych')}</h3>
-                    <p class="text-xs text-muted">${gedText('Пояснює, чому частина осіб із GEDCOM не прив’язалась автоматично. Особи з парафії Кам’янки Волоської (1784–1938) виділені окремо — їх зручно перевірити вручну в пошуку.', 'Explains why some historical entries did not auto-match. Kamianka Voloska parish entries (1784–1938) are highlighted for 1-click manual lookup.', 'Wyjaśnia, dlaczego część osób nie została dopasowana automatycznie. Osoby z parafii Kamionka Wołoska (1784–1938) można sprawdzić jednym kliknięciem.')}</p>
+                    <h3 class="font-serif text-lg font-bold text-ink">${gedText('Кого з вашого файлу не знайшло в архіві порталу', 'People from your file not matched in the portal archive', 'Osoby z Twojego pliku nieznalezione w archiwum portalu')}</h3>
+                    <p class="text-xs text-muted">${gedText('Тут зібрані історичні особи з вашого дерева, для яких не знайшлося автоматичного збігу в метриках Кам’янки Волоської (1784–1938). Найперше варто переглянути вкладку «З Кам’янки та присілків» — натисніть «Шукати в базі», щоб перевірити вручну.', 'Historical people from your tree who did not auto-match the Kamianka Voloska records (1784–1938). Start with “Kamianka & hamlets” and click “Search portal” to check manually.', 'Historyczne osoby z Twojego drzewa bez automatycznego dopasowania w metrykach Kamionki Wołoskiej (1784–1938). Zacznij od „Z Kamionki i przysiółków” i kliknij „Szukaj w bazie”.')}</p>
                   </div>
                   ${unmatchedAll.length ? `
                     <button type="button" id="ged-export-unmatched-csv-btn" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-borderwarm bg-white text-xs font-semibold text-ink hover:border-burgundy">
@@ -15431,9 +15446,9 @@ ${_shareCtx.url}`;
                 <div class="flex flex-wrap items-center gap-2 pt-1 pb-2 border-b border-borderwarm/70">
                   <div class="inline-flex flex-wrap rounded-xl border border-borderwarm bg-parchment/50 p-0.5 text-xs font-semibold gap-0.5">
                     <button type="button" data-ged-ubucket="parish" class="ged-ubucket-btn px-2.5 py-1 rounded-lg ${g.unmatchedBucket === 'parish' ? 'bg-burgundy text-white' : 'text-ink'}">${gedText('Кам’янка / присілки', 'Kamianka parish', 'Parafia Kamionka')} (${uCounts.parish})</button>
-                    <button type="button" data-ged-ubucket="no_place" class="ged-ubucket-btn px-2.5 py-1 rounded-lg ${g.unmatchedBucket === 'no_place' ? 'bg-ochre text-white' : 'text-ink'}">${gedText('Без місця', 'No place', 'Bez miejsca')} (${uCounts.no_place})</button>
+                    <button type="button" data-ged-ubucket="no_place" class="ged-ubucket-btn px-2.5 py-1 rounded-lg ${g.unmatchedBucket === 'no_place' ? 'bg-ochre text-white' : 'text-ink'}">${gedText('Не вказано село', 'No village listed', 'Brak wsi')} (${uCounts.no_place})</button>
                     <button type="button" data-ged-ubucket="out_of_range" class="ged-ubucket-btn px-2.5 py-1 rounded-lg ${g.unmatchedBucket === 'out_of_range' ? 'bg-ink text-white' : 'text-ink'}">${gedText('Поза 1784–1938', 'Outside 1784–1938', 'Poza 1784–1938')} (${uCounts.out_of_range})</button>
-                    <button type="button" data-ged-ubucket="other_region" class="ged-ubucket-btn px-2.5 py-1 rounded-lg ${g.unmatchedBucket === 'other_region' ? 'bg-ink text-white' : 'text-ink'}">${gedText('Інші регіони', 'Other regions', 'Inne regiony')} (${uCounts.other_region})</button>
+                    <button type="button" data-ged-ubucket="other_region" class="ged-ubucket-btn px-2.5 py-1 rounded-lg ${g.unmatchedBucket === 'other_region' ? 'bg-ink text-white' : 'text-ink'}">${gedText('З інших міст і сіл', 'From other towns/villages', 'Z innych miejscowości')} (${uCounts.other_region})</button>
                     <button type="button" data-ged-ubucket="all" class="ged-ubucket-btn px-2.5 py-1 rounded-lg ${g.unmatchedBucket === 'all' ? 'bg-burgundy text-white' : 'text-ink'}">${gedText('Усі', 'All', 'Wszystkie')} (${uCounts.all})</button>
                   </div>
                   <input id="ged-unmatched-q" type="text" value="${esc(g.unmatchedQuery || '')}" placeholder="${esc(gedText('Пошук за прізвищем, місцем або роком...', 'Filter by name, place, or year...', 'Filtruj po nazwisku, miejscu lub roku...'))}" class="flex-1 min-w-[180px] px-3 py-1.5 rounded-xl border border-borderwarm text-xs text-ink" />
@@ -15516,7 +15531,7 @@ ${_shareCtx.url}`;
     function bindCabinetEvents() {
       document.getElementById('cab-login-btn')?.addEventListener('click', openAuthModal);
       document.getElementById('prof-open-notifs-btn')?.addEventListener('click', () => openUserNotificationsModal());
-      // GEDCOM v25.42.0 Stage 2 bindings (enriched .ged export, unmatched diagnostics, delta re-import, full pagination, UA/EN/PL)
+      // GEDCOM v25.43.0 bindings (plain-language UX, built-in 4-step guide, enriched .ged export, unmatched diagnostics, delta re-import, UA/EN/PL)
       document.querySelectorAll('.ged-sub-btn').forEach(btn => btn.addEventListener('click', () => {
         if (!state.gedcom) return;
         state.gedcom.subTab = btn.dataset.gsub || 'matches';
