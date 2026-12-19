@@ -14424,7 +14424,7 @@ ${_shareCtx.url}`;
 
     function decodeGedcomBytes(buf) {
       let bytes = new Uint8Array(buf);
-      // v25.47.0: support UTF-16 LE/BE BOM (Ancestry/Windows) and Windows-1251/ANSI (Drevo Zhizni)
+      // v25.48.0: support UTF-16 LE/BE BOM (Ancestry/Windows) and Windows-1251/ANSI (Drevo Zhizni)
       if (bytes.length >= 2 && bytes[0] === 0xFF && bytes[1] === 0xFE) {
         return new TextDecoder('utf-16le', { fatal: false }).decode(bytes.subarray(2)).replace(/\r?\n\s*\d+\s+CONC\s+/g, '');
       }
@@ -15074,7 +15074,7 @@ ${_shareCtx.url}`;
           const sur = String(d.surname || '').trim();
           if (isInvalidExpGiven(given)) continue;
 
-          // Locate parent FAM — v25.47.0: NEVER add unattached floating relatives without a real parent FAM
+          // Locate parent FAM — v25.48.0: NEVER add unattached floating relatives without a real parent FAM
           let targetFamId = d.sibling_ged_id ? (childGedToFamId.get(d.sibling_ged_id) || '') : '';
           const faMatch = String(d.relationHint || '').match(/(?:батько|father|ojciec):?\s+([^\s,)]+)/i);
           const faName = d.father_name || (faMatch ? faMatch[1] : '');
@@ -15279,7 +15279,7 @@ ${_shareCtx.url}`;
                 <p class="text-xs text-muted mt-1 leading-relaxed">${gedText('Завантажте файл <code>.ged</code> із MyHeritage, FamilySearch чи Gramps. Портал автоматично звірить ваших предків із архівом Кам’янки Волоської (1784–1938), прив’яже знайдених до вашого Кабінету, підкаже нових родичів і дозволить зберегти всі знахідки назад у ваш файл.', 'Upload a <code>.ged</code> file from MyHeritage, FamilySearch, or Gramps. The portal matches your ancestors with the Kamianka Voloska archive (1784–1938), links them to your Cabinet, finds missing relatives, and lets you save findings back into your file.', 'Prześlij plik <code>.ged</code> z MyHeritage, FamilySearch lub Gramps. Portal porówna przodków z archiwum Kamionki Wołoskiej (1784–1938), powiąże ich w Gabinecie, wskaże krewnych i pozwoli zapisać wyniki z powrotem do pliku.')}</p>
               </div>
               <div class="flex items-center gap-2 shrink-0">
-                <span class="px-2 py-1 rounded-lg bg-parchment border border-borderwarm text-[10.5px] font-semibold text-muted">v25.47.0</span>
+                <span class="px-2 py-1 rounded-lg bg-parchment border border-borderwarm text-[10.5px] font-semibold text-muted">v25.48.0</span>
                 <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sageLight text-sage text-xs font-semibold">
                   <i data-lucide="shield-check" class="w-4 h-4"></i>${gedText('Живі особи не надсилаються', 'Living persons are never sent', 'Osoby żyjące nie są wysyłane')}
                 </span>
@@ -15371,20 +15371,30 @@ ${_shareCtx.url}`;
               </div>
 
               ${g.rawText && (g.matches.length > 0 || g.discoveries.length > 0) ? `
-                <div class="rounded-xl border border-sage/35 bg-sageLight/25 p-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-                  <div class="space-y-1.5">
-                    <p class="text-xs font-bold text-sage flex items-center gap-1.5">
-                      <i data-lucide="file-down" class="w-4 h-4"></i>${gedText('Зберегти знайдене назад у файл вашого дерева (для MyHeritage / Gramps)', 'Save portal findings back into your tree file (for MyHeritage / Gramps)', 'Zapisz znaleziska z powrotem do pliku drzewa (dla MyHeritage / Gramps)')}
-                    </p>
-                    <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11.5px] text-ink">
-                      <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" id="ged-exp-sources" class="accent-sage" ${expOpts.addSources ? 'checked' : ''} />${gedText('Додати посилання на архівні картки порталу (як джерело для кожного знайденого предка)', 'Add links to portal archive cards (as a source for each matched ancestor)', 'Dodaj linki do kart archiwalnych portalu (jako źródło dla przodków)')}</label>
-                      <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" id="ged-exp-notes" class="accent-sage" ${expOpts.addNotes ? 'checked' : ''} />${gedText('Дописати знайдені дати й номери будинків у примітки (ваші записи не перезаписуються)', 'Add found dates and house numbers to notes (your entries are not overwritten)', 'Dopisz znalezione daty i numery domów w notatkach (bez nadpisywania)')}</label>
-                      <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" id="ged-exp-disc" class="accent-sage" ${expOpts.addDiscoveries ? 'checked' : ''} />${gedText(`Додати обраних братів і сестер у відповідні сім’ї (${selectedDiscCount})`, `Add selected missing siblings into their families (${selectedDiscCount})`, `Dodaj wybrane rodzeństwo do odpowiednich rodzin (${selectedDiscCount})`)}</label>
+                <div class="rounded-xl border border-sage/35 bg-sageLight/25 p-3.5 space-y-3">
+                  <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                    <div class="space-y-1.5">
+                      <p class="text-xs font-bold text-sage flex items-center gap-1.5">
+                        <i data-lucide="file-down" class="w-4 h-4"></i>${gedText('Зберегти знайдене назад у файл вашого дерева (для MyHeritage / Gramps)', 'Save portal findings back into your tree file (for MyHeritage / Gramps)', 'Zapisz znaleziska z powrotem do pliku drzewa (dla MyHeritage / Gramps)')}
+                      </p>
+                      <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11.5px] text-ink">
+                        <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" id="ged-exp-sources" class="accent-sage" ${expOpts.addSources ? 'checked' : ''} />${gedText('Додати посилання на архівні картки порталу (як джерело для кожного знайденого предка)', 'Add links to portal archive cards (as a source for each matched ancestor)', 'Dodaj linki do kart archiwalnych portalu (jako źródło dla przodków)')}</label>
+                        <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" id="ged-exp-notes" class="accent-sage" ${expOpts.addNotes ? 'checked' : ''} />${gedText('Дописати знайдені дати й номери будинків у примітки (ваші записи не перезаписуються)', 'Add found dates and house numbers to notes (your entries are not overwritten)', 'Dopisz znalezione daty i numery domów w notatkach (bez nadpisywania)')}</label>
+                        <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" id="ged-exp-disc" class="accent-sage" ${expOpts.addDiscoveries ? 'checked' : ''} />${gedText(`Додати обраних братів і сестер у відповідні сім’ї (${selectedDiscCount})`, `Add selected missing siblings into their families (${selectedDiscCount})`, `Dodaj wybrane rodzeństwo do odpowiednich rodzin (${selectedDiscCount})`)}</label>
+                      </div>
                     </div>
+                    <button type="button" id="ged-export-gedcom-btn" class="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-sage text-white text-xs font-semibold hover:opacity-90 shrink-0">
+                      <i data-lucide="download" class="w-4 h-4"></i>${gedText('Завантажити оновлений файл (.ged)', 'Download updated file (.ged)', 'Pobierz zaktualizowany plik (.ged)')}
+                    </button>
                   </div>
-                  <button type="button" id="ged-export-gedcom-btn" class="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-sage text-white text-xs font-semibold hover:opacity-90 shrink-0">
-                    <i data-lucide="download" class="w-4 h-4"></i>${gedText('Завантажити оновлений файл (.ged)', 'Download updated file (.ged)', 'Pobierz zaktualizowany plik (.ged)')}
-                  </button>
+                  <div class="rounded-lg border border-ochre/40 bg-ochreLight/45 px-3 py-2 flex items-start gap-2 text-[11.5px] text-ink leading-relaxed">
+                    <i data-lucide="alert-triangle" class="w-4 h-4 text-ochre shrink-0 mt-0.5"></i>
+                    <p>${gedText(
+                      '<strong class="text-ochre">Важливо перед імпортом у своє дерево:</strong> ми ретельно протестували й перевірили збагачення файлу на тисячах записів, але в генеалогічних програмах можливі непередбачені нюанси. Використовуйте оновлений файл на власний страх і ризик та <strong>обов’язково збережіть резервну копію початкового GEDCOM-файлу</strong> перед завантаженням у MyHeritage, Gramps чи іншу програму.',
+                      '<strong class="text-ochre">Important before importing into your tree:</strong> we thoroughly tested and verified file enrichment across thousands of records, yet unexpected quirks can still occur in genealogy software. Use the updated file at your own risk and <strong>always keep a backup copy of your original GEDCOM file</strong> before importing it into MyHeritage, Gramps, or another program.',
+                      '<strong class="text-ochre">Ważne przed importem do Twojego drzewa:</strong> dokładnie przetestowaliśmy i zweryfikowaliśmy wzbogacanie pliku na tysiącach wpisów, jednak w programach genealogicznych zawsze mogą pojawić się nieprzewidziane sytuacje. Korzystaj ze zaktualizowanego pliku na własne ryzyko i <strong>koniecznie zachowaj kopię zapasową pierwotnego pliku GEDCOM</strong> przed wgraniem go do MyHeritage, Gramps lub innego programu.'
+                    )}</p>
+                  </div>
                 </div>
               ` : ''}
             ` : ''}
@@ -15747,7 +15757,7 @@ ${_shareCtx.url}`;
     function bindCabinetEvents() {
       document.getElementById('cab-login-btn')?.addEventListener('click', openAuthModal);
       document.getElementById('prof-open-notifs-btn')?.addEventListener('click', () => openUserNotificationsModal());
-      // GEDCOM v25.47.0 bindings (plain-language UX, built-in 4-step guide, enriched .ged export, unmatched diagnostics, delta re-import, UA/EN/PL)
+      // GEDCOM v25.48.0 bindings (plain-language UX, built-in 4-step guide, enriched .ged export, unmatched diagnostics, delta re-import, UA/EN/PL)
       document.querySelectorAll('.ged-sub-btn').forEach(btn => btn.addEventListener('click', () => {
         if (!state.gedcom) return;
         state.gedcom.subTab = btn.dataset.gsub || 'matches';
