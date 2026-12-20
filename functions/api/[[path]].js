@@ -6402,12 +6402,14 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
               matchContext: {
                 score: Number(best.score || 0),
                 reasons: Array.isArray(best.reasons) ? best.reasons.slice(0, 8) : [],
-                gedName: [gp.given, gp.surname].filter(Boolean).join(' ').trim() || String(gp.rawName || '').trim(),
-                gedBirthDate: fmtGedDate(gp.birthDate).text || String(gp.birthDate || '').trim().slice(0, 40),
-                gedBirthPlace: String(gp.birthPlace || '').trim().slice(0, 100),
-                gedFather: String(gp.fatherName || '').trim().slice(0, 80),
-                gedMother: String(gp.motherName || '').trim().slice(0, 80),
-                gedSpouse: String(gp.spouseName || '').trim().slice(0, 80)
+                gedName: [gp.name || gp.given, gp.surname].filter(Boolean).join(' ').trim() || String(gp.nameRaw || gp.rawName || '').trim(),
+                gedBirthDate: fmtGedDate(gp.birthDate).text || (gp.birthYear ? String(gp.birthYear) : String(gp.birthDate || '').trim().slice(0, 40)),
+                gedBirthPlace: String(gp.birthPlace || gp.village || gp.place || '').trim().slice(0, 100),
+                gedFather: String(gp.fatherFull || gp.fatherName || '').trim().slice(0, 80),
+                gedMother: String(gp.motherFull || (gp.motherName ? `${gp.motherName}${gp.motherMaiden ? ' (' + gp.motherMaiden + ')' : ''}` : '')).trim().slice(0, 80),
+                gedSpouse: Array.isArray(gp.spouses) && gp.spouses.length ? gp.spouses.slice(0, 3).join('; ').slice(0, 140) : String(gp.spouseName || '').trim().slice(0, 80),
+                gedChildren: Array.isArray(gp.children) ? gp.children.slice(0, 6).map(x => String(x || '').slice(0, 50)) : [],
+                gedSiblings: Array.isArray(gp.siblings) ? gp.siblings.slice(0, 6).map(x => String(x || '').slice(0, 50)) : []
               },
               suggestedStory: `${L.fPrefix} ${missingFacts.join('; ')}.`
             });
@@ -6555,14 +6557,21 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         const dmRows = await db.prepare(`SELECT DISTINCT person_id FROM person_sources WHERE status = 'approved' AND entry_type = 'death' AND person_id IN (${phD})`).bind(...pids).all();
         for (const dr of (dmRows.results || [])) pidsWithDeathMetric.add(Number(dr.person_id));
       }
+      const existingPendingMetaMap = new Map();
       if (pids.length) {
         const ph = pids.map(() => '?').join(',');
         const evRows = await db.prepare(`
-          SELECT person_id, event_type, event_date, description FROM person_events
+          SELECT id, person_id, event_type, event_date, description, status, meta_json FROM person_events
           WHERE status != 'rejected' AND person_id IN (${ph})
         `).bind(...pids).all();
         for (const er of (evRows.results || [])) {
-          existingEvKeys.add(`${er.person_id}|${er.event_type}|${String(er.event_date || '').trim().toLowerCase()}|${String(er.description || '').trim().toLowerCase()}`);
+          const dk = `${er.person_id}|${er.event_type}|${String(er.event_date || '').trim().toLowerCase()}|${String(er.description || '').trim().toLowerCase()}`;
+          existingEvKeys.add(dk);
+          const dkShort = `${er.person_id}|${er.event_type}|${String(er.event_date || '').trim().toLowerCase()}`;
+          if (er.status === 'pending' && !String(er.meta_json || '').trim()) {
+            existingPendingMetaMap.set(dk, Number(er.id));
+            if (!existingPendingMetaMap.has(dkShort)) existingPendingMetaMap.set(dkShort, Number(er.id));
+          }
         }
       }
 
@@ -6601,9 +6610,6 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
               const desc = String(ev.description || 'Із родинного дерева (GEDCOM)').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 500);
               if (['marriage', 'death', 'birth'].includes(evType) && !evDate && !place) continue;
               if (evType === 'death' && pidsWithDeathMetric.has(pid)) { skippedDuplicates++; continue; }
-              const dedupKey = `${pid}|${evType}|${evDate.toLowerCase()}|${desc.toLowerCase()}`;
-              if (existingEvKeys.has(dedupKey)) { skippedDuplicates++; continue; }
-              existingEvKeys.add(dedupKey);
               const mcRaw = (it.matchContext && typeof it.matchContext === 'object') ? JSON.stringify({
                 score: Number(it.matchContext.score || 0),
                 reasons: Array.isArray(it.matchContext.reasons) ? it.matchContext.reasons.slice(0, 8).map(x => String(x || '').slice(0, 80)) : [],
@@ -6612,8 +6618,24 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
                 gedBirthPlace: String(it.matchContext.gedBirthPlace || '').slice(0, 100),
                 gedFather: String(it.matchContext.gedFather || '').slice(0, 80),
                 gedMother: String(it.matchContext.gedMother || '').slice(0, 80),
-                gedSpouse: String(it.matchContext.gedSpouse || '').slice(0, 80)
-              }).slice(0, 1400) : '';
+                gedSpouse: String(it.matchContext.gedSpouse || '').slice(0, 140),
+                gedChildren: Array.isArray(it.matchContext.gedChildren) ? it.matchContext.gedChildren.slice(0, 6).map(x => String(x || '').slice(0, 50)) : [],
+                gedSiblings: Array.isArray(it.matchContext.gedSiblings) ? it.matchContext.gedSiblings.slice(0, 6).map(x => String(x || '').slice(0, 50)) : [],
+                gedFile: String(body.gedFileName || it.matchContext.gedFile || '').slice(0, 100)
+              }).slice(0, 2400) : '';
+              const dedupKey = `${pid}|${evType}|${evDate.toLowerCase()}|${desc.toLowerCase()}`;
+              const dedupShort = `${pid}|${evType}|${evDate.toLowerCase()}`;
+              if (existingEvKeys.has(dedupKey)) {
+                const backfillId = existingPendingMetaMap.get(dedupKey) || existingPendingMetaMap.get(dedupShort);
+                if (backfillId && mcRaw) {
+                  evStmts.push(db.prepare(`UPDATE person_events SET meta_json = ? WHERE id = ? AND (meta_json IS NULL OR meta_json = '')`).bind(mcRaw, backfillId));
+                  existingPendingMetaMap.delete(dedupKey);
+                  existingPendingMetaMap.delete(dedupShort);
+                }
+                skippedDuplicates++;
+                continue;
+              }
+              existingEvKeys.add(dedupKey);
               evStmts.push(db.prepare(`
                 INSERT INTO person_events (person_id, event_type, event_date, event_year, is_approx, place, house, description, source_entry_type, source_entry_id, status, meta_json, created_by_user_id)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'gedcom', '', 'pending', ?, ?)
@@ -14352,7 +14374,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
           const fTxt = br.father_name ? `${br.father_name}${br.surname ? ' ' + br.surname : ''}` : '';
           const mTxt = br.mother_name ? `${br.mother_name}${br.mother_maiden ? ' (' + br.mother_maiden + ')' : ''}` : '';
           const full = [fTxt, mTxt].filter(Boolean).join(' та ');
-          if (full) parentsByPid.set(pid, full);
+          if (full) parentsByPid.set(pid, { full, father: fTxt, mother: mTxt, rawFather: br.father_name || '', rawMother: br.mother_name || '', rawMotherMaiden: br.mother_maiden || '', surname: br.surname || '' });
         }
         for (const mr of (mRes.results || [])) {
           const pid = Number(mr.person_id);
@@ -14374,9 +14396,12 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         const maxMarrYr = mArr.reduce((mx, x) => (x.year && (!mx || x.year > mx) ? x.year : mx), null);
         const marrTxt = mArr.length ? mArr.map(x => x.text).filter(Boolean).join('; ') : '';
         const childTxt = cInfo && cInfo.cnt ? `${cInfo.cnt}${cInfo.minY ? ` (${cInfo.minY}${cInfo.maxY && cInfo.maxY !== cInfo.minY ? '–' + cInfo.maxY : ''})` : ''}` : '';
+        const pObj = parentsByPid.get(pid);
         return {
           ...ev,
-          portal_parents: parentsByPid.get(pid) || '',
+          portal_parents: pObj ? pObj.full : '',
+          portal_father: pObj ? pObj.father : '',
+          portal_mother: pObj ? pObj.mother : '',
           portal_marriages_text: marrTxt,
           latest_marriage_year: maxMarrYr,
           portal_children_text: childTxt,
@@ -14393,6 +14418,60 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       const filtered = hasTier ? evaluated.filter(ev => ev.triage === tierF) : evaluated;
       const totalForTab = filtered.length;
       const pageItems = filtered.slice(offset, offset + limit);
+
+      // Enrich current page with detailed children names & siblings names (max 50 persons, fast batched queries)
+      const pagePids = [...new Set(pageItems.map(x => Number(x.person_id)).filter(Boolean))];
+      if (pagePids.length) {
+        const phP = pagePids.map(() => '?').join(',');
+        const [chListRes, sibListRes] = await Promise.all([
+          db.prepare(`
+            SELECT ps.person_id AS pid, cb.name, cb.year
+            FROM person_sources ps
+            JOIN person_relations pr ON pr.from_entry_type = ps.entry_type AND pr.from_entry_id = ps.entry_id
+            JOIN births cb ON cb.id = pr.to_entry_id
+            WHERE ps.status = 'approved' AND pr.status = 'approved'
+              AND pr.relation_type IN ('father_of', 'mother_of') AND pr.to_entry_type = 'birth'
+              AND ps.person_id IN (${phP})
+            ORDER BY cb.year ASC
+          `).bind(...pagePids).all().catch(() => ({ results: [] })),
+          db.prepare(`
+            SELECT ps.person_id AS pid, sb.name, sb.year, sb.id AS sib_bid, b.id AS own_bid
+            FROM person_sources ps
+            JOIN births b ON b.id = ps.entry_id
+            JOIN births sb ON LOWER(sb.surname) = LOWER(b.surname)
+              AND LOWER(sb.village) = LOWER(b.village)
+              AND LOWER(sb.father_name) = LOWER(b.father_name)
+              AND sb.id != b.id
+              AND ABS(COALESCE(sb.year, 0) - COALESCE(b.year, 0)) <= 22
+            WHERE ps.status = 'approved' AND ps.entry_type = 'birth'
+              AND b.father_name IS NOT NULL AND b.father_name != ''
+              AND b.village IS NOT NULL AND b.village != ''
+              AND ps.person_id IN (${phP})
+            ORDER BY sb.year ASC
+          `).bind(...pagePids).all().catch(() => ({ results: [] }))
+        ]);
+        const chMap = new Map();
+        for (const r of (chListRes.results || [])) {
+          const pid = Number(r.pid);
+          const arr = chMap.get(pid) || [];
+          const lbl = `${r.name || ''}${r.year ? ' (' + r.year + ')' : ''}`.trim();
+          if (lbl && !arr.includes(lbl) && arr.length < 8) arr.push(lbl);
+          chMap.set(pid, arr);
+        }
+        const sibMap = new Map();
+        for (const r of (sibListRes.results || [])) {
+          const pid = Number(r.pid);
+          const arr = sibMap.get(pid) || [];
+          const lbl = `${r.name || ''}${r.year ? ' (' + r.year + ')' : ''}`.trim();
+          if (lbl && !arr.includes(lbl) && arr.length < 8) arr.push(lbl);
+          sibMap.set(pid, arr);
+        }
+        for (const ev of pageItems) {
+          const pid = Number(ev.person_id);
+          ev.portal_children_list = chMap.get(pid) || [];
+          ev.portal_siblings_list = sibMap.get(pid) || [];
+        }
+      }
 
       // Attach metric_hint for yellow archive-era items on the current page (fast targeted lookup)
       const yellowItems = pageItems.filter(ev => ev.triage === 'yellow' && ev.event_year && ev.event_year <= 1938 && ev.person_surname);
