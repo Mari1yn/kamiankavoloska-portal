@@ -315,7 +315,7 @@
     .ft-spouse-link { display: flex; align-items: center; padding: 0 6px; position: relative; }
     .ft-spouse-link::before { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 2px; background: #C59F59; z-index: 0; }
     .ft-spouse-pill { position: relative; z-index: 1; background: #FBF5E8; border: 1px solid #D9BE87; color: #7A561B; font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 999px; white-space: nowrap; }
-    /* v25.64.1: Portal <-> GEDCOM event moderation comparison table */
+    /* v25.64.2: Portal <-> GEDCOM event moderation comparison table */
     table.kv-ev-cmp { width: 100%; border-collapse: collapse; font-size: 11.5px; }
     table.kv-ev-cmp th { text-align: left; padding: 6px 10px; background: #F3EDE2; color: #76685D; font-size: 10px; text-transform: uppercase; letter-spacing: .04em; border-bottom: 1px solid #E5DDD0; }
     table.kv-ev-cmp td { padding: 6px 10px; border-bottom: 1px solid #F1ECE3; vertical-align: top; }
@@ -3429,6 +3429,10 @@
         const _el = state.lang === 'en' ? 'en' : (state.lang === 'pl' ? 'pl' : 'ua');
         const _widT = _el === 'en' ? 'Widowed' : (_el === 'pl' ? 'Wdowieństwo' : 'Удівство');
         const _marT = _el === 'en' ? 'Marriage' : (_el === 'pl' ? 'Ślub' : 'Шлюб');
+        const _manT = _el === 'en' ? 'manual' : (_el === 'pl' ? 'ręcznie' : 'вручну');
+        if (st === 'manual_marriage' || sp.isManualMarriage) {
+          return { icon: 'heart', text: yr ? `${_marT} ${yr} · ${_manT}` : `${_marT} · ${_manT}`, dashed: true, ochre: true };
+        }
         if (st === 'widowed') return { icon: 'heart', text: yr ? `${_widT} · ${yr}` : _widT, dashed: false, ochre: false };
         return { icon: 'heart', text: yr ? `${_marT} ${yr}` : _marT, dashed: false, ochre: false };
       };
@@ -3506,6 +3510,7 @@
               <div class="flex items-center justify-between gap-1">
                 <span class="ft-role text-ochre">${esc(roleTxt)}</span>
                 <span class="inline-flex items-center gap-1">
+                  ${sp.isManualMarriage ? `<span class="px-1.5 py-0.5 rounded text-[9px] font-semibold bg-amber-100 text-amber-900 border border-amber-300/70" title="${esc(state.lang === 'en' ? 'Added from a manual marriage' : (state.lang === 'pl' ? 'Dodano ze ślubu ręcznego' : 'Особа додана з ручного шлюбу'))}">${esc(state.lang === 'en' ? (!hasSpCard ? 'manual marriage' : 'manual') : (state.lang === 'pl' ? (!hasSpCard ? 'ślub ręczny' : 'ręcznie') : (!hasSpCard ? 'з ручного шлюбу' : 'ручний шлюб')))}</span>` : ''}
                   ${sp.confirmedRelation ? `<span class="px-1.5 py-0.5 rounded text-[9px] font-semibold bg-sageLight text-sage">підтвердж.</span>` : ''}
                   ${spDispId ? `<span class="text-[9.5px] font-mono font-semibold text-ochre">#${esc(spDispId)}</span>` : ''}
                 </span>
@@ -3685,7 +3690,7 @@
               const isAct = idx === activeIdx && partnerOtherIdx < 0;
               const nm = `${sp.name || ''} ${sp.surname || ''}`.trim() || '—';
               const dispNm = _lg !== 'ua' ? translitCyr(nm) : nm;
-              const isD = sp.relationStatus === 'marriage_not_found' || sp.relationStatus === 'unmarried_partners' || sp.relationStatus === 'divorced';
+              const isD = sp.relationStatus === 'marriage_not_found' || sp.relationStatus === 'unmarried_partners' || sp.relationStatus === 'divorced' || sp.relationStatus === 'manual_marriage' || sp.isManualMarriage;
               const yrTag = sp.marriageYear ? `♡ ${sp.marriageYear}` : (isD ? '?' : '♡');
               const kCnt = (kidsBySpouse[idx] || []).length;
               return `<button type="button" data-ft-spouse-idx="${idx}" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border transition-colors ${isAct ? 'bg-burgundy text-white border-burgundy shadow-sm' : 'bg-white text-ink border-borderwarm hover:border-burgundy hover:text-burgundy'}">
@@ -4592,7 +4597,7 @@
         return `<span class="inline-flex items-center px-1.5 py-0.5 rounded-md bg-ivory border border-borderwarm/80 text-muted text-[10.5px] font-semibold">${tlTr('вік', 'age', 'wiek')} ${approxMark}${age}${unit}</span>`;
       };
 
-      // Ручні події та доповнення полів з канонічної картки (v25.64.1: дата + GEDCOM + актуальне ім'я автора з профілю)
+      // Ручні події та доповнення полів з канонічної картки (v25.64.2: дата + GEDCOM + актуальне ім'я автора з профілю)
       const parseEvMeta = (raw) => {
         if (!raw) return {};
         if (typeof raw === 'object') return raw;
@@ -4900,7 +4905,9 @@
           color: meta.color,
           date: dtStr,
           metaBadges: [ageBadge, manualBadge].filter(Boolean).join(' '),
-          title: `${meta.label}${spDispName ? ` — ${spDispName}` : (ev.place ? ` — ${trV(ev.place)}` : '')}`,
+          title: ev.event_type === 'marriage' && spDispName
+            ? `${meta.label} ${tlTr('з', 'with', 'z')} ${spDispName}`
+            : `${meta.label}${ev.place ? ` — ${trV(ev.place)}` : ''}`,
           details: [
             spLine,
             ev.place || ev.house ? `${tlTr('Місце:', 'Place:', 'Miejsce:')} <strong>${esc(trV(ev.place) || '—')}${ev.house ? `, ${hPref}${esc(ev.house)}` : ''}</strong>` : '',
@@ -16793,7 +16800,7 @@ function renderAdminPage() {
 
     function decodeGedcomBytes(buf) {
       let bytes = new Uint8Array(buf);
-      // v25.64.1: support UTF-16 LE/BE BOM (Ancestry/Windows) and Windows-1251/ANSI (Drevo Zhizni)
+      // v25.64.2: support UTF-16 LE/BE BOM (Ancestry/Windows) and Windows-1251/ANSI (Drevo Zhizni)
       if (bytes.length >= 2 && bytes[0] === 0xFF && bytes[1] === 0xFE) {
         return new TextDecoder('utf-16le', { fatal: false }).decode(bytes.subarray(2)).replace(/\r?\n\s*\d+\s+CONC\s+/g, '');
       }
@@ -17478,7 +17485,7 @@ function renderAdminPage() {
           const sur = String(d.surname || '').trim();
           if (isInvalidExpGiven(given)) continue;
 
-          // Locate parent FAM — v25.64.1: NEVER add unattached floating relatives without a real parent FAM
+          // Locate parent FAM — v25.64.2: NEVER add unattached floating relatives without a real parent FAM
           let targetFamId = d.sibling_ged_id ? (childGedToFamId.get(d.sibling_ged_id) || '') : '';
           const faMatch = String(d.relationHint || '').match(/(?:батько|father|ojciec):?\s+([^\s,)]+)/i);
           const faName = d.father_name || (faMatch ? faMatch[1] : '');
@@ -17683,7 +17690,7 @@ function renderAdminPage() {
                 <p class="text-xs text-muted mt-1 leading-relaxed">${gedText('Завантажте файл <code>.ged</code> із MyHeritage, FamilySearch чи Gramps. Портал автоматично звірить ваших предків із архівом Кам’янки Волоської (1784–1938), прив’яже знайдених до вашого Кабінету, підкаже нових родичів і дозволить зберегти всі знахідки назад у ваш файл.', 'Upload a <code>.ged</code> file from MyHeritage, FamilySearch, or Gramps. The portal matches your ancestors with the Kamianka Voloska archive (1784–1938), links them to your Cabinet, finds missing relatives, and lets you save findings back into your file.', 'Prześlij plik <code>.ged</code> z MyHeritage, FamilySearch lub Gramps. Portal porówna przodków z archiwum Kamionki Wołoskiej (1784–1938), powiąże ich w Gabinecie, wskaże krewnych i pozwoli zapisać wyniki z powrotem do pliku.')}</p>
               </div>
               <div class="flex items-center gap-2 shrink-0">
-                <span class="px-2 py-1 rounded-lg bg-parchment border border-borderwarm text-[10.5px] font-semibold text-muted">v25.64.1</span>
+                <span class="px-2 py-1 rounded-lg bg-parchment border border-borderwarm text-[10.5px] font-semibold text-muted">v25.64.2</span>
                 <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sageLight text-sage text-xs font-semibold">
                   <i data-lucide="shield-check" class="w-4 h-4"></i>${gedText('Живі особи не надсилаються', 'Living persons are never sent', 'Osoby żyjące nie są wysyłane')}
                 </span>
@@ -18165,7 +18172,7 @@ function renderAdminPage() {
     function bindCabinetEvents() {
       document.getElementById('cab-login-btn')?.addEventListener('click', openAuthModal);
       document.getElementById('prof-open-notifs-btn')?.addEventListener('click', () => openUserNotificationsModal());
-      // GEDCOM v25.64.1 bindings (plain-language UX, built-in 4-step guide, enriched .ged export, unmatched diagnostics, delta re-import, UA/EN/PL)
+      // GEDCOM v25.64.2 bindings (plain-language UX, built-in 4-step guide, enriched .ged export, unmatched diagnostics, delta re-import, UA/EN/PL)
       document.querySelectorAll('.ged-sub-btn').forEach(btn => btn.addEventListener('click', () => {
         if (!state.gedcom) return;
         state.gedcom.subTab = btn.dataset.gsub || 'matches';
