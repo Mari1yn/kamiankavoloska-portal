@@ -704,7 +704,7 @@
       myUnreadReports: [],
       library: { items: [], counts: { all: 0 }, featured: [], loaded: false, cat: 'all', q: '', targetId: 0 },
       treeError: '',
-      admin: { key: sessionStorage.getItem('kv_admin_key') || '', tab: 'reports', libCat: 'all', libSort: 'newest', fbTopics: [], fbEditId: 0, fbImportWaiting: false, fbImportLoading: false, fbImportError: '', fbImportStats: null, fbImportPendingPosts: [], fbImportCandidates: [], fbShowManualPaste: false, status: 'all', items: [], counts: { all: 0, new: 0, in_progress: 0, fixed: 0, rejected: 0 }, msgStatus: 'all', messages: [], msgCounts: { all: 0, new: 0, replied: 0, archived: 0 }, memories: [], memCounts: { all: 0, pending: 0, approved: 0, rejected: 0 }, memStatus: 'all', memPage: 1, memTotalPages: 1, memTotal: 0, personEvents: [], personEventsCounts: { all: 0, pending: 0, approved: 0, rejected: 0 }, peEvStatus: 'pending', peEvPage: 1, peEvTotalPages: 1, peEvTotal: 0, peEvSelected: {}, relations: [], relCounts: { all: 0, pending: 0, approved: 0, rejected: 0 }, relStatus: 'pending', personEdits: [], personEditCounts: { all: 0, pending: 0, approved: 0, rejected: 0 }, personEditStatus: 'pending', personsList: [], personsQuery: '', analytics: { data: null, loading: false, error: '', days: 30, cfSaving: false, showCfSetup: false, showOnlineList: false }, users: [], invites: [], userCounts: { all: 0, owner: 0, admin: 0, moderator: 0, user: 0, blocked: 0, vip: 0 }, userFilter: 'all', userSearch: '', usersLoading: false, auditLog: [], auditLoading: false, loaded: false, error: '' },
+      admin: { key: sessionStorage.getItem('kv_admin_key') || '', tab: 'reports', libCat: 'all', libSort: 'newest', fbTopics: [], fbEditId: 0, fbImportWaiting: false, fbImportLoading: false, fbImportError: '', fbImportStats: null, fbImportPendingPosts: [], fbImportCandidates: [], fbShowManualPaste: false, status: 'all', items: [], counts: { all: 0, new: 0, in_progress: 0, fixed: 0, rejected: 0 }, msgStatus: 'all', messages: [], msgCounts: { all: 0, new: 0, replied: 0, archived: 0 }, memories: [], memCounts: { all: 0, pending: 0, approved: 0, rejected: 0 }, memStatus: 'all', memPage: 1, memTotalPages: 1, memTotal: 0, personEvents: [], personEventsCounts: { all: 0, pending: 0, approved: 0, rejected: 0 }, peEvStatus: 'pending', peEvType: 'all', peEvTypeCounts: { all: 0, death: 0, marriage: 0, birth: 0 }, peEvPage: 1, peEvTotalPages: 1, peEvTotal: 0, peEvSelected: {}, relations: [], relCounts: { all: 0, pending: 0, approved: 0, rejected: 0 }, relStatus: 'pending', personEdits: [], personEditCounts: { all: 0, pending: 0, approved: 0, rejected: 0 }, personEditStatus: 'pending', personsList: [], personsQuery: '', analytics: { data: null, loading: false, error: '', days: 30, cfSaving: false, showCfSetup: false, showOnlineList: false }, users: [], invites: [], userCounts: { all: 0, owner: 0, admin: 0, moderator: 0, user: 0, blocked: 0, vip: 0 }, userFilter: 'all', userSearch: '', usersLoading: false, auditLog: [], auditLoading: false, loaded: false, error: '' },
       houseTarget: { village: '', house: '' },
       houseData: null,
       houseFilter: 'all',
@@ -10906,6 +10906,8 @@ ${_shareCtx.url}`;
           ${(() => {
             const evC = a.personEventsCounts || { all: 0, pending: 0, approved: 0, rejected: 0 };
             const evSt = a.peEvStatus || 'pending';
+            const evTp = a.peEvType || 'all';
+            const evTpC = a.peEvTypeCounts || { all: 0, death: 0, marriage: 0, birth: 0 };
             const evList = a.personEvents || [];
             const evPage = Number(a.peEvPage || 1);
             const evTotalPages = Number(a.peEvTotalPages || 1);
@@ -10940,6 +10942,17 @@ ${_shareCtx.url}`;
                   `).join('')}
                 </div>
               </div>
+              <div class="flex flex-wrap items-center gap-1.5 text-xs">
+                <span class="text-muted font-medium mr-1">Тип події:</span>
+                ${[
+                  ['all', `Усі (${evTpC.all || 0})`],
+                  ['death', `Смерть (${evTpC.death || 0})`],
+                  ['marriage', `Шлюб (${evTpC.marriage || 0})`],
+                  ...(evTpC.birth ? [['birth', `Народження (${evTpC.birth})`]] : [])
+                ].map(([k, lab]) => `
+                  <button type="button" data-peev-tp="${k}" class="admin-peev-tp-btn px-2.5 py-1 rounded-full font-semibold border border-borderwarm ${evTp === k ? 'bg-burgundy text-white border-burgundy' : 'bg-parchment/50 text-ink hover:border-burgundy'}">${lab}</button>
+                `).join('')}
+              </div>
               ${evList.length ? `
                 <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-borderwarm/80 bg-parchment/40 px-3 py-2 text-xs">
                   <label class="inline-flex items-center gap-2 cursor-pointer font-semibold text-ink">
@@ -10949,7 +10962,7 @@ ${_shareCtx.url}`;
                   <div class="flex flex-wrap items-center gap-1.5">
                     <button type="button" id="admin-peev-batch-approve" class="px-3 py-1.5 rounded-lg bg-sage text-white font-semibold hover:opacity-90 disabled:opacity-40" ${selCount ? '' : 'disabled'}>Схвалити обрані (${selCount})</button>
                     <button type="button" id="admin-peev-batch-reject" class="px-3 py-1.5 rounded-lg border border-borderwarm bg-white text-ink hover:border-red-500 hover:text-red-700 font-semibold disabled:opacity-40" ${selCount ? '' : 'disabled'}>Відхилити обрані (${selCount})</button>
-                    ${evC.pending > 0 ? `<button type="button" id="admin-peev-approve-all-pending" class="px-3 py-1.5 rounded-lg bg-burgundy text-white font-semibold hover:bg-burgundyHover">Схвалити всі очікувані (${evC.pending})</button>` : ''}
+                    ${evC.pending > 0 && evSt === 'pending' ? `<button type="button" id="admin-peev-approve-all-pending" class="px-3 py-1.5 rounded-lg bg-burgundy text-white font-semibold hover:bg-burgundyHover">${evTp === 'all' ? `Схвалити всі очікувані (${evC.pending})` : `Схвалити всі очікувані — ${(evTypeMeta[evTp]?.label || evTp)} (${evTpC[evTp] || 0})`}</button>` : ''}
                   </div>
                 </div>
                 <div class="space-y-2">
@@ -11700,7 +11713,7 @@ ${_shareCtx.url}`;
           apiGetAdmin('admin/person-edits', a.key).catch(() => ({ items: [], counts: { all: 0, pending: 0, approved: 0, rejected: 0 } })),
           apiGetAdmin(`admin/persons?q=${encodeURIComponent(a.personsQuery || '')}&page=${encodeURIComponent(a.personsPage || 1)}&limit=100`, a.key).catch(() => ({ items: [], total: 0, page: 1, limit: 100, totalPages: 1 })),
           apiGetAdmin('admin/person-sources?status=pending', a.key).catch(() => ({ items: [] })),
-          apiGetAdmin(`admin/person-events?status=${encodeURIComponent(a.peEvStatus || 'pending')}&page=${encodeURIComponent(a.peEvPage || 1)}&limit=50`, a.key).catch(() => ({ items: [], counts: { all: 0, pending: 0, approved: 0, rejected: 0 }, page: 1, totalPages: 1, total: 0 }))
+          apiGetAdmin(`admin/person-events?status=${encodeURIComponent(a.peEvStatus || 'pending')}&type=${encodeURIComponent(a.peEvType || 'all')}&page=${encodeURIComponent(a.peEvPage || 1)}&limit=50`, a.key).catch(() => ({ items: [], counts: { all: 0, pending: 0, approved: 0, rejected: 0 }, page: 1, totalPages: 1, total: 0 }))
         ]);
         a.items = res.items || [];
         a.fbTopics = fbRes?.items || [];
@@ -11721,6 +11734,7 @@ ${_shareCtx.url}`;
         a.personSourcesPending = psRes?.items || [];
         a.personEvents = peEvRes?.items || [];
         a.personEventsCounts = peEvRes?.counts || { all: 0, pending: 0, approved: 0, rejected: 0 };
+        a.peEvTypeCounts = peEvRes?.typeCounts || { all: 0, death: 0, marriage: 0, birth: 0 };
         a.peEvPage = Number(peEvRes?.page || 1);
         a.peEvTotalPages = Number(peEvRes?.totalPages || 1);
         a.peEvTotal = Number(peEvRes?.total ?? a.personEvents.length);
@@ -12897,9 +12911,10 @@ ${_shareCtx.url}`;
         const a = state.admin;
         a.peEvPage = Math.max(1, nextPage);
         try {
-          const res = await apiGetAdmin(`admin/person-events?status=${encodeURIComponent(a.peEvStatus || 'pending')}&page=${encodeURIComponent(a.peEvPage)}&limit=50`, a.key);
+          const res = await apiGetAdmin(`admin/person-events?status=${encodeURIComponent(a.peEvStatus || 'pending')}&type=${encodeURIComponent(a.peEvType || 'all')}&page=${encodeURIComponent(a.peEvPage)}&limit=50`, a.key);
           a.personEvents = res?.items || [];
           a.personEventsCounts = res?.counts || a.personEventsCounts;
+          a.peEvTypeCounts = res?.typeCounts || a.peEvTypeCounts;
           a.peEvPage = Number(res?.page || a.peEvPage);
           a.peEvTotalPages = Number(res?.totalPages || 1);
           a.peEvTotal = Number(res?.total ?? a.personEvents.length);
@@ -12920,6 +12935,10 @@ ${_shareCtx.url}`;
       };
       document.querySelectorAll('.admin-peev-st-btn').forEach(btn => btn.addEventListener('click', () => {
         state.admin.peEvStatus = btn.dataset.peevSt || 'pending';
+        refreshAdminPersonEventsOnly(1);
+      }));
+      document.querySelectorAll('.admin-peev-tp-btn').forEach(btn => btn.addEventListener('click', () => {
+        state.admin.peEvType = btn.dataset.peevTp || 'all';
         refreshAdminPersonEventsOnly(1);
       }));
       document.getElementById('admin-peev-prev')?.addEventListener('click', () => {
@@ -12970,12 +12989,17 @@ ${_shareCtx.url}`;
       const runPeevBatch = async (action, allPending = false) => {
         const ids = allPending ? [] : Object.keys(state.admin.peEvSelected || {}).map(Number).filter(Boolean);
         if (!allPending && !ids.length) return;
+        const curTp = state.admin.peEvType || 'all';
+        const curTpCnt = curTp === 'all' ? (state.admin.personEventsCounts?.pending || 0) : (state.admin.peEvTypeCounts?.[curTp] || 0);
+        const tpLabelMap = { death: 'Смерть', marriage: 'Шлюб', birth: 'Народження' };
         const msg = allPending
-          ? `Схвалити ВСІ очікувані події життя (${state.admin.personEventsCounts?.pending || 0})? Вони одразу з’являться у Хронології відповідних осіб.`
+          ? (curTp === 'all'
+              ? `Схвалити ВСІ очікувані події життя (${curTpCnt})? Вони одразу з’являться у Хронології відповідних осіб.`
+              : `Схвалити всі очікувані події типу «${tpLabelMap[curTp] || curTp}» (${curTpCnt})? Вони одразу з’являться у Хронології відповідних осіб.`)
           : (action === 'approve' ? `Схвалити обрані події (${ids.length})?` : `Відхилити обрані події (${ids.length})?`);
         if (!confirm(msg)) return;
         try {
-          const payload = allPending ? { action, all_pending: true } : { action, ids };
+          const payload = allPending ? { action, all_pending: true, ...(curTp !== 'all' ? { event_type: curTp } : {}) } : { action, ids };
           const res = await apiPost('admin/person-events/moderate', payload, adminHeaders());
           showToast(`Готово! Оновлено подій: ${res?.affected || ids.length}`);
           await refreshAdminPersonEventsOnly(allPending ? 1 : (state.admin.peEvPage || 1));
@@ -15521,7 +15545,7 @@ ${_shareCtx.url}`;
 
     function decodeGedcomBytes(buf) {
       let bytes = new Uint8Array(buf);
-      // v25.55.0: support UTF-16 LE/BE BOM (Ancestry/Windows) and Windows-1251/ANSI (Drevo Zhizni)
+      // v25.55.1: support UTF-16 LE/BE BOM (Ancestry/Windows) and Windows-1251/ANSI (Drevo Zhizni)
       if (bytes.length >= 2 && bytes[0] === 0xFF && bytes[1] === 0xFE) {
         return new TextDecoder('utf-16le', { fatal: false }).decode(bytes.subarray(2)).replace(/\r?\n\s*\d+\s+CONC\s+/g, '');
       }
@@ -16175,7 +16199,7 @@ ${_shareCtx.url}`;
           const sur = String(d.surname || '').trim();
           if (isInvalidExpGiven(given)) continue;
 
-          // Locate parent FAM — v25.55.0: NEVER add unattached floating relatives without a real parent FAM
+          // Locate parent FAM — v25.55.1: NEVER add unattached floating relatives without a real parent FAM
           let targetFamId = d.sibling_ged_id ? (childGedToFamId.get(d.sibling_ged_id) || '') : '';
           const faMatch = String(d.relationHint || '').match(/(?:батько|father|ojciec):?\s+([^\s,)]+)/i);
           const faName = d.father_name || (faMatch ? faMatch[1] : '');
@@ -16380,7 +16404,7 @@ ${_shareCtx.url}`;
                 <p class="text-xs text-muted mt-1 leading-relaxed">${gedText('Завантажте файл <code>.ged</code> із MyHeritage, FamilySearch чи Gramps. Портал автоматично звірить ваших предків із архівом Кам’янки Волоської (1784–1938), прив’яже знайдених до вашого Кабінету, підкаже нових родичів і дозволить зберегти всі знахідки назад у ваш файл.', 'Upload a <code>.ged</code> file from MyHeritage, FamilySearch, or Gramps. The portal matches your ancestors with the Kamianka Voloska archive (1784–1938), links them to your Cabinet, finds missing relatives, and lets you save findings back into your file.', 'Prześlij plik <code>.ged</code> z MyHeritage, FamilySearch lub Gramps. Portal porówna przodków z archiwum Kamionki Wołoskiej (1784–1938), powiąże ich w Gabinecie, wskaże krewnych i pozwoli zapisać wyniki z powrotem do pliku.')}</p>
               </div>
               <div class="flex items-center gap-2 shrink-0">
-                <span class="px-2 py-1 rounded-lg bg-parchment border border-borderwarm text-[10.5px] font-semibold text-muted">v25.55.0</span>
+                <span class="px-2 py-1 rounded-lg bg-parchment border border-borderwarm text-[10.5px] font-semibold text-muted">v25.55.1</span>
                 <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sageLight text-sage text-xs font-semibold">
                   <i data-lucide="shield-check" class="w-4 h-4"></i>${gedText('Живі особи не надсилаються', 'Living persons are never sent', 'Osoby żyjące nie są wysyłane')}
                 </span>
@@ -16862,7 +16886,7 @@ ${_shareCtx.url}`;
     function bindCabinetEvents() {
       document.getElementById('cab-login-btn')?.addEventListener('click', openAuthModal);
       document.getElementById('prof-open-notifs-btn')?.addEventListener('click', () => openUserNotificationsModal());
-      // GEDCOM v25.55.0 bindings (plain-language UX, built-in 4-step guide, enriched .ged export, unmatched diagnostics, delta re-import, UA/EN/PL)
+      // GEDCOM v25.55.1 bindings (plain-language UX, built-in 4-step guide, enriched .ged export, unmatched diagnostics, delta re-import, UA/EN/PL)
       document.querySelectorAll('.ged-sub-btn').forEach(btn => btn.addEventListener('click', () => {
         if (!state.gedcom) return;
         state.gedcom.subTab = btn.dataset.gsub || 'matches';
