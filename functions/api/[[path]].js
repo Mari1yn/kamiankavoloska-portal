@@ -6287,17 +6287,77 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
           enrichments
         });
 
-        // Reverse contributions (GEDCOM facts missing from D1 card)
+        // Reverse contributions (v25.55.0: cleanly separate structured life events vs. family memories/notes)
         if (best.score >= 76) {
+          const fmtGedDate = (rawD) => {
+            const s = String(rawD || '').trim();
+            if (!s) return { text: '', year: null, isApprox: 0 };
+            const monMap = { JAN:'01', FEB:'02', MAR:'03', APR:'04', MAY:'05', JUN:'06', JUL:'07', AUG:'08', SEP:'09', OCT:'10', NOV:'11', DEC:'12', STY:'01', LUT:'02', KWI:'04', MAJ:'05', CZE:'06', LIP:'07', SIE:'08', WRZ:'09', PAZ:'10', LIS:'11', GRU:'12' };
+            const yrM = s.match(/\b(1[6-9]\d{2}|20[0-2]\d)\b/);
+            const year = yrM ? Number(yrM[1]) : null;
+            const upper = s.toUpperCase();
+            let isApprox = 0;
+            let pref = '';
+            if (/^(ABT|EST|CAL)\b/.test(upper)) { isApprox = 1; pref = '~'; }
+            else if (/^BEF\b/.test(upper)) { isApprox = 1; pref = lang === 'en' ? 'before ' : (lang === 'pl' ? 'przed ' : 'до '); }
+            else if (/^AFT\b/.test(upper)) { isApprox = 1; pref = lang === 'en' ? 'after ' : (lang === 'pl' ? 'po ' : 'після '); }
+            const dmy = upper.match(/\b(\d{1,2})\s+([A-Z]{3})\s+(\d{4})\b/);
+            if (dmy && monMap[dmy[2]]) {
+              const dd = dmy[1].padStart(2, '0');
+              return { text: `${pref}${dd}.${monMap[dmy[2]]}.${dmy[3]}`, year: Number(dmy[3]), isApprox };
+            }
+            const my = upper.match(/\b([A-Z]{3})\s+(\d{4})\b/);
+            if (my && monMap[my[1]]) {
+              return { text: `${pref}${monMap[my[1]]}.${my[2]}`, year: Number(my[2]), isApprox: 1 };
+            }
+            if (year) return { text: `${pref}${year}`, year, isApprox: isApprox || (s.length > 4 && !/^\d{4}$/.test(s) ? 1 : 0) };
+            return { text: s.slice(0, 40), year: null, isApprox: 1 };
+          };
+
           const missingFacts = [];
+          const structuredEvents = [];
+          let memoryNote = null;
+
           if (best.entry_type === 'birth' && !r.death_ids && (gp.deathDate || gp.deathPlace)) {
-            missingFacts.push(`${L.fDeath} ${[gp.deathDate, gp.deathPlace].filter(Boolean).join(', ')}`);
+            const fd = fmtGedDate(gp.deathDate);
+            const place = String(gp.deathPlace || '').trim().slice(0, 140);
+            missingFacts.push(`${L.fDeath} ${[fd.text, place].filter(Boolean).join(', ')}`);
+            structuredEvents.push({
+              event_type: 'death',
+              event_date: fd.text,
+              event_year: fd.year,
+              is_approx: fd.isApprox,
+              place,
+              description: lang === 'en' ? 'From family tree (GEDCOM)' : (lang === 'pl' ? 'Z drzewa rodzinnego (GEDCOM)' : 'Із родинного дерева (GEDCOM)')
+            });
           }
           if (best.entry_type === 'birth' && !r.marriage_ids && (gp.spouseName || gp.marriageDate || gp.marriagePlace)) {
-            missingFacts.push(`${L.fMarr} ${[gp.spouseName ? L.fSpouse + ' ' + gp.spouseName : '', gp.marriageDate, gp.marriagePlace].filter(Boolean).join(', ')}`);
+            const fd = fmtGedDate(gp.marriageDate);
+            const place = String(gp.marriagePlace || '').trim().slice(0, 140);
+            const spClean = String(gp.spouseName || '').trim().slice(0, 120);
+            missingFacts.push(`${L.fMarr} ${[spClean ? L.fSpouse + ' ' + spClean : '', fd.text, place].filter(Boolean).join(', ')}`);
+            structuredEvents.push({
+              event_type: 'marriage',
+              event_date: fd.text,
+              event_year: fd.year,
+              is_approx: fd.isApprox,
+              place,
+              description: spClean
+                ? (lang === 'en' ? `Spouse: ${spClean} (from GEDCOM)` : (lang === 'pl' ? `Małżonek: ${spClean} (z GEDCOM)` : `Подружжя: ${spClean} (із родинного дерева GEDCOM)`))
+                : (lang === 'en' ? 'From family tree (GEDCOM)' : (lang === 'pl' ? 'Z drzewa rodzinnego (GEDCOM)' : 'Із родинного дерева (GEDCOM)'))
+            });
           }
           if (best.entry_type === 'birth' && (!r.birth_date || String(r.birth_date).length <= 4) && gp.birthDate && String(gp.birthDate).length > 4) {
-            missingFacts.push(`${L.fBirth} ${gp.birthDate}`);
+            const fd = fmtGedDate(gp.birthDate);
+            missingFacts.push(`${L.fBirth} ${fd.text || gp.birthDate}`);
+            structuredEvents.push({
+              event_type: 'birth',
+              event_date: fd.text || String(gp.birthDate).trim().slice(0, 40),
+              event_year: fd.year || (r.year ? Number(r.year) : null),
+              is_approx: fd.isApprox,
+              place: r.village || '',
+              description: lang === 'en' ? 'Refined birth date (from GEDCOM)' : (lang === 'pl' ? 'Doprecyzowana data urodzenia (z GEDCOM)' : 'Уточнена дата народження (із родинного дерева GEDCOM)')
+            });
           }
           if (gp.note) {
             const cleanNote = String(gp.note)
@@ -6314,9 +6374,14 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
               .trim();
             if (cleanNote.length >= 12) {
               missingFacts.push(`${L.fNote} ${cleanNote.slice(0, 260)}`);
+              const lifeSpan = [r.year ? String(r.year) : '', gp.deathYear ? String(gp.deathYear) : ''].filter(Boolean).join('–');
+              memoryNote = {
+                text: cleanNote.slice(0, 1800),
+                photo_year: lifeSpan || (r.year ? String(r.year) : '')
+              };
             }
           }
-          if (missingFacts.length) {
+          if (structuredEvents.length || memoryNote) {
             reverseSuggestions.push({
               gedId: gp.gedId,
               entry_type: best.entry_type,
@@ -6327,6 +6392,8 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
               house: r.house || '',
               profile_hash: hash,
               facts: missingFacts,
+              structuredEvents,
+              memoryNote,
               suggestedStory: `${L.fPrefix} ${missingFacts.join('; ')}.`
             });
           }
@@ -6441,11 +6508,44 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       if (!user) return jsonNoCache({ error: 'Потрібна авторизація' }, 401);
       if (user.is_blocked) return jsonNoCache({ error: 'Ваш обліковий запис обмежено адміністратором.' }, 403);
       await ensureMemoriesTable(db);
+      await ensurePersonsSchema(db);
       const body = await request.json().catch(() => ({}));
       const items = Array.isArray(body.items) ? body.items.slice(0, 30) : [];
       if (!items.length) return jsonNoCache({ error: 'Не обрано жодного доповнення' }, 400);
-      // v25.46.0: strip any leftover HTML & deduplicate against existing non-rejected descendant_memories
+
+      const allowedEvTypes = new Set(['birth', 'baptism', 'marriage', 'death', 'burial', 'migration', 'other']);
       const targetIds = [...new Set(items.map(it => String(it.entry_id || '').trim().slice(0, 120)).filter(Boolean))];
+
+      // Preload person_id for target birth/marriage/death records
+      const pidByKey = new Map();
+      if (targetIds.length) {
+        const ph = targetIds.map(() => '?').join(',');
+        const psRows = await db.prepare(`
+          SELECT ps.entry_type, ps.entry_id, COALESCE(p.merged_into_id, ps.person_id) AS pid
+          FROM person_sources ps
+          LEFT JOIN persons p ON p.id = ps.person_id
+          WHERE ps.status = 'approved' AND ps.entry_id IN (${ph})
+        `).bind(...targetIds).all();
+        for (const pr of (psRows.results || [])) {
+          pidByKey.set(`${pr.entry_type}:${pr.entry_id}`, Number(pr.pid));
+        }
+      }
+
+      // Preload existing person_events for dedup
+      const pids = [...new Set([...pidByKey.values()].filter(Boolean))];
+      const existingEvKeys = new Set();
+      if (pids.length) {
+        const ph = pids.map(() => '?').join(',');
+        const evRows = await db.prepare(`
+          SELECT person_id, event_type, event_date, description FROM person_events
+          WHERE status != 'rejected' AND person_id IN (${ph})
+        `).bind(...pids).all();
+        for (const er of (evRows.results || [])) {
+          existingEvKeys.add(`${er.person_id}|${er.event_type}|${String(er.event_date || '').trim().toLowerCase()}|${String(er.description || '').trim().toLowerCase()}`);
+        }
+      }
+
+      // Preload existing descendant_memories for dedup
       const existingStoryKeys = new Set();
       if (targetIds.length) {
         const ph = targetIds.map(() => '?').join(',');
@@ -6454,33 +6554,79 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
           existingStoryKeys.add(`${er.target_id}|${String(er.story || '').trim().toLowerCase()}`);
         }
       }
-      const stmts = [];
+
+      const evStmts = [];
+      const memStmts = [];
       let skippedDuplicates = 0;
+
       for (const it of items) {
-        const story = String(it.story || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 2000);
+        const entryType = String(it.entry_type || 'birth').trim().toLowerCase();
         const targetId = String(it.entry_id || '').trim().slice(0, 120);
-        if (!story || !targetId) continue;
-        const dedupKey = `${targetId}|${story.toLowerCase()}`;
-        if (existingStoryKeys.has(dedupKey)) { skippedDuplicates++; continue; }
-        existingStoryKeys.add(dedupKey);
-        stmts.push(db.prepare(`
-          INSERT INTO descendant_memories (target_type, target_id, person_name, surname, village, house, photo_year, story, photo_data, author_name, author_contact, user_id, profile_hash, status)
-          VALUES ('person', ?, ?, ?, ?, ?, 'GEDCOM', ?, '', ?, ?, ?, ?, 'pending')
-        `).bind(
-          targetId,
-          String(it.person_name || '').trim().slice(0, 160),
-          String(it.surname || '').trim().slice(0, 80),
-          String(it.village || '').trim().slice(0, 80),
-          String(it.house || '').trim().slice(0, 40),
-          story,
-          String(user.name || 'Дослідник').slice(0, 120),
-          String(user.email || '').slice(0, 160),
-          user.id,
-          String(it.profile_hash || '').trim().slice(0, 240)
-        ));
+        if (!targetId) continue;
+
+        const structEvs = Array.isArray(it.structuredEvents) ? it.structuredEvents : [];
+        if (structEvs.length) {
+          let pid = pidByKey.get(`${entryType}:${targetId}`) || null;
+          if (!pid && entryType === 'person' && /^\d+$/.test(targetId)) pid = Number(targetId);
+          if (pid) {
+            for (const ev of structEvs) {
+              const evType = allowedEvTypes.has(String(ev.event_type || '')) ? String(ev.event_type) : 'other';
+              const evDate = String(ev.event_date || '').trim().slice(0, 40);
+              const evYear = Number.isFinite(Number(ev.event_year)) && Number(ev.event_year) > 1500 ? Number(ev.event_year) : null;
+              const isApprox = ev.is_approx ? 1 : 0;
+              const place = String(ev.place || '').trim().slice(0, 140);
+              const desc = String(ev.description || 'Із родинного дерева (GEDCOM)').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 500);
+              const dedupKey = `${pid}|${evType}|${evDate.toLowerCase()}|${desc.toLowerCase()}`;
+              if (existingEvKeys.has(dedupKey)) { skippedDuplicates++; continue; }
+              existingEvKeys.add(dedupKey);
+              evStmts.push(db.prepare(`
+                INSERT INTO person_events (person_id, event_type, event_date, event_year, is_approx, place, house, description, source_entry_type, source_entry_id, status, created_by_user_id)
+                VALUES (?, ?, ?, ?, ?, ?, '', ?, 'gedcom', '', 'pending', ?)
+              `).bind(pid, evType, evDate, evYear, isApprox, place, desc, user.id));
+            }
+          }
+        }
+
+        // Only real family notes/memories go to descendant_memories (with real life year, NOT 'GEDCOM')
+        const memText = it.memoryNote && it.memoryNote.text
+          ? String(it.memoryNote.text)
+          : (!structEvs.length && it.story ? String(it.story) : '');
+        const cleanMem = memText.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 2000);
+        if (cleanMem) {
+          const dedupKey = `${targetId}|${cleanMem.toLowerCase()}`;
+          if (existingStoryKeys.has(dedupKey)) {
+            skippedDuplicates++;
+          } else {
+            existingStoryKeys.add(dedupKey);
+            const pYear = String(it.memoryNote?.photo_year || '').trim().slice(0, 40);
+            memStmts.push(db.prepare(`
+              INSERT INTO descendant_memories (target_type, target_id, person_name, surname, village, house, photo_year, story, photo_data, author_name, author_contact, user_id, profile_hash, status)
+              VALUES ('person', ?, ?, ?, ?, ?, ?, ?, '', ?, ?, ?, ?, 'pending')
+            `).bind(
+              targetId,
+              String(it.person_name || '').trim().slice(0, 160),
+              String(it.surname || '').trim().slice(0, 80),
+              String(it.village || '').trim().slice(0, 80),
+              String(it.house || '').trim().slice(0, 40),
+              pYear,
+              cleanMem,
+              String(user.name || 'Дослідник').slice(0, 120),
+              String(user.email || '').slice(0, 160),
+              user.id,
+              String(it.profile_hash || '').trim().slice(0, 240)
+            ));
+          }
+        }
       }
-      if (stmts.length) await db.batch(stmts);
-      return jsonNoCache({ ok: true, submitted: stmts.length, skippedDuplicates });
+      if (evStmts.length) await db.batch(evStmts);
+      if (memStmts.length) await db.batch(memStmts);
+      return jsonNoCache({
+        ok: true,
+        submittedEvents: evStmts.length,
+        submittedMemories: memStmts.length,
+        submitted: evStmts.length + memStmts.length,
+        skippedDuplicates
+      });
     }
 
     // 0a3b2. POST /api/cabinet/gedcom-relations (надсилання родинних зв'язків із GEDCOM на пре-модерацію)
@@ -13839,27 +13985,126 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       return jsonNoCache({ ok: true, id: ins.meta?.last_row_id || null, status: 'pending' });
     }
 
+    if (path === 'admin/person-events' && request.method === 'GET') {
+      const { error: _staffErr } = await requireStaff(request, env, db, 'moderator');
+      if (_staffErr) return _staffErr;
+      await ensurePersonsSchema(db);
+      const statusF = String(url.searchParams.get('status') || 'pending').trim().toLowerCase();
+      const page = Math.max(1, parseInt(String(url.searchParams.get('page') || '1'), 10) || 1);
+      const limit = Math.min(100, Math.max(10, parseInt(String(url.searchParams.get('limit') || '50'), 10) || 50));
+      const offset = (page - 1) * limit;
+
+      const cntRows = await db.prepare(`SELECT status, COUNT(*) AS cnt FROM person_events GROUP BY status`).all();
+      const counts = { pending: 0, approved: 0, rejected: 0, all: 0 };
+      for (const cr of (cntRows.results || [])) {
+        const st = String(cr.status || '');
+        const n = Number(cr.cnt || 0);
+        if (st in counts) counts[st] = n;
+        counts.all += n;
+      }
+
+      const where = ['pending', 'approved', 'rejected'].includes(statusF) ? `WHERE e.status = ?` : '';
+      const binds = ['pending', 'approved', 'rejected'].includes(statusF) ? [statusF] : [];
+      const totalForTab = ['pending', 'approved', 'rejected'].includes(statusF) ? counts[statusF] : counts.all;
+
+      const rows = await db.prepare(`
+        SELECT e.*, p.name AS person_name, p.surname AS person_surname, p.village AS person_village, p.birth_year AS person_birth_year,
+               u.name AS author_name, u.email AS author_email
+        FROM person_events e
+        LEFT JOIN persons p ON p.id = e.person_id
+        LEFT JOIN users u ON u.id = e.created_by_user_id
+        ${where}
+        ORDER BY CASE e.status WHEN 'pending' THEN 0 WHEN 'approved' THEN 1 ELSE 2 END, e.id DESC
+        LIMIT ? OFFSET ?
+      `).bind(...binds, limit, offset).all();
+
+      return jsonNoCache({
+        items: rows.results || [],
+        counts,
+        status: statusF,
+        page,
+        limit,
+        total: totalForTab,
+        totalPages: Math.max(1, Math.ceil(totalForTab / limit))
+      });
+    }
+
+    if (path === 'admin/person-events/moderate' && request.method === 'POST') {
+      const { actor: _staffActor, error: _staffErr } = await requireStaff(request, env, db, 'moderator');
+      if (_staffErr) return _staffErr;
+      await ensurePersonsSchema(db);
+      const body = await request.json().catch(() => ({}));
+      const action = String(body.action || '').trim().toLowerCase();
+      if (!['approve', 'reject', 'delete'].includes(action)) {
+        return jsonNoCache({ error: 'Невідома дія' }, 400);
+      }
+
+      if (body.all_pending === true) {
+        if (action === 'delete') {
+          const r = await db.prepare(`DELETE FROM person_events WHERE status = 'pending'`).run();
+          return jsonNoCache({ ok: true, affected: Number(r.meta?.changes || 0) });
+        }
+        const newSt = action === 'approve' ? 'approved' : 'rejected';
+        const r = await db.prepare(`UPDATE person_events SET status = ? WHERE status = 'pending'`).bind(newSt).run();
+        return jsonNoCache({ ok: true, status: newSt, affected: Number(r.meta?.changes || 0) });
+      }
+
+      const rawIds = Array.isArray(body.ids) ? body.ids : (body.id ? [body.id] : []);
+      const ids = [...new Set(rawIds.map(x => parseInt(String(x), 10)).filter(n => Number.isFinite(n) && n > 0))].slice(0, 200);
+      if (!ids.length) return jsonNoCache({ error: 'Не обрано жодної події' }, 400);
+      const ph = ids.map(() => '?').join(',');
+      if (action === 'delete') {
+        const r = await db.prepare(`DELETE FROM person_events WHERE id IN (${ph})`).bind(...ids).run();
+        return jsonNoCache({ ok: true, deleted: Number(r.meta?.changes || ids.length) });
+      }
+      const newSt = action === 'approve' ? 'approved' : 'rejected';
+      const r = await db.prepare(`UPDATE person_events SET status = ? WHERE id IN (${ph})`).bind(newSt, ...ids).run();
+      return jsonNoCache({ ok: true, status: newSt, affected: Number(r.meta?.changes || ids.length) });
+    }
+
     if (path === 'admin/memories' && request.method === 'GET') {
       const { actor: _staffActor, error: _staffErr } = await requireStaff(request, env, db, 'moderator');
       if (_staffErr) return _staffErr;
       await ensureMemoriesTable(db);
+      const statusF = String(url.searchParams.get('status') || 'all').trim().toLowerCase();
+      const page = Math.max(1, parseInt(String(url.searchParams.get('page') || '1'), 10) || 1);
+      const limit = Math.min(100, Math.max(10, parseInt(String(url.searchParams.get('limit') || '50'), 10) || 50));
+      const offset = (page - 1) * limit;
+
+      const cntRows = await db.prepare(`SELECT status, COUNT(*) AS cnt FROM descendant_memories GROUP BY status`).all();
+      const counts = { pending: 0, approved: 0, rejected: 0, all: 0 };
+      for (const cr of (cntRows.results || [])) {
+        const st = String(cr.status || '');
+        const n = Number(cr.cnt || 0);
+        if (st in counts) counts[st] = n;
+        counts.all += n;
+      }
+
+      const hasSt = ['pending', 'approved', 'rejected'].includes(statusF);
+      const where = hasSt ? 'WHERE status = ?' : '';
+      const binds = hasSt ? [statusF] : [];
+      const totalForTab = hasSt ? counts[statusF] : counts.all;
+
       const r = await db.prepare(`
         SELECT * FROM descendant_memories
+        ${where}
         ORDER BY CASE status WHEN 'pending' THEN 0 WHEN 'approved' THEN 1 ELSE 2 END, id DESC
-        LIMIT 150
-      `).all();
+        LIMIT ? OFFSET ?
+      `).bind(...binds, limit, offset).all();
       const rawItems = r.results || [];
       const items = await Promise.all(rawItems.map(async m => ({
         ...m,
         resolved_hash: await resolveMemoryProfileHash(db, m)
       })));
-      const counts = {
-        pending: items.filter(x => x.status === 'pending').length,
-        approved: items.filter(x => x.status === 'approved').length,
-        rejected: items.filter(x => x.status === 'rejected').length,
-        all: items.length
-      };
-      return jsonNoCache({ items, counts });
+      return jsonNoCache({
+        items,
+        counts,
+        status: statusF,
+        page,
+        limit,
+        total: totalForTab,
+        totalPages: Math.max(1, Math.ceil(totalForTab / limit))
+      });
     }
 
     if (path === 'admin/memories/moderate' && request.method === 'POST') {
