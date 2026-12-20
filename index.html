@@ -10728,39 +10728,91 @@ function renderAdminPage() {
         rejected: 'bg-ivory text-muted'
       };
 
+      const personsPendingCnt = Number(a.personEditCounts?.pending || 0) + Number((a.personSourcesPending || []).length) + Number(a.personEventsCounts?.pending || 0);
+      const relPendingCnt = Number(a.relCounts?.pending || 0);
+      const memPendingCnt = Number(a.memCounts?.pending || 0);
+      const repNewCnt = Number(a.counts?.new || 0);
+      const msgNewCnt = Number(a.msgCounts?.new || 0);
+      const totalPendingCnt = personsPendingCnt + relPendingCnt + memPendingCnt + repNewCnt + msgNewCnt;
+
+      const navBtn = (tabKey, icon, label, { pending = 0, meta = '', dotOnline = null } = {}) => {
+        const active = a.tab === tabKey;
+        return `
+          <button type="button" data-atab="${tabKey}" class="admin-main-tab w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs font-semibold transition-colors text-left ${active ? 'bg-burgundy text-white shadow-sm' : 'text-ink hover:bg-parchment/90'}">
+            <span class="inline-flex items-center gap-2 min-w-0">
+              ${dotOnline !== null
+                ? `<span class="w-2.5 h-2.5 rounded-full shrink-0 ${dotOnline ? (active ? 'bg-emerald-300 animate-pulse' : 'bg-sage animate-pulse') : (active ? 'bg-white/40' : 'bg-muted/35')}"></span>`
+                : `<i data-lucide="${icon}" class="w-4 h-4 shrink-0 ${active ? 'text-white' : 'text-burgundy/80'}"></i>`}
+              <span class="truncate">${label}</span>
+            </span>
+            ${pending > 0
+              ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold shrink-0 ${active ? 'bg-white text-burgundy' : 'bg-burgundy text-white'}">${pending}</span>`
+              : (meta ? `<span class="text-[11px] font-medium shrink-0 ${active ? 'text-white/80' : 'text-muted'}">${meta}</span>` : '')}
+          </button>`;
+      };
+
       return `
-        <div class="space-y-5">
-          <div class="bg-white rounded-2xl border border-borderwarm p-5 sm:p-6 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-            <div>
-              <div class="flex items-center gap-2.5 flex-wrap">
-                <h1 class="font-serif text-2xl font-bold text-ink flex items-center gap-2"><i data-lucide="shield" class="w-5 h-5 text-burgundy"></i>${fullAdmin ? 'Панель адміністратора' : 'Панель модератора'}</h1>
-                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold ${staffRole === 'owner' ? 'bg-burgundy text-white' : (staffRole === 'admin' ? 'bg-ochreLight text-ochre' : 'bg-sageLight text-sage')}">${esc(roleTitles[staffRole] || staffRole)}</span>
-                ${state.auth?.user?.email ? `<span class="text-xs text-muted">${esc(state.auth.user.email)}</span>` : ''}
-              </div>
-              <div class="flex flex-wrap gap-2 mt-2">
-                <button type="button" data-atab="reports" class="admin-main-tab px-3 py-1.5 rounded-xl text-xs font-semibold border border-borderwarm ${a.tab === 'reports' ? 'pill-active' : 'bg-parchment text-ink hover:border-burgundy'}">Помилки в картках (${a.counts.new} нових / ${a.counts.all})</button>
-                <button type="button" data-atab="messages" class="admin-main-tab px-3 py-1.5 rounded-xl text-xs font-semibold border border-borderwarm ${a.tab === 'messages' ? 'pill-active' : 'bg-parchment text-ink hover:border-burgundy'}">Звернення з «Про проєкт» (${a.msgCounts.new} нових / ${a.msgCounts.all})</button>
-                <button type="button" data-atab="library" class="admin-main-tab px-3 py-1.5 rounded-xl text-xs font-semibold border border-borderwarm ${a.tab === 'library' ? 'pill-active' : 'bg-parchment text-ink hover:border-burgundy'}">Бібліотека та новини (${state.library.counts.all || 0})</button>
-                <button type="button" data-atab="fbtopics" class="admin-main-tab inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border border-borderwarm transition-colors ${a.tab === 'fbtopics' ? 'pill-active' : 'bg-white text-ink hover:border-burgundy'}"><i data-lucide="messages-square" class="w-3.5 h-3.5"></i>Теми Facebook (${(a.fbTopics || []).length})</button>
-                <button type="button" data-atab="memories" class="admin-main-tab inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border border-borderwarm ${a.tab === 'memories' ? 'pill-active' : 'bg-parchment text-ink hover:border-burgundy'}"><i data-lucide="camera" class="w-3.5 h-3.5"></i>Спогади та фото (${a.memCounts?.pending || 0} очікують / ${a.memCounts?.all || 0})</button>
-                <button type="button" data-atab="relations" class="admin-main-tab inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border border-borderwarm ${a.tab === 'relations' ? 'pill-active' : 'bg-parchment text-ink hover:border-burgundy'}"><i data-lucide="git-branch" class="w-3.5 h-3.5"></i>Родинні зв’язки (${a.relCounts?.pending || 0} очікують / ${a.relCounts?.all || 0})</button>
-                <button type="button" data-atab="persons" class="admin-main-tab inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border border-borderwarm ${a.tab === 'persons' ? 'pill-active' : 'bg-parchment text-ink hover:border-burgundy'}"><i data-lucide="user-check" class="w-3.5 h-3.5"></i>Особи та правки (${Number(a.personEditCounts?.pending || 0) + Number((a.personSourcesPending || []).length) + Number(a.personEventsCounts?.pending || 0)} очікують${Number(a.personsTotal || 0) ? ` / ${Number(a.personsTotal).toLocaleString('uk-UA')}` : ''})</button>
-                ${fullAdmin ? `
-                  <button type="button" data-atab="analytics" class="admin-main-tab inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border border-borderwarm ${a.tab === 'analytics' ? 'pill-active' : 'bg-parchment text-ink hover:border-burgundy'}"><span class="w-2 h-2 rounded-full ${a.analytics?.data?.onlineNow ? 'bg-sage animate-pulse' : 'bg-muted/40'}"></span>Аналітика${a.analytics?.data ? ` (${a.analytics.data.onlineNow} онлайн)` : ''}</button>
-                  <button type="button" data-atab="users" class="admin-main-tab inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border border-borderwarm ${a.tab === 'users' ? 'pill-active' : 'bg-parchment text-ink hover:border-burgundy'}"><i data-lucide="users" class="w-3.5 h-3.5"></i>Користувачі та ролі${a.userCounts?.all ? ` (${a.userCounts.all})` : ''}</button>
-                  <button type="button" data-atab="audit" class="admin-main-tab inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border border-borderwarm ${a.tab === 'audit' ? 'pill-active' : 'bg-parchment text-ink hover:border-burgundy'}"><i data-lucide="scroll-text" class="w-3.5 h-3.5"></i>Журнал дій</button>
-                ` : ''}
-              </div>
+        <div class="space-y-4">
+          <!-- Компактна верхня шапка адмінки -->
+          <div class="bg-white rounded-2xl border border-borderwarm px-5 py-3.5 shadow-sm flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-2.5 flex-wrap">
+              <h1 class="font-serif text-xl sm:text-2xl font-bold text-ink flex items-center gap-2"><i data-lucide="shield" class="w-5 h-5 text-burgundy"></i>${fullAdmin ? 'Панель адміністратора' : 'Панель модератора'}</h1>
+              <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold ${staffRole === 'owner' ? 'bg-burgundy text-white' : (staffRole === 'admin' ? 'bg-ochreLight text-ochre' : 'bg-sageLight text-sage')}">${esc(roleTitles[staffRole] || staffRole)}</span>
+              ${state.auth?.user?.email ? `<span class="text-xs text-muted hidden sm:inline">${esc(state.auth.user.email)}</span>` : ''}
             </div>
-            <div class="flex flex-wrap gap-2">
-              <button id="admin-copy-gemini" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy/90"><i data-lucide="sparkles" class="w-3.5 h-3.5"></i>Скопіювати нові для Gemini</button>
-              <button id="admin-export-csv" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sageLight text-sage text-xs font-semibold hover:bg-sage hover:text-white transition-colors"><i data-lucide="download" class="w-3.5 h-3.5"></i>Завантажити CSV</button>
-              <button id="admin-refresh" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-borderwarm bg-white text-xs font-semibold hover:border-burgundy"><i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>Оновити</button>
-              <button id="admin-logout" type="button" class="px-3 py-2 rounded-xl border border-borderwarm text-xs font-semibold text-muted hover:text-burgundy">Вийти</button>
+            <div class="flex flex-wrap items-center gap-2">
+              ${totalPendingCnt > 0
+                ? `<span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-xs font-semibold text-amber-900"><span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>Очікують перевірки: ${totalPendingCnt}</span>`
+                : `<span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sageLight/70 border border-sage/25 text-xs font-semibold text-sage"><i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i>Усе перевірено</span>`}
+              <button id="admin-refresh" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-borderwarm bg-white text-xs font-semibold hover:border-burgundy"><i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>Оновити</button>
+              <button id="admin-logout" type="button" class="px-3 py-1.5 rounded-xl border border-borderwarm text-xs font-semibold text-muted hover:text-burgundy">Вийти</button>
             </div>
           </div>
 
-          ${a.tab === 'users' && fullAdmin ? renderAdminUsersHtml() : (a.tab === 'audit' && fullAdmin ? renderAdminAuditHtml() : (a.tab === 'persons' ? renderAdminPersonsHtml() : (a.tab === 'relations' ? renderAdminRelationsHtml() : (a.tab === 'memories' ? renderAdminMemoriesHtml() : (a.tab === 'fbtopics' ? renderAdminFbTopicsHtml() : (a.tab === 'analytics' && fullAdmin ? renderAdminAnalyticsHtml() : (a.tab === 'library' ? (() => {
+          <!-- Основна сітка: структуроване бокове меню + робоча область -->
+          <div class="grid grid-cols-1 lg:grid-cols-[260px_minmax(0,1fr)] gap-5 items-start">
+            <aside class="bg-white rounded-2xl border border-borderwarm p-3 shadow-sm lg:sticky lg:top-20 space-y-3.5">
+              <div class="space-y-1">
+                <div class="px-2.5 text-[11px] font-bold uppercase tracking-wider text-muted/80">Модерація</div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-1">
+                  ${navBtn('persons', 'user-check', 'Події та правки осіб', { pending: personsPendingCnt })}
+                  ${navBtn('relations', 'git-branch', 'Родинні зв’язки', { pending: relPendingCnt, meta: a.relCounts?.all ? String(a.relCounts.all) : '' })}
+                  ${navBtn('memories', 'camera', 'Спогади та фото', { pending: memPendingCnt, meta: a.memCounts?.all ? String(a.memCounts.all) : '' })}
+                  ${navBtn('reports', 'alert-circle', 'Помилки в картках', { pending: repNewCnt, meta: a.counts?.all ? String(a.counts.all) : '' })}
+                  ${navBtn('messages', 'mail', 'Звернення «Про проєкт»', { pending: msgNewCnt, meta: a.msgCounts?.all ? String(a.msgCounts.all) : '' })}
+                </div>
+              </div>
+
+              <div class="pt-2.5 border-t border-borderwarm/70 space-y-1">
+                <div class="px-2.5 text-[11px] font-bold uppercase tracking-wider text-muted/80">База осіб</div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-1">
+                  ${navBtn('dedup', 'git-merge', 'Дедуплікація та злиття', { meta: '11 правил' })}
+                  ${navBtn('registry', 'users-round', 'Реєстр осіб', { meta: Number(a.personsTotal || 0) ? Number(a.personsTotal).toLocaleString('uk-UA') : '' })}
+                </div>
+              </div>
+
+              <div class="pt-2.5 border-t border-borderwarm/70 space-y-1">
+                <div class="px-2.5 text-[11px] font-bold uppercase tracking-wider text-muted/80">Контент</div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-1">
+                  ${navBtn('library', 'book-open', 'Бібліотека та новини', { meta: String(state.library.counts.all || 0) })}
+                  ${navBtn('fbtopics', 'messages-square', 'Теми Facebook', { meta: String((a.fbTopics || []).length) })}
+                </div>
+              </div>
+
+              ${fullAdmin ? `
+                <div class="pt-2.5 border-t border-borderwarm/70 space-y-1">
+                  <div class="px-2.5 text-[11px] font-bold uppercase tracking-wider text-muted/80">Система</div>
+                  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-1">
+                    ${navBtn('analytics', 'activity', 'Аналітика', { dotOnline: Boolean(a.analytics?.data?.onlineNow), meta: a.analytics?.data ? `${a.analytics.data.onlineNow} онлайн` : '' })}
+                    ${navBtn('users', 'users', 'Користувачі та ролі', { meta: a.userCounts?.all ? String(a.userCounts.all) : '' })}
+                    ${navBtn('audit', 'scroll-text', 'Журнал дій', {})}
+                  </div>
+                </div>
+              ` : ''}
+            </aside>
+
+            <div class="min-w-0 space-y-5">
+          ${a.tab === 'users' && fullAdmin ? renderAdminUsersHtml() : (a.tab === 'audit' && fullAdmin ? renderAdminAuditHtml() : (a.tab === 'dedup' ? renderAdminDedupHtml() : (a.tab === 'registry' ? renderAdminRegistryHtml() : (a.tab === 'persons' ? renderAdminPersonsHtml() : (a.tab === 'relations' ? renderAdminRelationsHtml() : (a.tab === 'memories' ? renderAdminMemoriesHtml() : (a.tab === 'fbtopics' ? renderAdminFbTopicsHtml() : (a.tab === 'analytics' && fullAdmin ? renderAdminAnalyticsHtml() : (a.tab === 'library' ? (() => {
             const allLib = state.library.items || [];
             const catCur = a.libCat || 'all';
             const sortCur = a.libSort || 'newest';
@@ -10892,10 +10944,16 @@ function renderAdminPage() {
               `).join('') : '<div class="bg-white rounded-2xl border border-borderwarm p-8 text-center text-sm text-muted">Звернень у цій категорії поки немає.</div>'}
             </div>
           ` : `
-          <div class="flex flex-wrap gap-1.5">
-            ${[['all', `Усі (${a.counts.all})`], ['new', `Нові (${a.counts.new})`], ['in_progress', `У роботі (${a.counts.in_progress})`], ['fixed', `Виправлено (${a.counts.fixed})`], ['rejected', `Відхилено (${a.counts.rejected})`]].map(([st, lab]) => `
-              <button type="button" data-ast="${st}" class="admin-st-tab px-3.5 py-1.5 rounded-xl text-xs font-semibold border border-borderwarm ${a.status === st ? 'pill-active' : 'bg-white text-ink hover:border-burgundy'}">${lab}</button>
-            `).join('')}
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap gap-1.5">
+              ${[['all', `Усі (${a.counts.all})`], ['new', `Нові (${a.counts.new})`], ['in_progress', `У роботі (${a.counts.in_progress})`], ['fixed', `Виправлено (${a.counts.fixed})`], ['rejected', `Відхилено (${a.counts.rejected})`]].map(([st, lab]) => `
+                <button type="button" data-ast="${st}" class="admin-st-tab px-3.5 py-1.5 rounded-xl text-xs font-semibold border border-borderwarm ${a.status === st ? 'pill-active' : 'bg-white text-ink hover:border-burgundy'}">${lab}</button>
+              `).join('')}
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <button id="admin-copy-gemini" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy/90"><i data-lucide="sparkles" class="w-3.5 h-3.5"></i>Скопіювати нові для Gemini</button>
+              <button id="admin-export-csv" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sageLight text-sage text-xs font-semibold hover:bg-sage hover:text-white transition-colors"><i data-lucide="download" class="w-3.5 h-3.5"></i>Завантажити CSV</button>
+            </div>
           </div>
 
           <div class="space-y-3">
@@ -10975,7 +11033,9 @@ function renderAdminPage() {
               `;
             }).join('') : '<div class="bg-white rounded-2xl border border-borderwarm p-8 text-center text-sm text-muted">Повідомлень у цій категорії поки немає.</div>'}
           </div>
-          `))))))))}
+          `))))))))))}
+            </div>
+          </div>
         </div>
       `;
     }
@@ -11702,46 +11762,22 @@ function renderAdminPage() {
             </section>
             `;
           })()}
+        </div>
+      `;
+    }
 
-          <!-- 2. Об'єднання дублів та створення автономної особи -->
-          <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <section class="bg-white rounded-2xl border border-borderwarm p-5 space-y-3 shadow-sm">
-              <h3 class="font-serif text-lg font-bold text-ink flex items-center gap-2"><i data-lucide="git-merge" class="w-4 h-4 text-burgundy"></i>Об’єднати дублі осіб (Merge)</h3>
-              <p class="text-xs text-muted">Усі прив’язані метрики, події, правки та зв’язки перейдуть у цільову особу, а стара збережеться як редірект.</p>
-              <div class="grid grid-cols-2 gap-2.5 text-xs">
-                <label class="block"><span class="font-semibold text-muted">Дубль (злити #ID)</span><input id="admin-merge-src" type="number" placeholder="Напр. 12" class="mt-1 w-full rounded-xl border border-borderwarm px-3 py-2 text-sm"></label>
-                <label class="block"><span class="font-semibold text-muted">Основна (в #ID)</span><input id="admin-merge-tgt" type="number" placeholder="Напр. 5" class="mt-1 w-full rounded-xl border border-borderwarm px-3 py-2 text-sm"></label>
-              </div>
-              <div class="flex flex-wrap items-center gap-2">
-                <button type="button" id="admin-merge-compare-btn" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-burgundy/45 bg-parchment text-burgundy text-xs font-semibold hover:bg-burgundyLight transition-colors"><i data-lucide="columns-2" class="w-3.5 h-3.5"></i>Порівняти дві картки</button>
-                <button type="button" id="admin-merge-btn" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy/90"><i data-lucide="git-merge" class="w-3.5 h-3.5"></i>Об’єднати дубль в основну</button>
-              </div>
-            </section>
-
-            <section class="bg-white rounded-2xl border border-borderwarm p-5 space-y-3 shadow-sm">
-              <h3 class="font-serif text-lg font-bold text-ink flex items-center gap-2"><i data-lucide="user-plus" class="w-4 h-4 text-sage"></i>Створити особу без метрик</h3>
-              <p class="text-xs text-muted">Для предків зі спогадів чи незв’язаних згадок (події та метрики можна прив’язати пізніше).</p>
-              <div class="grid grid-cols-2 gap-2 text-xs">
-                <input id="admin-newp-name" type="text" placeholder="Ім’я *" class="rounded-xl border border-borderwarm px-3 py-2 text-sm">
-                <input id="admin-newp-surname" type="text" placeholder="Прізвище *" class="rounded-xl border border-borderwarm px-3 py-2 text-sm">
-                <input id="admin-newp-village" type="text" placeholder="Село (напр. Помлинів)" class="rounded-xl border border-borderwarm px-3 py-2 text-sm">
-                <div class="grid grid-cols-2 gap-1.5">
-                  <input id="admin-newp-year" type="number" placeholder="Рік нар." class="rounded-xl border border-borderwarm px-2.5 py-2 text-sm">
-                  <select id="admin-newp-gender" class="rounded-xl border border-borderwarm px-2 py-2 text-sm bg-white"><option value="U">Стать</option><option value="M">Чол.</option><option value="F">Жін.</option></select>
-                </div>
-              </div>
-              <button type="button" id="admin-newp-btn" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sage text-white text-xs font-semibold hover:bg-sage/90"><i data-lucide="plus" class="w-3.5 h-3.5"></i>Створити картку особи</button>
-            </section>
-          </div>
-
-          <!-- 2b. Автоматична дедуплікація всіх подій (v25.27: 10 правил) -->
+    function renderAdminDedupHtml() {
+      const a = state.admin;
+      return `
+        <div class="space-y-5">
+          <!-- 1. Автоматична дедуплікація всіх подій (v25.71: 11 правил + якорі ~1850) -->
           <section class="bg-white rounded-2xl border border-borderwarm p-5 space-y-3 shadow-sm">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
                 <h3 class="font-serif text-lg font-bold text-ink">${esc(tr('Автоматична дедуплікація карток', 'Automatic Record Deduplication', 'Automatyczna deduplikacja kart'))}</h3>
                 <p class="text-xs text-muted">${esc(tr('Гарантовані правила об’єднання дублів і незв’язаних подій (народження, шлюби, смерті, пам’ятники) через безпечний механізм злиття.', 'High-confidence rules for merging duplicates and unlinked events (births, marriages, deaths, graves) via safe canonical merging.', 'Pewne reguły łączenia duplikatów i niepowiązanych zdarzeń (urodzenia, małżeństwa, zgony, nagrobki) przez bezpieczne scalanie.'))}</p>
               </div>
-              <span class="px-2.5 py-1 rounded-full bg-amber-50 border border-amber-200 text-[11px] font-semibold text-amber-800 whitespace-nowrap">v25.70 · 11 ${esc(tr('правил · якорі ~1850', 'rules · ~1850 anchors', 'reguł · kotwice ~1850'))}</span>
+              <span class="px-2.5 py-1 rounded-full bg-amber-50 border border-amber-200 text-[11px] font-semibold text-amber-800 whitespace-nowrap">v25.71 · 11 ${esc(tr('правил · якорі ~1850', 'rules · ~1850 anchors', 'reguł · kotwice ~1850'))}</span>
             </div>
             <div class="grid grid-cols-1 md:grid-cols-2 gap-2 text-xs text-ink">
               <label class="inline-flex items-start gap-1.5 cursor-pointer">
@@ -11851,7 +11887,45 @@ function renderAdminPage() {
             </div>
           </section>
 
-          <!-- 3. Реєстр активних канонічних осіб -->
+          <!-- 2. Ручне об'єднання дублів осіб -->
+          <section class="bg-white rounded-2xl border border-borderwarm p-5 space-y-3 shadow-sm">
+            <h3 class="font-serif text-lg font-bold text-ink flex items-center gap-2"><i data-lucide="git-merge" class="w-4 h-4 text-burgundy"></i>Ручне об’єднання дублів осіб (Merge)</h3>
+            <p class="text-xs text-muted">Усі прив’язані метрики, події, правки та зв’язки перейдуть у цільову особу, а стара збережеться як редірект.</p>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+              <label class="block"><span class="font-semibold text-muted">Дубль (злити #ID)</span><input id="admin-merge-src" type="number" placeholder="Напр. 12" class="mt-1 w-full rounded-xl border border-borderwarm px-3 py-2 text-sm"></label>
+              <label class="block"><span class="font-semibold text-muted">Основна (в #ID)</span><input id="admin-merge-tgt" type="number" placeholder="Напр. 5" class="mt-1 w-full rounded-xl border border-borderwarm px-3 py-2 text-sm"></label>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <button type="button" id="admin-merge-compare-btn" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-burgundy/45 bg-parchment text-burgundy text-xs font-semibold hover:bg-burgundyLight transition-colors"><i data-lucide="columns-2" class="w-3.5 h-3.5"></i>Порівняти дві картки</button>
+              <button type="button" id="admin-merge-btn" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy/90"><i data-lucide="git-merge" class="w-3.5 h-3.5"></i>Об’єднати дубль в основну</button>
+            </div>
+          </section>
+        </div>
+      `;
+    }
+
+    function renderAdminRegistryHtml() {
+      const a = state.admin;
+      const persons = a.personsList || [];
+      return `
+        <div class="space-y-5">
+          <!-- 1. Створити автономну особу -->
+          <section class="bg-white rounded-2xl border border-borderwarm p-5 space-y-3 shadow-sm">
+            <h3 class="font-serif text-lg font-bold text-ink flex items-center gap-2"><i data-lucide="user-plus" class="w-4 h-4 text-sage"></i>Створити особу без метрик</h3>
+            <p class="text-xs text-muted">Для предків зі спогадів чи незв’язаних згадок (події та метрики можна прив’язати пізніше).</p>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 text-xs">
+              <input id="admin-newp-name" type="text" placeholder="Ім’я *" class="rounded-xl border border-borderwarm px-3 py-2 text-sm">
+              <input id="admin-newp-surname" type="text" placeholder="Прізвище *" class="rounded-xl border border-borderwarm px-3 py-2 text-sm">
+              <input id="admin-newp-village" type="text" placeholder="Село (напр. Помлинів)" class="rounded-xl border border-borderwarm px-3 py-2 text-sm">
+              <div class="grid grid-cols-2 gap-1.5">
+                <input id="admin-newp-year" type="number" placeholder="Рік нар." class="rounded-xl border border-borderwarm px-2.5 py-2 text-sm">
+                <select id="admin-newp-gender" class="rounded-xl border border-borderwarm px-2 py-2 text-sm bg-white"><option value="U">Стать</option><option value="M">Чол.</option><option value="F">Жін.</option></select>
+              </div>
+            </div>
+            <button type="button" id="admin-newp-btn" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sage text-white text-xs font-semibold hover:bg-sage/90"><i data-lucide="plus" class="w-3.5 h-3.5"></i>Створити картку особи</button>
+          </section>
+
+          <!-- 2. Реєстр активних канонічних осіб -->
           <section class="bg-white rounded-2xl border border-borderwarm p-5 space-y-3 shadow-sm">
             ${(() => {
               const pTotal = Number(a.personsTotal ?? persons.length);
@@ -17972,7 +18046,7 @@ function renderAdminPage() {
                 <p class="text-xs text-muted mt-1 leading-relaxed">${gedText('Завантажте файл <code>.ged</code> із MyHeritage, FamilySearch чи Gramps. Портал автоматично звірить ваших предків із архівом Кам’янки Волоської (1784–1938), прив’яже знайдених до вашого Кабінету, підкаже нових родичів і дозволить зберегти всі знахідки назад у ваш файл.', 'Upload a <code>.ged</code> file from MyHeritage, FamilySearch, or Gramps. The portal matches your ancestors with the Kamianka Voloska archive (1784–1938), links them to your Cabinet, finds missing relatives, and lets you save findings back into your file.', 'Prześlij plik <code>.ged</code> z MyHeritage, FamilySearch lub Gramps. Portal porówna przodków z archiwum Kamionki Wołoskiej (1784–1938), powiąże ich w Gabinecie, wskaże krewnych i pozwoli zapisać wyniki z powrotem do pliku.')}</p>
               </div>
               <div class="flex items-center gap-2 shrink-0">
-                <span class="px-2 py-1 rounded-lg bg-parchment border border-borderwarm text-[11px] font-semibold text-muted">v25.70.0</span>
+                <span class="px-2 py-1 rounded-lg bg-parchment border border-borderwarm text-[11px] font-semibold text-muted">v25.71.0</span>
                 <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sageLight text-sage text-xs font-semibold">
                   <i data-lucide="shield-check" class="w-4 h-4"></i>${gedText('Живі особи не надсилаються', 'Living persons are never sent', 'Osoby żyjące nie są wysyłane')}
                 </span>
