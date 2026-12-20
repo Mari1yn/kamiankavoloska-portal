@@ -6321,31 +6321,35 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
           if (best.entry_type === 'birth' && !r.death_ids && (gp.deathDate || gp.deathPlace)) {
             const fd = fmtGedDate(gp.deathDate);
             const place = String(gp.deathPlace || '').trim().slice(0, 140);
-            missingFacts.push(`${L.fDeath} ${[fd.text, place].filter(Boolean).join(', ')}`);
-            structuredEvents.push({
-              event_type: 'death',
-              event_date: fd.text,
-              event_year: fd.year,
-              is_approx: fd.isApprox,
-              place,
-              description: lang === 'en' ? 'From family tree (GEDCOM)' : (lang === 'pl' ? 'Z drzewa rodzinnego (GEDCOM)' : 'Із родинного дерева (GEDCOM)')
-            });
+            if (fd.text || place) {
+              missingFacts.push(`${L.fDeath} ${[fd.text, place].filter(Boolean).join(', ')}`);
+              structuredEvents.push({
+                event_type: 'death',
+                event_date: fd.text,
+                event_year: fd.year,
+                is_approx: fd.isApprox,
+                place,
+                description: lang === 'en' ? 'From family tree (GEDCOM)' : (lang === 'pl' ? 'Z drzewa rodzinnego (GEDCOM)' : 'Із родинного дерева (GEDCOM)')
+              });
+            }
           }
-          if (best.entry_type === 'birth' && !r.marriage_ids && (gp.spouseName || gp.marriageDate || gp.marriagePlace)) {
+          if (best.entry_type === 'birth' && !r.marriage_ids && (gp.marriageDate || gp.marriagePlace)) {
             const fd = fmtGedDate(gp.marriageDate);
             const place = String(gp.marriagePlace || '').trim().slice(0, 140);
             const spClean = String(gp.spouseName || '').trim().slice(0, 120);
-            missingFacts.push(`${L.fMarr} ${[spClean ? L.fSpouse + ' ' + spClean : '', fd.text, place].filter(Boolean).join(', ')}`);
-            structuredEvents.push({
-              event_type: 'marriage',
-              event_date: fd.text,
-              event_year: fd.year,
-              is_approx: fd.isApprox,
-              place,
-              description: spClean
-                ? (lang === 'en' ? `Spouse: ${spClean} (from GEDCOM)` : (lang === 'pl' ? `Małżonek: ${spClean} (z GEDCOM)` : `Подружжя: ${spClean} (із родинного дерева GEDCOM)`))
-                : (lang === 'en' ? 'From family tree (GEDCOM)' : (lang === 'pl' ? 'Z drzewa rodzinnego (GEDCOM)' : 'Із родинного дерева (GEDCOM)'))
-            });
+            if (fd.text || place) {
+              missingFacts.push(`${L.fMarr} ${[spClean ? L.fSpouse + ' ' + spClean : '', fd.text, place].filter(Boolean).join(', ')}`);
+              structuredEvents.push({
+                event_type: 'marriage',
+                event_date: fd.text,
+                event_year: fd.year,
+                is_approx: fd.isApprox,
+                place,
+                description: spClean
+                  ? (lang === 'en' ? `Spouse: ${spClean} (from GEDCOM)` : (lang === 'pl' ? `Małżonek: ${spClean} (z GEDCOM)` : `Подружжя: ${spClean} (із родинного дерева GEDCOM)`))
+                  : (lang === 'en' ? 'From family tree (GEDCOM)' : (lang === 'pl' ? 'Z drzewa rodzinnego (GEDCOM)' : 'Із родинного дерева (GEDCOM)'))
+              });
+            }
           }
           if (best.entry_type === 'birth' && (!r.birth_date || String(r.birth_date).length <= 4) && gp.birthDate && String(gp.birthDate).length > 4) {
             const fd = fmtGedDate(gp.birthDate);
@@ -6576,6 +6580,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
               const isApprox = ev.is_approx ? 1 : 0;
               const place = String(ev.place || '').trim().slice(0, 140);
               const desc = String(ev.description || 'Із родинного дерева (GEDCOM)').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 500);
+              if (['marriage', 'death', 'birth'].includes(evType) && !evDate && !place) continue;
               const dedupKey = `${pid}|${evType}|${evDate.toLowerCase()}|${desc.toLowerCase()}`;
               if (existingEvKeys.has(dedupKey)) { skippedDuplicates++; continue; }
               existingEvKeys.add(dedupKey);
@@ -13990,6 +13995,10 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       if (_staffErr) return _staffErr;
       await ensurePersonsSchema(db);
       const statusF = String(url.searchParams.get('status') || 'pending').trim().toLowerCase();
+      const typeF = String(url.searchParams.get('type') || 'all').trim().toLowerCase();
+      const validTypes = ['birth', 'baptism', 'marriage', 'death', 'burial', 'migration', 'other'];
+      const hasSt = ['pending', 'approved', 'rejected'].includes(statusF);
+      const hasTp = validTypes.includes(typeF);
       const page = Math.max(1, parseInt(String(url.searchParams.get('page') || '1'), 10) || 1);
       const limit = Math.min(100, Math.max(10, parseInt(String(url.searchParams.get('limit') || '50'), 10) || 50));
       const offset = (page - 1) * limit;
@@ -14003,9 +14012,23 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         counts.all += n;
       }
 
-      const where = ['pending', 'approved', 'rejected'].includes(statusF) ? `WHERE e.status = ?` : '';
-      const binds = ['pending', 'approved', 'rejected'].includes(statusF) ? [statusF] : [];
-      const totalForTab = ['pending', 'approved', 'rejected'].includes(statusF) ? counts[statusF] : counts.all;
+      const tpRows = hasSt
+        ? await db.prepare(`SELECT event_type, COUNT(*) AS cnt FROM person_events WHERE status = ? GROUP BY event_type`).bind(statusF).all()
+        : await db.prepare(`SELECT event_type, COUNT(*) AS cnt FROM person_events GROUP BY event_type`).all();
+      const typeCounts = { all: 0, death: 0, marriage: 0, birth: 0, other: 0 };
+      for (const tr of (tpRows.results || [])) {
+        const tp = String(tr.event_type || 'other');
+        const n = Number(tr.cnt || 0);
+        typeCounts[tp] = (typeCounts[tp] || 0) + n;
+        typeCounts.all += n;
+      }
+
+      const conds = [];
+      const binds = [];
+      if (hasSt) { conds.push('e.status = ?'); binds.push(statusF); }
+      if (hasTp) { conds.push('e.event_type = ?'); binds.push(typeF); }
+      const where = conds.length ? `WHERE ${conds.join(' AND ')}` : '';
+      const totalForTab = hasTp ? Number(typeCounts[typeF] || 0) : (hasSt ? counts[statusF] : counts.all);
 
       const rows = await db.prepare(`
         SELECT e.*, p.name AS person_name, p.surname AS person_surname, p.village AS person_village, p.birth_year AS person_birth_year,
@@ -14021,7 +14044,9 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       return jsonNoCache({
         items: rows.results || [],
         counts,
+        typeCounts,
         status: statusF,
+        type: hasTp ? typeF : 'all',
         page,
         limit,
         total: totalForTab,
@@ -14040,12 +14065,19 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       }
 
       if (body.all_pending === true) {
+        const validTypes = ['birth', 'baptism', 'marriage', 'death', 'burial', 'migration', 'other'];
+        const evTypeF = String(body.event_type || '').trim().toLowerCase();
+        const hasTp = validTypes.includes(evTypeF);
         if (action === 'delete') {
-          const r = await db.prepare(`DELETE FROM person_events WHERE status = 'pending'`).run();
+          const r = hasTp
+            ? await db.prepare(`DELETE FROM person_events WHERE status = 'pending' AND event_type = ?`).bind(evTypeF).run()
+            : await db.prepare(`DELETE FROM person_events WHERE status = 'pending'`).run();
           return jsonNoCache({ ok: true, affected: Number(r.meta?.changes || 0) });
         }
         const newSt = action === 'approve' ? 'approved' : 'rejected';
-        const r = await db.prepare(`UPDATE person_events SET status = ? WHERE status = 'pending'`).bind(newSt).run();
+        const r = hasTp
+          ? await db.prepare(`UPDATE person_events SET status = ? WHERE status = 'pending' AND event_type = ?`).bind(newSt, evTypeF).run()
+          : await db.prepare(`UPDATE person_events SET status = ? WHERE status = 'pending'`).bind(newSt).run();
         return jsonNoCache({ ok: true, status: newSt, affected: Number(r.meta?.changes || 0) });
       }
 
