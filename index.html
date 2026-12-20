@@ -7793,7 +7793,12 @@ function renderPersonEventsAndSourcesBlock() {
         }
       } else if (banner) {
         banner.className = 'rounded-xl px-3.5 py-2.5 text-xs leading-relaxed bg-parchment border border-borderwarm text-muted flex items-start gap-2';
-        banner.innerHTML = `<i data-lucide="bell" class="w-4 h-4 text-ochre shrink-0 mt-0.5"></i><span>Після опрацювання помилки адміністратором ви побачите спливаюче сповіщення з відповіддю при наступному візиті на сайт із цього браузера.</span>`;
+        const _gTxt = _rl === 'pl'
+          ? 'Po rozpatrzeniu zgłoszenia przez administratora zobaczysz powiadomienie z odpowiedzią przy kolejnej wizycie na stronie w tej przeglądarce.'
+          : (_rl === 'en'
+            ? 'Once the administrator reviews your report, you will see a pop-up notification with the reply on your next visit from this browser.'
+            : 'Після опрацювання помилки адміністратором ви побачите спливаюче сповіщення з відповіддю при наступному візиті на сайт із цього браузера.');
+        banner.innerHTML = `<i data-lucide="bell" class="w-4 h-4 text-ochre shrink-0 mt-0.5"></i><span>${_gTxt}</span>`;
       }
       document.querySelectorAll('.rem-cat-btn').forEach((b) => {
         const isAct = (b.dataset.rcat || '') === defCat;
@@ -15281,7 +15286,7 @@ ${_shareCtx.url}`;
 
     function decodeGedcomBytes(buf) {
       let bytes = new Uint8Array(buf);
-      // v25.54.0: support UTF-16 LE/BE BOM (Ancestry/Windows) and Windows-1251/ANSI (Drevo Zhizni)
+      // v25.54.1: support UTF-16 LE/BE BOM (Ancestry/Windows) and Windows-1251/ANSI (Drevo Zhizni)
       if (bytes.length >= 2 && bytes[0] === 0xFF && bytes[1] === 0xFE) {
         return new TextDecoder('utf-16le', { fatal: false }).decode(bytes.subarray(2)).replace(/\r?\n\s*\d+\s+CONC\s+/g, '');
       }
@@ -15935,7 +15940,7 @@ ${_shareCtx.url}`;
           const sur = String(d.surname || '').trim();
           if (isInvalidExpGiven(given)) continue;
 
-          // Locate parent FAM — v25.54.0: NEVER add unattached floating relatives without a real parent FAM
+          // Locate parent FAM — v25.54.1: NEVER add unattached floating relatives without a real parent FAM
           let targetFamId = d.sibling_ged_id ? (childGedToFamId.get(d.sibling_ged_id) || '') : '';
           const faMatch = String(d.relationHint || '').match(/(?:батько|father|ojciec):?\s+([^\s,)]+)/i);
           const faName = d.father_name || (faMatch ? faMatch[1] : '');
@@ -16140,7 +16145,7 @@ ${_shareCtx.url}`;
                 <p class="text-xs text-muted mt-1 leading-relaxed">${gedText('Завантажте файл <code>.ged</code> із MyHeritage, FamilySearch чи Gramps. Портал автоматично звірить ваших предків із архівом Кам’янки Волоської (1784–1938), прив’яже знайдених до вашого Кабінету, підкаже нових родичів і дозволить зберегти всі знахідки назад у ваш файл.', 'Upload a <code>.ged</code> file from MyHeritage, FamilySearch, or Gramps. The portal matches your ancestors with the Kamianka Voloska archive (1784–1938), links them to your Cabinet, finds missing relatives, and lets you save findings back into your file.', 'Prześlij plik <code>.ged</code> z MyHeritage, FamilySearch lub Gramps. Portal porówna przodków z archiwum Kamionki Wołoskiej (1784–1938), powiąże ich w Gabinecie, wskaże krewnych i pozwoli zapisać wyniki z powrotem do pliku.')}</p>
               </div>
               <div class="flex items-center gap-2 shrink-0">
-                <span class="px-2 py-1 rounded-lg bg-parchment border border-borderwarm text-[10.5px] font-semibold text-muted">v25.54.0</span>
+                <span class="px-2 py-1 rounded-lg bg-parchment border border-borderwarm text-[10.5px] font-semibold text-muted">v25.54.1</span>
                 <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sageLight text-sage text-xs font-semibold">
                   <i data-lucide="shield-check" class="w-4 h-4"></i>${gedText('Живі особи не надсилаються', 'Living persons are never sent', 'Osoby żyjące nie są wysyłane')}
                 </span>
@@ -16618,7 +16623,7 @@ ${_shareCtx.url}`;
     function bindCabinetEvents() {
       document.getElementById('cab-login-btn')?.addEventListener('click', openAuthModal);
       document.getElementById('prof-open-notifs-btn')?.addEventListener('click', () => openUserNotificationsModal());
-      // GEDCOM v25.54.0 bindings (plain-language UX, built-in 4-step guide, enriched .ged export, unmatched diagnostics, delta re-import, UA/EN/PL)
+      // GEDCOM v25.54.1 bindings (plain-language UX, built-in 4-step guide, enriched .ged export, unmatched diagnostics, delta re-import, UA/EN/PL)
       document.querySelectorAll('.ged-sub-btn').forEach(btn => btn.addEventListener('click', () => {
         if (!state.gedcom) return;
         state.gedcom.subTab = btn.dataset.gsub || 'matches';
@@ -18027,6 +18032,7 @@ ${_shareCtx.url}`;
         "Група дослідників →": "Researchers group →",
         "Живе обговорення та історія громади": "Community discussions & local history",
         "Читати у Facebook": "Read on Facebook",
+        "Неправильна прив'язка події": "Wrong event link",
         "Помилкове об'єднання": "Incorrect merge",
         "Автоматичний пошук і вирізка запису зі скану метрики": "Auto-locate and crop record from metric scan",
         "Знайти й розшифрувати зі скану": "Locate & transcribe from scan",
@@ -18145,7 +18151,7 @@ ${_shareCtx.url}`;
         "Дата / рік": "Date / year",
         "Село / будинок": "Village / house",
         "Батьки / родина": "Parents / family",
-        "Помилкове об'єднання": "Wrong merge", "Помилковий зв'язок у дереві": "Wrong link in tree", "Не той батько / мати": "Wrong father / mother", "Не той чоловік / дружина": "Wrong spouse", "Не та дитина": "Wrong child",
+        "Неправильна прив'язка події": "Wrong event link", "Помилкове об'єднання": "Wrong merge", "Помилковий зв'язок у дереві": "Wrong link in tree", "Не той батько / мати": "Wrong father / mother", "Не той чоловік / дружина": "Wrong spouse", "Не та дитина": "Wrong child",
         "Скан / джерело": "Scan / source",
         "Інше": "Other",
         "Опишіть помилку та правильний варіант": "Describe the error and the correct version",
@@ -18710,7 +18716,7 @@ ${_shareCtx.url}`;
         "Група дослідників →": "Grupa badaczy →",
         "Живе обговорення та історія громади": "Dyskusje i historia społeczności",
         "Читати у Facebook": "Czytaj na Facebooku",
-        "Помилкове об'єднання": "Błędne połączenie", "Помилковий зв'язок у дереві": "Błędne powiązanie w drzewie", "Не той батько / мати": "Niewłaściwy ojciec / matka", "Не той чоловік / дружина": "Niewłaściwy małżonek", "Не та дитина": "Niewłaściwe dziecko",
+        "Неправильна прив'язка події": "Nieprawidłowe powiązanie wydarzenia", "Помилкове об'єднання": "Błędne połączenie", "Помилковий зв'язок у дереві": "Błędne powiązanie w drzewie", "Не той батько / мати": "Niewłaściwy ojciec / matka", "Не той чоловік / дружина": "Niewłaściwy małżonek", "Не та дитина": "Niewłaściwe dziecko",
         "Автоматичний пошук і вирізка запису зі скану метрики": "Automatyczne wyszukiwanie i wycinanie aktu ze skanu",
         "Знайти й розшифрувати зі скану": "Znajdź i odczytaj ze skanu",
         "Розшифрувати та перекласти (ШІ)": "Odczytaj i przetłumacz (AI)",
@@ -18828,6 +18834,7 @@ ${_shareCtx.url}`;
         "Дата / рік": "Data / rok",
         "Село / будинок": "Wieś / dom",
         "Батьки / родина": "Rodzice / rodzina",
+        "Неправильна прив'язка події": "Nieprawidłowe powiązanie wydarzenia",
         "Помилкове об'єднання": "Błędne połączenie",
         "Скан / джерело": "Skan / źródło",
         "Інше": "Inne",
