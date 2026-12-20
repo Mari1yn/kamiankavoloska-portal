@@ -14557,6 +14557,157 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       });
     }
 
+    if (path === 'admin/person-events/search-metrics' && request.method === 'GET') {
+      const { error: _staffErr } = await requireStaff(request, env, db, 'moderator');
+      if (_staffErr) return _staffErr;
+      await ensurePersonsSchema(db);
+      const evType = String(url.searchParams.get('type') || 'death').trim().toLowerCase();
+      const surname = String(url.searchParams.get('surname') || '').trim();
+      const name = String(url.searchParams.get('name') || '').trim();
+      const yFrom = parseInt(String(url.searchParams.get('year_from') || ''), 10) || 0;
+      const yTo = parseInt(String(url.searchParams.get('year_to') || ''), 10) || 0;
+      const village = String(url.searchParams.get('village') || '').trim();
+      const house = String(url.searchParams.get('house') || '').trim();
+      const curPid = parseInt(String(url.searchParams.get('person_id') || ''), 10) || 0;
+
+      if (evType === 'marriage') {
+        const conds = [];
+        const binds = [];
+        if (surname) {
+          conds.push('(LOWER(groom_surname) LIKE LOWER(?) OR LOWER(bride_surname) LIKE LOWER(?))');
+          binds.push(`%${surname}%`, `%${surname}%`);
+        }
+        if (name) {
+          conds.push('(LOWER(groom_name) LIKE LOWER(?) OR LOWER(bride_name) LIKE LOWER(?))');
+          binds.push(`%${name}%`, `%${name}%`);
+        }
+        if (yFrom > 1500) { conds.push('year >= ?'); binds.push(yFrom); }
+        if (yTo > 1500) { conds.push('year <= ?'); binds.push(yTo); }
+        if (village) {
+          conds.push('(LOWER(groom_village) = LOWER(?) OR LOWER(bride_village) = LOWER(?))');
+          binds.push(village, village);
+        }
+        if (house) {
+          conds.push('(LOWER(groom_house) LIKE LOWER(?) OR LOWER(bride_house) LIKE LOWER(?))');
+          binds.push(`%${house}%`, `%${house}%`);
+        }
+        if (!conds.length) return jsonNoCache({ items: [] });
+        const rows = await db.prepare(`
+          SELECT id, marriage_date, year, groom_name, groom_surname, groom_age, groom_village, groom_house,
+                 bride_name, bride_surname, bride_age, bride_village, bride_house,
+                 groom_father_name, bride_father_name, book, page, note, scan_url
+          FROM marriages
+          WHERE ${conds.join(' AND ')}
+          ORDER BY year ASC, id ASC
+          LIMIT 30
+        `).bind(...binds).all();
+        const list = rows.results || [];
+        const eids = list.map(x => String(x.id));
+        const psMap = new Map();
+        if (eids.length) {
+          const ph = eids.map(() => '?').join(',');
+          const psRows = await db.prepare(`
+            SELECT ps.entry_id, ps.entry_role, COALESCE(p.merged_into_id, ps.person_id) AS pid
+            FROM person_sources ps LEFT JOIN persons p ON p.id = ps.person_id
+            WHERE ps.status = 'approved' AND ps.entry_type = 'marriage' AND ps.entry_id IN (${ph})
+          `).bind(...eids).all();
+          for (const pr of (psRows.results || [])) {
+            psMap.set(`${pr.entry_id}:${pr.entry_role}`, Number(pr.pid));
+          }
+        }
+        const surLow = surname.toLowerCase();
+        const items = list.map(m => {
+          const isBride = surLow && String(m.bride_surname || '').toLowerCase().includes(surLow) && !String(m.groom_surname || '').toLowerCase().includes(surLow);
+          const role = isBride ? 'bride' : 'groom';
+          const linkedPid = psMap.get(`${m.id}:${role}`) || null;
+          const hintPid = (linkedPid && linkedPid !== curPid) ? linkedPid : null;
+          const vill = isBride ? (m.bride_village || m.groom_village || '') : (m.groom_village || m.bride_village || '');
+          const hou = isBride ? (m.bride_house || m.groom_house || '') : (m.groom_house || m.bride_house || '');
+          const title = `${m.groom_name || ''} ${m.groom_surname || ''} + ${m.bride_name || ''} ${m.bride_surname || ''}`.trim();
+          const dt = m.marriage_date || (m.year ? String(m.year) : '');
+          const noteParts = [
+            m.groom_father_name ? `батько нар.: ${m.groom_father_name}` : '',
+            m.bride_father_name ? `батько нар-ї: ${m.bride_father_name}` : '',
+            m.note || '',
+            m.book ? `${m.book}${m.page ? ', с. ' + m.page : ''}` : ''
+          ].filter(Boolean);
+          return {
+            entry_type: 'marriage',
+            entry_id: String(m.id),
+            entry_role: role,
+            hint_person_id: hintPid,
+            date: dt,
+            year: m.year || null,
+            age: isBride ? (m.bride_age || '') : (m.groom_age || ''),
+            village: vill,
+            house: hou,
+            title,
+            note: noteParts.join(' · '),
+            has_scan: Boolean(m.scan_url),
+            label: `${title} (${dt}${vill ? ', ' + vill : ''}${hou ? ', буд. №' + hou : ''})`.trim(),
+            hash: `#/profile/marriage/${encodeURIComponent(m.id)}`
+          };
+        });
+        return jsonNoCache({ items });
+      } else {
+        const conds = [];
+        const binds = [];
+        if (surname) { conds.push('LOWER(surname) LIKE LOWER(?)'); binds.push(`%${surname}%`); }
+        if (name) { conds.push('LOWER(name) LIKE LOWER(?)'); binds.push(`%${name}%`); }
+        if (yFrom > 1500) { conds.push('year >= ?'); binds.push(yFrom); }
+        if (yTo > 1500) { conds.push('year <= ?'); binds.push(yTo); }
+        if (village) { conds.push('LOWER(village) = LOWER(?)'); binds.push(village); }
+        if (house) { conds.push('LOWER(house) LIKE LOWER(?)'); binds.push(`%${house}%`); }
+        if (!conds.length) return jsonNoCache({ items: [] });
+        const rows = await db.prepare(`
+          SELECT id, name, surname, death_date, year, village, house, age, book, page, note, scan_url
+          FROM deaths
+          WHERE ${conds.join(' AND ')}
+          ORDER BY year ASC, id ASC
+          LIMIT 30
+        `).bind(...binds).all();
+        const list = rows.results || [];
+        const eids = list.map(x => String(x.id));
+        const psMap = new Map();
+        if (eids.length) {
+          const ph = eids.map(() => '?').join(',');
+          const psRows = await db.prepare(`
+            SELECT ps.entry_id, COALESCE(p.merged_into_id, ps.person_id) AS pid
+            FROM person_sources ps LEFT JOIN persons p ON p.id = ps.person_id
+            WHERE ps.status = 'approved' AND ps.entry_type = 'death' AND ps.entry_id IN (${ph})
+          `).bind(...eids).all();
+          for (const pr of (psRows.results || [])) {
+            psMap.set(String(pr.entry_id), Number(pr.pid));
+          }
+        }
+        const items = list.map(d => {
+          const linkedPid = psMap.get(String(d.id)) || null;
+          const hintPid = (linkedPid && linkedPid !== curPid) ? linkedPid : null;
+          const title = `${d.name || ''} ${d.surname || ''}`.trim();
+          const dt = d.death_date || (d.year ? String(d.year) : '');
+          const ageStr = d.age ? (/р\.?|міс|дн|тиж/i.test(String(d.age)) ? String(d.age).trim() : `${String(d.age).trim()} р.`) : '';
+          const noteParts = [d.note || '', d.book ? `${d.book}${d.page ? ', с. ' + d.page : ''}` : ''].filter(Boolean);
+          return {
+            entry_type: 'death',
+            entry_id: String(d.id),
+            entry_role: 'subject',
+            hint_person_id: hintPid,
+            date: dt,
+            year: d.year || null,
+            age: ageStr,
+            village: d.village || '',
+            house: d.house || '',
+            title,
+            note: noteParts.join(' · '),
+            has_scan: Boolean(d.scan_url),
+            label: `${title} (${dt}${ageStr ? ', ' + ageStr : ''}${d.village ? ', ' + d.village : ''}${d.house ? ', буд. №' + d.house : ''})`.trim(),
+            hash: `#/profile/death/${encodeURIComponent(d.id)}`
+          };
+        });
+        return jsonNoCache({ items });
+      }
+    }
+
     if (path === 'admin/person-events/moderate' && request.method === 'POST') {
       const { actor: _staffActor, error: _staffErr } = await requireStaff(request, env, db, 'moderator');
       if (_staffErr) return _staffErr;
