@@ -6091,6 +6091,9 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
             if (!nSc) continue;
             let sc = 40 + nSc;
             let exactDateHit = false;
+            let fatherMatched = false;
+            let motherMatched = false;
+            let maidenMatched = false;
             const reasons = [L.nameSur];
             const ry = Number(row.year || 0);
             // Chronological sanity guards: impossible marriage age or lifespan
@@ -6116,20 +6119,20 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
             }
             if (gFather && row.father_name) {
               if (nameMatches(gFather, row.father_name) >= 22) {
-                sc += 14; reasons.push(`${L.father} ${row.father_name}`);
+                sc += 14; fatherMatched = true; reasons.push(`${L.father} ${row.father_name}`);
               } else {
                 sc -= 28; // Direct father name conflict penalty
               }
             }
             if (gMother && row.mother_name) {
               if (nameMatches(gMother, row.mother_name) >= 22) {
-                sc += 10; reasons.push(`${L.mother} ${row.mother_name}`);
+                sc += 10; motherMatched = true; reasons.push(`${L.mother} ${row.mother_name}`);
               } else {
                 sc -= 20; // Direct mother name conflict penalty
               }
             }
             if (gMotherMaiden && row.mother_maiden && surnameMatches([gMotherMaiden], row.mother_maiden) >= 30) {
-              sc += 10; reasons.push(`${L.maidenM} ${row.mother_maiden}`);
+              sc += 10; maidenMatched = true; reasons.push(`${L.maidenM} ${row.mother_maiden}`);
             }
             if (gVillage && row.village && norm(row.village).includes(norm(gVillage).slice(0, 4))) {
               sc += 8; reasons.push(row.village);
@@ -6143,14 +6146,16 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
             }
             sc = Math.min(100, sc);
             const minReq = (!bYear && !estYear && !gVillage && !gHouse && !gMotherMaiden) ? 82 : 72;
+            const hasBridge = Boolean(exactDateHit || fatherMatched || motherMatched || maidenMatched);
             if (reasons.length >= 2 && sc >= minReq && (!best || sc > best.score)) {
-              best = { entry_type: 'birth', row, score: sc, reasons };
+              best = { entry_type: 'birth', row, score: sc, reasons, hasBridge };
             }
           }
         }
 
-        // 3b. Fallback to deaths if no strong birth match and deathYear known (v25.46.0: age sanity check)
-        if ((!best || best.score < 80) && dYear > 1750 && dYear < 1960) {
+        // 3b. Fallback to deaths if no strong birth match OR birth match has no parent/exact-date bridge (v25.60.0)
+        const birthUnbridgedForDeath = Boolean(best && best.entry_type === 'birth' && !best.hasBridge);
+        if ((!best || best.score < 80 || birthUnbridgedForDeath) && dYear > 1750 && dYear < 1960) {
           const parseDeathAgeYears = (ageStr) => {
             const s = String(ageStr || '').trim().toLowerCase();
             if (!s) return null;
@@ -6180,15 +6185,17 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
               if (gHouse && row.house && gHouse === String(row.house).trim()) { sc += 8; reasons.push(`${L.house}${row.house}`); }
               if (gp.isKamianka === false && gVillage) sc = Math.min(sc, 78);
               sc = Math.min(96, sc);
-              if (sc >= 75 && (!best || sc > best.score)) {
-                best = { entry_type: 'death', row, score: sc, reasons };
+              const supersedesUnbridgedBirth = birthUnbridgedForDeath && ry === dYear && sc >= 82;
+              if (sc >= 75 && (!best || sc > best.score || supersedesUnbridgedBirth)) {
+                best = { entry_type: 'death', row, score: sc, reasons, hasBridge: true };
               }
             }
           }
         }
 
-        // 3c. Fallback to marriages if still no strong match and marriageYear known (v25.46.0: sex + spouse check)
-        if ((!best || best.score < 78) && mYear > 1750 && mYear < 1960) {
+        // 3c. Fallback to marriages if still no strong match OR birth match has no parent/exact-date bridge (v25.60.0)
+        const birthUnbridgedForMarr = Boolean(best && best.entry_type === 'birth' && !best.hasBridge);
+        if ((!best || best.score < 78 || birthUnbridgedForMarr) && mYear > 1750 && mYear < 1960) {
           const gSex = String(gp.sex || '').toUpperCase();
           const gSpouseRaw = String(gp.spouseName || '').trim();
           const gSpouseWords = gSpouseRaw ? norm(gSpouseRaw).split(/\s+/).filter(w => w.length >= 2) : [];
@@ -6226,13 +6233,15 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
               if (gHouse && rHouse && gHouse === String(rHouse).trim()) { sc += 6; reasons.push(`${L.house}${rHouse}`); }
               if (gp.isKamianka === false && gVillage) sc = Math.min(sc, 78);
               sc = Math.min(94, sc);
-              if (sc >= 75 && (!best || sc > best.score)) {
+              const supersedesUnbridgedBirth = birthUnbridgedForMarr && ry === mYear && (spouseMatched || !gSpouseWords.length) && sc >= 80;
+              if (sc >= 75 && (!best || sc > best.score || supersedesUnbridgedBirth)) {
                 best = {
                   entry_type: 'marriage',
                   entry_role: row._role || '',
                   row: { id: row.id, surname: rSur, name: rName, year: ry, marriage_date: row.marriage_date, village: rVil, house: rHouse },
                   score: sc,
-                  reasons
+                  reasons,
+                  hasBridge: true
                 };
               }
             }
@@ -6322,7 +6331,17 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
           if (best.entry_type === 'birth' && !r.death_ids && (gp.deathDate || gp.deathPlace)) {
             const fd = fmtGedDate(gp.deathDate);
             const place = String(gp.deathPlace || '').trim().slice(0, 140);
-            if (fd.text || place) {
+            let archiveDeathExistsElsewhere = false;
+            if (!best.hasBridge && fd.year && fd.year <= 1938) {
+              for (const v of variants) {
+                const dBucket = deathsBySur.get(norm(v)) || [];
+                if (dBucket.some(dr => nameMatches(gName, dr.name) > 0 && Math.abs(Number(dr.year || 0) - fd.year) <= 1)) {
+                  archiveDeathExistsElsewhere = true;
+                  break;
+                }
+              }
+            }
+            if ((fd.text || place) && !archiveDeathExistsElsewhere) {
               missingFacts.push(`${L.fDeath} ${[fd.text, place].filter(Boolean).join(', ')}`);
               structuredEvents.push({
                 event_type: 'death',
@@ -6338,7 +6357,30 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
             const fd = fmtGedDate(gp.marriageDate);
             const place = String(gp.marriagePlace || '').trim().slice(0, 140);
             const spClean = String(gp.spouseName || '').trim().slice(0, 120);
-            if (fd.text || place) {
+            let archiveMarrExistsElsewhere = false;
+            if (!best.hasBridge && fd.year && fd.year <= 1938) {
+              const spNormWords = spClean ? norm(spClean).split(/\s+/).filter(w => w.length >= 2) : [];
+              for (const v of variants) {
+                const mBucket = marriagesBySur.get(norm(v)) || [];
+                if (mBucket.some(mr => {
+                  const mName = mr._role === 'groom' ? mr.groom_name : mr.bride_name;
+                  if (!nameMatches(gName, mName)) return false;
+                  if (Math.abs(Number(mr.year || 0) - fd.year) > 1) return false;
+                  if (spNormWords.length) {
+                    const oName = mr._role === 'groom' ? mr.bride_name : mr.groom_name;
+                    const oSur = mr._role === 'groom' ? mr.bride_surname : mr.groom_surname;
+                    const hitN = oName && spNormWords.some(w => nameMatches(w, oName) >= 22);
+                    const hitS = oSur && spNormWords.some(w => surnameMatches([w], oSur) >= 30);
+                    if (oName ? !hitN : !hitS) return false;
+                  }
+                  return true;
+                })) {
+                  archiveMarrExistsElsewhere = true;
+                  break;
+                }
+              }
+            }
+            if ((fd.text || place) && !archiveMarrExistsElsewhere) {
               missingFacts.push(`${L.fMarr} ${[spClean ? L.fSpouse + ' ' + spClean : '', fd.text, place].filter(Boolean).join(', ')}`);
               structuredEvents.push({
                 event_type: 'marriage',
@@ -14537,8 +14579,18 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
           return [ev.id, null];
         }));
         const hintMap = new Map(hints.filter(([, v]) => v));
+        const hasBridgeReason = (mc) => {
+          const rs = Array.isArray(mc?.reasons) ? mc.reasons : [];
+          return rs.some(r => /батько|мати|дівоче|точна дата|father|mother|maiden|exact|ojciec|matka/i.test(String(r || '')));
+        };
         for (const ev of pageItems) {
-          if (hintMap.has(ev.id)) ev.metric_hint = hintMap.get(ev.id);
+          if (hintMap.has(ev.id)) {
+            const h = hintMap.get(ev.id);
+            if (h.hint_person_id && !hasBridgeReason(ev.match_context)) {
+              h.unbridged_warning = true;
+            }
+            ev.metric_hint = h;
+          }
         }
       }
 
