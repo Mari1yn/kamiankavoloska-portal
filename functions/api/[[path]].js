@@ -6584,7 +6584,9 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
               const evDate = String(ev.event_date || '').trim().slice(0, 40);
               const evYear = Number.isFinite(Number(ev.event_year)) && Number(ev.event_year) > 1500 ? Number(ev.event_year) : null;
               const isApprox = ev.is_approx ? 1 : 0;
-              const place = String(ev.place || '').trim().slice(0, 140);
+              const _np = normalizePortalPlace(ev.place || '');
+              const place = _np.place;
+              const evHouse = String(ev.house || _np.house || '').trim().slice(0, 30);
               const desc = String(ev.description || 'Із родинного дерева (GEDCOM)').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 500);
               if (['marriage', 'death', 'birth'].includes(evType) && !evDate && !place) continue;
               if (evType === 'death' && pidsWithDeathMetric.has(pid)) { skippedDuplicates++; continue; }
@@ -6593,8 +6595,8 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
               existingEvKeys.add(dedupKey);
               evStmts.push(db.prepare(`
                 INSERT INTO person_events (person_id, event_type, event_date, event_year, is_approx, place, house, description, source_entry_type, source_entry_id, status, created_by_user_id)
-                VALUES (?, ?, ?, ?, ?, ?, '', ?, 'gedcom', '', 'pending', ?)
-              `).bind(pid, evType, evDate, evYear, isApprox, place, desc, user.id));
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'gedcom', '', 'pending', ?)
+              `).bind(pid, evType, evDate, evYear, isApprox, place, evHouse, desc, user.id));
             }
           }
         }
@@ -13997,6 +13999,119 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       return jsonNoCache({ ok: true, id: ins.meta?.last_row_id || null, status: 'pending' });
     }
 
+    const normalizePortalPlace = (raw) => {
+      let s = String(raw || '').trim();
+      if (!s) return { place: '', house: '' };
+      // Clean postal codes / country / oblast / raion prefixes
+      let house = '';
+      const houseM = s.match(/(?:,\s*|\s+)(?:буд\.?\s*№?\s*|№\s*)(\d+[а-яa-z]?)(?:\s|$|,|\/)/i)
+        || s.match(/(?:,\s*|\s+)(\d{1,3}[а-яa-z]?)\s*$/i);
+      if (houseM && !/^(17|18|19|20)\d{2}$/.test(houseM[1]) && houseM[1] !== '80319') {
+        house = houseM[1];
+      }
+      const low = s.toLowerCase().replace(/[’`ʼ]/g, "'");
+      const CANON = [
+        [/кам[']?янк[аи][- ]+липник|камянк[аи][- ]+липник/, 'Липник'],
+        [/кам[']?янк[аи][- ]+волоськ|камінк[аи][- ]+волоськ|kamionk[ai]\s+wo[lł]osk/, "Кам'янка Волоська"],
+        [/старе\s+село|stare\s+sio[lł]o/, 'Старе Село'],
+        [/помлинів|помлинов|pom[lł]yn[óo]w/, 'Помлинів'],
+        [/липник|lipnik/, 'Липник'],
+        [/боброїд|bobroid/, 'Боброїди'],
+        [/бишків|бишков|byszk[óo]w/, 'Бишків'],
+        [/березин[аи]|berezyna/, 'Березина'],
+        [/крушин[аи]|kruszyna/, 'Крушина'],
+        [/равськ[еа]\s+голе|\bголе\b|\bhole\b/, 'Голе'],
+        [/\bкриве\b|krzywe/, 'Криве'],
+        [/миляв[аи]|milawa/, 'Милява'],
+        [/\bбуди\b|budy/, 'Буди'],
+        [/пільц[еі]|pilce/, 'Пільце'],
+        [/пирятин|piriatyn/, 'Пирятин'],
+        [/мощан[аи]|moszczana/, 'Мощана'],
+        [/шляхт[аи]/, 'Шляхта'],
+        [/рава[- ]?руськ|rawa\s+ruska/, 'Рава-Руська'],
+        [/жовкв[аи]|żółkiew|zolkiew/, 'Жовква'],
+        [/\bльвів\b|\blw[óo]w\b|\blviv\b/, 'Львів'],
+        [/чернівц[іи]/, 'Чернівці'],
+        [/жвирк[аи]/, 'Жвирка']
+      ];
+      for (const [rx, canon] of CANON) {
+        if (rx.test(low)) return { place: canon, house };
+      }
+      // Generic cleanup for other places
+      s = s.replace(/^Україна,\s*Львівська\s+обл\.?,?\s*(?:Жовківський\s+р-н,?\s*)?/i, '')
+           .replace(/^(?:с\.|м\.|смт\.?)\s*/i, '')
+           .replace(/,\s*Україна(?:\s*\/\s*Ukraine)?$/i, '')
+           .trim();
+      return { place: s.slice(0, 140), house };
+    };
+
+    const NAME_GROUPS = [
+      ['яків', 'яков', 'якуб', 'jakub', 'jakób', 'jacob'],
+      ['іван', 'іоанн', 'іоан', 'jan', 'ioannes', 'ivan'],
+      ['ганна', 'анна', 'anna', 'hanna'],
+      ['параскевія', 'параскева', 'параска', 'paraskewa', 'paraskewia'],
+      ['оксана', 'ксенія', 'ксеня', 'ksenia', 'oksana'],
+      ['михайло', 'михаїл', 'michał', 'michal'],
+      ['григорій', 'гриць', 'грицько', 'grzegorz'],
+      ['федір', 'теодор', 'феодор', 'teodor', 'fedor'],
+      ['олена', 'єлена', 'helena', 'olena'],
+      ['василь', 'василій', 'bazyli', 'wasyl'],
+      ['петро', 'петр', 'piotr', 'petro'],
+      ['микола', 'миколай', 'николай', 'mikołaj', 'mikolaj'],
+      ['степан', 'стефан', 'stefan', 'stepan'],
+      ['дмитро', 'димитрій', 'dmitro', 'dymitr'],
+      ['андрій', 'андрей', 'andrzej', 'andrij'],
+      ['катерина', 'єкатерина', 'katarzyna', 'kateryna'],
+      ['марія', 'мария', 'мар’я', 'maria', 'mariia'],
+      ['пелагія', 'пелагея', 'палагна', 'pelagia'],
+      ['євдокія', 'явдоха', 'евдокия', 'eudokia', 'jewdokia'],
+      ['анастасія', 'настя', 'anastazja'],
+      ['софія', 'зофія', 'zofia', 'sofia'],
+      ['агафія', 'гафія', 'agafia'],
+      ['текля', 'фекла', 'tekla'],
+      ['дарина', 'дар’я', 'дарка', 'daria'],
+      ['лука', 'лукаш', 'łukasz', 'lukasz'],
+      ['семен', 'симеон', 'szymon', 'semen'],
+      ['олексій', 'олекса', 'алексій', 'aleksy', 'oleksa'],
+      ['микита', 'никита', 'nikita', 'mykyta'],
+      ['костянтин', 'констянтин', 'konstanty'],
+      ['йосип', 'осип', 'іосиф', 'józef', 'jozef'],
+      ['татяна', 'тетяна', 'tatiana'],
+      ['марко', 'марк', 'marek'],
+      ['павло', 'павел', 'paweł', 'pawel'],
+      ['ілля', 'ілія', 'eliasz'],
+      ['матвій', 'матей', 'maciej', 'mateusz'],
+      ['роман', 'roman'],
+      ['богдан', 'bohdan'],
+      ['володимир', 'włodzimierz'],
+      ['данило', 'даніїл', 'daniel'],
+      ['гаврило', 'гавриїл', 'gabriel'],
+      ['тимофій', 'тимко', 'tymoteusz'],
+      ['дем’ян', 'демян', 'damian'],
+      ['юрій', 'георгій', 'jerzy'],
+      ['максим', 'maksym'],
+      ['кирило', 'cyryl'],
+      ['наталія', 'наталка', 'natalia'],
+      ['варвара', 'barbara'],
+      ['єва', 'ева', 'ewa'],
+      ['ірина', 'ярина', 'irena']
+    ];
+    const _nameCanonMap = new Map();
+    for (let gi = 0; gi < NAME_GROUPS.length; gi++) {
+      for (const v of NAME_GROUPS[gi]) _nameCanonMap.set(v, gi);
+    }
+    const firstNamesMatch = (a, b) => {
+      const na = String(a || '').trim().toLowerCase().replace(/[’`ʼ]/g, "'").split(/[\s(]/)[0];
+      const nb = String(b || '').trim().toLowerCase().replace(/[’`ʼ]/g, "'").split(/[\s(]/)[0];
+      if (!na || !nb) return false;
+      if (na === nb) return true;
+      const ga = _nameCanonMap.get(na);
+      const gb = _nameCanonMap.get(nb);
+      if (ga !== undefined && gb !== undefined) return ga === gb;
+      if (na.length >= 4 && nb.length >= 4 && na.slice(0, 4) === nb.slice(0, 4)) return true;
+      return false;
+    };
+
     const evaluatePersonEventRow = (ev) => {
       const evType = String(ev.event_type || 'other');
       const evDate = String(ev.event_date || '').trim();
@@ -14177,12 +14292,18 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
                 SELECT id, year, village, house, name, surname, age
                 FROM deaths
                 WHERE LOWER(surname) = LOWER(?) AND year BETWEEN ? AND ?
-                LIMIT 3
+                LIMIT 15
               `).bind(sur, yr - 1, yr + 1).all();
-              const hits = r.results || [];
+              const hits = (r.results || []).filter(x => {
+                if (!firstNamesMatch(ev.person_name, x.name)) return false;
+                const dAge = parseInt(String(x.age || ''), 10);
+                if (Number.isFinite(dAge) && ev.age_at_event !== null && ev.age_at_event !== undefined) {
+                  if (Math.abs(dAge - Number(ev.age_at_event)) > 10) return false;
+                }
+                return true;
+              });
               if (hits.length) {
-                const nm = String(ev.person_name || '').trim().toLowerCase().slice(0, 4);
-                const best = hits.find(x => nm && String(x.name || '').toLowerCase().startsWith(nm)) || hits[0];
+                const best = hits.find(x => Number(x.year) === yr) || hits[0];
                 const psRow = await db.prepare(`
                   SELECT COALESCE(p.merged_into_id, ps.person_id) AS pid
                   FROM person_sources ps LEFT JOIN persons p ON p.id = ps.person_id
@@ -14190,19 +14311,23 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
                   LIMIT 1
                 `).bind(String(best.id)).first();
                 const hintPid = (psRow && Number(psRow.pid) && Number(psRow.pid) !== Number(ev.person_id)) ? Number(psRow.pid) : null;
-                return [ev.id, { entry_type: 'death', entry_id: String(best.id), entry_role: 'subject', hint_person_id: hintPid, year: best.year, village: best.village || '', label: `${best.name || ''} ${best.surname || ''} (${best.year || ''}${best.village ? ', ' + best.village : ''})`.trim(), hash: `#/record/death/${encodeURIComponent(best.id)}` }];
+                return [ev.id, { entry_type: 'death', entry_id: String(best.id), entry_role: 'subject', hint_person_id: hintPid, year: best.year, village: best.village || '', label: `${best.name || ''} ${best.surname || ''} (${best.year || ''}${best.age ? ', ' + best.age + ' р.' : ''}${best.village ? ', ' + best.village : ''})`.trim(), hash: `#/record/death/${encodeURIComponent(best.id)}` }];
               }
             } else if (ev.event_type === 'marriage') {
               const r = await db.prepare(`
                 SELECT id, year, groom_village, bride_village, groom_name, groom_surname, bride_name, bride_surname
                 FROM marriages
                 WHERE (LOWER(groom_surname) = LOWER(?) OR LOWER(bride_surname) = LOWER(?)) AND year BETWEEN ? AND ?
-                LIMIT 3
+                LIMIT 15
               `).bind(sur, sur, yr - 1, yr + 1).all();
-              const hits = r.results || [];
+              const hits = (r.results || []).filter(x => {
+                const gMatch = String(x.groom_surname || '').toLowerCase() === sur.toLowerCase() && firstNamesMatch(ev.person_name, x.groom_name);
+                const bMatch = String(x.bride_surname || '').toLowerCase() === sur.toLowerCase() && firstNamesMatch(ev.person_name, x.bride_name);
+                return gMatch || bMatch;
+              });
               if (hits.length) {
-                const best = hits[0];
-                const isGroom = String(best.groom_surname || '').toLowerCase() === sur.toLowerCase();
+                const best = hits.find(x => Number(x.year) === yr) || hits[0];
+                const isGroom = String(best.groom_surname || '').toLowerCase() === sur.toLowerCase() && firstNamesMatch(ev.person_name, best.groom_name);
                 const role = isGroom ? 'groom' : 'bride';
                 const psRow = await db.prepare(`
                   SELECT COALESCE(p.merged_into_id, ps.person_id) AS pid
