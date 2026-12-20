@@ -725,7 +725,7 @@
       myUnreadReports: [],
       library: { items: [], counts: { all: 0 }, featured: [], loaded: false, cat: 'all', q: '', targetId: 0 },
       treeError: '',
-      admin: { key: sessionStorage.getItem('kv_admin_key') || '', tab: 'persons', libCat: 'all', libSort: 'newest', fbTopics: [], fbEditId: 0, fbImportWaiting: false, fbImportLoading: false, fbImportError: '', fbImportStats: null, fbImportPendingPosts: [], fbImportCandidates: [], fbShowManualPaste: false, status: 'new', items: [], counts: { all: 0, new: 0, in_progress: 0, fixed: 0, rejected: 0 }, msgStatus: 'new', messages: [], msgCounts: { all: 0, new: 0, replied: 0, archived: 0 }, memories: [], memCounts: { all: 0, pending: 0, approved: 0, rejected: 0 }, memStatus: 'pending', memPage: 1, memTotalPages: 1, memTotal: 0, personEvents: [], personEventsCounts: { all: 0, pending: 0, approved: 0, rejected: 0 }, peEvStatus: 'pending', peEvType: 'all', peEvTypeCounts: { all: 0, death: 0, marriage: 0, birth: 0 }, peEvTier: 'all', peEvTierCounts: { all: 0, green: 0, yellow: 0, red: 0, dup_metric: 0 }, peEvAiResults: {}, peEvAiLoading: false, peEvPage: 1, peEvTotalPages: 1, peEvTotal: 0, peEvSelected: {}, relations: [], relCounts: { all: 0, pending: 0, approved: 0, rejected: 0 }, relStatus: 'pending', personEdits: [], personEditCounts: { all: 0, pending: 0, approved: 0, rejected: 0 }, personEditStatus: 'pending', personsList: [], personsQuery: '', analytics: { data: null, loading: false, error: '', days: 30, cfSaving: false, showCfSetup: false, showOnlineList: false }, users: [], invites: [], userCounts: { all: 0, owner: 0, admin: 0, moderator: 0, user: 0, blocked: 0, vip: 0 }, userFilter: 'all', userSearch: '', usersLoading: false, auditLog: [], auditLoading: false, loaded: false, error: '' },
+      admin: { key: sessionStorage.getItem('kv_admin_key') || '', tab: 'persons', libCat: 'all', libSort: 'newest', fbTopics: [], fbEditId: 0, fbImportWaiting: false, fbImportLoading: false, fbImportError: '', fbImportStats: null, fbImportPendingPosts: [], fbImportCandidates: [], fbShowManualPaste: false, status: 'new', items: [], counts: { all: 0, new: 0, in_progress: 0, fixed: 0, rejected: 0 }, msgStatus: 'new', messages: [], msgCounts: { all: 0, new: 0, replied: 0, archived: 0 }, memories: [], memCounts: { all: 0, pending: 0, approved: 0, rejected: 0 }, memStatus: 'pending', memPage: 1, memTotalPages: 1, memTotal: 0, personEvents: [], personEventsCounts: { all: 0, pending: 0, approved: 0, rejected: 0 }, peEvStatus: 'pending', peEvType: 'all', peEvTypeCounts: { all: 0, death: 0, marriage: 0, birth: 0 }, peEvTier: 'all', peEvTierCounts: { all: 0, green: 0, yellow: 0, red: 0, dup_metric: 0 }, peEvAiResults: {}, peEvAiLoading: false, peEvPage: 1, peEvTotalPages: 1, peEvTotal: 0, peEvSelected: {}, relations: [], relCounts: { all: 0, pending: 0, approved: 0, rejected: 0 }, relStatus: 'pending', personEdits: [], personEditCounts: { all: 0, pending: 0, approved: 0, rejected: 0 }, personEditStatus: 'pending', personsList: [], personsQuery: '', analytics: { data: null, loading: false, error: '', days: 30, cfSaving: false, showCfSetup: false, showOnlineList: false }, users: [], invites: [], userCounts: { all: 0, owner: 0, admin: 0, moderator: 0, user: 0, blocked: 0, vip: 0 }, userFilter: 'all', userSearch: '', usersLoading: false, auditLog: [], auditLoading: false, auditPage: 1, auditTotalPages: 1, auditTotal: 0, auditAllDaysTotal: 0, auditDay: '', auditAction: 'all', auditActor: 'all', auditHideAutoMerge: false, auditQuery: '', auditDays: [], auditActors: [], auditActions: [], loaded: false, error: '' },
       houseTarget: { village: '', house: '' },
       houseData: null,
       houseFilter: 'all',
@@ -10520,1249 +10520,223 @@ ${_shareCtx.url}`;
       const a = state.admin;
       const logs = a.auditLog || [];
       const actLabels = {
+        person_merge: 'Злиття дублікатів',
+        person_unmerge: 'Роз’єднання осіб',
+        person_edit_approve: 'Схвалення правки особи',
+        person_edit_reject: 'Відхилення правки особи',
+        person_event_approve: 'Схвалення події',
+        person_event_reject: 'Відхилення події',
+        relation_approve: 'Схвалення зв’язку',
+        relation_reject: 'Відхилення зв’язку',
+        relation_bulk_approve: 'Пакетне схвалення зв’язків',
+        memory_moderate: 'Модерація спогаду',
+        report_status: 'Тікет про помилку',
+        message_status: 'Звернення «Про проєкт»',
         user_update: 'Зміна користувача',
         user_invite: 'Запрошення за email',
         user_invite_delete: 'Скасування запрошення',
         invite_claimed: 'Активація ролі при вході',
-        memory_moderate: 'Модерація спогаду',
-        report_status: 'Тікет про помилку',
         library_create: 'Нова стаття Бібліотеки',
         library_update: 'Редагування Бібліотеки',
         library_delete: 'Видалення з Бібліотеки'
       };
+      const actBadgeClass = (act) => {
+        if (act === 'person_merge') return 'bg-ochreLight text-ochre';
+        if (act.includes('approve') || act === 'library_create' || act === 'invite_claimed') return 'bg-sageLight text-sage';
+        if (act.includes('reject') || act.includes('delete')) return 'bg-red-50 text-red-700 border border-red-200';
+        return 'bg-burgundyLight text-burgundy';
+      };
       const roleLabels = { owner: 'Власник', admin: 'Адмін', moderator: 'Модератор' };
+
+      const fmtDayHeading = (ymd) => {
+        if (!ymd || !/^\d{4}-\d{2}-\d{2}$/.test(ymd)) return ymd || 'Без дати';
+        const now = new Date();
+        const pad = n => String(n).padStart(2, '0');
+        const todayStr = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+        const yest = new Date(now.getTime() - 86400000);
+        const yestStr = `${yest.getFullYear()}-${pad(yest.getMonth() + 1)}-${pad(yest.getDate())}`;
+        const [yy, mm, dd] = ymd.split('-').map(Number);
+        const months = ['січня', 'лютого', 'березня', 'квітня', 'травня', 'червня', 'липня', 'серпня', 'вересня', 'жовтня', 'листопада', 'грудня'];
+        const nice = `${dd} ${months[(mm || 1) - 1] || ''} ${yy}`;
+        if (ymd === todayStr) return `Сьогодні · ${nice}`;
+        if (ymd === yestStr) return `Вчора · ${nice}`;
+        return nice;
+      };
+      const fmtDayChip = (ymd) => {
+        if (!ymd || !/^\d{4}-\d{2}-\d{2}$/.test(ymd)) return ymd;
+        const [yy, mm, dd] = ymd.split('-');
+        return `${dd}.${mm}.${yy}`;
+      };
+      const fmtLocalTime = (createdAt) => {
+        const s = String(createdAt || '').trim();
+        if (!s) return '';
+        try {
+          const iso = s.includes('T') ? s : s.replace(' ', 'T') + 'Z';
+          const d = new Date(iso);
+          if (!Number.isNaN(d.getTime())) {
+            return d.toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+          }
+        } catch (_) {}
+        return s.slice(11, 19) || s;
+      };
+      const renderTargetHtml = (target, action) => {
+        const t = String(target || '').trim();
+        if (!t) return '';
+        // For person_merge like "#60109 → #15218", make target person clickable
+        const arrowM = t.match(/#(\d+)\s*[→\-]+\s*#(\d+)/);
+        if (arrowM && action === 'person_merge') {
+          return `<span class="text-muted font-mono">#${esc(arrowM[1])} →</span> <a href="/#person/person/${esc(arrowM[2])}" target="_blank" rel="noopener" class="font-semibold text-burgundy hover:underline font-mono">#${esc(arrowM[2])} ↗</a>`;
+        }
+        const singlePersonM = t.match(/^person[:#\s]*(\d+)$/i) || ((action.startsWith('person_') || action.startsWith('relation_')) && t.match(/^#?(\d+)$/));
+        if (singlePersonM) {
+          return `<a href="/#person/person/${esc(singlePersonM[1])}" target="_blank" rel="noopener" class="font-semibold text-burgundy hover:underline font-mono">#${esc(singlePersonM[1])} ↗</a>`;
+        }
+        return `<span class="font-medium text-ink/90">${esc(t)}</span>`;
+      };
+
+      // Group current page logs by day (YYYY-MM-DD)
+      const dayGroups = [];
+      const dayMap = new Map();
+      logs.forEach(l => {
+        const dKey = String(l.created_at || '').slice(0, 10) || 'unknown';
+        if (!dayMap.has(dKey)) {
+          const grp = { day: dKey, items: [] };
+          dayMap.set(dKey, grp);
+          dayGroups.push(grp);
+        }
+        dayMap.get(dKey).items.push(l);
+      });
+
+      const curPage = Math.max(1, Number(a.auditPage || 1));
+      const totalPages = Math.max(1, Number(a.auditTotalPages || 1));
+      const totalRows = Number(a.auditTotal || 0);
+      const pageLimit = 50;
+      const startRow = totalRows ? (curPage - 1) * pageLimit + 1 : 0;
+      const endRow = Math.min(curPage * pageLimit, totalRows);
+      const pageNums = [];
+      if (totalPages <= 7) {
+        for (let p = 1; p <= totalPages; p++) pageNums.push(p);
+      } else {
+        pageNums.push(1);
+        if (curPage > 3) pageNums.push('...');
+        for (let p = Math.max(2, curPage - 1); p <= Math.min(totalPages - 1, curPage + 1); p++) pageNums.push(p);
+        if (curPage < totalPages - 2) pageNums.push('...');
+        pageNums.push(totalPages);
+      }
+
+      const hasFilters = Boolean(a.auditDay || (a.auditAction && a.auditAction !== 'all') || (a.auditActor && a.auditActor !== 'all') || a.auditHideAutoMerge || (a.auditQuery || '').trim());
+
       return `
-        <div class="bg-white rounded-2xl border border-borderwarm p-5 sm:p-6 shadow-sm space-y-4">
-          <div class="flex items-center justify-between gap-2 flex-wrap">
+        <div id="admin-audit-top" class="bg-white rounded-2xl border border-borderwarm p-5 sm:p-6 shadow-sm space-y-4">
+          <div class="flex items-start justify-between gap-3 flex-wrap">
             <div>
               <h2 class="font-serif text-lg font-bold text-ink flex items-center gap-2">
                 <i data-lucide="scroll-text" class="w-4 h-4 text-burgundy"></i>
                 Журнал дій адміністрації та модераторів
               </h2>
-              <p class="text-xs text-muted mt-0.5">Останні 80 дій персоналу порталу в базі D1.</p>
+              <p class="text-xs text-muted mt-0.5">Повна історія змін у базі D1 з поділом по днях · записів у вибірці: <strong>${totalRows.toLocaleString('uk-UA')}</strong>${totalRows ? ` (показано ${startRow}–${endRow})` : ''}.</p>
             </div>
-            <button id="admin-audit-refresh" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-borderwarm bg-parchment text-xs font-semibold hover:border-burgundy">
-              <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>Оновити лог
+            <div class="flex flex-wrap items-center gap-2">
+              <button id="admin-audit-csv" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-sage/30 bg-sageLight text-sage text-xs font-semibold hover:bg-sage hover:text-white transition-colors">
+                <i data-lucide="download" class="w-3.5 h-3.5"></i>Експорт CSV
+              </button>
+              <button id="admin-audit-refresh" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-borderwarm bg-parchment text-xs font-semibold hover:border-burgundy">
+                <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>Оновити
+              </button>
+            </div>
+          </div>
+
+          <!-- Day quick-select strip -->
+          <div class="flex flex-wrap items-center gap-1.5 pb-3 border-b border-borderwarm/70">
+            <span class="text-[11px] font-semibold uppercase tracking-wide text-muted mr-1">День:</span>
+            <button type="button" data-audit-day="" class="admin-audit-day-btn px-2.5 py-1 rounded-xl text-xs font-semibold border ${!a.auditDay ? 'pill-active border-burgundy' : 'bg-white border-borderwarm text-ink hover:border-burgundy'}">
+              Усі дні (${Number(a.auditAllDaysTotal || totalRows).toLocaleString('uk-UA')})
             </button>
-          </div>
-          ${a.auditLoading ? `<p class="text-sm text-muted py-6 text-center">Завантаження журналу...</p>` : (
-            !logs.length ? `<p class="text-sm text-muted py-6 text-center">Журнал дій поки що порожній.</p>` : `
-            <div class="divide-y divide-borderwarm/70">
-              ${logs.map(l => `
-                <div class="py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 text-xs">
-                  <div class="space-y-0.5 min-w-0">
-                    <div class="flex items-center gap-2 flex-wrap">
-                      <span class="font-semibold text-ink">${esc(l.actor_name || l.actor_email || 'Система')}</span>
-                      ${l.actor_role ? `<span class="px-1.5 py-0.5 rounded-md bg-parchment border border-borderwarm text-[11px] font-semibold text-muted">${esc(roleLabels[l.actor_role] || l.actor_role)}</span>` : ''}
-                      <span class="px-2 py-0.5 rounded-md bg-burgundyLight text-burgundy text-[11px] font-bold">${esc(actLabels[l.action] || l.action)}</span>
-                      ${l.target ? `<span class="font-medium text-ink/90">${esc(l.target)}</span>` : ''}
-                    </div>
-                    ${l.details ? `<p class="text-muted">${esc(l.details)}</p>` : ''}
-                  </div>
-                  <span class="text-[11px] text-muted font-mono shrink-0">${esc((l.created_at || '').slice(0, 16))}</span>
-                </div>
-              `).join('')}
-            </div>`
-          )}
-        </div>
-      `;
-    }
-
-    function renderDeepAiReportHtml(res, ctxKey, isLoading = false) {
-  if (isLoading) {
-    return `
-      <div class="rounded-xl border border-purple-200 bg-purple-50/50 p-3.5 text-xs space-y-1.5">
-        <div class="flex items-center gap-2 font-bold text-purple-900"><span class="inline-block w-3.5 h-3.5 border-2 border-purple-300 border-t-purple-700 rounded-full animate-spin"></span>Глибока перевірка ШІ: читаю всі записи та архівні скани…</div>
-        <div class="text-[11px] text-purple-800/80">Завантажуються скани з Google Drive, звіряються батьки, приписки на полях і хронологія (8–15 сек.).</div>
-      </div>
-    `;
-  }
-  if (!res) return '';
-  const v = res.verdict || 'review';
-  const vBarCls = v === 'merge' || v === 'approve'
-    ? 'bg-emerald-50 border-emerald-200 text-emerald-950'
-    : (v === 'reject' ? 'bg-red-50 border-red-200 text-red-950' : 'bg-amber-50 border-amber-200 text-amber-950');
-  const vEmoji = v === 'merge' || v === 'approve' ? '🟢' : (v === 'reject' ? '🔴' : '🟡');
-  const tagClsMap = (tc) => tc === 'tag-dup'
-    ? 'bg-amber-100 text-amber-900 border border-amber-300'
-    : (tc === 'tag-ged' ? 'bg-burgundyLight text-burgundy border border-burgundy/25' : 'bg-emerald-100 text-emerald-900 border border-emerald-300');
-  const impClsMap = (ic) => ic === 'imp-up'
-    ? 'bg-emerald-100 text-emerald-900'
-    : (ic === 'imp-down' ? 'bg-red-100 text-red-900 border border-red-200' : 'bg-parchment text-muted');
-  const scans = Array.isArray(res.scans) ? res.scans : [];
-  const findings = Array.isArray(res.findings) ? res.findings : [];
-  const pros = Array.isArray(res.pros) ? res.pros : [];
-  const cons = Array.isArray(res.cons) ? res.cons : [];
-  const scBefore = res.score_before ?? '';
-  const scAfter = res.score_after ?? '';
-  const afterColor = Number(scAfter) >= 85 ? 'text-emerald-800' : (Number(scAfter) < 40 ? 'text-red-700' : 'text-amber-800');
-  return `
-    <div class="rounded-xl border ${v === 'reject' ? 'border-red-300' : 'border-purple-200'} bg-white overflow-hidden shadow-xs text-xs">
-      <div class="px-3.5 py-2.5 border-b flex flex-wrap items-center justify-between gap-2 ${vBarCls}">
-        <div class="flex items-start gap-2 min-w-0">
-          <span class="text-base leading-none mt-0.5">${vEmoji}</span>
-          <div class="min-w-0">
-            <div class="font-bold text-[13px]">${esc(res.verdict_title || 'Результат перевірки ШІ')}</div>
-            ${res.verdict_sub ? `<div class="text-[11.5px] opacity-90">${esc(res.verdict_sub)}</div>` : ''}
-          </div>
-        </div>
-        ${scAfter !== '' ? `
-          <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/95 border border-black/10 text-[11.5px] font-bold shrink-0">
-            <span class="text-muted">До сканів: ${esc(scBefore)}%</span>
-            <span class="text-muted">→</span>
-            <span class="${afterColor}">Після сканів: ${esc(scAfter)}%</span>
-          </div>
-        ` : ''}
-      </div>
-      <div class="p-3.5 space-y-3">
-        ${scans.length ? `
-          <div class="flex flex-wrap items-center gap-1.5 pb-2 border-b border-dashed border-borderwarm">
-            <span class="text-[10.5px] font-bold uppercase tracking-wide text-muted mr-1">Перевірені скани:</span>
-            ${scans.map(sn => `
-              <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border text-[11px] font-semibold ${sn.status === 'ok' ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : 'bg-amber-50 border-amber-200 text-amber-900'}">
-                <span>${sn.status === 'ok' ? '✅' : '🔒'}</span>
-                <span class="px-1.5 py-0.2 rounded text-[10.5px] font-bold ${tagClsMap(sn.tagCls)}">${esc(sn.tag)}</span>
-                <span class="font-normal">${esc(sn.text)}</span>
-              </span>
+            ${(a.auditDays || []).slice(0, 10).map(d => `
+              <button type="button" data-audit-day="${esc(d.day)}" class="admin-audit-day-btn px-2.5 py-1 rounded-xl text-xs font-semibold border ${a.auditDay === d.day ? 'pill-active border-burgundy' : 'bg-white border-borderwarm text-ink hover:border-burgundy'}" title="${d.auto_merges ? `Автозлиттів: ${d.auto_merges}, інших дій: ${Number(d.cnt) - Number(d.auto_merges)}` : ''}">
+                ${esc(fmtDayChip(d.day))} <span class="${a.auditDay === d.day ? 'opacity-85' : 'text-muted'}">(${Number(d.cnt).toLocaleString('uk-UA')})</span>
+              </button>
             `).join('')}
+            <input id="admin-audit-date-input" type="date" value="${esc(a.auditDay || '')}" title="Обрати будь-яку дату" class="px-2 py-1 rounded-xl border border-borderwarm bg-parchment/40 text-xs text-ink focus:outline-none focus:border-burgundy" />
           </div>
-        ` : ''}
-        ${res.has_locked_scans ? `
-          <div class="rounded-lg border border-dashed border-amber-400 bg-amber-50/80 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-amber-950">
-            <span><strong>Один зі сканів закритий (FamilySearch або недоступний).</strong> Можете прикріпити скріншот сторінки для доперевірки:</span>
-            <label class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-amber-400 font-semibold text-burgundy cursor-pointer hover:bg-burgundy hover:text-white transition-colors">
-              <span>📎 Додати скріншот</span>
-              <input type="file" accept="image/*" class="sr-only deep-ai-upload-inp" data-deep-ctx="${esc(ctxKey)}" />
+
+          <!-- Filters bar -->
+          <div class="flex flex-wrap items-center gap-2">
+            <label class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border ${a.auditHideAutoMerge ? 'border-burgundy bg-burgundyLight/60 text-burgundy' : 'border-borderwarm bg-white text-ink'} text-xs font-semibold cursor-pointer select-none">
+              <input id="admin-audit-hide-auto" type="checkbox" class="accent-burgundy" ${a.auditHideAutoMerge ? 'checked' : ''} />
+              Сховати масові автозлиття
             </label>
-          </div>
-        ` : ''}
-        <div class="rounded-lg border ${v === 'reject' ? 'border-red-200 bg-red-50/50' : 'border-purple-200 bg-purple-50/40'} p-2.5 space-y-2">
-          <div class="text-[10.5px] font-bold uppercase tracking-wide ${v === 'reject' ? 'text-red-800' : 'text-purple-900'}">🔍 Що нового знайдено на сканах (пропущено при індексації)</div>
-          ${findings.length ? findings.map(f => `
-            <div class="rounded-lg bg-white border border-borderwarm/70 px-2.5 py-2 flex flex-wrap items-start justify-between gap-2">
-              <div class="space-y-1 flex-1 min-w-[200px]">
-                ${f.tag ? `<div><span class="inline-block px-1.5 py-0.5 rounded text-[10.5px] font-bold ${tagClsMap(f.tagCls)}">${esc(f.tag)}</span></div>` : ''}
-                <div class="text-[12px] text-ink">${esc(f.text || '')}</div>
-                ${f.impact ? `<div><span class="inline-block px-1.5 py-0.5 rounded text-[10.5px] font-bold ${impClsMap(f.impactCls)}">${esc(f.impact)}</span></div>` : ''}
-              </div>
-              <button type="button" data-copy-finding="${esc(`${f.tag ? f.tag + ': ' : ''}${f.text || ''}`)}" class="deep-ai-copy-btn px-2 py-1 rounded-md border border-borderwarm bg-white text-[11px] font-semibold text-muted hover:text-burgundy hover:border-burgundy shrink-0">📋 Скопіювати</button>
-            </div>
-          `).join('') : '<div class="text-[11.5px] text-muted italic">На сканах підтверджено лише вже проіндексовані дані (нових пропущених полів не виявлено).</div>'}
-        </div>
-        ${(pros.length || cons.length) ? `
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-            <div class="rounded-lg border border-emerald-200 bg-emerald-50/40 p-2.5">
-              <div class="text-[10.5px] font-bold uppercase tracking-wide text-emerald-900 mb-1">✅ Аргументи ЗА</div>
-              <ul class="list-disc pl-4 space-y-0.5 text-[11.5px] text-ink">${pros.map(p => `<li>${esc(p)}</li>`).join('') || '<li class="text-muted italic">Немає</li>'}</ul>
-            </div>
-            <div class="rounded-lg border border-red-200 bg-red-50/40 p-2.5">
-              <div class="text-[10.5px] font-bold uppercase tracking-wide text-red-900 mb-1">⚠️ Аргументи ПРОТИ / ризики</div>
-              <ul class="list-disc pl-4 space-y-0.5 text-[11.5px] text-ink">${cons.map(c => `<li>${esc(c)}</li>`).join('') || '<li class="text-muted italic">Суттєвих ризиків не виявлено</li>'}</ul>
-            </div>
-          </div>
-        ` : ''}
-        ${res.recommended_action ? `
-          <div class="rounded-lg border border-borderwarm bg-ivory/70 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[11.5px]">
-            <span><strong>📌 Рекомендована дія:</strong> ${esc(res.recommended_action)}</span>
-          </div>
-        ` : ''}
-      </div>
-    </div>
-  `;
-}
-
-function renderAdminPage() {
-      const a = state.admin;
-      const staffRole = getStaffRole();
-      const fullAdmin = isFullAdmin();
-      const roleTitles = { owner: 'Власник', admin: 'Адміністратор', moderator: 'Модератор' };
-
-      if (!staffRole || !a.loaded) {
-        const loggedUser = state.auth && state.auth.user;
-        return `
-          <div class="max-w-md mx-auto bg-white rounded-2xl border border-borderwarm p-6 sm:p-8 shadow-sm space-y-5">
-            <div class="flex items-center gap-2.5">
-              <div class="w-10 h-10 rounded-xl bg-burgundyLight text-burgundy flex items-center justify-center"><i data-lucide="shield" class="w-5 h-5"></i></div>
-              <div>
-                <h1 class="font-serif text-xl font-bold text-ink">Панель керування</h1>
-                <p class="text-xs text-muted">Адміністратори та модератори kamiankavoloska.org</p>
-              </div>
-            </div>
-
-            ${staffRole && !a.loaded && !a.error ? `
-              <p class="text-sm text-muted text-center py-4">Завантаження панелі (${esc(roleTitles[staffRole] || staffRole)})...</p>
-            ` : `
-              ${loggedUser ? `
-                <div class="p-3.5 rounded-xl bg-parchment border border-borderwarm text-xs text-ink/85 space-y-1">
-                  <p>Ви увійшли як <strong>${esc(loggedUser.name || loggedUser.email)}</strong> (${esc(loggedUser.email)}).</p>
-                  <p class="text-muted">Поточний рівень доступу: <strong>Користувач</strong>. Якщо вам потрібні права модератора або адміністратора — зверніться до власника порталу.</p>
-                </div>
-              ` : `
-                <div class="space-y-2.5">
-                  <p class="text-xs text-muted leading-relaxed">Якщо вам призначено роль <strong>адміністратора</strong> або <strong>модератора</strong>, увійдіть через свій Google-акаунт — панель відкриється автоматично без пароля.</p>
-                  <button id="admin-google-login-btn" type="button" class="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-burgundy text-white text-sm font-semibold hover:bg-burgundy/90">
-                    <i data-lucide="log-in" class="w-4 h-4"></i>Увійти через Google
-                  </button>
-                </div>
-              `}
-
-              <details class="rounded-xl border border-borderwarm bg-parchment/40 px-3.5 py-2.5 text-xs" ${a.error ? 'open' : ''}>
-                <summary class="cursor-pointer font-semibold text-muted hover:text-ink select-none">Резервний вхід за кодом адміністратора</summary>
-                <form id="admin-login-form" class="space-y-3 mt-3">
-                  <input id="admin-key-input" type="password" value="${esc(a.key || '')}" placeholder="Введіть резервний код доступу" class="w-full px-3.5 py-2 rounded-xl border border-borderwarm bg-white text-sm focus:outline-none focus:border-burgundy" />
-                  ${a.error ? `<p class="text-xs text-burgundy">${esc(a.error)}</p>` : ''}
-                  <button type="submit" class="w-full px-4 py-2 rounded-xl bg-ink text-white text-xs font-semibold hover:bg-ink/90">Увійти за кодом</button>
-                </form>
-              </details>
-            `}
-          </div>
-        `;
-      }
-      if (!fullAdmin && ['analytics', 'users', 'audit'].includes(a.tab)) a.tab = 'reports';
-
-      const typeLab = { birth: 'Народження', marriage: 'Шлюб', death: 'Смерть', grave: "Пам'ятник" };
-      const stLabels = { new: 'Нове', in_progress: 'У роботі', fixed: 'Виправлено', rejected: 'Відхилено' };
-      const stColors = {
-        new: 'bg-burgundyLight text-burgundy',
-        in_progress: 'bg-ochreLight text-ochre',
-        fixed: 'bg-sageLight text-sage',
-        rejected: 'bg-ivory text-muted'
-      };
-
-      const personsPendingCnt = Number(a.personEditCounts?.pending || 0) + Number((a.personSourcesPending || []).length) + Number(a.personEventsCounts?.pending || 0);
-      const relPendingCnt = Number(a.relCounts?.pending || 0);
-      const memPendingCnt = Number(a.memCounts?.pending || 0);
-      const repNewCnt = Number(a.counts?.new || 0) + Number(a.counts?.in_progress || 0);
-      const msgNewCnt = Number(a.msgCounts?.new || 0);
-      const totalPendingCnt = personsPendingCnt + relPendingCnt + memPendingCnt + repNewCnt + msgNewCnt;
-
-      const navBtn = (tabKey, icon, label, { pending = 0, meta = '', dotOnline = null } = {}) => {
-        const active = a.tab === tabKey;
-        return `
-          <button type="button" data-atab="${tabKey}" class="admin-main-tab w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs font-semibold transition-colors text-left ${active ? 'bg-burgundy text-white shadow-sm' : 'text-ink hover:bg-parchment/90'}">
-            <span class="inline-flex items-center gap-2 min-w-0">
-              ${dotOnline !== null
-                ? `<span class="w-2.5 h-2.5 rounded-full shrink-0 ${dotOnline ? (active ? 'bg-emerald-300 animate-pulse' : 'bg-sage animate-pulse') : (active ? 'bg-white/40' : 'bg-muted/35')}"></span>`
-                : `<i data-lucide="${icon}" class="w-4 h-4 shrink-0 ${active ? 'text-white' : 'text-burgundy/80'}"></i>`}
-              <span class="truncate">${label}</span>
-            </span>
-            ${pending > 0
-              ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold shrink-0 ${active ? 'bg-white text-burgundy' : 'bg-burgundy text-white'}">${pending}</span>`
-              : (meta ? `<span class="text-[11px] font-medium shrink-0 ${active ? 'text-white/80' : 'text-muted'}">${meta}</span>` : '')}
-          </button>`;
-      };
-
-      return `
-        <div class="space-y-4">
-          <!-- Компактна верхня шапка адмінки -->
-          <div class="bg-white rounded-2xl border border-borderwarm px-5 py-3.5 shadow-sm flex flex-wrap items-center justify-between gap-3">
-            <div class="flex items-center gap-2.5 flex-wrap">
-              <h1 class="font-serif text-xl sm:text-2xl font-bold text-ink flex items-center gap-2"><i data-lucide="shield" class="w-5 h-5 text-burgundy"></i>${fullAdmin ? 'Панель адміністратора' : 'Панель модератора'}</h1>
-              <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold ${staffRole === 'owner' ? 'bg-burgundy text-white' : (staffRole === 'admin' ? 'bg-ochreLight text-ochre' : 'bg-sageLight text-sage')}">${esc(roleTitles[staffRole] || staffRole)}</span>
-              ${state.auth?.user?.email ? `<span class="text-xs text-muted hidden sm:inline">${esc(state.auth.user.email)}</span>` : ''}
-            </div>
-            <div class="flex flex-wrap items-center gap-2">
-              ${totalPendingCnt > 0
-                ? `<span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-xs font-semibold text-amber-900"><span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>Очікують перевірки: ${totalPendingCnt}</span>`
-                : `<span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sageLight/70 border border-sage/25 text-xs font-semibold text-sage"><i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i>Усе перевірено</span>`}
-              <button id="admin-refresh" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-borderwarm bg-white text-xs font-semibold hover:border-burgundy"><i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>Оновити</button>
-              <button id="admin-logout" type="button" class="px-3 py-1.5 rounded-xl border border-borderwarm text-xs font-semibold text-muted hover:text-burgundy">Вийти</button>
-            </div>
+            <select id="admin-audit-action-sel" class="px-2.5 py-1.5 rounded-xl border border-borderwarm bg-white text-xs font-medium text-ink focus:outline-none focus:border-burgundy">
+              <option value="all" ${(a.auditAction || 'all') === 'all' ? 'selected' : ''}>Усі типи дій</option>
+              ${(a.auditActions || []).map(x => `<option value="${esc(x.action)}" ${a.auditAction === x.action ? 'selected' : ''}>${esc(actLabels[x.action] || x.action)} (${Number(x.cnt).toLocaleString('uk-UA')})</option>`).join('')}
+            </select>
+            <select id="admin-audit-actor-sel" class="px-2.5 py-1.5 rounded-xl border border-borderwarm bg-white text-xs font-medium text-ink focus:outline-none focus:border-burgundy">
+              <option value="all" ${(a.auditActor || 'all') === 'all' ? 'selected' : ''}>Усі виконавці</option>
+              ${(a.auditActors || []).map(x => `<option value="${esc(x.actor_email)}" ${a.auditActor === x.actor_email ? 'selected' : ''}>${esc(x.actor_name || x.actor_email)} (${Number(x.cnt).toLocaleString('uk-UA')})</option>`).join('')}
+            </select>
+            <input id="admin-audit-q" type="text" value="${esc(a.auditQuery || '')}" placeholder="Пошук (прізвище, ID, деталі)..." class="flex-1 min-w-[180px] px-3 py-1.5 rounded-xl border border-borderwarm bg-parchment/30 text-xs text-ink focus:outline-none focus:border-burgundy" />
+            ${hasFilters ? `<button id="admin-audit-reset" type="button" class="px-2.5 py-1.5 rounded-xl border border-borderwarm text-xs font-semibold text-muted hover:text-burgundy hover:border-burgundy">Скинути</button>` : ''}
           </div>
 
-          <!-- Основна сітка: структуроване бокове меню + робоча область -->
-          <div class="grid grid-cols-1 lg:grid-cols-[260px_minmax(0,1fr)] gap-5 items-start">
-            <aside class="bg-white rounded-2xl border border-borderwarm p-3 shadow-sm lg:sticky lg:top-20 space-y-3.5">
-              <div class="space-y-1">
-                <div class="px-2.5 text-[11px] font-bold uppercase tracking-wider text-muted/80">Модерація</div>
-                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-1">
-                  ${navBtn('persons', 'user-check', 'Події та правки осіб', { pending: personsPendingCnt })}
-                  ${navBtn('relations', 'git-branch', 'Родинні зв’язки', { pending: relPendingCnt })}
-                  ${navBtn('memories', 'camera', 'Спогади та фото', { pending: memPendingCnt })}
-                  ${navBtn('reports', 'alert-circle', 'Помилки в картках', { pending: repNewCnt })}
-                  ${navBtn('messages', 'mail', 'Звернення «Про проєкт»', { pending: msgNewCnt })}
-                </div>
-              </div>
-
-              <div class="pt-2.5 border-t border-borderwarm/70 space-y-1">
-                <div class="px-2.5 text-[11px] font-bold uppercase tracking-wider text-muted/80">База осіб</div>
-                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-1">
-                  ${navBtn('dedup', 'git-merge', 'Дедуплікація та злиття', { meta: '11 правил' })}
-                  ${navBtn('registry', 'users-round', 'Реєстр осіб', { meta: Number(a.personsTotal || 0) ? Number(a.personsTotal).toLocaleString('uk-UA') : '' })}
-                </div>
-              </div>
-
-              <div class="pt-2.5 border-t border-borderwarm/70 space-y-1">
-                <div class="px-2.5 text-[11px] font-bold uppercase tracking-wider text-muted/80">Контент</div>
-                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-1">
-                  ${navBtn('library', 'book-open', 'Бібліотека та новини', { meta: String(state.library.counts.all || 0) })}
-                  ${navBtn('fbtopics', 'messages-square', 'Теми Facebook', { meta: String((a.fbTopics || []).length) })}
-                </div>
-              </div>
-
-              ${fullAdmin ? `
-                <div class="pt-2.5 border-t border-borderwarm/70 space-y-1">
-                  <div class="px-2.5 text-[11px] font-bold uppercase tracking-wider text-muted/80">Система</div>
-                  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-1">
-                    ${navBtn('analytics', 'activity', 'Аналітика', { dotOnline: Boolean(a.analytics?.data?.onlineNow), meta: a.analytics?.data ? `${a.analytics.data.onlineNow} онлайн` : '' })}
-                    ${navBtn('users', 'users', 'Користувачі та ролі', { meta: a.userCounts?.all ? String(a.userCounts.all) : '' })}
-                    ${navBtn('audit', 'scroll-text', 'Журнал дій', {})}
-                  </div>
-                </div>
-              ` : ''}
-            </aside>
-
-            <div class="min-w-0 space-y-5">
-          ${a.tab === 'users' && fullAdmin ? renderAdminUsersHtml() : (a.tab === 'audit' && fullAdmin ? renderAdminAuditHtml() : (a.tab === 'dedup' ? renderAdminDedupHtml() : (a.tab === 'registry' ? renderAdminRegistryHtml() : (a.tab === 'persons' ? renderAdminPersonsHtml() : (a.tab === 'relations' ? renderAdminRelationsHtml() : (a.tab === 'memories' ? renderAdminMemoriesHtml() : (a.tab === 'fbtopics' ? renderAdminFbTopicsHtml() : (a.tab === 'analytics' && fullAdmin ? renderAdminAnalyticsHtml() : (a.tab === 'library' ? (() => {
-            const allLib = state.library.items || [];
-            const catCur = a.libCat || 'all';
-            const sortCur = a.libSort || 'newest';
-            let filtered = catCur === 'all' ? [...allLib] : allLib.filter(it => it.category === catCur);
-            filtered.sort((x, y) => {
-              if (sortCur === 'newest') {
-                const dx = String(x.created_at || '');
-                const dy = String(y.created_at || '');
-                if (dy !== dx) return dy.localeCompare(dx);
-                return Number(y.id || 0) - Number(x.id || 0);
-              }
-              if (sortCur === 'oldest') {
-                const dx = String(x.created_at || '');
-                const dy = String(y.created_at || '');
-                if (dx !== dy) return dx.localeCompare(dy);
-                return Number(x.id || 0) - Number(y.id || 0);
-              }
-              if (sortCur === 'category') {
-                const cx = (LIB_CAT_MAP[x.category]?.label || x.category || '');
-                const cy = (LIB_CAT_MAP[y.category]?.label || y.category || '');
-                const cmp = cx.localeCompare(cy, 'uk');
-                return cmp !== 0 ? cmp : Number(y.id || 0) - Number(x.id || 0);
-              }
-              if (sortCur === 'title') {
-                return String(x.title || '').localeCompare(String(y.title || ''), 'uk');
-              }
-              // pinned (як на сайті)
-              const px = x.is_pinned ? 1 : 0;
-              const py = y.is_pinned ? 1 : 0;
-              return py !== px ? py - px : Number(y.id || 0) - Number(x.id || 0);
-            });
-            return `
-            <div class="bg-white rounded-2xl border border-borderwarm p-4 sm:p-5 shadow-sm space-y-3.5">
-              <div class="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <h2 class="font-serif text-lg font-bold text-ink">Керування Бібліотекою та новинами</h2>
-                  <p class="text-xs text-muted">Усі матеріали з позначкою «На головній» автоматично з’являються у блоці новин на стартовій сторінці.</p>
-                </div>
-                <div class="flex flex-wrap items-center gap-2">
-                  ${(() => {
-                    const missingCnt = allLib.filter(x => !x.has_en || !x.has_pl).length;
-                    return `<button type="button" id="admin-lib-translate-all-btn" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sageLight border border-sage/30 text-sage text-xs font-semibold hover:bg-sage hover:text-white transition-colors" ${missingCnt === 0 ? 'title="Усі матеріали вже перекладено"' : ''}>
-                      <i data-lucide="sparkles" class="w-3.5 h-3.5"></i><span>${missingCnt > 0 ? `Доперекласти всі старі (${missingCnt})` : 'Усі статті перекладено (EN + PL)'}</span>
-                    </button>`;
-                  })()}
-                  <button type="button" id="admin-lib-add-btn" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy/90">
-                    <i data-lucide="plus" class="w-4 h-4"></i>Додати матеріал / статтю / новину
-                  </button>
-                </div>
-              </div>
-              <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pt-3 border-t border-borderwarm/70">
-                <div class="flex flex-wrap gap-1.5">
-                  ${LIB_CATS.map(c => {
-                    const cnt = c.id === 'all' ? allLib.length : allLib.filter(x => x.category === c.id).length;
-                    return `<button type="button" data-alib-cat="${c.id}" class="admin-lib-cat-btn px-2.5 py-1 rounded-xl text-xs font-semibold border border-borderwarm ${catCur === c.id ? 'pill-active' : 'bg-parchment/60 text-ink hover:border-burgundy'}">${esc(c.label)} (${cnt})</button>`;
-                  }).join('')}
-                </div>
-                <div class="flex items-center gap-2 shrink-0">
-                  <label for="admin-lib-sort" class="text-xs font-semibold text-muted">Сортування:</label>
-                  <select id="admin-lib-sort" class="px-3 py-1.5 rounded-xl border border-borderwarm bg-white text-xs font-semibold text-ink focus:outline-none focus:border-burgundy">
-                    <option value="newest" ${sortCur === 'newest' ? 'selected' : ''}>Спочатку найновіші</option>
-                    <option value="oldest" ${sortCur === 'oldest' ? 'selected' : ''}>Спочатку найстаріші</option>
-                    <option value="pinned" ${sortCur === 'pinned' ? 'selected' : ''}>Закріплені зверху (як на сайті)</option>
-                    <option value="category" ${sortCur === 'category' ? 'selected' : ''}>За категорією (А–Я)</option>
-                    <option value="title" ${sortCur === 'title' ? 'selected' : ''}>За назвою (А–Я)</option>
-                  </select>
-                </div>
-              </div>
-            </div>
-            <div class="space-y-2.5">
-              ${filtered.length ? filtered.map(it => {
-                const catInfo = LIB_CAT_MAP[it.category] || { label: it.category };
-                return `
-                  <div class="bg-white rounded-2xl border border-borderwarm p-4 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div class="space-y-1">
-                      <div class="flex flex-wrap items-center gap-1.5">
-                        <span class="text-xs font-mono text-muted">#${it.id}</span>
-                        <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold ${LIB_CAT_BADGE[it.category] || 'bg-ivory text-ink'}">${esc(catInfo.label)}</span>
-                        ${it.is_featured ? '<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-sageLight text-sage">На головній</span>' : ''}
-                        ${it.is_pinned ? '<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-ochreLight text-ochre">Закріплено</span>' : ''}
-                        <span class="px-1.5 py-0.5 rounded text-[11px] font-bold bg-sageLight text-sage">UA</span>
-                        <span class="px-1.5 py-0.5 rounded text-[11px] font-bold ${it.has_en ? 'bg-sageLight text-sage' : 'bg-ivory text-muted'}">EN</span>
-                        <span class="px-1.5 py-0.5 rounded text-[11px] font-bold ${it.has_pl ? 'bg-sageLight text-sage' : 'bg-ivory text-muted'}">PL</span>
-                        <a href="/library/${it.id}" target="_blank" rel="noopener" class="text-[11px] font-semibold text-burgundy hover:underline" title="SEO-сторінка статті">SEO ↗</a>
-                        ${it.years ? `<span class="text-[11px] font-mono text-muted">${esc(it.years)}</span>` : ''}
-                        ${it.created_at ? `<span class="text-[11px] text-muted">· ${esc(fmtLibDate(it.created_at))}</span>` : ''}
-                      </div>
-                      <p class="text-sm font-bold text-ink">${esc(it.title)}</p>
-                      ${it.url ? `<a href="${esc(it.url)}" target="_blank" rel="noopener" class="text-xs text-sage hover:underline break-all">${esc(it.url)}</a>` : ''}
-                    </div>
-                    <div class="flex items-center gap-2 shrink-0">
-                      <button type="button" data-lib-edit="${it.id}" class="lib-edit-btn px-3 py-1.5 rounded-xl border border-borderwarm text-xs font-semibold hover:border-burgundy hover:text-burgundy">Редагувати</button>
-                      <button type="button" data-lib-del="${it.id}" class="lib-del-btn px-3 py-1.5 rounded-xl border border-borderwarm text-xs font-semibold text-muted hover:border-burgundy hover:text-burgundy">Видалити</button>
-                    </div>
-                  </div>
-                `;
-              }).join('') : '<div class="bg-white rounded-2xl border border-borderwarm p-8 text-center text-sm text-muted">У цій категорії ще немає матеріалів.</div>'}
-            </div>`;
-          })() : (a.tab === 'messages' ? `
-            <div class="flex flex-wrap gap-1.5">
-              ${[['all', `Усі (${a.msgCounts.all})`], ['new', `Нові (${a.msgCounts.new})`], ['replied', `Відповів (${a.msgCounts.replied})`], ['archived', `Архів (${a.msgCounts.archived})`]].map(([st, lab]) => `
-                <button type="button" data-amst="${st}" class="admin-mst-tab px-3.5 py-1.5 rounded-xl text-xs font-semibold border border-borderwarm ${a.msgStatus === st ? 'pill-active' : 'bg-white text-ink hover:border-burgundy'}">${lab}</button>
+          ${(a.auditActors || []).length > 0 && !a.auditLoading ? `
+            <div class="flex flex-wrap items-center gap-1.5 text-[11.5px] text-muted bg-parchment/40 rounded-xl px-3 py-2 border border-borderwarm/60">
+              <span class="font-semibold text-ink/80 mr-1">Активність у вибірці:</span>
+              ${(a.auditActors || []).map(ac => `
+                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white border border-borderwarm/80">
+                  <strong class="text-ink">${esc(ac.actor_name || ac.actor_email)}</strong>
+                  <span class="text-muted">${esc(roleLabels[ac.actor_role] || ac.actor_role || '')}</span>
+                  <span class="font-bold text-burgundy">· ${Number(ac.cnt).toLocaleString('uk-UA')}</span>
+                </span>
               `).join('')}
             </div>
-            <div class="space-y-3">
-              ${a.messages.length ? a.messages.map(m => `
-                <div class="bg-white rounded-2xl border border-borderwarm p-4 sm:p-5 shadow-sm space-y-2.5">
-                  <div class="flex flex-wrap items-start justify-between gap-2">
-                    <div>
-                      <div class="flex flex-wrap items-center gap-2">
-                        <span class="text-xs font-mono font-bold text-muted">#${m.id}</span>
-                        <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold ${m.status === 'new' ? 'bg-burgundyLight text-burgundy' : (m.status === 'replied' ? 'bg-sageLight text-sage' : 'bg-ivory text-muted')}">${m.status === 'new' ? 'Нове' : (m.status === 'replied' ? 'Відповів' : 'Архів')}</span>
-                        <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-ivory text-ink">${esc(m.topic || 'Звернення')}</span>
-                        <span class="text-xs text-muted">${esc(m.created_at || '')}</span>
-                      </div>
-                      <p class="text-sm font-semibold text-ink mt-1">${esc(m.sender_name || 'Відвідувач')}${m.sender_contact ? ` · <span class="text-burgundy font-normal">${esc(m.sender_contact)}</span>` : ''}</p>
-                    </div>
-                    <div class="flex items-center gap-2">
-                      ${m.sender_contact && m.sender_contact.includes('@') ? `<a href="mailto:${esc(m.sender_contact)}?subject=${encodeURIComponent('Відповідь від kamiankavoloska.org: ' + (m.topic || ''))}" class="px-2.5 py-1 rounded-lg bg-parchment border border-borderwarm text-xs font-semibold text-burgundy hover:border-burgundy">Відповісти email →</a>` : ''}
-                      <select data-msg-id="${m.id}" class="msg-status-select px-2.5 py-1 rounded-lg border border-borderwarm bg-white text-xs font-semibold">
-                        <option value="new" ${m.status === 'new' ? 'selected' : ''}>Нове</option>
-                        <option value="replied" ${m.status === 'replied' ? 'selected' : ''}>Відповів</option>
-                        <option value="archived" ${m.status === 'archived' ? 'selected' : ''}>Архів</option>
-                      </select>
-                    </div>
-                  </div>
-                  <p class="text-sm text-ink bg-parchment/60 border border-borderwarm/70 rounded-xl p-3 whitespace-pre-wrap">${esc(m.message || '')}</p>
-                </div>
-              `).join('') : `<div class="bg-white rounded-2xl border border-borderwarm p-8 text-center text-sm text-muted">${(a.msgStatus || 'new') === 'new' ? 'Нових звернень, які очікують відповіді, наразі немає.' : 'Звернень у вибраному статусі поки немає.'}</div>`}
-            </div>
-          ` : `
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <div class="flex flex-wrap gap-1.5">
-              ${[['all', `Усі (${a.counts.all})`], ['new', `Нові (${a.counts.new})`], ['in_progress', `У роботі (${a.counts.in_progress})`], ['fixed', `Виправлено (${a.counts.fixed})`], ['rejected', `Відхилено (${a.counts.rejected})`]].map(([st, lab]) => `
-                <button type="button" data-ast="${st}" class="admin-st-tab px-3.5 py-1.5 rounded-xl text-xs font-semibold border border-borderwarm ${a.status === st ? 'pill-active' : 'bg-white text-ink hover:border-burgundy'}">${lab}</button>
-              `).join('')}
-            </div>
-            <div class="flex flex-wrap items-center gap-2">
-              <button id="admin-copy-gemini" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy/90"><i data-lucide="sparkles" class="w-3.5 h-3.5"></i>Скопіювати нові для Gemini</button>
-              <button id="admin-export-csv" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sageLight text-sage text-xs font-semibold hover:bg-sage hover:text-white transition-colors"><i data-lucide="download" class="w-3.5 h-3.5"></i>Завантажити CSV</button>
-            </div>
-          </div>
-
-          <div class="space-y-3">
-            ${a.items.length ? a.items.map(it => {
-              const isGoogle = Number(it.user_id || 0) > 0 || Boolean(it.reporter_email);
-              const contactVal = it.reporter_contact || '';
-              const emailVal = it.reporter_email || (contactVal.includes('@') ? contactVal : '');
-              const hasPendingNotify = !it.user_notified_at && (it.status === 'fixed' || it.status === 'rejected' || (it.status === 'in_progress' && String(it.admin_note || '').trim() !== ''));
-              return `
-              <div class="bg-white rounded-2xl border border-borderwarm p-4 sm:p-5 shadow-sm space-y-3">
-                <div class="flex flex-wrap items-start justify-between gap-2">
-                  <div class="space-y-1">
-                    <div class="flex flex-wrap items-center gap-2">
-                      <span class="text-xs font-mono font-bold text-muted">#${it.id}</span>
-                      <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold ${stColors[it.status] || 'bg-ivory text-muted'}">${stLabels[it.status] || it.status}</span>
-                      <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-ivory text-ink">${esc(it.category || 'Інше')}</span>
-                      <span class="text-xs text-muted">${esc(it.created_at || '')}</span>
-                    </div>
-                    <p class="font-semibold text-sm text-ink">
-                      ${esc(it.person_label || '—')}
-                      <span class="text-xs font-normal text-muted">(${typeLab[it.entry_type] || it.entry_type} #${esc(it.entry_id)})</span>
-                    </p>
-                  </div>
-                  <div class="flex flex-wrap items-center gap-2">
-                    <button type="button" data-open-rep-type="${esc(it.entry_type)}" data-open-rep-id="${esc(it.entry_id)}" class="open-rep-card-btn px-2.5 py-1 rounded-lg bg-parchment border border-borderwarm text-xs font-semibold text-burgundy hover:border-burgundy">Відкрити картку →</button>
-                    <select data-rep-id="${it.id}" class="rep-status-select px-2.5 py-1 rounded-lg border border-borderwarm bg-white text-xs font-semibold">
-                      ${['new', 'in_progress', 'fixed', 'rejected'].map(st => `<option value="${st}" ${it.status === st ? 'selected' : ''}>${stLabels[st]}</option>`).join('')}
-                    </select>
-                  </div>
-                </div>
-
-                <!-- Хто повідомив -->
-                <div class="flex flex-wrap items-center gap-2 text-xs text-muted bg-ivory/60 border border-borderwarm/60 rounded-xl px-3 py-2">
-                  ${isGoogle
-                    ? `${it.reporter_picture ? `<img src="${esc(it.reporter_picture)}" alt="" class="w-5 h-5 rounded-full object-cover border border-borderwarm" referrerpolicy="no-referrer" />` : `<span class="w-5 h-5 rounded-full bg-sage text-white text-[11px] font-bold flex items-center justify-center">${esc((it.reporter_name || it.reporter_email || 'G')[0].toUpperCase())}</span>`}
-                       <span class="px-1.5 py-0.5 rounded-md bg-sageLight text-sage text-[11px] font-semibold">Google</span>
-                       <strong class="text-ink">${esc(it.reporter_name || 'Користувач Google')}</strong>
-                       ${emailVal ? `<a href="mailto:${esc(emailVal)}?subject=${encodeURIComponent('Щодо звернення #' + it.id + ' на kamiankavoloska.org')}" class="text-burgundy hover:underline">${esc(emailVal)}</a>` : ''}
-                       ${contactVal && contactVal !== emailVal ? `<span>· ${esc(contactVal)}</span>` : ''}`
-                    : (it.reporter_name || contactVal
-                        ? `<span class="px-1.5 py-0.5 rounded-md bg-ochreLight text-ochre text-[11px] font-semibold">Гість</span>
-                           <strong class="text-ink">${esc(it.reporter_name || 'Відвідувач')}</strong>
-                           ${contactVal ? (contactVal.includes('@') ? `<a href="mailto:${esc(contactVal)}?subject=${encodeURIComponent('Щодо звернення #' + it.id + ' на kamiankavoloska.org')}" class="text-burgundy hover:underline">${esc(contactVal)}</a>` : `<span>· ${esc(contactVal)}</span>`) : ''}`
-                        : `<span class="px-1.5 py-0.5 rounded-md bg-white border border-borderwarm text-muted text-[11px] font-semibold">Анонім</span>
-                           <span>Відвідувач без входу</span>`)
-                  }
-                  ${it.reporter_token ? `<span class="ml-auto text-[10.5px] text-muted/80" title="Користувач отримає спливаюче сповіщення у своєму браузері">🔔 Сповіщення активне</span>` : (!isGoogle ? `<span class="ml-auto text-[10.5px] text-muted/60">Старе звернення (без токена)</span>` : '')}
-                </div>
-
-                <p class="text-sm text-ink bg-parchment/60 border border-borderwarm/70 rounded-xl p-3 whitespace-pre-wrap">${esc(it.message || '')}</p>
-
-                <!-- Відповідь адміністратора / закриття тікета -->
-                <div class="rounded-xl border border-borderwarm/80 bg-white p-3 space-y-2">
-                  <div class="flex flex-wrap items-center justify-between gap-2">
-                    <label for="rep-note-${it.id}" class="text-xs font-semibold text-ink flex items-center gap-1.5">
-                      <i data-lucide="message-square-reply" class="w-3.5 h-3.5 text-burgundy"></i>
-                      Відповідь користувачу (коментар до тікета)
-                    </label>
-                    <div class="flex flex-wrap items-center gap-1.5">
-                      ${it.user_notified_at ? `<span class="px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-sageLight text-sage">✓ Переглянуто (${esc(it.user_notified_at)})</span>` : ''}
-                      ${hasPendingNotify ? `<span class="px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-ochreLight text-ochre">⏳ Очікує показу користувачу</span>` : ''}
-                    </div>
-                  </div>
-                  <textarea id="rep-note-${it.id}" data-rep-id="${it.id}" rows="5" placeholder="Опишіть, що виправлено або чому зміни не внесено — користувач побачить цей текст при наступному візиті..." class="rep-note-input w-full min-h-[120px] resize-y px-3 py-2 rounded-xl border border-borderwarm bg-parchment/30 text-xs sm:text-sm focus:outline-none focus:border-burgundy focus:bg-white">${esc(it.admin_note || '')}</textarea>
-                  <div class="flex flex-wrap items-center justify-between gap-2">
-                    <div class="flex flex-wrap gap-1">
-                      <button type="button" data-rep-id="${it.id}" data-tpl="Виправлено в базі даних. Дякуємо за уважність і допомогу!" data-tpl-st="fixed" class="rep-tpl-btn px-2 py-1 rounded-lg bg-sageLight/70 text-sage text-[11px] font-semibold hover:bg-sage hover:text-white transition-colors">✓ Виправлено</button>
-                      <button type="button" data-rep-id="${it.id}" data-tpl="Перевірили за оригіналом метрики — запис відповідає архівному документу, тому залишили без змін." data-tpl-st="rejected" class="rep-tpl-btn px-2 py-1 rounded-lg bg-ivory text-muted text-[11px] font-semibold hover:bg-ink hover:text-white transition-colors">Не підтверджено</button>
-                      <button type="button" data-rep-id="${it.id}" data-tpl="Взяли в роботу, перевіряємо архівні скани. Повідомимо після уточнення." data-tpl-st="in_progress" class="rep-tpl-btn px-2 py-1 rounded-lg bg-ochreLight/70 text-ochre text-[11px] font-semibold hover:bg-ochre hover:text-white transition-colors">У роботі</button>
-                    </div>
-                    <button type="button" data-rep-id="${it.id}" class="rep-save-btn inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy/90">
-                      <i data-lucide="send" class="w-3.5 h-3.5"></i>Зберегти і сповістити
-                    </button>
-                  </div>
-                </div>
-              </div>
-              `;
-            }).join('') : `<div class="bg-white rounded-2xl border border-borderwarm p-8 text-center text-sm text-muted">${(a.status || 'new') === 'new' ? 'Нових повідомлень про помилки, які очікують розгляду, наразі немає.' : 'Повідомлень у вибраному статусі поки немає.'}</div>`}
-          </div>
-          `))))))))))}
-            </div>
-          </div>
-        </div>
-      `;
-    }
-
-    function getFbBookmarkletHref() {
-      const origin = (window.location.origin && window.location.origin.startsWith('http'))
-        ? window.location.origin
-        : 'https://kamiankavoloska.org';
-      const code = `(function(){
-        var ORIGIN='${origin}';
-        var seen={};var posts=[];
-        function cleanUrl(u){
-          try{var p=new URL(u,location.origin);if(p.searchParams.has('comment_id')||p.searchParams.has('reply_comment_id'))return '';var k=new URLSearchParams();['story_fbid','id','fbid','multi_permalinks'].forEach(function(x){if(p.searchParams.has(x))k.set(x,p.searchParams.get(x));});p.search=k.toString()?'?'+k.toString():'';p.hash='';return p.toString().replace(/\\/+$/,'');}catch(e){return '';}
-        }
-        function grabText(el){
-          var msgs=el.querySelectorAll('[data-ad-preview="message"],[data-ad-comet-preview="message"]');
-          var out=[];
-          if(msgs.length){msgs.forEach(function(m){var t=(m.innerText||'').trim();if(t)out.push(t);});}
-          if(!out.length){
-            var dirs=el.querySelectorAll('div[dir="auto"]');
-            dirs.forEach(function(d){
-              if(d.closest('[role="article"]')!==el)return;
-              var t=(d.innerText||'').trim();
-              if(t.length>=25&&!/^(Подобається|Коментувати|Поділитися|Like|Comment|Share|Відповісти)$/i.test(t))out.push(t);
-            });
-          }
-          return out.join(' ').replace(/\\s+/g,' ').trim().slice(0,700);
-        }
-        var arts=Array.prototype.slice.call(document.querySelectorAll('[role="article"]'));
-        arts.forEach(function(art){
-          if(art.parentElement&&art.parentElement.closest('[role="article"]'))return;
-          var links=art.querySelectorAll('a[href*="/posts/"],a[href*="/permalink/"],a[href*="story_fbid"],a[href*="pfbid"]');
-          var bestUrl='';
-          for(var i=0;i<links.length;i++){
-            var cu=cleanUrl(links[i].href);
-            if(cu&&cu.indexOf('facebook.com')!==-1){bestUrl=cu;break;}
-          }
-          if(!bestUrl&&/\\/(posts|permalink)\\/|story_fbid|pfbid/.test(location.href))bestUrl=cleanUrl(location.href);
-          var txt=grabText(art);
-          if(txt.length<30)return;
-          var key=bestUrl||txt.slice(0,80);
-          if(seen[key])return;
-          seen[key]=1;
-          posts.push({url:bestUrl||cleanUrl(location.href),text:txt});
-        });
-        if(!posts.length){
-          var sel=(window.getSelection&&window.getSelection().toString()||'').trim();
-          if(sel.length>=25)posts.push({url:cleanUrl(location.href),text:sel.slice(0,700)});
-        }
-        if(!posts.length){
-          alert('Не знайдено видимих постів на сторінці. Прокрутіть стрічку групи Facebook трохи вниз або виділіть текст посту і натисніть закладку ще раз.');
-          return;
-        }
-        posts=posts.slice(0,20);
-        var jsonStr=JSON.stringify({kv_fb_import:1,posts:posts});
-        try{navigator.clipboard&&navigator.clipboard.writeText(jsonStr);}catch(e){}
-        function toB64Url(s){
-          var bytes=new TextEncoder().encode(s);
-          var bin='';
-          for(var i=0;i<bytes.length;i++)bin+=String.fromCharCode(bytes[i]);
-          return btoa(bin).replace(/\\+/g,'-').replace(/\\//g,'_').replace(/=+$/,'');
-        }
-        var encoded=toB64Url(jsonStr);
-        while(encoded.length>28000&&posts.length>1){
-          posts.pop();
-          encoded=toB64Url(JSON.stringify({kv_fb_import:1,posts:posts}));
-        }
-        var b=document.createElement('div');
-        b.style.cssText='position:fixed;top:16px;right:16px;z-index:2147483647;background:#2F5D50;color:#F8F5EE;padding:12px 16px;border-radius:12px;font:600 13px/1.4 system-ui,sans-serif;box-shadow:0 10px 28px rgba(0,0,0,.35);max-width:340px;';
-        b.textContent='Зібрано постів: '+posts.length+'. Відкриваю ШІ-розбір в адмінці...';
-        document.body.appendChild(b);
-        setTimeout(function(){b.remove();},3500);
-        window.open(ORIGIN+'/#/admin/fb-import?d='+encoded,'_blank');
-      })();`;
-      return 'javascript:' + encodeURIComponent(code.replace(/\n\s+/g, ' '));
-    }
-
-    async function runFbTopicsAiAnalyze(payload) {
-      const a = state.admin;
-      if (!isStaff()) return;
-      a.fbImportLastPayload = payload;
-      a.fbImportLoading = true;
-      a.fbImportProgress = '';
-      a.fbImportError = '';
-      a.fbImportWaiting = false;
-      a.fbImportCandidates = [];
-      a.fbImportStats = null;
-
-      const rerender = () => {
-        if (state.route === 'admin') {
-          document.getElementById('app-root').innerHTML = renderAdminPage();
-          bindAdminEvents();
-          lucide.createIcons();
-        }
-      };
-
-      // Розпаковуємо пости (якщо прийшов масив або JSON з буфера) і ріжемо по 5 штук, щоб кожен ШІ-запит летів за 2–5 сек
-      let postsList = Array.isArray(payload?.posts) ? payload.posts : null;
-      if (!postsList && payload?.rawText) {
-        const rt = String(payload.rawText || '').trim();
-        if (rt.startsWith('{') || rt.startsWith('[')) {
-          try {
-            const j = JSON.parse(rt);
-            if (Array.isArray(j?.posts)) postsList = j.posts;
-            else if (Array.isArray(j)) postsList = j;
-          } catch (_) {}
-        }
-      }
-
-      const batches = [];
-      if (postsList && postsList.length > 5) {
-        for (let i = 0; i < postsList.length; i += 5) {
-          batches.push({ posts: postsList.slice(i, i + 5) });
-        }
-      } else {
-        batches.push(postsList ? { posts: postsList } : payload);
-      }
-
-      let totalAnalyzed = 0, totalSkipped = 0, totalIgnored = 0, lastMsg = '';
-      const errors = [];
-      rerender();
-
-      try {
-        for (let bi = 0; bi < batches.length; bi++) {
-          a.fbImportProgress = batches.length > 1
-            ? `ШІ аналізує пачку ${bi + 1} із ${batches.length}...`
-            : 'ШІ аналізує зібрані пости...';
-          rerender();
-          try {
-            const res = await apiPost('admin/fb-topics/analyze', batches[bi], { 'X-Admin-Key': a.key });
-            const newCands = (res.candidates || []).map((c, i) => ({ ...c, _checked: true, _cid: Date.now() + bi * 100 + i }));
-            a.fbImportCandidates = a.fbImportCandidates.concat(newCands);
-            totalAnalyzed += Number(res.analyzedCount || 0);
-            totalSkipped += Number(res.skippedDuplicates || 0);
-            totalIgnored += Number(res.ignoredCount || 0);
-            if (res.message) lastMsg = res.message;
-            a.fbImportStats = {
-              analyzedCount: totalAnalyzed,
-              skippedDuplicates: totalSkipped,
-              ignoredCount: totalIgnored,
-              message: totalAnalyzed ? '' : lastMsg
-            };
-          } catch (err) {
-            errors.push(err.message || 'Помилка ШІ-аналізу');
-          }
-        }
-        a.fbImportPendingPosts = [];
-        if (errors.length && !a.fbImportCandidates.length) {
-          a.fbImportError = errors[0];
-          showToast(a.fbImportError);
-        } else if (errors.length) {
-          a.fbImportError = `Частина постів не обробилась (${errors[0]}), але вже знайдено ${a.fbImportCandidates.length} тем нижче.`;
-        } else if (a.fbImportCandidates.length) {
-          showToast(`ШІ виділив ${a.fbImportCandidates.length} родових тем — перевірте і збережіть`);
-        } else {
-          showToast(lastMsg || 'Нових родових тем не знайдено');
-        }
-      } finally {
-        a.fbImportLoading = false;
-        a.fbImportProgress = '';
-        rerender();
-      }
-    }
-
-
-    function renderAdminPersonsHtml() {
-      const a = state.admin;
-      const edits = a.personEdits || [];
-      const counts = a.personEditCounts || { all: 0, pending: 0, approved: 0, rejected: 0 };
-      const stCur = a.personEditStatus || 'pending';
-      const filteredEdits = stCur === 'all' ? edits : edits.filter(x => x.status === stCur);
-      const persons = a.personsList || [];
-
-      const fieldLabels = {
-        name: "Ім'я", surname: 'Прізвище', maiden_surname: 'Дівоче прізвище', patronymic: 'По батькові',
-        gender: 'Стать', village: 'Село', house: 'Буд. №', birth_date: 'Дата нар.', baptism_date: 'Дата хрещ.',
-        death_date: 'Дата смерті', birth_year: 'Рік нар.', death_year: 'Рік смерті',
-        is_birth_approx: 'Орієнтовно (~)', bio_note: 'Біографічна нотатка'
-      };
-      const stBadge = {
-        pending: 'bg-ochreLight text-ochre',
-        approved: 'bg-sageLight text-sage',
-        rejected: 'bg-ivory text-muted'
-      };
-      const stLabel = { pending: 'Очікує', approved: 'Схвалено', rejected: 'Відхилено' };
-
-      return `
-        <div class="space-y-5">
-          <!-- 1. Черга правок карток осіб -->
-          <section class="bg-white rounded-2xl border border-borderwarm p-5 space-y-4 shadow-sm">
-            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <h2 class="font-serif text-xl font-bold text-ink flex items-center gap-2"><i data-lucide="file-edit" class="w-5 h-5 text-burgundy"></i>Правки карток осіб на модерації</h2>
-                <p class="text-xs text-muted">Пропозиції користувачів щодо редагування полів канонічних осіб.</p>
-              </div>
-              <div class="flex flex-wrap gap-1.5">
-                ${[['pending', `Очікують (${counts.pending})`], ['approved', `Схвалені (${counts.approved})`], ['rejected', `Відхилені (${counts.rejected})`], ['all', `Усі (${counts.all})`]].map(([k, lab]) => `
-                  <button type="button" data-pe-st="${k}" class="admin-pe-st-btn px-3 py-1.5 rounded-xl text-xs font-semibold border border-borderwarm ${stCur === k ? 'pill-active' : 'bg-parchment text-ink hover:border-burgundy'}">${lab}</button>
-                `).join('')}
-              </div>
-            </div>
-            ${!filteredEdits.length ? `
-              <div class="rounded-xl border border-dashed border-borderwarm bg-parchment/40 p-6 text-center text-xs text-muted">${stCur === 'pending' ? 'Нових правок карток осіб, які очікують модерації, наразі немає.' : 'Правок карток у вибраному статусі немає.'}</div>
-            ` : `
-              <div class="space-y-3">
-                ${filteredEdits.map(it => {
-                  const changes = it.changes || {};
-                  const entries = Object.entries(changes);
-                  return `
-                    <div class="rounded-xl border border-borderwarm p-4 bg-parchment/25 space-y-2.5">
-                      <div class="flex flex-wrap items-center justify-between gap-2">
-                        <div class="flex flex-wrap items-center gap-2">
-                          <span class="px-2 py-0.5 rounded-full text-[11px] font-bold ${stBadge[it.status] || 'bg-ivory text-muted'}">${stLabel[it.status] || esc(it.status)}</span>
-                          <a href="#/profile/person/${encodeURIComponent(it.person_id)}" class="font-serif font-bold text-sm text-burgundy hover:underline">Особа #${esc(it.person_id)}: ${esc((it.person_name || '') + ' ' + (it.person_surname || ''))}</a>
-                          <span class="text-[11px] text-muted">· від ${esc(it.submitted_by_name || 'Користувач')} · ${esc((it.created_at || '').slice(0, 16))}</span>
-                        </div>
-                        <div class="flex flex-wrap items-center gap-1.5">
-                          ${it.status !== 'approved' ? `<button type="button" data-pe-id="${it.id}" data-pe-act="approve" class="admin-pe-act-btn px-3 py-1 rounded-lg bg-sage text-white text-xs font-semibold hover:bg-sage/90">Схвалити</button>` : ''}
-                          ${it.status !== 'rejected' ? `<button type="button" data-pe-id="${it.id}" data-pe-act="reject" class="admin-pe-act-btn px-3 py-1 rounded-lg border border-borderwarm bg-white text-xs font-semibold text-ink hover:border-burgundy">Відхилити</button>` : ''}
-                          <button type="button" data-pe-id="${it.id}" data-pe-act="delete" class="admin-pe-act-btn px-2.5 py-1 rounded-lg border border-red-200 bg-red-50 text-xs font-semibold text-red-700 hover:bg-red-100">Видалити</button>
-                        </div>
-                      </div>
-                      <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs bg-white rounded-lg border border-borderwarm/70 p-2.5">
-                        ${entries.map(([k, v]) => `<div><span class="font-semibold text-muted">${esc(fieldLabels[k] || k)}:</span> <span class="text-ink font-medium">${esc(String(v ?? '—'))}</span></div>`).join('')}
-                      </div>
-                      ${it.note ? `<p class="text-xs text-ink/80"><span class="font-semibold text-muted">Коментар:</span> ${esc(it.note)}</p>` : ''}
-                    </div>
-                  `;
-                }).join('')}
-              </div>
-            `}
-          </section>
-
-          ${(a.personSourcesPending && a.personSourcesPending.length) ? `
-          <section class="bg-white rounded-2xl border border-ochre/40 p-5 space-y-3 shadow-sm">
-            <h3 class="font-serif text-lg font-bold text-ink flex items-center gap-2"><i data-lucide="link-2" class="w-4 h-4 text-burgundy"></i>Запити на прив’язку записів (${a.personSourcesPending.length})</h3>
-            <div class="space-y-2">
-              ${a.personSourcesPending.map(ps => `
-                <div class="rounded-xl border border-borderwarm bg-parchment/40 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
-                  <div class="space-y-0.5 min-w-0">
-                    <p class="font-semibold text-ink">
-                      <a href="#/profile/person/${esc(ps.person_id)}" class="text-burgundy hover:underline">${esc((ps.person_name || '') + ' ' + (ps.person_surname || ''))} #${esc(ps.person_id)}</a>
-                      ← <span class="font-mono">${esc(ps.entry_type)} #${esc(ps.entry_id)}</span>${ps.entry_role && ps.entry_role !== 'subject' ? ` (${esc(ps.entry_role)})` : ''}
-                    </p>
-                    ${ps.willMergeFromPersonId ? `<p class="text-[11px] font-semibold text-ochre">⚡ При схваленні автоматично об’єднає Особу #${esc(ps.willMergeFromPersonId)} (${esc(ps.willMergeFromLabel || '')}) → #${esc(ps.person_id)}</p>` : ''}
-                    <p class="text-[11px] text-muted">Автор: ${esc(ps.user_name || ps.user_email || 'користувач')}</p>
-                  </div>
-                  <div class="flex items-center gap-1.5 shrink-0">
-                    ${ps.willMergeFromPersonId ? `<button type="button" data-cmp-src="${esc(ps.willMergeFromPersonId)}" data-cmp-tgt="${esc(ps.person_id)}" data-cmp-ps-id="${esc(ps.id)}" class="admin-cmp-persons-btn inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-burgundy/40 bg-white text-burgundy font-semibold hover:bg-burgundyLight transition-colors"><i data-lucide="columns-2" class="w-3.5 h-3.5"></i>Порівняти</button>` : ''}
-                    <button type="button" data-ps-id="${esc(ps.id)}" data-ps-act="approve" class="admin-ps-act-btn px-3 py-1.5 rounded-lg bg-sage text-white font-semibold hover:opacity-90">Схвалити${ps.willMergeFromPersonId ? ' і злити' : ''}</button>
-                    <button type="button" data-ps-id="${esc(ps.id)}" data-ps-act="reject" class="admin-ps-act-btn px-2.5 py-1.5 rounded-lg border border-borderwarm bg-white text-muted hover:text-red-700 font-semibold">Відхилити</button>
-                  </div>
-                </div>
-              `).join('')}
-            </div>
-          </section>
           ` : ''}
 
-          <!-- 1в. Події життя на модерації (GEDCOM та користувачі) -->
-          ${(() => {
-            const evC = a.personEventsCounts || { all: 0, pending: 0, approved: 0, rejected: 0 };
-            const evSt = a.peEvStatus || 'pending';
-            const evTp = a.peEvType || 'all';
-            const evTpC = a.peEvTypeCounts || { all: 0, death: 0, marriage: 0, birth: 0 };
-            const evTier = a.peEvTier || 'all';
-            const evTierC = a.peEvTierCounts || { all: 0, green: 0, yellow: 0, red: 0, dup_metric: 0 };
-            const evList = a.personEvents || [];
-            const evPage = Number(a.peEvPage || 1);
-            const evTotalPages = Number(a.peEvTotalPages || 1);
-            const evTotal = Number(a.peEvTotal || evList.length);
-            const selMap = a.peEvSelected || {};
-            const selCount = evList.filter(e => selMap[e.id]).length;
-            const aiMap = a.peEvAiResults || {};
-            const aiCandidates = evList.filter(e => e.triage === 'yellow' || e.triage === 'red');
-            const aiUnchecked = aiCandidates.filter(e => !aiMap[e.id]);
-            const aiCheckedCnt = aiCandidates.length - aiUnchecked.length;
-            const aiCandidatesCount = aiCandidates.length;
-            const conflictsCnt = Math.max(0, Number(evTierC.red || 0) - Number(evTierC.dup_metric || 0));
-            const evTypeMeta = {
-              birth: { label: 'Народження', cls: 'bg-sageLight text-sage' },
-              baptism: { label: 'Хрещення', cls: 'bg-sageLight text-sage' },
-              marriage: { label: 'Шлюб', cls: 'bg-ochreLight text-ochre' },
-              death: { label: 'Смерть', cls: 'bg-burgundyLight text-burgundy' },
-              burial: { label: 'Поховання', cls: 'bg-burgundyLight text-burgundy' },
-              migration: { label: 'Еміграція', cls: 'bg-parchment text-ink' },
-              other: { label: 'Подія', cls: 'bg-ivory text-muted' }
-            };
-            const stBadgeEv = {
-              pending: 'bg-ochreLight text-ochre',
-              approved: 'bg-sageLight text-sage',
-              rejected: 'bg-ivory text-muted'
-            };
-            const stLabelEv = { pending: 'Очікує', approved: 'Схвалено', rejected: 'Відхилено' };
-            const triageMeta = {
-              green: { label: 'Надійна', dot: '🟢', border: 'border-l-emerald-500', badge: 'bg-emerald-50 text-emerald-800 border border-emerald-200', addBox: 'bg-emerald-50/60 border-emerald-200/80', addTitle: 'text-emerald-900' },
-              yellow: { label: 'Перевірити', dot: '🟡', border: 'border-l-amber-500', badge: 'bg-amber-50 text-amber-900 border border-amber-200', addBox: 'bg-amber-50/50 border-amber-200/80', addTitle: 'text-amber-900' },
-              red: { label: 'Дубль / Конфлікт', dot: '🔴', border: 'border-l-red-500', badge: 'bg-red-50 text-red-800 border border-red-200', addBox: 'bg-red-50/50 border-red-200/80', addTitle: 'text-red-900' }
-            };
-            return `
-            <section class="bg-white rounded-2xl border border-borderwarm p-4 sm:p-5 space-y-3.5 shadow-sm">
-              <div class="flex flex-wrap items-start justify-between gap-2.5">
-                <div>
-                  <h3 class="font-serif text-lg font-bold text-ink flex items-center gap-2"><i data-lucide="calendar-clock" class="w-4 h-4 text-burgundy"></i>Події життя на модерації (${evC.pending} очікують / ${evC.all} всього)</h3>
-                  <p class="text-xs text-muted mt-0.5">Світлофор автоматично розділяє події на надійні (після 1938 або уточнення), архівні для перевірки (≤1938) та дублі/конфлікти з наявними метриками.</p>
-                </div>
-                <div class="flex flex-wrap gap-1.5">
-                  ${[['pending', `Очікують (${evC.pending})`], ['approved', `Схвалені (${evC.approved})`], ['rejected', `Відхилені (${evC.rejected})`], ['all', `Усі (${evC.all})`]].map(([k, lab]) => `
-                    <button type="button" data-peev-st="${k}" class="admin-peev-st-btn px-2.5 py-1 rounded-lg text-xs font-semibold border border-borderwarm ${evSt === k ? 'pill-active' : 'bg-white text-ink hover:border-burgundy'}">${lab}</button>
-                  `).join('')}
-                </div>
-              </div>
-
-              <!-- Фільтри за типом події та рівнем світлофора -->
-              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-1 border-t border-borderwarm/50">
-                <div class="flex flex-wrap items-center gap-1.5 text-xs">
-                  <span class="text-muted font-medium mr-0.5">Тип:</span>
-                  ${[
-                    ['all', `Усі (${evTpC.all || 0})`],
-                    ['death', `Смерть (${evTpC.death || 0})`],
-                    ['marriage', `Шлюб (${evTpC.marriage || 0})`],
-                    ...(evTpC.birth ? [['birth', `Народження (${evTpC.birth})`]] : [])
-                  ].map(([k, lab]) => `
-                    <button type="button" data-peev-tp="${k}" class="admin-peev-tp-btn px-2.5 py-1 rounded-full font-semibold border border-borderwarm ${evTp === k ? 'bg-burgundy text-white border-burgundy' : 'bg-parchment/50 text-ink hover:border-burgundy'}">${lab}</button>
-                  `).join('')}
-                </div>
-                <div class="flex flex-wrap items-center gap-1.5 text-xs">
-                  <span class="text-muted font-medium mr-0.5">Світлофор:</span>
-                  ${[
-                    ['all', `Усі (${evTierC.all || 0})`, 'bg-ink text-white border-ink', 'bg-white text-ink hover:border-ink'],
-                    ['green', `🟢 Надійні (${evTierC.green || 0})`, 'bg-emerald-700 text-white border-emerald-700', 'bg-emerald-50 text-emerald-900 border-emerald-200 hover:border-emerald-500'],
-                    ['yellow', `🟡 Перевірити (${evTierC.yellow || 0})`, 'bg-amber-600 text-white border-amber-600', 'bg-amber-50 text-amber-900 border-amber-200 hover:border-amber-500'],
-                    ['red', `🔴 Дублі/Конфлікти (${evTierC.red || 0})`, 'bg-red-700 text-white border-red-700', 'bg-red-50 text-red-900 border-red-200 hover:border-red-500']
-                  ].map(([k, lab, actCls, inactCls]) => `
-                    <button type="button" data-peev-tier="${k}" class="admin-peev-tier-btn px-2.5 py-1 rounded-full font-semibold border transition-colors ${evTier === k ? actCls : inactCls}">${lab}</button>
-                  `).join('')}
-                </div>
-              </div>
-
-              <!-- Швидкі пакетні дії модератора -->
-              ${evSt === 'pending' && (evTierC.green > 0 || evTierC.dup_metric > 0 || aiCandidatesCount > 0) ? `
-                <div class="flex flex-wrap items-center gap-2 rounded-xl border border-burgundy/20 bg-parchment/50 px-3.5 py-2.5 text-xs">
-                  <span class="font-semibold text-ink mr-1">Швидка модерація:</span>
-                  ${evTierC.green > 0 ? `<button type="button" id="admin-peev-approve-green" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-700 text-white font-semibold hover:bg-emerald-800 transition-colors">🟢 Схвалити всі ${evTierC.green} надійних подій</button>` : ''}
-                  ${evTierC.dup_metric > 0 ? `<button type="button" id="admin-peev-reject-dups" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-red-700 text-white font-semibold hover:bg-red-800 transition-colors">🔴 Відхилити ${evTierC.dup_metric} чистих дублів метрик${conflictsCnt > 0 ? ` (${conflictsCnt} конфліктів лишаться)` : ''}</button>` : ''}
-                  ${aiUnchecked.length > 0 ? `<button type="button" id="admin-peev-ai-check" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-burgundy/40 bg-white text-burgundy font-semibold hover:bg-burgundyLight transition-colors disabled:opacity-50" ${a.peEvAiLoading ? 'disabled' : ''}><i data-lucide="sparkles" class="w-3.5 h-3.5"></i>${a.peEvAiLoading ? 'ШІ перевіряє...' : `ШІ-перевірка: ${aiCheckedCnt > 0 ? 'наступні' : 'перші'} ${Math.min(15, aiUnchecked.length)} із ${aiUnchecked.length} на сторінці${aiCheckedCnt > 0 ? ` (перевірено ${aiCheckedCnt})` : ''}`}</button>` : (aiCandidatesCount > 0 ? `<span class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 font-semibold">✓ Усі ${aiCandidatesCount} 🟡/🔴 карток на сторінці перевірено ШІ</span>` : '')}
-                </div>
-              ` : ''}
-
-              ${evList.length ? `
-                <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-borderwarm/80 bg-parchment/30 px-3 py-2 text-xs">
-                  <label class="inline-flex items-center gap-2 cursor-pointer font-semibold text-ink">
-                    <input type="checkbox" id="admin-peev-check-all" class="accent-burgundy" ${evList.length && selCount === evList.length ? 'checked' : ''} />
-                    Обрати всі на сторінці (${selCount}/${evList.length})
-                  </label>
-                  <div class="flex flex-wrap items-center gap-1.5">
-                    <button type="button" id="admin-peev-batch-approve" class="px-3 py-1.5 rounded-lg bg-sage text-white font-semibold hover:opacity-90 disabled:opacity-40" ${selCount ? '' : 'disabled'}>Схвалити обрані (${selCount})</button>
-                    <button type="button" id="admin-peev-batch-reject" class="px-3 py-1.5 rounded-lg border border-borderwarm bg-white text-ink hover:border-red-500 hover:text-red-700 font-semibold disabled:opacity-40" ${selCount ? '' : 'disabled'}>Відхилити обрані (${selCount})</button>
-                    ${evC.pending > 0 && evSt === 'pending' && evTier === 'all' ? `<button type="button" id="admin-peev-approve-all-pending" class="px-3 py-1.5 rounded-lg border border-burgundy/35 bg-white text-burgundy font-semibold hover:bg-burgundyLight">${evTp === 'all' ? `Схвалити всі (${evC.pending})` : `Схвалити всі — ${(evTypeMeta[evTp]?.label || evTp)} (${evTpC[evTp] || 0})`}</button>` : ''}
+          ${a.auditLoading ? `<p class="text-sm text-muted py-8 text-center">Завантаження журналу...</p>` : (
+            !logs.length ? `<div class="rounded-xl border border-dashed border-borderwarm py-8 text-center text-sm text-muted">${hasFilters ? 'За обраними фільтрами подій у журналі не знайдено.' : 'Журнал дій поки що порожній.'}</div>` : `
+            <div class="space-y-4">
+              ${dayGroups.map(grp => `
+                <div class="rounded-xl border border-borderwarm/80 overflow-hidden">
+                  <div class="bg-parchment/70 px-4 py-2 border-b border-borderwarm/70 flex items-center justify-between gap-2">
+                    <span class="text-xs font-bold text-ink flex items-center gap-1.5">
+                      <i data-lucide="calendar" class="w-3.5 h-3.5 text-burgundy"></i>
+                      ${esc(fmtDayHeading(grp.day))}
+                    </span>
+                    <span class="text-[11px] font-semibold text-muted">${grp.items.length} на сторінці</span>
+                  </div>
+                  <div class="divide-y divide-borderwarm/60 bg-white">
+                    ${grp.items.map(l => `
+                      <div class="px-4 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 text-xs hover:bg-parchment/25 transition-colors">
+                        <div class="space-y-0.5 min-w-0">
+                          <div class="flex items-center gap-2 flex-wrap">
+                            <span class="font-semibold text-ink">${esc(l.actor_name || l.actor_email || 'Система')}</span>
+                            ${l.actor_role ? `<span class="px-1.5 py-0.5 rounded-md bg-parchment border border-borderwarm text-[10.5px] font-semibold text-muted">${esc(roleLabels[l.actor_role] || l.actor_role)}</span>` : ''}
+                            <span class="px-2 py-0.5 rounded-md text-[11px] font-bold ${actBadgeClass(l.action || '')}">${esc(actLabels[l.action] || l.action)}</span>
+                            ${renderTargetHtml(l.target, l.action || '')}
+                          </div>
+                          ${l.details ? `<p class="text-muted leading-snug">${esc(l.details)}</p>` : ''}
+                        </div>
+                        <span class="text-[11px] text-muted font-mono shrink-0" title="${esc(l.created_at || '')}">${esc(fmtLocalTime(l.created_at))}</span>
+                      </div>
+                    `).join('')}
                   </div>
                 </div>
-                <div class="space-y-3">
-                  ${evList.map(ev => {
-                    const tm = evTypeMeta[ev.event_type] || evTypeMeta.other;
-                    const trM = triageMeta[ev.triage] || triageMeta.yellow;
-                    const pName = [ev.person_name, ev.person_surname].filter(Boolean).join(' ').trim() || `Особа #${ev.person_id}`;
-                    const isGed = String(ev.source_entry_type || '').toLowerCase() === 'gedcom';
-                    const activeHint = (state.admin.manualMetricHints && state.admin.manualMetricHints[ev.id]) || ev.metric_hint || null;
-                    const isManualHint = Boolean(state.admin.manualMetricHints && state.admin.manualMetricHints[ev.id]);
-                    const existingArr = Array.isArray(ev.diff_existing) ? ev.diff_existing : [];
-                    const addsArr = Array.isArray(ev.diff_adds) ? ev.diff_adds : [];
-                    const ai = aiMap[ev.id];
-                    const aiCls = ai ? (ai.verdict === 'approve' ? 'bg-emerald-50 border-emerald-300 text-emerald-900' : (ai.verdict === 'reject' ? 'bg-red-50 border-red-300 text-red-900' : 'bg-amber-50 border-amber-300 text-amber-900')) : '';
-                    const aiLab = ai ? (ai.verdict === 'approve' ? '✅ ШІ радить: Схвалити' : (ai.verdict === 'reject' ? '❌ ШІ радить: Відхилити' : '⚠️ ШІ радить: Перевірити вручну')) : '';
-                    return `
-                      <article class="rounded-xl border border-borderwarm border-l-4 ${trM.border} bg-white p-3.5 shadow-sm space-y-2.5 text-xs">
-                        <!-- Шапка картки -->
-                        <div class="flex flex-wrap items-start justify-between gap-2">
-                          <div class="flex items-start gap-2 min-w-0">
-                            <input type="checkbox" data-peev-chk="${ev.id}" class="admin-peev-chk mt-1 accent-burgundy shrink-0" ${selMap[ev.id] ? 'checked' : ''} />
-                            <div class="space-y-1 min-w-0">
-                              <div class="flex flex-wrap items-center gap-1.5">
-                                <span class="px-2 py-0.5 rounded-full font-semibold ${trM.badge}">${trM.dot} ${ev.triage_code === 'dup_metric' ? 'Дубль метрики' : (ev.triage_code === 'conflict_year' ? 'Конфлікт року' : (ev.triage_code === 'conflict_child' ? 'Конфлікт з дітьми' : (ev.triage_code === 'conflict_marriage' ? 'Конфлікт зі шлюбом' : trM.label)))}</span>
-                                <span class="px-2 py-0.5 rounded-full font-semibold ${tm.cls}">${tm.label}</span>
-                                <span class="px-2 py-0.5 rounded-full font-semibold ${stBadgeEv[ev.status] || 'bg-ivory text-muted'}">${stLabelEv[ev.status] || esc(ev.status)}</span>
-                                ${ev.match_context && ev.match_context.score ? `<span class="px-2 py-0.5 rounded-full font-bold border ${Number(ev.match_context.score) >= 80 ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : (Number(ev.match_context.score) >= 65 ? 'bg-amber-50 text-amber-800 border-amber-200' : 'bg-red-50 text-red-800 border-red-200')}">Збіг з GEDCOM: ${esc(ev.match_context.score)}%</span>` : ''}
-                                <span class="px-2 py-0.5 rounded-full font-semibold ${isGed ? 'bg-burgundyLight/70 text-burgundy' : 'bg-parchment text-muted'}">${isGed ? 'GEDCOM' : 'Користувач'}</span>
-                                ${ev.match_context && ev.match_context.isEnrichment ? `<span class="px-2 py-0.5 rounded-full font-semibold bg-sky-50 text-sky-800 border border-sky-200">Доповнення поля${ev.match_context.targetEntryId ? ` #${esc(ev.match_context.targetEntryId)}` : ''}</span>` : ''}
-                              </div>
-                              <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                                <a href="#/profile/person/${esc(ev.person_id)}" target="_blank" rel="noopener" class="text-sm font-bold text-burgundy hover:underline inline-flex items-center gap-1">${esc(pName)} <span class="font-mono text-[11px] font-normal text-muted">#${esc(ev.person_id)}</span><i data-lucide="external-link" class="w-3.5 h-3.5"></i></a>
-                                ${ev.person_village ? `<span class="text-muted">${esc(ev.person_village)}${ev.person_house ? `, буд. №${esc(ev.person_house)}` : ''}</span>` : ''}
-                                ${ev.age_at_event !== null && ev.age_at_event !== undefined ? `<span class="px-1.5 py-0.5 rounded bg-parchment text-ink font-semibold text-[11px]">вік на момент події: ${esc(ev.age_at_event)} р.</span>` : ''}
-                              </div>
-                              <p class="text-[11.5px] text-ink/80">${esc(ev.triage_reason || '')}</p>
-                            </div>
-                          </div>
-                          <div class="flex flex-wrap items-center gap-1.5 shrink-0">
-                            <button type="button" data-deep-ev="${ev.id}" data-deep-pid="${ev.person_id}" data-deep-dup="${activeHint && activeHint.hint_person_id ? activeHint.hint_person_id : ''}" class="admin-peev-deep-ai-btn inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-gradient-to-r from-purple-700 to-burgundy text-white font-semibold hover:opacity-90 shadow-xs" ${(state.admin.deepAiLoading && state.admin.deepAiLoading[ev.id]) ? 'disabled' : ''}><i data-lucide="sparkles" class="w-3.5 h-3.5"></i>${(state.admin.deepAiResults && state.admin.deepAiResults[ev.id]) ? 'Оновити ШІ' : 'Перевірити з ШІ'}</button>
-                            ${ev.status !== 'approved'
-                              ? (activeHint
-                                ? `<span class="px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-300 text-amber-900 font-semibold text-[11px]">↓ Оберіть варіант нижче</span>`
-                                : `<button type="button" data-peev-id="${ev.id}" data-peev-act="approve" class="admin-peev-act-btn px-3 py-1.5 rounded-lg bg-sage text-white font-semibold hover:opacity-90">Схвалити</button>`)
-                              : ''}
-                            ${ev.status !== 'rejected' ? `<button type="button" data-peev-id="${ev.id}" data-peev-act="reject" class="admin-peev-act-btn px-2.5 py-1.5 rounded-lg border border-borderwarm bg-white text-muted hover:text-red-700 font-semibold">Відхилити</button>` : ''}
-                            <button type="button" data-peev-id="${ev.id}" data-peev-act="delete" class="admin-peev-act-btn p-1.5 rounded-lg border border-borderwarm bg-white text-muted hover:text-red-700" title="Видалити"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
-                          </div>
-                        </div>
+              `).join('')}
+            </div>
 
-                        ${ev.match_context ? (() => {
-                          const mc = ev.match_context;
-                          const normCmp = (s) => String(s || '').toLowerCase().replace(/[’'`"ʼ()]/g, '').replace(/ї/g, 'і').replace(/є/g, 'е').replace(/\s+/g, ' ').trim();
-                          const firstTok = (s) => normCmp(s).split(/[\s,]+/)[0] || '';
-                          const extractYr = (s) => { const m = String(s || '').match(/(1[7-9]\d{2}|20[0-2]\d)/); return m ? Number(m[1]) : null; };
-                          const reasons = Array.isArray(mc.reasons) ? mc.reasons.filter(Boolean) : [];
-                          const warnChips = [];
-
-                          // Birth comparison
-                          const pBirthDate = ev.person_birth_date || (ev.person_birth_year ? String(ev.person_birth_year) : '');
-                          const pBirthPlace = [ev.person_village, ev.person_house ? `буд. №${ev.person_house}` : ''].filter(Boolean).join(', ');
-                          const pBirthStr = [pBirthDate, pBirthPlace].filter(Boolean).join(' · ');
-                          const gBirthStr = [mc.gedBirthDate, mc.gedBirthPlace].filter(Boolean).join(' · ');
-                          const pBY = ev.person_birth_year ? Number(ev.person_birth_year) : extractYr(pBirthDate);
-                          const gBY = extractYr(mc.gedBirthDate);
-                          let birthSt = '<span class="text-muted font-semibold text-[11px]">⚪ Контекст</span>';
-                          let birthRowCls = '';
-                          if (pBirthDate && mc.gedBirthDate && normCmp(pBirthDate) === normCmp(mc.gedBirthDate)) {
-                            birthSt = '<span class="text-emerald-700 font-bold text-[11px]">🟢 Точний збіг</span>';
-                          } else if (pBY && gBY) {
-                            const dy = Math.abs(pBY - gBY);
-                            if (dy === 0) birthSt = '<span class="text-emerald-700 font-bold text-[11px]">🟢 Збіг року</span>';
-                            else if (dy <= 2) birthSt = `<span class="text-amber-700 font-bold text-[11px]">🟡 ±${dy} р.</span>`;
-                            else { birthSt = `<span class="text-red-700 font-bold text-[11px]">🔴 Різниця ${dy} р.</span>`; birthRowCls = 'row-diff'; warnChips.push(`Різниця року нар. (${pBY} vs ${gBY})`); }
-                          }
-
-                          // Parents comparison
-                          const pParents = ev.portal_parents || '';
-                          const gParents = [mc.gedFather, mc.gedMother].filter(Boolean).join(' та ');
-                          let parSt = '<span class="text-muted font-semibold text-[11px]">⚪ Контекст GEDCOM</span>';
-                          let parRowCls = '';
-                          if (pParents && gParents) {
-                            const pf = firstTok(ev.portal_father || pParents.split(' та ')[0]);
-                            const gf = firstTok(mc.gedFather);
-                            const pm = firstTok(ev.portal_mother || (pParents.split(' та ')[1] || ''));
-                            const gm = firstTok(mc.gedMother);
-                            const fOk = !pf || !gf || pf.slice(0, 3) === gf.slice(0, 3);
-                            const mOk = !pm || !gm || pm.slice(0, 3) === gm.slice(0, 3);
-                            if (fOk && mOk) parSt = '<span class="text-emerald-700 font-bold text-[11px]">🟢 Збіг</span>';
-                            else if (!mOk && fOk) { parSt = '<span class="text-red-700 font-bold text-[11px]">🔴 Інша мати</span>'; parRowCls = 'row-diff'; warnChips.push('Інше ім’я матері'); }
-                            else if (!fOk && mOk) { parSt = '<span class="text-red-700 font-bold text-[11px]">🔴 Інший батько</span>'; parRowCls = 'row-diff'; warnChips.push('Інше ім’я батька'); }
-                            else { parSt = '<span class="text-red-700 font-bold text-[11px]">🔴 Інші батьки</span>'; parRowCls = 'row-diff'; warnChips.push('Відрізняються батьки'); }
-                          } else if (pParents && !gParents) {
-                            parSt = '<span class="text-muted font-semibold text-[11px]">⚪ Лише на порталі</span>';
-                          }
-
-                          // Spouses comparison
-                          const pSpouse = ev.portal_marriages_text || '';
-                          const gSpouse = mc.gedSpouse || '';
-                          let spSt = '<span class="text-muted font-semibold text-[11px]">⚪ Контекст GEDCOM</span>';
-                          if (pSpouse && gSpouse) {
-                            const gTok = firstTok(gSpouse);
-                            spSt = (gTok && normCmp(pSpouse).includes(gTok.slice(0, 3)))
-                              ? '<span class="text-emerald-700 font-bold text-[11px]">🟢 Збіг</span>'
-                              : '<span class="text-amber-700 font-bold text-[11px]">🟡 Перевірити</span>';
-                          } else if (pSpouse && !gSpouse) {
-                            spSt = '<span class="text-muted font-semibold text-[11px]">⚪ Лише на порталі</span>';
-                          }
-
-                          // Children comparison
-                          const pChildList = Array.isArray(ev.portal_children_list) ? ev.portal_children_list : [];
-                          const pChildStr = pChildList.length ? pChildList.join(', ') : (ev.portal_children_text || '');
-                          const gChildList = Array.isArray(mc.gedChildren) ? mc.gedChildren.filter(Boolean) : [];
-                          const gChildStr = gChildList.join(', ');
-                          let chSt = '<span class="text-muted font-semibold text-[11px]">⚪ Контекст GEDCOM</span>';
-                          let chRowCls = '';
-                          if (ev.triage_code === 'conflict_child') {
-                            chSt = `<span class="text-red-700 font-bold text-[11px]">🔴 Дитина у ${esc(ev.portal_children_max_year || '')}</span>`;
-                            chRowCls = 'row-diff';
-                            warnChips.push(`Смерть раніше дитини (${ev.portal_children_max_year || ''})`);
-                          } else if (pChildList.length && gChildList.length) {
-                            const pSet = new Set(pChildList.map(x => firstTok(x).slice(0, 3)).filter(Boolean));
-                            const shared = gChildList.filter(x => pSet.has(firstTok(x).slice(0, 3))).length;
-                            chSt = shared ? `<span class="text-emerald-700 font-bold text-[11px]">🟢 ${shared} спільн.</span>` : '<span class="text-amber-700 font-bold text-[11px]">🟡 Різні імена</span>';
-                          } else if (pChildStr && !gChildStr) {
-                            chSt = '<span class="text-muted font-semibold text-[11px]">⚪ Лише на порталі</span>';
-                          }
-
-                          // Siblings comparison
-                          const pSibList = Array.isArray(ev.portal_siblings_list) ? ev.portal_siblings_list : [];
-                          const gSibList = Array.isArray(mc.gedSiblings) ? mc.gedSiblings.filter(Boolean) : [];
-                          const pSibStr = pSibList.join(', ');
-                          const gSibStr = gSibList.join(', ');
-                          let sibSt = '<span class="text-muted font-semibold text-[11px]">⚪ Контекст GEDCOM</span>';
-                          if (pSibList.length && gSibList.length) {
-                            const pSet = new Set(pSibList.map(x => firstTok(x).slice(0, 3)).filter(Boolean));
-                            const shared = gSibList.filter(x => pSet.has(firstTok(x).slice(0, 3))).length;
-                            sibSt = shared ? `<span class="text-emerald-700 font-bold text-[11px]">🟢 ${shared} спільн.</span>` : '<span class="text-muted font-semibold text-[11px]">⚪ Контекст</span>';
-                          } else if (pSibStr && !gSibStr) {
-                            sibSt = '<span class="text-muted font-semibold text-[11px]">⚪ Лише на порталі</span>';
-                          }
-
-                          // Proposed event row
-                          const evLabelNew = ev.event_type === 'death' ? 'Смерть (нове)' : (ev.event_type === 'marriage' ? 'Шлюб (нове)' : `${tm.label} (нове)`);
-                          const pCurEv = ev.event_type === 'death'
-                            ? (ev.person_death_date || ev.person_death_year ? `${ev.person_death_date || ev.person_death_year}${ev.has_death_src ? ' (є метрика)' : ''}` : '')
-                            : (ev.event_type === 'marriage' ? (ev.portal_marriages_text || '') : '');
-                          const evMarrDateDisp = ev.event_date || (ev.event_year ? String(ev.event_year) : (ev.inferred_marriage_year ? String(ev.inferred_marriage_year) : ''));
-                          const evMarrSpDisp = ev.event_type === 'marriage' ? (ev.spouse_name || '') : '';
-                          const gNewEv = [evMarrDateDisp, ev.place, ev.house ? `буд. №${ev.house}` : '', evMarrSpDisp].filter(Boolean).join(' · ') || addsArr.join('; ');
-                          const isRedConflict = ev.triage === 'red';
-                          if (ev.triage_code === 'conflict_marriage') warnChips.push(`Смерть раніше шлюбу (${ev.latest_marriage_year || ''})`);
-
-                          const emptyHtml = '<span class="text-muted/60 italic">немає даних</span>';
-                          return `
-                            <div class="rounded-lg border border-burgundy/20 bg-burgundyLight/25 px-3 py-2 flex flex-wrap items-center gap-1.5 text-[11.5px]">
-                              <span class="font-bold text-burgundy mr-0.5">Чому запропоновано:</span>
-                              ${reasons.map(rs => `<span class="px-2 py-0.5 rounded-full bg-white border border-sage/30 text-sage font-semibold text-[10.5px]">✓ ${esc(rs)}</span>`).join('')}
-                              ${warnChips.map(w => `<span class="px-2 py-0.5 rounded-full bg-red-50 border border-red-300 text-red-800 font-semibold text-[10.5px]">✕ ${esc(w)}</span>`).join('')}
-                            </div>
-                            <div class="rounded-lg border border-borderwarm overflow-hidden">
-                              <table class="kv-ev-cmp">
-                                <thead>
-                                  <tr>
-                                    <th>Поле</th>
-                                    <th>Зараз на порталі</th>
-                                    <th>У файлі GEDCOM</th>
-                                    <th style="text-align:right">Статус</th>
-                                  </tr>
-                                </thead>
-                                <tbody>
-                                  ${pBirthStr || gBirthStr ? `<tr class="${birthRowCls}">
-                                    <td class="col-field">Народження</td>
-                                    <td class="col-portal">${pBirthStr ? esc(pBirthStr) : emptyHtml}</td>
-                                    <td class="col-ged">${gBirthStr ? esc(gBirthStr) : emptyHtml}</td>
-                                    <td class="col-st">${birthSt}</td>
-                                  </tr>` : ''}
-                                  ${pParents || gParents ? `<tr class="${parRowCls}">
-                                    <td class="col-field">Батьки</td>
-                                    <td class="col-portal">${pParents ? esc(pParents) : emptyHtml}</td>
-                                    <td class="col-ged">${gParents ? esc(gParents) : emptyHtml}</td>
-                                    <td class="col-st">${parSt}</td>
-                                  </tr>` : ''}
-                                  ${pSpouse || gSpouse ? `<tr>
-                                    <td class="col-field">Подружжя</td>
-                                    <td class="col-portal">${pSpouse ? esc(pSpouse) : emptyHtml}</td>
-                                    <td class="col-ged">${gSpouse ? esc(gSpouse) : emptyHtml}</td>
-                                    <td class="col-st">${spSt}</td>
-                                  </tr>` : ''}
-                                  ${pChildStr || gChildStr ? `<tr class="${chRowCls}">
-                                    <td class="col-field">Діти</td>
-                                    <td class="col-portal">${pChildStr ? esc(pChildStr) : emptyHtml}</td>
-                                    <td class="col-ged">${gChildStr ? esc(gChildStr) : emptyHtml}</td>
-                                    <td class="col-st">${chSt}</td>
-                                  </tr>` : ''}
-                                  ${pSibStr || gSibStr ? `<tr>
-                                    <td class="col-field">Брати / сестри</td>
-                                    <td class="col-portal">${pSibStr ? esc(pSibStr) : emptyHtml}</td>
-                                    <td class="col-ged">${gSibStr ? esc(gSibStr) : emptyHtml}</td>
-                                    <td class="col-st">${sibSt}</td>
-                                  </tr>` : ''}
-                                  <tr class="${isRedConflict ? 'row-diff' : 'row-add'}">
-                                    <td class="col-field">${esc(evLabelNew)}</td>
-                                    <td class="col-portal">${pCurEv ? esc(pCurEv) : emptyHtml}</td>
-                                    <td class="col-ged">${isRedConflict ? '⚠ ' : '+ '}${esc(gNewEv)}</td>
-                                    <td class="col-st">${isRedConflict ? '<span class="text-red-700 font-bold text-[11px]">🔴 Суперечить</span>' : '<span class="text-amber-700 font-bold text-[11px]">🟡 Додасться</span>'}</td>
-                                  </tr>
-                                </tbody>
-                              </table>
-                            </div>
-                          `;
-                        })() : `
-                        <!-- Порівняння: Зараз на порталі vs Що додасться нового (коли немає match_context) -->
-                        <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-                          <div class="rounded-lg border border-borderwarm/80 bg-parchment/35 p-2.5 space-y-1">
-                            <div class="text-[10.5px] font-bold uppercase tracking-wide text-muted">Зараз на порталі</div>
-                            <ul class="space-y-0.5 text-[11.5px] text-ink/90">
-                              ${existingArr.map(line => `<li class="flex items-start gap-1.5"><span class="text-muted">•</span><span>${esc(line)}</span></li>`).join('')}
-                            </ul>
-                          </div>
-                          <div class="rounded-lg border ${trM.addBox} p-2.5 space-y-1">
-                            <div class="text-[10.5px] font-bold uppercase tracking-wide ${trM.addTitle}">Що додасться після схвалення</div>
-                            <ul class="space-y-0.5 text-[11.5px] font-medium text-ink">
-                              ${addsArr.map(line => `<li>${esc(line)}</li>`).join('')}
-                            </ul>
-                          </div>
-                        </div>
-                        `}
-
-                        ${ev.status === 'pending' && ev.event_type === 'marriage' ? (() => {
-                          const drafts = state.admin.peEvMarriageDrafts || (state.admin.peEvMarriageDrafts = {});
-                          const dr = drafts[ev.id] || {
-                            event_date: ev.event_date || (ev.event_year ? String(ev.event_year) : (ev.inferred_marriage_year ? String(ev.inferred_marriage_year) : '')),
-                            place: ev.place || '',
-                            spouse_name: ev.spouse_name || '',
-                            spouse_person_id: ev.spouse_person_id || null,
-                            spouse_linked: ev.spouse_linked || null,
-                            pickerOpen: false
-                          };
-                          drafts[ev.id] = dr;
-                          const spLk = dr.spouse_linked;
-                          const spBadge = dr.spouse_person_id
-                            ? `<div class="flex flex-wrap items-center gap-1.5 text-[11.5px]">
-                                 <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-300 text-emerald-800 font-semibold">✓ Прив’язано: ${esc(spLk ? `${spLk.name || ''} ${spLk.surname || ''}`.trim() : (dr.spouse_name || 'Особа'))} #${esc(dr.spouse_person_id)}${spLk && (spLk.birth_date || spLk.birth_year) ? ` (нар. ${esc(spLk.birth_date || spLk.birth_year)}${spLk.house ? `, буд. №${esc(spLk.house)}` : ''})` : ''}</span>
-                                 <a href="#/profile/person/${esc(dr.spouse_person_id)}" target="_blank" rel="noopener" class="px-2 py-0.5 rounded-md bg-white border border-borderwarm text-[10.5px] font-semibold text-burgundy hover:border-burgundy">Відкрити ↗</a>
-                                 <button type="button" data-sp-pick="${ev.id}" class="admin-sp-pick-toggle px-2 py-0.5 rounded-md bg-white border border-borderwarm text-[10.5px] font-semibold text-ink hover:border-burgundy">Змінити</button>
-                                 <button type="button" data-sp-clear="${ev.id}" class="admin-sp-clear-btn px-2 py-0.5 rounded-md bg-white border border-borderwarm text-[10.5px] font-semibold text-muted hover:text-red-700 hover:border-red-300">Залишити текстом</button>
-                               </div>`
-                            : `<div class="flex flex-wrap items-center gap-1.5 text-[11.5px]">
-                                 <span class="px-2 py-0.5 rounded-full bg-parchment border border-borderwarm text-muted font-medium">Не прив’язано до картки (збережеться текстом)</span>
-                                 <button type="button" data-sp-pick="${ev.id}" class="admin-sp-pick-toggle inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-burgundy/40 text-[11px] font-semibold text-burgundy hover:bg-burgundy hover:text-white transition-colors"><i data-lucide="user-search" class="w-3.5 h-3.5"></i>Обрати особу в базі</button>
-                               </div>`;
-                          return `
-                            <div class="rounded-xl border border-burgundy/20 bg-parchment/35 px-3 py-2.5 space-y-2 text-[11.5px]" data-marr-panel="${ev.id}">
-                              <div class="flex flex-wrap items-center justify-between gap-2">
-                                <span class="font-bold text-ink">Ручний шлюб: дані для збереження</span>
-                                <span class="text-[10.5px] text-muted">Прив’язана особа автоматично побачить цей шлюб і у своїй хронології та дереві</span>
-                              </div>
-                              <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                                <label class="block"><span class="text-[11px] font-bold uppercase text-muted">Дата / рік шлюбу</span><input type="text" data-md-ev="${ev.id}" data-md-field="event_date" value="${esc(dr.event_date)}" placeholder="16.06.1850 або 1850" class="admin-marr-draft-inp mt-0.5 w-full rounded-lg border border-borderwarm bg-white px-2.5 py-1.5 text-xs focus:border-burgundy focus:outline-none"></label>
-                                <label class="block"><span class="text-[11px] font-bold uppercase text-muted">Місце</span><input type="text" data-md-ev="${ev.id}" data-md-field="place" value="${esc(dr.place)}" placeholder="Кам'янка Волоська" class="admin-marr-draft-inp mt-0.5 w-full rounded-lg border border-borderwarm bg-white px-2.5 py-1.5 text-xs focus:border-burgundy focus:outline-none"></label>
-                                <label class="block"><span class="text-[11px] font-bold uppercase text-muted">Подружжя (ПІБ)</span><input type="text" data-md-ev="${ev.id}" data-md-field="spouse_name" value="${esc(dr.spouse_name)}" placeholder="Ім'я Прізвище" class="admin-marr-draft-inp mt-0.5 w-full rounded-lg border border-borderwarm bg-white px-2.5 py-1.5 text-xs focus:border-burgundy focus:outline-none"></label>
-                              </div>
-                              <div class="pt-0.5">${spBadge}</div>
-                              ${dr.pickerOpen ? `
-                                <div class="rounded-lg border border-borderwarm bg-white p-2.5 space-y-2" id="admin-sp-picker-${ev.id}">
-                                  <div class="flex gap-1.5">
-                                    <input type="text" id="admin-sp-q-${ev.id}" value="${esc(dr.spouse_name || '')}" placeholder="Прізвище та ім’я подружжя..." class="flex-1 rounded-lg border border-borderwarm px-2.5 py-1.5 text-xs focus:border-burgundy focus:outline-none">
-                                    <button type="button" data-sp-run="${ev.id}" class="admin-sp-search-run px-3 py-1.5 rounded-lg bg-burgundy text-white text-xs font-semibold hover:bg-burgundyHover">Шукати</button>
-                                  </div>
-                                  <div id="admin-sp-res-${ev.id}" class="space-y-1.5 max-h-52 overflow-y-auto text-xs text-muted">Натисніть «Шукати», щоб побачити кандидатів із бази...</div>
-                                </div>
-                              ` : ''}
-                            </div>
-                          `;
-                        })() : ''}
-                        ${renderDeepAiReportHtml(state.admin.deepAiResults && state.admin.deepAiResults[ev.id], `ev:${ev.id}`, Boolean(state.admin.deepAiLoading && state.admin.deepAiLoading[ev.id]))}
-
-                        <!-- Вибір однієї дії: архівна метрика АБО лише дані з GEDCOM (+ ручний пошук) -->
-                        ${activeHint ? `
-                          <div class="rounded-xl border border-amber-300 bg-amber-50/75 overflow-hidden text-[11.5px]">
-                            <div class="px-3 py-1.5 bg-amber-100/80 border-b border-amber-200/90 flex flex-wrap items-center justify-between gap-2">
-                              <span class="font-bold text-amber-950">Оберіть ОДНУ дію — ${isManualHint ? 'обрано метрику з архіву (ручний пошук)' : 'в архіві знайдено схожу метрику'}</span>
-                              <div class="flex items-center gap-2">
-                                <span class="text-[10.5px] text-amber-900/80 hidden sm:inline">Обидва варіанти завершують модерацію</span>
-                                ${ev.status === 'pending' && (ev.event_type === 'death' || ev.event_type === 'marriage') ? `<button type="button" data-search-ev="${ev.id}" class="admin-peev-search-metric-btn inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white border border-amber-300 text-[10.5px] font-semibold text-burgundy hover:border-burgundy"><i data-lucide="search" class="w-3 h-3"></i>Шукати іншу</button>` : ''}
-                              </div>
-                            </div>
-                            ${activeHint.unbridged_warning && activeHint.hint_person_id ? `
-                              <div class="px-3 py-2 bg-red-50/90 border-b border-red-200 text-red-900 text-[11px] flex items-start gap-2">
-                                <span class="shrink-0">⚠️</span>
-                                <span><strong>Увага — можливий тезка:</strong> у GEDCOM немає батьків і точної дати народження, тому зв’язок між Особою #${esc(activeHint.hint_person_id)} та #${esc(ev.person_id)} не доведений. Перевірте через «Порівняти»; якщо це різні люди або немає доказів — натисніть «Відхилити» (метрика вже прив’язана до #${esc(activeHint.hint_person_id)}).</span>
-                              </div>
-                            ` : ''}
-                            <!-- Варіант 1: Приєднати офіційну метрику (і злити дубль) -->
-                            <div class="px-3 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-amber-950">
-                              <div class="space-y-0.5 min-w-0">
-                                <div class="flex flex-wrap items-center gap-1.5">
-                                  ${activeHint.unbridged_warning
-                                    ? `<span class="px-1.5 py-0.5 rounded bg-amber-600 text-white text-[11px] font-bold uppercase tracking-wide">Варіант 1 · ⚠️ Потрібна перевірка</span>`
-                                    : `<span class="px-1.5 py-0.5 rounded bg-burgundy text-white text-[11px] font-bold uppercase tracking-wide">Варіант 1 · Рекомендовано</span>`}
-                                  <strong>${esc(activeHint.label)}</strong>
-                                </div>
-                                <div class="text-[11px] text-amber-900/90">
-                                  ${activeHint.hint_person_id
-                                    ? `⚡ Об’єднає Особу #${esc(activeHint.hint_person_id)} → #${esc(ev.person_id)}, приєднає офіційну метрику та автоматично закриє цю GEDCOM-заявку.`
-                                    : `⚡ Приєднає офіційну архівну метрику до Особи #${esc(ev.person_id)} та автоматично закриє цю GEDCOM-заявку.`}
-                                </div>
-                              </div>
-                              <div class="flex flex-wrap items-center gap-1.5 shrink-0">
-                                <a href="${esc(activeHint.hint_person_id ? `#/profile/person/${activeHint.hint_person_id}` : activeHint.hash)}" target="_blank" rel="noopener" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-amber-300 font-semibold text-burgundy hover:border-burgundy">${activeHint.hint_person_id ? `Особа #${esc(activeHint.hint_person_id)}` : `Картка #${esc(activeHint.entry_id)}`}<i data-lucide="external-link" class="w-3 h-3"></i></a>
-                                ${activeHint.hint_person_id ? `<button type="button" data-cmp-src="${esc(activeHint.hint_person_id)}" data-cmp-tgt="${esc(ev.person_id)}" data-cmp-ev-id="${ev.id}" class="admin-cmp-persons-btn inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-burgundy/40 font-semibold text-burgundy hover:bg-burgundyLight"><i data-lucide="columns-2" class="w-3.5 h-3.5"></i>Порівняти</button>` : ''}
-                                <button type="button" data-lm-ev="${ev.id}" data-lm-pid="${ev.person_id}" data-lm-type="${esc(activeHint.entry_type)}" data-lm-eid="${esc(activeHint.entry_id)}" data-lm-role="${esc(activeHint.entry_role || 'subject')}" data-lm-merge="${activeHint.hint_person_id ? '1' : '0'}" class="admin-peev-link-metric-btn inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-burgundy text-white font-semibold hover:bg-burgundyHover"><i data-lucide="link-2" class="w-3.5 h-3.5"></i>Приєднати метрику${activeHint.hint_person_id ? ' і злити' : ''}</button>
-                              </div>
-                            </div>
-                            ${ev.status !== 'approved' ? `
-                              <!-- Роздільник АБО + Варіант 2: Додати лише з GEDCOM -->
-                              <div class="px-3 py-2 bg-white/85 border-t border-amber-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-ink/90">
-                                <div class="space-y-0.5 min-w-0">
-                                  <div class="flex flex-wrap items-center gap-1.5">
-                                    <span class="px-1.5 py-0.5 rounded bg-parchment border border-borderwarm text-muted text-[11px] font-bold uppercase tracking-wide">АБО Варіант 2 · Лише GEDCOM</span>
-                                    <span class="font-semibold text-ink">Якщо метрика в архіві — інша людина</span>
-                                  </div>
-                                  <div class="text-[11px] text-muted">
-                                    Додасть лише дату/місце з GEDCOM-файлу у Хронологію #${esc(ev.person_id)}${activeHint.hint_person_id ? ` — без об’єднання з Особою #${esc(activeHint.hint_person_id)}` : ''}.
-                                  </div>
-                                </div>
-                                <div class="flex flex-wrap items-center gap-1.5 shrink-0">
-                                  <button type="button" data-peev-id="${ev.id}" data-peev-act="approve" class="admin-peev-act-btn inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-sage bg-sage/10 text-sage font-semibold hover:bg-sage hover:text-white transition-colors"><i data-lucide="check" class="w-3.5 h-3.5"></i>Додати лише з GEDCOM</button>
-                                </div>
-                              </div>
-                            ` : ''}
-                          </div>
-                        ` : (ev.status === 'pending' && (ev.event_type === 'death' || ev.event_type === 'marriage') ? `
-                          <div class="rounded-lg border border-dashed border-borderwarm bg-parchment/50 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[11.5px]">
-                            <span class="text-muted"><strong class="text-ink/85">Автоматично метрику не знайдено</strong> — спробуйте знайти вручну (інше написання імені, села чи будинку).</span>
-                            <button type="button" data-search-ev="${ev.id}" class="admin-peev-search-metric-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-burgundy/40 text-burgundy font-semibold hover:bg-burgundy hover:text-white transition-colors"><i data-lucide="search" class="w-3.5 h-3.5"></i>Знайти метрику в архіві</button>
-                          </div>
-                        ` : '')}
-
-                        <!-- Вердикт ШІ (якщо запускали перевірку) -->
-                        ${ai ? `
-                          <div class="rounded-lg border px-3 py-2 text-[11.5px] ${aiCls}">
-                            <span class="font-bold">${aiLab}:</span> ${esc(ai.reason || '')}
-                          </div>
-                        ` : ''}
-
-                        <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted pt-0.5">
-                          <span>#${ev.id} · Автор: <strong class="text-ink/80">${esc(ev.author_name || ev.author_email || 'користувач')}</strong> · ${esc(String(ev.created_at || '').slice(0, 16))}</span>
-                          ${isGed ? `<span>Внесено з GEDCOM</span>` : (ev.description ? `<span class="truncate max-w-md" title="${esc(ev.description)}">${esc(ev.description)}</span>` : '')}
-                        </div>
-                      </article>
-                    `;
-                  }).join('')}
+            ${totalPages > 1 ? `
+              <div class="pt-2 flex flex-wrap items-center justify-between gap-2 border-t border-borderwarm/70">
+                <span class="text-xs text-muted">Сторінка <strong>${curPage}</strong> із <strong>${totalPages}</strong> · всього ${totalRows.toLocaleString('uk-UA')}</span>
+                <div class="flex flex-wrap items-center gap-1">
+                  <button type="button" data-audit-page="${Math.max(1, curPage - 1)}" ${curPage <= 1 ? 'disabled' : ''} class="admin-audit-page-btn px-2.5 py-1.5 rounded-xl border border-borderwarm text-xs font-semibold ${curPage <= 1 ? 'opacity-40 cursor-not-allowed text-muted' : 'bg-white text-ink hover:border-burgundy'}">← Назад</button>
+                  ${pageNums.map(p => p === '...'
+                    ? `<span class="px-1.5 text-xs text-muted">…</span>`
+                    : `<button type="button" data-audit-page="${p}" class="admin-audit-page-btn min-w-[32px] px-2 py-1.5 rounded-xl border text-xs font-semibold ${p === curPage ? 'pill-active border-burgundy' : 'bg-white border-borderwarm text-ink hover:border-burgundy'}">${p}</button>`
+                  ).join('')}
+                  <button type="button" data-audit-page="${Math.min(totalPages, curPage + 1)}" ${curPage >= totalPages ? 'disabled' : ''} class="admin-audit-page-btn px-2.5 py-1.5 rounded-xl border border-borderwarm text-xs font-semibold ${curPage >= totalPages ? 'opacity-40 cursor-not-allowed text-muted' : 'bg-white text-ink hover:border-burgundy'}">Далі →</button>
                 </div>
-                ${evTotalPages > 1 ? `
-                  <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-borderwarm/60 text-xs text-muted">
-                    <span>Сторінка <strong class="text-ink">${evPage}</strong> з <strong class="text-ink">${evTotalPages}</strong> · всього у фільтрі: <strong class="text-ink">${evTotal}</strong></span>
-                    <div class="flex items-center gap-1.5">
-                      <button type="button" id="admin-peev-prev" class="px-3 py-1.5 rounded-lg border border-borderwarm bg-white font-semibold text-ink hover:border-burgundy disabled:opacity-40" ${evPage <= 1 ? 'disabled' : ''}>← Попередня</button>
-                      <button type="button" id="admin-peev-next" class="px-3 py-1.5 rounded-lg border border-borderwarm bg-white font-semibold text-ink hover:border-burgundy disabled:opacity-40" ${evPage >= evTotalPages ? 'disabled' : ''}>Наступна →</button>
-                    </div>
-                  </div>
-                ` : ''}
-              ` : `<div class="rounded-xl border border-dashed border-borderwarm bg-parchment/40 p-6 text-center text-xs text-muted">${(a.peEvStatus || 'pending') === 'pending' ? 'Нових подій життя, які очікують модерації, наразі немає.' : 'Подій життя у вибраному фільтрі немає.'}</div>`}
-            </section>
-            `;
-          })()}
+              </div>
+            ` : ''}
+          `)}
         </div>
       `;
     }
@@ -12446,8 +11420,8 @@ function renderAdminPage() {
       }
     }
 
-    async function loadAdminAuditLog() {
-      if (!isFullAdmin()) return;
+    async function loadAdminAuditLog(scrollTop = false) {
+      if (!isStaff()) return;
       const a = state.admin;
       a.auditLoading = true;
       if (state.route === 'admin' && a.tab === 'audit') {
@@ -12455,8 +11429,24 @@ function renderAdminPage() {
         bindAdminEvents(); lucide.createIcons();
       }
       try {
-        const res = await apiGetAdmin('admin/audit-log?limit=80', a.key);
+        const qs = new URLSearchParams({
+          page: String(a.auditPage || 1),
+          limit: '50'
+        });
+        if (a.auditDay) qs.set('day', a.auditDay);
+        if (a.auditAction && a.auditAction !== 'all') qs.set('action', a.auditAction);
+        if (a.auditActor && a.auditActor !== 'all') qs.set('actor', a.auditActor);
+        if (a.auditHideAutoMerge) qs.set('hideAutoMerge', '1');
+        if ((a.auditQuery || '').trim()) qs.set('q', a.auditQuery.trim());
+        const res = await apiGetAdmin(`admin/audit-log?${qs.toString()}`, a.key);
         a.auditLog = res.items || [];
+        a.auditTotal = Number(res.total || 0);
+        a.auditAllDaysTotal = Number(res.allDaysTotal ?? a.auditTotal);
+        a.auditPage = Number(res.page || 1);
+        a.auditTotalPages = Number(res.totalPages || 1);
+        a.auditDays = res.days || [];
+        a.auditActors = res.actors || [];
+        a.auditActions = res.actions || [];
       } catch (err) {
         showToast('Помилка завантаження журналу: ' + err.message);
       } finally {
@@ -12464,6 +11454,7 @@ function renderAdminPage() {
         if (state.route === 'admin' && a.tab === 'audit') {
           document.getElementById('app-root').innerHTML = renderAdminPage();
           bindAdminEvents(); lucide.createIcons();
+          if (scrollTop) document.getElementById('admin-audit-top')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
         }
       }
     }
@@ -12530,7 +11521,7 @@ function renderAdminPage() {
         if (isFullAdmin() && (a.tab === 'analytics' || !a.analytics.data)) { apiGetAdmin(`admin/analytics?days=${a.analytics.days || 30}`, a.key).then(r => { a.analytics.data = r; if (state.route === 'admin') { document.getElementById('app-root').innerHTML = renderAdminPage(); bindAdminEvents(); lucide.createIcons(); if (a.tab === 'analytics') initAdminAnalyticsChart(); } }).catch(() => {}); }
         if (a.key) sessionStorage.setItem('kv_admin_key', a.key);
         if (isFullAdmin() && a.tab === 'users') loadAdminUsers();
-        if (isFullAdmin() && a.tab === 'audit') loadAdminAuditLog();
+        if (isStaff() && a.tab === 'audit') loadAdminAuditLog();
         if (a.fbImportPendingPosts && a.fbImportPendingPosts.length && !a.fbImportLoading) {
           const pending = a.fbImportPendingPosts.slice();
           a.fbImportPendingPosts = [];
@@ -14800,6 +13791,85 @@ function renderAdminPage() {
       }));
       document.getElementById('admin-google-login-btn')?.addEventListener('click', () => openAuthModal());
       document.getElementById('admin-audit-refresh')?.addEventListener('click', () => loadAdminAuditLog());
+      document.querySelectorAll('.admin-audit-day-btn').forEach(btn => btn.addEventListener('click', () => {
+        state.admin.auditDay = btn.dataset.auditDay || '';
+        state.admin.auditPage = 1;
+        loadAdminAuditLog();
+      }));
+      document.getElementById('admin-audit-date-input')?.addEventListener('change', e => {
+        state.admin.auditDay = e.target.value || '';
+        state.admin.auditPage = 1;
+        loadAdminAuditLog();
+      });
+      document.getElementById('admin-audit-hide-auto')?.addEventListener('change', e => {
+        state.admin.auditHideAutoMerge = Boolean(e.target.checked);
+        state.admin.auditPage = 1;
+        loadAdminAuditLog();
+      });
+      document.getElementById('admin-audit-action-sel')?.addEventListener('change', e => {
+        state.admin.auditAction = e.target.value || 'all';
+        state.admin.auditPage = 1;
+        loadAdminAuditLog();
+      });
+      document.getElementById('admin-audit-actor-sel')?.addEventListener('change', e => {
+        state.admin.auditActor = e.target.value || 'all';
+        state.admin.auditPage = 1;
+        loadAdminAuditLog();
+      });
+      let _auditSearchTm = null;
+      document.getElementById('admin-audit-q')?.addEventListener('input', e => {
+        state.admin.auditQuery = e.target.value;
+        state.admin.auditPage = 1;
+        clearTimeout(_auditSearchTm);
+        _auditSearchTm = setTimeout(() => {
+          const pos = document.getElementById('admin-audit-q')?.selectionStart;
+          loadAdminAuditLog().then(() => {
+            const inp = document.getElementById('admin-audit-q');
+            if (inp && typeof pos === 'number') { inp.focus(); inp.setSelectionRange(pos, pos); }
+          });
+        }, 320);
+      });
+      document.getElementById('admin-audit-reset')?.addEventListener('click', () => {
+        state.admin.auditDay = '';
+        state.admin.auditAction = 'all';
+        state.admin.auditActor = 'all';
+        state.admin.auditHideAutoMerge = false;
+        state.admin.auditQuery = '';
+        state.admin.auditPage = 1;
+        loadAdminAuditLog();
+      });
+      document.querySelectorAll('.admin-audit-page-btn').forEach(btn => btn.addEventListener('click', () => {
+        const nextP = Number(btn.dataset.auditPage) || 1;
+        if (nextP === state.admin.auditPage) return;
+        state.admin.auditPage = nextP;
+        loadAdminAuditLog(true);
+      }));
+      document.getElementById('admin-audit-csv')?.addEventListener('click', async () => {
+        const a = state.admin;
+        try {
+          const qs = new URLSearchParams({ export: '1' });
+          if (a.auditDay) qs.set('day', a.auditDay);
+          if (a.auditAction && a.auditAction !== 'all') qs.set('action', a.auditAction);
+          if (a.auditActor && a.auditActor !== 'all') qs.set('actor', a.auditActor);
+          if (a.auditHideAutoMerge) qs.set('hideAutoMerge', '1');
+          if ((a.auditQuery || '').trim()) qs.set('q', a.auditQuery.trim());
+          const res = await apiGetAdmin(`admin/audit-log?${qs.toString()}`, a.key);
+          const rows = res.items || [];
+          const escCsv = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+          const csv = [
+            ['ID', 'Дата (UTC)', 'Виконавець', 'Email', 'Роль', 'Дія', 'Об’єкт', 'Деталі'].map(escCsv).join(','),
+            ...rows.map(r => [r.id, r.created_at, r.actor_name, r.actor_email, r.actor_role, r.action, r.target, r.details].map(escCsv).join(','))
+          ].join('\n');
+          const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
+          const link = document.createElement('a');
+          link.href = URL.createObjectURL(blob);
+          link.download = `kamianka_audit_${a.auditDay || 'all'}.csv`;
+          link.click();
+          showToast(`Експортовано ${rows.length} записів у CSV`);
+        } catch (err) {
+          showToast('Помилка експорту: ' + err.message);
+        }
+      });
       document.querySelectorAll('.admin-ufilter-btn').forEach(btn => btn.addEventListener('click', () => {
         state.admin.userFilter = btn.dataset.ufilter || 'all';
         loadAdminUsers();
@@ -18124,7 +17194,7 @@ function renderAdminPage() {
                 <p class="text-xs text-muted mt-1 leading-relaxed">${gedText('Завантажте файл <code>.ged</code> із MyHeritage, FamilySearch чи Gramps. Портал автоматично звірить ваших предків із архівом Кам’янки Волоської (1784–1938), прив’яже знайдених до вашого Кабінету, підкаже нових родичів і дозволить зберегти всі знахідки назад у ваш файл.', 'Upload a <code>.ged</code> file from MyHeritage, FamilySearch, or Gramps. The portal matches your ancestors with the Kamianka Voloska archive (1784–1938), links them to your Cabinet, finds missing relatives, and lets you save findings back into your file.', 'Prześlij plik <code>.ged</code> z MyHeritage, FamilySearch lub Gramps. Portal porówna przodków z archiwum Kamionki Wołoskiej (1784–1938), powiąże ich w Gabinecie, wskaże krewnych i pozwoli zapisać wyniki z powrotem do pliku.')}</p>
               </div>
               <div class="flex items-center gap-2 shrink-0">
-                <span class="px-2 py-1 rounded-lg bg-parchment border border-borderwarm text-[11px] font-semibold text-muted">v25.72.2</span>
+                <span class="px-2 py-1 rounded-lg bg-parchment border border-borderwarm text-[11px] font-semibold text-muted">v25.73.0</span>
                 <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sageLight text-sage text-xs font-semibold">
                   <i data-lucide="shield-check" class="w-4 h-4"></i>${gedText('Живі особи не надсилаються', 'Living persons are never sent', 'Osoby żyjące nie są wysyłane')}
                 </span>

@@ -10191,12 +10191,93 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
     }
 
     if (path === 'admin/audit-log' && request.method === 'GET') {
-      const { actor, error } = await requireStaff(request, env, db, 'admin');
+      const { actor, error } = await requireStaff(request, env, db, 'moderator');
       if (error) return error;
       await ensureCabinetTables(db);
-      const limit = Math.min(200, Math.max(10, parseInt(url.searchParams.get('limit') || '80', 10) || 80));
-      const res = await db.prepare('SELECT * FROM admin_audit_log ORDER BY id DESC LIMIT ?').bind(limit).all();
-      return jsonNoCache({ items: res.results || [] });
+      const isExport = url.searchParams.get('export') === '1';
+      const limit = isExport ? 1000 : Math.min(100, Math.max(10, parseInt(url.searchParams.get('limit') || '50', 10) || 50));
+      const page = Math.max(1, parseInt(url.searchParams.get('page') || '1', 10) || 1);
+      const day = String(url.searchParams.get('day') || '').trim().slice(0, 10);
+      const action = String(url.searchParams.get('action') || '').trim().slice(0, 60);
+      const actorEmail = String(url.searchParams.get('actor') || '').trim().slice(0, 160);
+      const hideAutoMerge = url.searchParams.get('hideAutoMerge') === '1';
+      const q = String(url.searchParams.get('q') || '').trim().slice(0, 100);
+
+      const where = [];
+      const binds = [];
+      const dayWhere = [];
+      const dayBinds = [];
+
+      if (action && action !== 'all') {
+        where.push('action = ?'); binds.push(action);
+        dayWhere.push('action = ?'); dayBinds.push(action);
+      }
+      if (actorEmail && actorEmail !== 'all') {
+        where.push('actor_email = ?'); binds.push(actorEmail);
+        dayWhere.push('actor_email = ?'); dayBinds.push(actorEmail);
+      }
+      if (hideAutoMerge) {
+        const cond = "NOT (action = 'person_merge' AND details LIKE 'Автоматичне об%')";
+        where.push(cond);
+        dayWhere.push(cond);
+      }
+      if (q) {
+        const likeQ = `%${q}%`;
+        const cond = '(target LIKE ? OR details LIKE ? OR actor_name LIKE ? OR action LIKE ?)';
+        where.push(cond); binds.push(likeQ, likeQ, likeQ, likeQ);
+        dayWhere.push(cond); dayBinds.push(likeQ, likeQ, likeQ, likeQ);
+      }
+      if (day && /^\d{4}-\d{2}-\d{2}$/.test(day)) {
+        where.push('substr(created_at, 1, 10) = ?');
+        binds.push(day);
+      }
+
+      const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
+      const dayWhereSql = dayWhere.length ? `WHERE ${dayWhere.join(' AND ')}` : '';
+      const offset = (page - 1) * limit;
+
+      const [cntRow, itemsRes, daysRes, actorsRes, actionsRes, allDaysTotalRow] = await Promise.all([
+        db.prepare(`SELECT COUNT(*) AS cnt FROM admin_audit_log ${whereSql}`).bind(...binds).first(),
+        db.prepare(`SELECT * FROM admin_audit_log ${whereSql} ORDER BY id DESC LIMIT ? OFFSET ?`).bind(...binds, limit, offset).all(),
+        db.prepare(`
+          SELECT substr(created_at, 1, 10) AS day,
+                 COUNT(*) AS cnt,
+                 SUM(CASE WHEN action = 'person_merge' AND details LIKE 'Автоматичне об%' THEN 1 ELSE 0 END) AS auto_merges
+          FROM admin_audit_log ${dayWhereSql}
+          GROUP BY day
+          ORDER BY day DESC
+          LIMIT 21
+        `).bind(...dayBinds).all(),
+        db.prepare(`
+          SELECT actor_email, actor_name, actor_role, COUNT(*) AS cnt
+          FROM admin_audit_log ${whereSql}
+          GROUP BY actor_email
+          ORDER BY cnt DESC
+          LIMIT 30
+        `).bind(...binds).all(),
+        db.prepare(`
+          SELECT action, COUNT(*) AS cnt
+          FROM admin_audit_log ${dayWhereSql}
+          GROUP BY action
+          ORDER BY cnt DESC
+          LIMIT 40
+        `).bind(...dayBinds).all(),
+        db.prepare(`SELECT COUNT(*) AS cnt FROM admin_audit_log ${dayWhereSql}`).bind(...dayBinds).first()
+      ]);
+
+      const total = Number(cntRow?.cnt || 0);
+      const totalPages = Math.max(1, Math.ceil(total / limit));
+      return jsonNoCache({
+        items: itemsRes.results || [],
+        total,
+        allDaysTotal: Number(allDaysTotalRow?.cnt || total),
+        page,
+        limit,
+        totalPages,
+        days: daysRes.results || [],
+        actors: actorsRes.results || [],
+        actions: actionsRes.results || []
+      });
     }
 
     // 1b. GET /api/admin/analytics (зведена статистика порталу + Cloudflare Web Analytics)
