@@ -7098,7 +7098,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       await ensureMemoriesTable(db);
       await ensurePersonsSchema(db);
       const body = await request.json().catch(() => ({}));
-      const items = Array.isArray(body.items) ? body.items.slice(0, 30) : [];
+      const items = Array.isArray(body.items) ? body.items.slice(0, 80) : [];
       if (!items.length) return jsonNoCache({ error: 'Не обрано жодного доповнення' }, 400);
 
       const allowedEvTypes = new Set(['birth', 'baptism', 'marriage', 'death', 'burial', 'migration', 'other']);
@@ -7272,7 +7272,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       if (user.is_blocked) return jsonNoCache({ error: 'Ваш обліковий запис обмежено адміністратором.' }, 403);
       await ensureRelationsTable(db);
       const body = await request.json().catch(() => ({}));
-      const items = Array.isArray(body.items) ? body.items.slice(0, 100) : [];
+      const items = Array.isArray(body.items) ? body.items.slice(0, 150) : [];
       if (!items.length) return jsonNoCache({ error: 'Не обрано жодного зв’язку' }, 400);
 
       const allowedTypes = new Set(['father_of', 'mother_of', 'spouse_of', 'partner_of']);
@@ -7371,9 +7371,39 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         return c;
       };
 
+      // v25.71.6: Batch-preload existing person_relations for all involved IDs (eliminates 3*N sequential SELECTs)
+      const allRelIds = [...new Set([...preBirthIds, ...prePersonIds])];
+      const existingRelMap = new Map();
+      const revParentSet = new Set();
+      const approvedParentMap = new Map();
+      for (let ri = 0; ri < allRelIds.length; ri += 40) {
+        const sl = allRelIds.slice(ri, ri + 40);
+        const ph = sl.map(() => '?').join(',');
+        const relRows = await db.prepare(`
+          SELECT id, from_entry_type, from_entry_id, from_label, to_entry_type, to_entry_id,
+                 relation_type, relation_status, status, confirm_count, confirmed_by_users
+          FROM person_relations
+          WHERE from_entry_id IN (${ph}) OR to_entry_id IN (${ph})
+        `).bind(...sl, ...sl).all();
+        for (const r of (relRows.results || [])) {
+          const exKey = `${r.from_entry_type}:${r.from_entry_id}|${r.to_entry_type}:${r.to_entry_id}|${r.relation_type}`;
+          existingRelMap.set(exKey, r);
+          if ((r.relation_type === 'father_of' || r.relation_type === 'mother_of') && r.status !== 'rejected') {
+            revParentSet.add(`${r.from_entry_type}:${r.from_entry_id}|${r.to_entry_type}:${r.to_entry_id}`);
+            if (r.status === 'approved' && r.relation_status !== 'adoptive') {
+              const apKey = `${r.to_entry_type}:${r.to_entry_id}|${r.relation_type}`;
+              if (!approvedParentMap.has(apKey)) approvedParentMap.set(apKey, []);
+              approvedParentMap.get(apKey).push({ from_entry_id: String(r.from_entry_id), from_label: r.from_label });
+            }
+          }
+        }
+      }
+
       let submitted = 0;
       let confirmedExisting = 0;
       let skipped = 0;
+      const writeStmts = [];
+      const seenBatchKeys = new Set();
 
       for (const raw of items) {
         let fromType = String(raw.from_entry_type || 'birth').trim();
@@ -7397,6 +7427,10 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
           [fromId, toId] = [toId, fromId];
         }
 
+        const batchKey = `${fromType}:${fromId}|${toType}:${toId}|${relType}`;
+        if (seenBatchKeys.has(batchKey)) { skipped++; continue; }
+        seenBatchKeys.add(batchKey);
+
         const fromCard = await getCard(fromType, fromId);
         const toCard = await getCard(toType, toId);
         if (!fromCard || !toCard) { skipped++; continue; }
@@ -7416,37 +7450,31 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
           if (relType === 'mother_of' && toCard.mother_name && fromCard.name && !namesMatch(toCard.mother_name, fromCard.name)) {
             warnings.push(`У метриці дитини вказано іншу матір: ${toCard.mother_name}`);
           }
-          // Перевірка зворотнього циклу
-          const rev = await db.prepare(
-            "SELECT id FROM person_relations WHERE from_entry_type = ? AND from_entry_id = ? AND to_entry_type = ? AND to_entry_id = ? AND relation_type IN ('father_of','mother_of') AND status != 'rejected'"
-          ).bind(toType, toId, fromType, fromId).first();
-          if (rev) warnings.push('Виявлено зворотній зв’язок (можливий цикл)');
-
-          // Перевірка конфлікту з уже підтвердженим батьком/матір’ю
+          // Перевірка зворотнього циклу (in-memory)
+          if (revParentSet.has(`${toType}:${toId}|${fromType}:${fromId}`)) {
+            warnings.push('Виявлено зворотній зв’язок (можливий цикл)');
+          }
+          // Перевірка конфлікту з уже підтвердженим батьком/матір’ю (in-memory)
           if (relStatus !== 'adoptive') {
-            const conflict = await db.prepare(
-              "SELECT from_entry_id, from_label FROM person_relations WHERE to_entry_type = ? AND to_entry_id = ? AND relation_type = ? AND status = 'approved' AND from_entry_id != ? AND relation_status != 'adoptive'"
-            ).bind(toType, toId, relType, fromId).first();
+            const apList = approvedParentMap.get(`${toType}:${toId}|${relType}`) || [];
+            const conflict = apList.find(x => x.from_entry_id !== String(fromId));
             if (conflict) warnings.push(`Вже підтверджено іншого ${relType === 'father_of' ? 'батька' : 'матір'}: ${conflict.from_label}`);
           }
         }
 
-        const existing = await db.prepare(
-          'SELECT id, status, confirm_count, confirmed_by_users FROM person_relations WHERE from_entry_type = ? AND from_entry_id = ? AND to_entry_type = ? AND to_entry_id = ? AND relation_type = ?'
-        ).bind(fromType, fromId, toType, toId, relType).first();
-
+        const existing = existingRelMap.get(batchKey);
         if (existing) {
           const usersList = String(existing.confirmed_by_users || '').split(',').filter(Boolean);
           if (!usersList.includes(String(user.id))) {
             usersList.push(String(user.id));
-            await db.prepare(
+            writeStmts.push(db.prepare(
               'UPDATE person_relations SET confirm_count = ?, confirmed_by_users = ? WHERE id = ?'
-            ).bind(usersList.length, usersList.join(','), existing.id).run();
+            ).bind(usersList.length, usersList.join(','), existing.id));
             confirmedExisting++;
           } else if (existing.status === 'pending') {
-            await db.prepare(
+            writeStmts.push(db.prepare(
               'UPDATE person_relations SET relation_status = ?, event_year = ?, note = ?, warnings_json = ? WHERE id = ?'
-            ).bind(relStatus, eventYear, note, JSON.stringify(warnings), existing.id).run();
+            ).bind(relStatus, eventYear, note, JSON.stringify(warnings), existing.id));
             confirmedExisting++;
           } else {
             skipped++;
@@ -7454,7 +7482,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
           continue;
         }
 
-        await db.prepare(`
+        writeStmts.push(db.prepare(`
           INSERT INTO person_relations (
             from_entry_type, from_entry_id, from_label, from_meta,
             to_entry_type, to_entry_id, to_label, to_meta,
@@ -7468,8 +7496,14 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
           relType, relStatus, eventYear, note,
           String(user.id), JSON.stringify(warnings),
           user.id, String(user.name || 'Дослідник').slice(0, 120), String(user.email || '').slice(0, 160)
-        ).run();
+        ));
+        if (relType === 'father_of' || relType === 'mother_of') {
+          revParentSet.add(`${fromType}:${fromId}|${toType}:${toId}`);
+        }
         submitted++;
+      }
+      for (let wi = 0; wi < writeStmts.length; wi += 50) {
+        await db.batch(writeStmts.slice(wi, wi + 50));
       }
       return jsonNoCache({ ok: true, submitted, confirmedExisting, skipped });
     }

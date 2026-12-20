@@ -18112,7 +18112,7 @@ function renderAdminPage() {
                 <p class="text-xs text-muted mt-1 leading-relaxed">${gedText('Завантажте файл <code>.ged</code> із MyHeritage, FamilySearch чи Gramps. Портал автоматично звірить ваших предків із архівом Кам’янки Волоської (1784–1938), прив’яже знайдених до вашого Кабінету, підкаже нових родичів і дозволить зберегти всі знахідки назад у ваш файл.', 'Upload a <code>.ged</code> file from MyHeritage, FamilySearch, or Gramps. The portal matches your ancestors with the Kamianka Voloska archive (1784–1938), links them to your Cabinet, finds missing relatives, and lets you save findings back into your file.', 'Prześlij plik <code>.ged</code> z MyHeritage, FamilySearch lub Gramps. Portal porówna przodków z archiwum Kamionki Wołoskiej (1784–1938), powiąże ich w Gabinecie, wskaże krewnych i pozwoli zapisać wyniki z powrotem do pliku.')}</p>
               </div>
               <div class="flex items-center gap-2 shrink-0">
-                <span class="px-2 py-1 rounded-lg bg-parchment border border-borderwarm text-[11px] font-semibold text-muted">v25.71.5</span>
+                <span class="px-2 py-1 rounded-lg bg-parchment border border-borderwarm text-[11px] font-semibold text-muted">v25.71.6</span>
                 <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sageLight text-sage text-xs font-semibold">
                   <i data-lucide="shield-check" class="w-4 h-4"></i>${gedText('Живі особи не надсилаються', 'Living persons are never sent', 'Osoby żyjące nie są wysyłane')}
                 </span>
@@ -18814,10 +18814,10 @@ function renderAdminPage() {
         if (btn) { btn.disabled = true; btn.classList.add('opacity-60'); }
         try {
           let totalSub = 0, totalConf = 0;
-          for (let i = 0; i < items.length; i += 30) {
-            const done = Math.min(i + 30, items.length);
+          for (let i = 0; i < items.length; i += 120) {
+            const done = Math.min(i + 120, items.length);
             if (btn) btn.textContent = gedText(`Надсилання ${done} / ${items.length}...`, `Submitting ${done} / ${items.length}...`, `Wysyłanie ${done} / ${items.length}...`);
-            const res = await apiPost('cabinet/gedcom-relations', { items: items.slice(i, i + 30) });
+            const res = await apiPost('cabinet/gedcom-relations', { items: items.slice(i, i + 120) });
             totalSub += Number(res.submitted || 0);
             totalConf += Number(res.confirmedExisting ?? res.confirmed ?? 0);
           }
@@ -19060,10 +19060,10 @@ function renderAdminPage() {
         if (btn) { btn.disabled = true; btn.classList.add('opacity-60'); }
         try {
           let totalEv = 0, totalMem = 0, totalSkip = 0;
-          for (let i = 0; i < items.length; i += 25) {
-            const done = Math.min(i + 25, items.length);
+          for (let i = 0; i < items.length; i += 60) {
+            const done = Math.min(i + 60, items.length);
             if (btn) btn.textContent = gedText(`Надсилання ${done} / ${items.length}...`, `Submitting ${done} / ${items.length}...`, `Wysyłanie ${done} / ${items.length}...`);
-            const res = await apiPost('cabinet/gedcom-contribute', { items: items.slice(i, i + 25), gedFileName: g.fileName || '' });
+            const res = await apiPost('cabinet/gedcom-contribute', { items: items.slice(i, i + 60), gedFileName: g.fileName || '' });
             totalEv += Number(res.submittedEvents || 0);
             totalMem += Number(res.submittedMemories || 0);
             totalSkip += Number(res.skippedDuplicates || 0);
