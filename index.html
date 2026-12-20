@@ -315,7 +315,7 @@
     .ft-spouse-link { display: flex; align-items: center; padding: 0 6px; position: relative; }
     .ft-spouse-link::before { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 2px; background: #C59F59; z-index: 0; }
     .ft-spouse-pill { position: relative; z-index: 1; background: #FBF5E8; border: 1px solid #D9BE87; color: #7A561B; font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 999px; white-space: nowrap; }
-    /* v25.60.0: Portal <-> GEDCOM event moderation comparison table */
+    /* v25.61.0: Portal <-> GEDCOM event moderation comparison table */
     table.kv-ev-cmp { width: 100%; border-collapse: collapse; font-size: 11.5px; }
     table.kv-ev-cmp th { text-align: left; padding: 6px 10px; background: #F3EDE2; color: #76685D; font-size: 10px; text-transform: uppercase; letter-spacing: .04em; border-bottom: 1px solid #E5DDD0; }
     table.kv-ev-cmp td { padding: 6px 10px; border-bottom: 1px solid #F1ECE3; vertical-align: top; }
@@ -4592,18 +4592,54 @@
         return `<span class="inline-flex items-center px-1.5 py-0.5 rounded-md bg-ivory border border-borderwarm/80 text-muted text-[10.5px] font-semibold">${tlTr('вік', 'age', 'wiek')} ${approxMark}${age}${unit}</span>`;
       };
 
-      // Ручні події з канонічної картки
-      const cpEventsAll = Array.isArray(pd.canonicalPerson?.events) ? pd.canonicalPerson.events : [];
+      // Ручні події та доповнення полів з канонічної картки (v25.61.0: дата + GEDCOM + актуальне ім'я автора з профілю)
+      const parseEvMeta = (raw) => {
+        if (!raw) return {};
+        if (typeof raw === 'object') return raw;
+        try { return JSON.parse(raw) || {}; } catch (_) { return {}; }
+      };
+      const fmtEvCreatedDate = (iso) => {
+        const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+        return m ? `${m[3]}.${m[2]}.${m[1]}` : '';
+      };
+      const fmtManualAttribution = (ev, isEnrich = false) => {
+        const isGed = String(ev.source_entry_type || '').toLowerCase() === 'gedcom';
+        const dStr = fmtEvCreatedDate(ev.created_at);
+        const author = String(ev.author_name || '').trim();
+        const verb = isEnrich
+          ? tlTr('Доповнено вручну', 'Enriched manually', 'Uzupełniono ręcznie')
+          : tlTr('Внесено вручну', 'Added manually', 'Dodano ręcznie');
+        const datePart = dStr ? (pLang === 'en' ? ` on ${dStr}` : ` ${dStr}`) : '';
+        const gedPart = isGed ? (pLang === 'en' ? ' from GEDCOM' : ' з GEDCOM'.replace(' з ', pLang === 'pl' ? ' z ' : ' з ')) : '';
+        const authPart = author ? ` · ${author}` : '';
+        return `${verb}${datePart}${gedPart}${authPart}`;
+      };
+      const cpEventsAll = (Array.isArray(pd.canonicalPerson?.events) ? pd.canonicalPerson.events : []).map(e => ({ ...e, _meta: parseEvMeta(e.meta_json) }));
       const manualBirthEvents = cpEventsAll.filter(e => e.event_type === 'birth');
       const manualDeathEvents = cpEventsAll.filter(e => e.event_type === 'death');
       const manualBurialEvents = cpEventsAll.filter(e => e.event_type === 'burial');
-      const manualMiddleEvents = cpEventsAll.filter(e => !['birth', 'death', 'burial'].includes(e.event_type));
-      const fmtManualLine = (ev) => {
-        const dt = `${ev.is_approx ? '~' : ''}${ev.event_date || ev.event_year || tlTr('Дата невідома', 'Unknown date', 'Data nieznana')}`;
-        const pl = ev.place ? ` · ${esc(trV(ev.place))}${ev.house ? `, ${hPref}${esc(ev.house)}` : ''}` : '';
-        const ds = ev.description ? ` — ${esc(ev.description)}` : '';
+      const archiveMarrIds = new Set(marriages.map(m => String(m.id)));
+      const marriageEnrichById = new Map();
+      const manualMiddleEvents = [];
+      for (const e of cpEventsAll) {
+        if (['birth', 'death', 'burial'].includes(e.event_type)) continue;
+        const tid = String(e._meta?.targetEntryId || '');
+        if (e.event_type === 'marriage' && e._meta?.isEnrichment && tid && archiveMarrIds.has(tid)) {
+          if (!marriageEnrichById.has(tid)) marriageEnrichById.set(tid, []);
+          marriageEnrichById.get(tid).push(e);
+        } else {
+          manualMiddleEvents.push(e);
+        }
+      }
+      const fmtManualLine = (ev, isEnrich = false) => {
+        const isEnr = Boolean(isEnrich || ev._meta?.isEnrichment);
+        const dt = `${ev.is_approx ? '~' : ''}${ev.event_date || ev.event_year || ''}`.trim();
+        const pl = ev.place ? `${dt ? ' · ' : ''}${esc(trV(ev.place))}${ev.house ? `, ${hPref}${esc(ev.house)}` : ''}` : '';
+        const cleanDesc = String(ev.description || '').replace(/\s*\(?(?:із родинного дерева\s*\(?GEDCOM\)?|from GEDCOM|z GEDCOM)\)?/gi, '').trim();
+        const ds = cleanDesc ? ` — ${esc(cleanDesc)}` : '';
+        const attr = fmtManualAttribution(ev, isEnr);
         const delBtn = isStaffTl ? ` <button type="button" data-del-ev="${esc(ev.id)}" class="person-del-ev-btn text-muted hover:text-red-600 font-bold ml-1" title="${esc(tlTr('Видалити', 'Delete', 'Usuń'))}">&times;</button>` : '';
-        return `<span class="inline-flex items-center px-1.5 py-0.5 rounded bg-burgundy/10 text-burgundy text-[10px] font-bold uppercase mr-1">${tlTr('Ручний запис', 'Manual entry', 'Wpis ręczny')}</span><strong>${esc(dt)}</strong>${pl}${ds}${delBtn}`;
+        return `<span class="inline-flex items-center px-1.5 py-0.5 rounded bg-burgundy/10 text-burgundy text-[10px] font-bold uppercase mr-1">${isEnr ? tlTr('Доповнено вручну', 'Manual addition', 'Uzupełnienie ręczne') : tlTr('Внесено вручну', 'Manual entry', 'Wpis ręczny')}</span>${dt ? `<strong>${esc(dt)}</strong>` : ''}${pl}${ds} <span class="text-[11px] text-muted italic">(${esc(attr)})</span>${delBtn}`;
       };
 
       const makeTlReportBtn = (evType, evId, evTitle, defCat = "Неправильна прив'язка події") => {
@@ -4633,7 +4669,7 @@
             `${pLang === 'pl' ? 'Matka:' : (pLang === 'en' ? 'Mother:' : 'Мати:')} <strong>${esc(trN(b.mother_name) || '—')}</strong>${b.mother_maiden ? ` (${neeW} <strong>${esc(trS(b.mother_maiden))}</strong>)` : ''}${gpMat ? ` <span class="text-muted">(${pLang === 'pl' ? 'rodzice:' : (pLang === 'en' ? 'parents:' : 'батьки:')} ${esc(gpMat)})</span>` : ''}`,
             b.status ? `${pLang === 'pl' ? 'Zawód / status:' : (pLang === 'en' ? 'Occupation / status:' : 'Вид діяльності / статус:')} ${esc(trStatus(b.status))}` : '',
             b.note ? `${noteLbl} ${renderArchivalNoteHtml(b.note)}` : '',
-            ...manualBirthEvents.map(fmtManualLine)
+            ...manualBirthEvents.map(ev => fmtManualLine(ev, true))
           ].filter(Boolean),
           actions: [
             `<button type="button" data-ev-type="birth" data-ev-id="${esc(b.id)}" class="open-event-btn px-2.5 py-1 rounded-lg bg-sageLight text-sage text-xs font-semibold hover:bg-sage hover:text-white transition-colors">Картка події →</button>`,
@@ -4759,7 +4795,8 @@
             (m.bride_father_name || m.bride_mother_name || m.bride_mother_maiden)
               ? `${pLang === 'pl' ? 'Rodzice panny młodej:' : (pLang === 'en' ? "Bride's parents:" : 'Батьки нареченої:')} <strong>${esc(trN(m.bride_father_name) || '—')}</strong> ${andW} <strong>${esc(trN(m.bride_mother_name) || '—')}</strong>${m.bride_mother_maiden ? ` (${neeW} ${esc(trS(m.bride_mother_maiden))})` : ''}` : '',
             m.witnesses ? `${pLang === 'pl' ? 'Świadkowie:' : (pLang === 'en' ? 'Witnesses:' : 'Свідки:')} <strong>${esc(trWit(m.witnesses))}</strong>` : (pLang === 'pl' ? 'Świadkowie: brak danych' : (pLang === 'en' ? 'Witnesses: not listed' : 'Свідки: не вказано')),
-            m.note ? `${noteLbl} ${renderArchivalNoteHtml(m.note)}` : ''
+            m.note ? `${noteLbl} ${renderArchivalNoteHtml(m.note)}` : '',
+            ...(marriageEnrichById.get(String(m.id)) || []).map(ev => fmtManualLine(ev, true))
           ].filter(Boolean),
           actions: [
             `<button type="button" data-ev-type="marriage" data-ev-id="${esc(m.id)}" class="open-event-btn px-2.5 py-1 rounded-lg bg-burgundyLight text-burgundy text-xs font-semibold hover:bg-burgundy hover:text-white transition-colors">Картка події шлюбу →</button>`,
@@ -4842,7 +4879,9 @@
         const parsed = parseTlDate(ev.event_date, ev.event_year);
         const dtStr = `${ev.is_approx ? '~' : ''}${ev.event_date || ev.event_year || tlTr('Дата невідома', 'Date unknown', 'Data nieznana')}`;
         const ageBadge = makeAgeBadge(parsed, '');
-        const manualBadge = `<span class="inline-flex items-center px-1.5 py-0.5 rounded-md bg-burgundy/10 text-burgundy text-[10px] font-bold uppercase">${tlTr('Ручний запис', 'Manual', 'Ręczny')}</span>`;
+        const manualBadge = `<span class="inline-flex items-center px-1.5 py-0.5 rounded-md bg-burgundy/10 text-burgundy text-[10px] font-bold uppercase">${tlTr('Внесено вручну', 'Manual', 'Ręczny')}</span>`;
+        const cleanMidDesc = String(ev.description || '').replace(/\s*\(?(?:із родинного дерева\s*\(?GEDCOM\)?|from GEDCOM|z GEDCOM)\)?/gi, '').trim();
+        const midAttr = fmtManualAttribution(ev, Boolean(ev._meta?.isEnrichment));
         middleEvents.push({
           _sortVal: parsed ? parsed.sortVal : (99998000 + idx),
           _kindOrder: meta.order,
@@ -4854,7 +4893,8 @@
           title: `${meta.label}${ev.place ? ` — ${trV(ev.place)}` : ''}`,
           details: [
             ev.place || ev.house ? `${tlTr('Місце:', 'Place:', 'Miejsce:')} <strong>${esc(trV(ev.place) || '—')}${ev.house ? `, ${hPref}${esc(ev.house)}` : ''}</strong>` : '',
-            ev.description ? esc(ev.description) : ''
+            cleanMidDesc ? esc(cleanMidDesc) : '',
+            `<span class="text-xs text-muted italic">${esc(midAttr)}</span>`
           ].filter(Boolean),
           actions: [
             ...(isStaffTl ? [`<button type="button" data-del-ev="${esc(ev.id)}" class="person-del-ev-btn px-2.5 py-1 rounded-lg bg-white border border-borderwarm text-muted hover:text-red-600 hover:border-red-300 text-xs font-semibold transition-colors">${tlTr('Видалити', 'Delete', 'Usuń')}</button>`] : []),
@@ -4881,7 +4921,7 @@
               d.age ? `${pLang === 'pl' ? 'Wiek w chwili zgonu:' : (pLang === 'en' ? 'Age at death:' : 'Вік на момент смерті:')} <strong>${esc(trAge(d.age))}</strong>` : '',
               d.village || d.house ? `${pLang === 'pl' ? 'Miejsce:' : (pLang === 'en' ? 'Place:' : 'Місце:')} <strong>${renderHouseChip(d.village, d.house, 'underline decoration-ochre/60 hover:text-burgundy font-bold')}</strong>` : '',
               d.note ? `${noteLbl} ${renderArchivalNoteHtml(d.note, 'whitespace-pre-line')}` : '',
-              ...manualDeathEvents.map(fmtManualLine)
+              ...manualDeathEvents.map(ev => fmtManualLine(ev, true))
             ].filter(Boolean),
             actions: [
               `<button type="button" data-ev-type="death" data-ev-id="${esc(d.id)}" class="open-event-btn px-2.5 py-1 rounded-lg bg-ivory text-ink text-xs font-semibold hover:bg-ink hover:text-white transition-colors">Картка події смерті →</button>`,
@@ -6259,7 +6299,21 @@ function renderPersonEventsAndSourcesBlock() {
             ` : ''}
             ${events.length ? `
               <div class="divide-y divide-borderwarm/60 border border-borderwarm/70 rounded-xl overflow-hidden">
-                ${events.map(ev => `
+                ${events.map(ev => {
+                  const _m = (() => { try { return ev.meta_json ? (typeof ev.meta_json === 'object' ? ev.meta_json : JSON.parse(ev.meta_json)) : {}; } catch (_) { return {}; } })();
+                  const _isEnr = Boolean(_m?.isEnrichment);
+                  const _isGed = String(ev.source_entry_type || '').toLowerCase() === 'gedcom';
+                  const _dm = String(ev.created_at || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+                  const _dStr = _dm ? `${_dm[3]}.${_dm[2]}.${_dm[1]}` : '';
+                  const _auth = String(ev.author_name || '').trim();
+                  const _verb = _isEnr
+                    ? tr('Доповнено вручну', 'Enriched manually', 'Uzupełniono ręcznie')
+                    : tr('Внесено вручну', 'Added manually', 'Dodano ręcznie');
+                  const _datePart = _dStr ? (L === 'en' ? ` on ${_dStr}` : ` ${_dStr}`) : '';
+                  const _gedPart = _isGed ? (L === 'en' ? ' from GEDCOM' : (L === 'pl' ? ' z GEDCOM' : ' з GEDCOM')) : '';
+                  const _attr = `${_verb}${_datePart}${_gedPart}${_auth ? ' · ' + _auth : ''}`;
+                  const _cleanDesc = String(ev.description || '').replace(/\s*\(?(?:із родинного дерева\s*\(?GEDCOM\)?|from GEDCOM|z GEDCOM)\)?/gi, '').trim();
+                  return `
                   <div class="px-3.5 py-2.5 flex items-start justify-between gap-2 bg-parchment/25">
                     <div class="space-y-0.5">
                       <div class="flex flex-wrap items-center gap-1.5">
@@ -6267,11 +6321,12 @@ function renderPersonEventsAndSourcesBlock() {
                         <span class="text-xs font-semibold text-ink">${esc(ev.is_approx ? '~' : '')}${esc(ev.event_date || ev.event_year || tr('Дата невідома', 'Unknown date', 'Data nieznana'))}</span>
                         ${ev.place ? `<span class="text-xs text-muted">· ${esc(ev.place)}${ev.house ? ` (${tr('буд.', 'h.', 'dom')} №${esc(ev.house)})` : ''}</span>` : ''}
                       </div>
-                      ${ev.description ? `<p class="text-xs text-ink/80">${esc(ev.description)}</p>` : ''}
+                      ${_cleanDesc ? `<p class="text-xs text-ink/80">${esc(_cleanDesc)}</p>` : ''}
+                      <p class="text-[11px] text-muted italic">${esc(_attr)}</p>
                     </div>
                     ${isStaff ? `<button type="button" data-del-ev="${esc(ev.id)}" class="person-del-ev-btn text-xs text-muted hover:text-red-600 px-1.5" title="${esc(tr('Видалити', 'Delete', 'Usuń'))}">&times;</button>` : ''}
                   </div>
-                `).join('')}
+                `; }).join('')}
               </div>
             ` : `<p class="text-xs text-muted italic">${tr('Додаткових подій ще немає.', 'No custom events yet.', 'Brak dodatkowych wydarzeń.')}</p>`}
           </section>
@@ -11051,6 +11106,7 @@ ${_shareCtx.url}`;
                                 <span class="px-2 py-0.5 rounded-full font-semibold ${stBadgeEv[ev.status] || 'bg-ivory text-muted'}">${stLabelEv[ev.status] || esc(ev.status)}</span>
                                 ${ev.match_context && ev.match_context.score ? `<span class="px-2 py-0.5 rounded-full font-bold border ${Number(ev.match_context.score) >= 80 ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : (Number(ev.match_context.score) >= 65 ? 'bg-amber-50 text-amber-800 border-amber-200' : 'bg-red-50 text-red-800 border-red-200')}">Збіг з GEDCOM: ${esc(ev.match_context.score)}%</span>` : ''}
                                 <span class="px-2 py-0.5 rounded-full font-semibold ${isGed ? 'bg-burgundyLight/70 text-burgundy' : 'bg-parchment text-muted'}">${isGed ? 'GEDCOM' : 'Користувач'}</span>
+                                ${ev.match_context && ev.match_context.isEnrichment ? `<span class="px-2 py-0.5 rounded-full font-semibold bg-sky-50 text-sky-800 border border-sky-200">Доповнення поля${ev.match_context.targetEntryId ? ` #${esc(ev.match_context.targetEntryId)}` : ''}</span>` : ''}
                               </div>
                               <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                                 <a href="#/profile/person/${esc(ev.person_id)}" target="_blank" rel="noopener" class="text-sm font-bold text-burgundy hover:underline inline-flex items-center gap-1">${esc(pName)} <span class="font-mono text-[11px] font-normal text-muted">#${esc(ev.person_id)}</span><i data-lucide="external-link" class="w-3.5 h-3.5"></i></a>
@@ -11319,7 +11375,7 @@ ${_shareCtx.url}`;
 
                         <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted pt-0.5">
                           <span>#${ev.id} · Автор: <strong class="text-ink/80">${esc(ev.author_name || ev.author_email || 'користувач')}</strong> · ${esc(String(ev.created_at || '').slice(0, 16))}</span>
-                          ${ev.match_context && ev.match_context.gedFile ? `<span class="truncate max-w-md" title="${esc(ev.match_context.gedFile)}">Із родинного дерева (${esc(ev.match_context.gedFile)})</span>` : (ev.description ? `<span class="truncate max-w-md" title="${esc(ev.description)}">${esc(ev.description)}</span>` : '')}
+                          ${isGed ? `<span>Внесено з GEDCOM</span>` : (ev.description ? `<span class="truncate max-w-md" title="${esc(ev.description)}">${esc(ev.description)}</span>` : '')}
                         </div>
                       </article>
                     `;
@@ -16177,7 +16233,7 @@ ${_shareCtx.url}`;
 
     function decodeGedcomBytes(buf) {
       let bytes = new Uint8Array(buf);
-      // v25.60.0: support UTF-16 LE/BE BOM (Ancestry/Windows) and Windows-1251/ANSI (Drevo Zhizni)
+      // v25.61.0: support UTF-16 LE/BE BOM (Ancestry/Windows) and Windows-1251/ANSI (Drevo Zhizni)
       if (bytes.length >= 2 && bytes[0] === 0xFF && bytes[1] === 0xFE) {
         return new TextDecoder('utf-16le', { fatal: false }).decode(bytes.subarray(2)).replace(/\r?\n\s*\d+\s+CONC\s+/g, '');
       }
@@ -16861,7 +16917,7 @@ ${_shareCtx.url}`;
           const sur = String(d.surname || '').trim();
           if (isInvalidExpGiven(given)) continue;
 
-          // Locate parent FAM — v25.60.0: NEVER add unattached floating relatives without a real parent FAM
+          // Locate parent FAM — v25.61.0: NEVER add unattached floating relatives without a real parent FAM
           let targetFamId = d.sibling_ged_id ? (childGedToFamId.get(d.sibling_ged_id) || '') : '';
           const faMatch = String(d.relationHint || '').match(/(?:батько|father|ojciec):?\s+([^\s,)]+)/i);
           const faName = d.father_name || (faMatch ? faMatch[1] : '');
@@ -17066,7 +17122,7 @@ ${_shareCtx.url}`;
                 <p class="text-xs text-muted mt-1 leading-relaxed">${gedText('Завантажте файл <code>.ged</code> із MyHeritage, FamilySearch чи Gramps. Портал автоматично звірить ваших предків із архівом Кам’янки Волоської (1784–1938), прив’яже знайдених до вашого Кабінету, підкаже нових родичів і дозволить зберегти всі знахідки назад у ваш файл.', 'Upload a <code>.ged</code> file from MyHeritage, FamilySearch, or Gramps. The portal matches your ancestors with the Kamianka Voloska archive (1784–1938), links them to your Cabinet, finds missing relatives, and lets you save findings back into your file.', 'Prześlij plik <code>.ged</code> z MyHeritage, FamilySearch lub Gramps. Portal porówna przodków z archiwum Kamionki Wołoskiej (1784–1938), powiąże ich w Gabinecie, wskaże krewnych i pozwoli zapisać wyniki z powrotem do pliku.')}</p>
               </div>
               <div class="flex items-center gap-2 shrink-0">
-                <span class="px-2 py-1 rounded-lg bg-parchment border border-borderwarm text-[10.5px] font-semibold text-muted">v25.60.0</span>
+                <span class="px-2 py-1 rounded-lg bg-parchment border border-borderwarm text-[10.5px] font-semibold text-muted">v25.61.0</span>
                 <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sageLight text-sage text-xs font-semibold">
                   <i data-lucide="shield-check" class="w-4 h-4"></i>${gedText('Живі особи не надсилаються', 'Living persons are never sent', 'Osoby żyjące nie są wysyłane')}
                 </span>
@@ -17548,7 +17604,7 @@ ${_shareCtx.url}`;
     function bindCabinetEvents() {
       document.getElementById('cab-login-btn')?.addEventListener('click', openAuthModal);
       document.getElementById('prof-open-notifs-btn')?.addEventListener('click', () => openUserNotificationsModal());
-      // GEDCOM v25.60.0 bindings (plain-language UX, built-in 4-step guide, enriched .ged export, unmatched diagnostics, delta re-import, UA/EN/PL)
+      // GEDCOM v25.61.0 bindings (plain-language UX, built-in 4-step guide, enriched .ged export, unmatched diagnostics, delta re-import, UA/EN/PL)
       document.querySelectorAll('.ged-sub-btn').forEach(btn => btn.addEventListener('click', () => {
         if (!state.gedcom) return;
         state.gedcom.subTab = btn.dataset.gsub || 'matches';
