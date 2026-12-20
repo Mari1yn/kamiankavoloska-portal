@@ -315,7 +315,7 @@
     .ft-spouse-link { display: flex; align-items: center; padding: 0 6px; position: relative; }
     .ft-spouse-link::before { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 2px; background: #C59F59; z-index: 0; }
     .ft-spouse-pill { position: relative; z-index: 1; background: #FBF5E8; border: 1px solid #D9BE87; color: #7A561B; font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 999px; white-space: nowrap; }
-    /* v25.65.1: Portal <-> GEDCOM event moderation comparison table */
+    /* v25.65.2: Portal <-> GEDCOM event moderation comparison table */
     table.kv-ev-cmp { width: 100%; border-collapse: collapse; font-size: 11.5px; }
     table.kv-ev-cmp th { text-align: left; padding: 6px 10px; background: #F3EDE2; color: #76685D; font-size: 10px; text-transform: uppercase; letter-spacing: .04em; border-bottom: 1px solid #E5DDD0; }
     table.kv-ev-cmp td { padding: 6px 10px; border-bottom: 1px solid #F1ECE3; vertical-align: top; }
@@ -4597,7 +4597,7 @@
         return `<span class="inline-flex items-center px-1.5 py-0.5 rounded-md bg-ivory border border-borderwarm/80 text-muted text-[10.5px] font-semibold">${tlTr('вік', 'age', 'wiek')} ${approxMark}${age}${unit}</span>`;
       };
 
-      // Ручні події та доповнення полів з канонічної картки (v25.65.1: дата + GEDCOM + актуальне ім'я автора з профілю)
+      // Ручні події та доповнення полів з канонічної картки (v25.65.2: дата + GEDCOM + актуальне ім'я автора з профілю)
       const parseEvMeta = (raw) => {
         if (!raw) return {};
         if (typeof raw === 'object') return raw;
@@ -10484,7 +10484,7 @@ ${_shareCtx.url}`;
     : (tc === 'tag-ged' ? 'bg-burgundyLight text-burgundy border border-burgundy/25' : 'bg-emerald-100 text-emerald-900 border border-emerald-300');
   const impClsMap = (ic) => ic === 'imp-up'
     ? 'bg-emerald-100 text-emerald-900'
-    : (ic === 'imp-down' ? 'bg-red-100 text-red-900' : 'bg-parchment text-muted');
+    : (ic === 'imp-down' ? 'bg-red-100 text-red-900 border border-red-200' : 'bg-parchment text-muted');
   const scans = Array.isArray(res.scans) ? res.scans : [];
   const findings = Array.isArray(res.findings) ? res.findings : [];
   const pros = Array.isArray(res.pros) ? res.pros : [];
@@ -10493,7 +10493,7 @@ ${_shareCtx.url}`;
   const scAfter = res.score_after ?? '';
   const afterColor = Number(scAfter) >= 85 ? 'text-emerald-800' : (Number(scAfter) < 40 ? 'text-red-700' : 'text-amber-800');
   return `
-    <div class="rounded-xl border border-purple-200 bg-white overflow-hidden shadow-xs text-xs">
+    <div class="rounded-xl border ${v === 'reject' ? 'border-red-300' : 'border-purple-200'} bg-white overflow-hidden shadow-xs text-xs">
       <div class="px-3.5 py-2.5 border-b flex flex-wrap items-center justify-between gap-2 ${vBarCls}">
         <div class="flex items-start gap-2 min-w-0">
           <span class="text-base leading-none mt-0.5">${vEmoji}</span>
@@ -12471,6 +12471,8 @@ function renderAdminPage() {
         let curTgtData = null;
         let curCmpDeepAi = (evId && state.admin.deepAiResults && state.admin.deepAiResults[evId]) ? state.admin.deepAiResults[evId] : null;
         let curCmpDeepAiLoading = false;
+        let curLastBuildTopVerdict = null;
+        let curLastSyncFooterByAi = null;
         const fieldChoice = {}; // fieldKey -> 'src' | 'tgt'
 
         const gedEv = evId ? (state.admin.personEvents || []).find(x => Number(x.id) === Number(evId)) : null;
@@ -12945,28 +12947,69 @@ function renderAdminPage() {
             danger: 'bg-red-600 text-white'
           };
 
-          const verdictHtml = `
-            <div class="rounded-2xl border px-4 py-3 ${verdictStyles[analysis.verdictLevel]}">
-              <div class="flex flex-wrap items-center justify-between gap-3">
-                <div class="flex items-center gap-3">
-                  <span class="inline-flex items-center justify-center min-w-[3.2rem] px-2.5 py-1 rounded-xl font-bold text-sm ${scoreRing[analysis.verdictLevel]}">${analysis.score}%</span>
-                  <div>
-                    <p class="font-bold text-[13px] leading-tight">${esc(analysis.verdictTitle)}</p>
-                    <p class="text-[11px] opacity-85">Автоматична оцінка сумісності за іменами, датами, батьками, будинком і хронологією</p>
+          const buildTopVerdictHtml = (aiRes) => {
+            let effLevel = analysis.verdictLevel;
+            let effScore = analysis.score;
+            let effTitle = analysis.verdictTitle;
+            let effSub = 'Автоматична оцінка сумісності за іменами, датами, батьками, будинком і хронологією';
+            if (aiRes && aiRes.score_after !== undefined && aiRes.score_after !== '') {
+              const av = String(aiRes.verdict || 'review').toLowerCase();
+              const as = Number(aiRes.score_after);
+              effScore = Number.isFinite(as) ? Math.max(0, Math.min(100, Math.round(as))) : analysis.score;
+              if (av === 'reject' || effScore < 40) {
+                effLevel = 'danger';
+                effTitle = 'Різні особи — не зливати (за перевіркою ШІ зі сканами)';
+              } else if ((av === 'merge' || av === 'approve') && effScore >= 75) {
+                effLevel = 'good';
+                effTitle = 'Підтверджено як одну особу (за перевіркою ШІ зі сканами)';
+              } else {
+                effLevel = 'warn';
+                effTitle = 'Потребує уважної перевірки (за перевіркою ШІ зі сканами)';
+              }
+              effSub = `Оцінку оновлено після читання сканів (автооцінка до сканів: ${analysis.score}%)`;
+            }
+            const aiRejectCons = (aiRes && String(aiRes.verdict || '').toLowerCase() === 'reject' && Array.isArray(aiRes.cons) && aiRes.cons.length)
+              ? aiRes.cons.slice(0, 3) : [];
+            return `
+              <div class="rounded-2xl border px-4 py-3 transition-colors ${verdictStyles[effLevel]}">
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                  <div class="flex items-center gap-3">
+                    <span class="inline-flex items-center justify-center min-w-[3.2rem] px-2.5 py-1 rounded-xl font-bold text-sm ${scoreRing[effLevel]}">${effScore}%</span>
+                    <div>
+                      <p class="font-bold text-[13px] leading-tight">${esc(effTitle)}</p>
+                      <p class="text-[11px] opacity-85">${esc(effSub)}</p>
+                    </div>
+                  </div>
+                  <div class="flex flex-wrap gap-1.5">
+                    ${effLevel === 'danger' && aiRejectCons.length
+                      ? aiRejectCons.map(t => `<span class="px-2 py-0.5 rounded-full bg-white/90 text-red-700 border border-red-300 text-[10.5px] font-semibold">✕ ${esc(t)}</span>`).join('')
+                      : `${analysis.pros.slice(0, 4).map(t => `<span class="px-2 py-0.5 rounded-full bg-white/85 text-sage border border-sage/30 text-[10.5px] font-semibold">✓ ${esc(t)}</span>`).join('')}${analysis.cons.slice(0, 3).map(t => `<span class="px-2 py-0.5 rounded-full bg-white/85 text-ochre border border-ochre/30 text-[10.5px] font-semibold">~ ${esc(t)}</span>`).join('')}`}
                   </div>
                 </div>
-                <div class="flex flex-wrap gap-1.5">
-                  ${analysis.pros.slice(0, 4).map(t => `<span class="px-2 py-0.5 rounded-full bg-white/85 text-sage border border-sage/30 text-[10.5px] font-semibold">✓ ${esc(t)}</span>`).join('')}
-                  ${analysis.cons.slice(0, 3).map(t => `<span class="px-2 py-0.5 rounded-full bg-white/85 text-ochre border border-ochre/30 text-[10.5px] font-semibold">~ ${esc(t)}</span>`).join('')}
-                </div>
+                ${analysis.flags.length ? `
+                  <div class="mt-2.5 pt-2 border-t border-red-200/80 space-y-1">
+                    ${analysis.flags.map(f => `<div class="flex items-center gap-1.5 text-[11px] font-semibold text-red-700"><i data-lucide="alert-triangle" class="w-3.5 h-3.5 shrink-0"></i><span>${esc(f)}</span></div>`).join('')}
+                  </div>
+                ` : ''}
               </div>
-              ${analysis.flags.length ? `
-                <div class="mt-2.5 pt-2 border-t border-red-200/80 space-y-1">
-                  ${analysis.flags.map(f => `<div class="flex items-center gap-1.5 text-[11px] font-semibold text-red-700"><i data-lucide="alert-triangle" class="w-3.5 h-3.5 shrink-0"></i><span>${esc(f)}</span></div>`).join('')}
-                </div>
-              ` : ''}
-            </div>
-          `;
+            `;
+          };
+          const syncFooterByAi = (aiRes) => {
+            const rejBtn = document.getElementById('acmp-reject-btn');
+            const mrgBtn = document.getElementById('acmp-confirm-merge-btn');
+            const isRej = Boolean(aiRes && String(aiRes.verdict || '').toLowerCase() === 'reject');
+            if (rejBtn) {
+              rejBtn.className = isRej
+                ? 'inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-red-600 bg-red-600 text-white text-xs font-semibold hover:bg-red-700 shadow-xs transition'
+                : 'inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-red-200 bg-red-50 text-red-700 text-xs font-semibold hover:bg-red-100 hover:border-red-300 transition';
+            }
+            if (mrgBtn && !mrgBtn.disabled) {
+              mrgBtn.classList.toggle('opacity-60', isRej);
+            }
+          };
+          const verdictHtml = `<div id="acmp-verdict-banner">${buildTopVerdictHtml(curCmpDeepAi)}</div>`;
+          curLastBuildTopVerdict = buildTopVerdictHtml;
+          curLastSyncFooterByAi = syncFooterByAi;
 
           const rowBg = (st) => st === 'match' ? 'bg-sageLight/45' : (st === 'conflict' ? 'bg-red-50/90' : (st === 'warn' ? 'bg-ochreLight/35' : ''));
           const rowBadge = (st) => st === 'match'
@@ -13249,6 +13292,7 @@ function renderAdminPage() {
           `;
           lucide.createIcons();
           updateFooterPreview(L, R, analysis);
+          syncFooterByAi(curCmpDeepAi);
 
           bodyEl.querySelectorAll('.acmp-field-pick').forEach(inp => {
             inp.addEventListener('change', () => {
@@ -13293,6 +13337,9 @@ function renderAdminPage() {
               const slot2 = document.getElementById('acmp-deep-ai-slot');
               if (slot2) {
                 slot2.innerHTML = renderDeepAiReportHtml(curCmpDeepAi, 'cmp', false);
+                const topBanner = document.getElementById('acmp-verdict-banner');
+                if (topBanner && curLastBuildTopVerdict) topBanner.innerHTML = curLastBuildTopVerdict(curCmpDeepAi);
+                if (curLastSyncFooterByAi) curLastSyncFooterByAi(curCmpDeepAi);
                 slot2.querySelectorAll('.deep-ai-copy-btn').forEach(cb => cb.addEventListener('click', () => {
                   navigator.clipboard?.writeText(cb.dataset.copyFinding || '');
                   showToast('Знахідку скопійовано!');
@@ -13792,7 +13839,7 @@ function renderAdminPage() {
             <div class="px-4 py-2.5 bg-[#FDF8F8] border-b border-burgundy/15 grid grid-cols-1 md:grid-cols-2 gap-2.5 text-[11.5px]">
               <div class="rounded-lg bg-white border border-burgundy/15 px-3 py-2">
                 <div class="text-[10px] font-bold uppercase tracking-wide text-burgundy">Кого шукаємо (портал)</div>
-                <div class="text-ink"><strong>${esc(pName)}</strong> <span class="text-muted font-mono">#${esc(ev.person_id)}</span>${pBirth ? ` · нар. ${esc(pBirth)}` : ''}</div>
+                <div class="text-ink"><strong>${esc(pName)}</strong> <span class="text-muted font-mono">#${esc(ev.person_id)}</span>${pBirth ? ` · нар. ${esc(pBirth)}` : ''}${renderHouse1850Hint(ev.person_village, ev.person_house, ev.person_birth_year)}</div>
                 ${ev.portal_parents ? `<div class="text-[11px] text-muted">Батьки: ${esc(ev.portal_parents)}</div>` : ''}
               </div>
               <div class="rounded-lg bg-white border border-burgundy/15 px-3 py-2">
@@ -13837,11 +13884,18 @@ function renderAdminPage() {
                     const targetH = String(ev.house || ev.person_house || '').trim();
                     if (!targetV && !targetH) return '';
                     const lbl = [targetV, targetH ? `№${targetH}` : ''].filter(Boolean).join(', ');
+                    const eq1850 = estimateHouse1850Equivalent(targetV, targetH, ev.person_birth_year || defY);
+                    const eqBtn = eq1850 ? `
+                      <button type="button" id="ams-eq-house-btn" data-eq-v="${esc(eq1850.targetVillage)}" data-eq-h="${esc(eq1850.estHouse)}" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border border-ochre/40 bg-ochreLight/70 text-ochre hover:bg-ochre hover:text-white text-[11px] font-semibold transition-colors" title="Підставити орієнтовний будинок за реформою ~1850 р. у фільтр пошуку">
+                        <span>${eq1850.direction === 'to_post1850' ? 'після 1850 р.' : 'до 1850 р.'} орієнтовно: ${esc(eq1850.targetVillage)}, №${esc(eq1850.exact || eq1850.low === eq1850.high ? eq1850.estHouse : eq1850.low + '–' + eq1850.high)}</span>
+                      </button>
+                    ` : '';
                     return `
                       <label class="inline-flex items-center gap-1.5 cursor-pointer select-none text-[11.5px] font-medium text-ink">
                         <input id="ams-exact-house" type="checkbox" class="accent-burgundy rounded" data-v="${esc(targetV)}" data-h="${esc(targetH)}" />
                         <span>Точний будинок (${esc(lbl)})</span>
                       </label>
+                      ${eqBtn}
                     `;
                   })()}
                 </div>
@@ -13850,6 +13904,7 @@ function renderAdminPage() {
                   <button type="button" id="ams-reset" class="px-2.5 py-1 rounded-lg border border-borderwarm bg-white text-muted hover:text-ink font-semibold text-xs">Скинути</button>
                 </div>
               </div>
+              <div id="ams-house-1850-live" class="hidden flex flex-wrap items-center gap-2 text-[11px] text-muted pt-0.5"></div>
             </div>
             <div class="p-4 overflow-y-auto flex-1 space-y-2 text-xs">
               <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted">
@@ -14031,6 +14086,46 @@ function renderAdminPage() {
           const hEl = document.getElementById('ams-house'); if (hEl) hEl.value = '';
           doSearch();
         });
+        const applyAmsVillageHouse = (vStr, hStr) => {
+          const vEl = document.getElementById('ams-village');
+          const hEl = document.getElementById('ams-house');
+          const ehEl = document.getElementById('ams-exact-house');
+          if (ehEl) ehEl.checked = false;
+          if (vEl && vStr) {
+            const opt = Array.from(vEl.options).find(o => o.value.toLowerCase() === vStr.toLowerCase());
+            if (opt) vEl.value = opt.value;
+            else {
+              const newOpt = document.createElement('option');
+              newOpt.value = vStr; newOpt.textContent = vStr;
+              vEl.appendChild(newOpt);
+              vEl.value = vStr;
+            }
+          }
+          if (hEl) hEl.value = String(hStr || '');
+          updateAmsHouse1850Live();
+          doSearch();
+        };
+        const updateAmsHouse1850Live = () => {
+          const box = document.getElementById('ams-house-1850-live');
+          if (!box) return;
+          const vCur = String(document.getElementById('ams-village')?.value || '').trim();
+          const hCur = String(document.getElementById('ams-house')?.value || '').trim();
+          const yCur = parseInt(String(document.getElementById('ams-year')?.value || '').trim(), 10) || 0;
+          const eq = (vCur && hCur) ? estimateHouse1850Equivalent(vCur, hCur, 0) : null;
+          if (!eq) { box.classList.add('hidden'); box.innerHTML = ''; return; }
+          const rangeStr = (eq.exact || eq.low === eq.high) ? `№${eq.estHouse}` : `№${eq.low}–${eq.high}`;
+          const dirLbl = eq.direction === 'to_post1850' ? 'Після 1850 р. орієнтовно' : 'До 1850 р. орієнтовно';
+          box.classList.remove('hidden');
+          box.innerHTML = `<span>Спадковість номерів (~1850): <strong>${dirLbl} ${esc(eq.targetVillage)}, буд. ${esc(rangeStr)}</strong></span><button type="button" id="ams-apply-live-eq" class="px-2 py-0.5 rounded-md border border-burgundy/40 bg-white text-burgundy hover:bg-burgundy hover:text-white font-semibold text-[10.5px] transition-colors">Шукати там →</button>`;
+          document.getElementById('ams-apply-live-eq')?.addEventListener('click', () => applyAmsVillageHouse(eq.targetVillage, eq.estHouse));
+        };
+        document.getElementById('ams-eq-house-btn')?.addEventListener('click', (e) => {
+          const b = e.currentTarget;
+          applyAmsVillageHouse(b.dataset.eqV || '', b.dataset.eqH || '');
+        });
+        document.getElementById('ams-village')?.addEventListener('change', updateAmsHouse1850Live);
+        document.getElementById('ams-house')?.addEventListener('input', updateAmsHouse1850Live);
+
         doSearch();
       };
 
@@ -16847,7 +16942,7 @@ function renderAdminPage() {
 
     function decodeGedcomBytes(buf) {
       let bytes = new Uint8Array(buf);
-      // v25.65.1: support UTF-16 LE/BE BOM (Ancestry/Windows) and Windows-1251/ANSI (Drevo Zhizni)
+      // v25.65.2: support UTF-16 LE/BE BOM (Ancestry/Windows) and Windows-1251/ANSI (Drevo Zhizni)
       if (bytes.length >= 2 && bytes[0] === 0xFF && bytes[1] === 0xFE) {
         return new TextDecoder('utf-16le', { fatal: false }).decode(bytes.subarray(2)).replace(/\r?\n\s*\d+\s+CONC\s+/g, '');
       }
@@ -17532,7 +17627,7 @@ function renderAdminPage() {
           const sur = String(d.surname || '').trim();
           if (isInvalidExpGiven(given)) continue;
 
-          // Locate parent FAM — v25.65.1: NEVER add unattached floating relatives without a real parent FAM
+          // Locate parent FAM — v25.65.2: NEVER add unattached floating relatives without a real parent FAM
           let targetFamId = d.sibling_ged_id ? (childGedToFamId.get(d.sibling_ged_id) || '') : '';
           const faMatch = String(d.relationHint || '').match(/(?:батько|father|ojciec):?\s+([^\s,)]+)/i);
           const faName = d.father_name || (faMatch ? faMatch[1] : '');
@@ -17737,7 +17832,7 @@ function renderAdminPage() {
                 <p class="text-xs text-muted mt-1 leading-relaxed">${gedText('Завантажте файл <code>.ged</code> із MyHeritage, FamilySearch чи Gramps. Портал автоматично звірить ваших предків із архівом Кам’янки Волоської (1784–1938), прив’яже знайдених до вашого Кабінету, підкаже нових родичів і дозволить зберегти всі знахідки назад у ваш файл.', 'Upload a <code>.ged</code> file from MyHeritage, FamilySearch, or Gramps. The portal matches your ancestors with the Kamianka Voloska archive (1784–1938), links them to your Cabinet, finds missing relatives, and lets you save findings back into your file.', 'Prześlij plik <code>.ged</code> z MyHeritage, FamilySearch lub Gramps. Portal porówna przodków z archiwum Kamionki Wołoskiej (1784–1938), powiąże ich w Gabinecie, wskaże krewnych i pozwoli zapisać wyniki z powrotem do pliku.')}</p>
               </div>
               <div class="flex items-center gap-2 shrink-0">
-                <span class="px-2 py-1 rounded-lg bg-parchment border border-borderwarm text-[10.5px] font-semibold text-muted">v25.65.1</span>
+                <span class="px-2 py-1 rounded-lg bg-parchment border border-borderwarm text-[10.5px] font-semibold text-muted">v25.65.2</span>
                 <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sageLight text-sage text-xs font-semibold">
                   <i data-lucide="shield-check" class="w-4 h-4"></i>${gedText('Живі особи не надсилаються', 'Living persons are never sent', 'Osoby żyjące nie są wysyłane')}
                 </span>
@@ -18219,7 +18314,7 @@ function renderAdminPage() {
     function bindCabinetEvents() {
       document.getElementById('cab-login-btn')?.addEventListener('click', openAuthModal);
       document.getElementById('prof-open-notifs-btn')?.addEventListener('click', () => openUserNotificationsModal());
-      // GEDCOM v25.65.1 bindings (plain-language UX, built-in 4-step guide, enriched .ged export, unmatched diagnostics, delta re-import, UA/EN/PL)
+      // GEDCOM v25.65.2 bindings (plain-language UX, built-in 4-step guide, enriched .ged export, unmatched diagnostics, delta re-import, UA/EN/PL)
       document.querySelectorAll('.ged-sub-btn').forEach(btn => btn.addEventListener('click', () => {
         if (!state.gedcom) return;
         state.gedcom.subTab = btn.dataset.gsub || 'matches';
@@ -22446,7 +22541,7 @@ function renderAdminPage() {
                 <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px] text-ink">
                   <span class="font-bold">${esc(cpDispName)}${cp.maiden_surname ? ` <span class="font-normal text-muted">(${tr('дівоче:', 'née', 'z d.')} ${esc(trPickTxt(cp.maiden_surname))})</span>` : ''}</span>
                   <span class="text-muted">· ${esc(refYearsStr)}</span>
-                  ${refLocStr ? `<span class="text-muted">· ${esc(refLocStr)}</span>` : ''}
+                  ${refLocStr ? `<span class="text-muted">· ${esc(refLocStr)}${renderHouse1850Hint(refVillage, cp?.house || primaryBirth?.house, cp?.birth_year || primaryBirth?.year)}</span>` : ''}
                 </div>
                 ${(refParentsStr || refSpousesNames.length) ? `
                   <div class="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-muted">
@@ -22522,14 +22617,57 @@ function renderAdminPage() {
                   <div id="pev-sp-linked-pill" class="hidden flex flex-wrap items-center gap-1.5 text-[11px]"></div>
                   <div id="pev-sp-results" class="hidden space-y-1.5 max-h-44 overflow-y-auto pt-1"></div>
                 </div>
-                <div class="grid grid-cols-3 gap-2">
-                  <label class="block col-span-2"><span class="font-semibold text-muted">${tr('Дата', 'Date', 'Data')}</span><input id="pev-date" type="text" placeholder="${tr('дд.мм.рррр або рік', 'dd.mm.yyyy or year', 'dd.mm.rrrr lub rok')}" class="mt-1 w-full rounded-xl border border-borderwarm px-3 py-2 text-sm focus:border-burgundy focus:outline-none"></label>
-                  <label class="block"><span class="font-semibold text-muted">${tr('Рік', 'Year', 'Rok')}</span><input id="pev-year" type="number" placeholder="1905" class="mt-1 w-full rounded-xl border border-borderwarm px-2.5 py-2 text-sm focus:border-burgundy focus:outline-none"></label>
+                <div class="space-y-1.5">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="font-semibold text-muted">${tr('Дата події (день · місяць · рік)', 'Event date (day · month · year)', 'Data wydarzenia (dzień · miesiąc · rok)')}</span>
+                    <span id="pev-date-preview" class="hidden inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-sageLight text-sage text-[11px] font-bold"></span>
+                  </div>
+                  <div class="grid grid-cols-12 gap-1.5 items-stretch">
+                    <div class="col-span-3">
+                      <input id="pev-day" type="text" inputmode="numeric" maxlength="2" autocomplete="off" placeholder="${tr('ДД', 'DD', 'DD')}" aria-label="${tr('День', 'Day', 'Dzień')}" class="w-full rounded-xl border border-borderwarm bg-white px-2.5 py-2 text-sm text-center font-medium focus:border-burgundy focus:outline-none">
+                    </div>
+                    <div class="col-span-4">
+                      <select id="pev-month" aria-label="${tr('Місяць', 'Month', 'Miesiąc')}" class="w-full rounded-xl border border-borderwarm bg-white px-2 py-2 text-sm focus:border-burgundy focus:outline-none">
+                        <option value="">${tr('— місяць —', '— month —', '— miesiąc —')}</option>
+                        <option value="01">${tr('01 · Січень', '01 · Jan', '01 · Sty')}</option>
+                        <option value="02">${tr('02 · Лютий', '02 · Feb', '02 · Lut')}</option>
+                        <option value="03">${tr('03 · Березень', '03 · Mar', '03 · Mar')}</option>
+                        <option value="04">${tr('04 · Квітень', '04 · Apr', '04 · Kwi')}</option>
+                        <option value="05">${tr('05 · Травень', '05 · May', '05 · Maj')}</option>
+                        <option value="06">${tr('06 · Червень', '06 · Jun', '06 · Cze')}</option>
+                        <option value="07">${tr('07 · Липень', '07 · Jul', '07 · Lip')}</option>
+                        <option value="08">${tr('08 · Серпень', '08 · Aug', '08 · Sie')}</option>
+                        <option value="09">${tr('09 · Вересень', '09 · Sep', '09 · Wrz')}</option>
+                        <option value="10">${tr('10 · Жовтень', '10 · Oct', '10 · Paź')}</option>
+                        <option value="11">${tr('11 · Листопад', '11 · Nov', '11 · Lis')}</option>
+                        <option value="12">${tr('12 · Грудень', '12 · Dec', '12 · Gru')}</option>
+                      </select>
+                    </div>
+                    <div class="col-span-3">
+                      <input id="pev-year-inp" type="text" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="${tr('РРРР', 'YYYY', 'RRRR')}" aria-label="${tr('Рік', 'Year', 'Rok')}" class="w-full rounded-xl border border-borderwarm bg-white px-2.5 py-2 text-sm text-center font-medium focus:border-burgundy focus:outline-none">
+                    </div>
+                    <div class="col-span-2 relative flex">
+                      <button type="button" id="pev-cal-btn" title="${tr('Обрати дату в календарі', 'Pick date from calendar', 'Wybierz datę z kalendarza')}" class="w-full inline-flex items-center justify-center rounded-xl border border-borderwarm bg-parchment/70 hover:border-burgundy hover:text-burgundy text-ink transition-colors">
+                        <i data-lucide="calendar" class="w-4 h-4"></i>
+                      </button>
+                      <input id="pev-cal-picker" type="date" min="1700-01-01" max="2035-12-31" tabindex="-1" class="sr-only">
+                    </div>
+                  </div>
+                  <div id="pev-date-err" class="hidden text-[11px] font-semibold text-red-700"></div>
+                  <p class="text-[10.5px] text-muted">${tr('Можна заповнити лише рік, місяць і рік або повну дату — чи обрати у календарі.', 'You can fill year only, month & year, or full date — or use the calendar.', 'Możesz wpisać sam rok, miesiąc i rok lub pełną datę — albo wybrać z kalendarza.')}</p>
+                  <input id="pev-date" type="hidden" value="">
+                  <input id="pev-year" type="hidden" value="">
                 </div>
                 <label class="inline-flex items-center gap-2 cursor-pointer"><input id="pev-approx" type="checkbox" class="accent-burgundy"><span class="font-semibold text-muted">${tr('Орієнтовна дата (~)', 'Approximate date (~)', 'Przybliżona data (~)')}</span></label>
-                <div class="grid grid-cols-3 gap-2">
-                  <label class="block col-span-2"><span class="font-semibold text-muted">${tr('Місце / село', 'Place / village', 'Miejsce')}</span><input id="pev-place" type="text" placeholder="${esc(cpDispVillage || tr("Кам'янка Волоська", 'Kamianka Voloska', 'Kamionka Wołoska'))}" class="mt-1 w-full rounded-xl border border-borderwarm px-3 py-2 text-sm focus:border-burgundy focus:outline-none"></label>
-                  <label class="block"><span class="font-semibold text-muted">${tr('Буд. №', 'House #', 'Dom nr')}</span><input id="pev-house" type="text" class="mt-1 w-full rounded-xl border border-borderwarm px-2.5 py-2 text-sm focus:border-burgundy focus:outline-none"></label>
+                <div class="space-y-1.5">
+                  <div class="grid grid-cols-3 gap-2">
+                    <div class="col-span-2 relative">
+                      <label class="block"><span class="font-semibold text-muted">${tr('Місце / село', 'Place / village', 'Miejsce')}</span><input id="pev-place" type="text" autocomplete="off" placeholder="${esc(cpDispVillage || tr("Кам'янка Волоська", 'Kamianka Voloska', 'Kamionka Wołoska'))}" class="mt-1 w-full rounded-xl border border-borderwarm bg-white px-3 py-2 text-sm focus:border-burgundy focus:outline-none"></label>
+                      <div id="pev-place-suggest" class="hidden absolute left-0 right-0 top-full mt-1 z-30 rounded-xl border border-borderwarm bg-white shadow-lg max-h-48 overflow-y-auto py-1 text-xs"></div>
+                    </div>
+                    <label class="block"><span class="font-semibold text-muted">${tr('Буд. №', 'House #', 'Dom nr')}</span><input id="pev-house" type="text" autocomplete="off" placeholder="№" class="mt-1 w-full rounded-xl border border-borderwarm bg-white px-2.5 py-2 text-sm focus:border-burgundy focus:outline-none"></label>
+                  </div>
+                  <div id="pev-house-1850-hint" class="hidden flex flex-wrap items-center gap-1.5 text-[11px] text-muted"></div>
                 </div>
                 <label class="block"><span class="font-semibold text-muted">${tr('Опис / джерело', 'Description / source', 'Opis / źródło')}</span><textarea id="pev-desc" rows="2" placeholder="${tr('Напр.: сімейний архів, спогади або подія після 1938 р.', 'e.g. family archive, memories, or event after 1938', 'np. archiwum rodzinne, wspomnienia lub wydarzenie po 1938 r.')}" class="mt-1 w-full rounded-xl border border-borderwarm px-3 py-2 text-sm focus:border-burgundy focus:outline-none"></textarea></label>
               </div>
@@ -23089,11 +23227,204 @@ function renderAdminPage() {
         const scheduleSearch = () => { clearTimeout(debounceTimer); debounceTimer = setTimeout(runPickSearch, 280); };
         document.getElementById('pev-q')?.addEventListener('input', scheduleSearch);
         document.getElementById('pev-yr-filter')?.addEventListener('input', scheduleSearch);
-        document.getElementById('pev-date')?.addEventListener('input', (e) => {
-          const m = String(e.target.value || '').match(/\b(1[6-9]\d{2}|20\d{2})\b/);
-          const yrEl = document.getElementById('pev-year');
-          if (m && yrEl && !yrEl.value) yrEl.value = m[1];
+        const pevDayEl = document.getElementById('pev-day');
+        const pevMonthEl = document.getElementById('pev-month');
+        const pevYearInp = document.getElementById('pev-year-inp');
+        const pevDateHidden = document.getElementById('pev-date');
+        const pevYearHidden = document.getElementById('pev-year');
+        const pevDatePreview = document.getElementById('pev-date-preview');
+        const pevDateErr = document.getElementById('pev-date-err');
+        const pevCalBtn = document.getElementById('pev-cal-btn');
+        const pevCalPicker = document.getElementById('pev-cal-picker');
+
+        const syncStructuredDate = () => {
+          const rawD = String(pevDayEl?.value || '').replace(/\D/g, '').slice(0, 2);
+          const rawM = String(pevMonthEl?.value || '').trim();
+          const rawY = String(pevYearInp?.value || '').replace(/\D/g, '').slice(0, 4);
+          if (pevDayEl && pevDayEl.value !== rawD) pevDayEl.value = rawD;
+          if (pevYearInp && pevYearInp.value !== rawY) pevYearInp.value = rawY;
+
+          let errMsg = '';
+          const dNum = rawD ? parseInt(rawD, 10) : 0;
+          const mNum = rawM ? parseInt(rawM, 10) : 0;
+          const yNum = rawY.length === 4 ? parseInt(rawY, 10) : 0;
+          if (rawD && (dNum < 1 || dNum > 31)) {
+            errMsg = tr('День має бути від 1 до 31.', 'Day must be between 1 and 31.', 'Dzień musi być od 1 do 31.');
+          } else if (dNum && mNum) {
+            const maxD = new Date(yNum || 2000, mNum, 0).getDate();
+            if (dNum > maxD) errMsg = tr(`У цьому місяці лише ${maxD} днів.`, `This month has only ${maxD} days.`, `Ten miesiąc ma tylko ${maxD} dni.`);
+          }
+          if (!errMsg && rawY.length === 4 && (yNum < 1700 || yNum > 2035)) {
+            errMsg = tr('Вкажіть рік між 1700 та 2035.', 'Enter a year between 1700 and 2035.', 'Podaj rok między 1700 a 2035.');
+          }
+          if (pevDateErr) {
+            pevDateErr.textContent = errMsg;
+            pevDateErr.classList.toggle('hidden', !errMsg);
+          }
+          const pad2 = (n) => String(n).padStart(2, '0');
+          let outDate = '';
+          if (!errMsg) {
+            if (dNum && mNum && yNum) outDate = `${pad2(dNum)}.${pad2(mNum)}.${yNum}`;
+            else if (mNum && yNum) outDate = `${pad2(mNum)}.${yNum}`;
+            else if (yNum) outDate = `${yNum}`;
+          }
+          if (pevDateHidden) pevDateHidden.value = outDate;
+          if (pevYearHidden) pevYearHidden.value = yNum ? String(yNum) : '';
+          if (pevDatePreview) {
+            const isApprox = Boolean(document.getElementById('pev-approx')?.checked);
+            if (outDate) {
+              pevDatePreview.textContent = (isApprox ? '~' : '') + outDate;
+              pevDatePreview.classList.remove('hidden');
+            } else {
+              pevDatePreview.classList.add('hidden');
+            }
+          }
+        };
+
+        const tryParsePastedDate = (txt) => {
+          const s = String(txt || '').trim();
+          let m = s.match(/^(\d{1,2})[.\/\-](\d{1,2})[.\/\-](\d{4})$/);
+          if (m) {
+            if (pevDayEl) pevDayEl.value = m[1].padStart(2, '0');
+            if (pevMonthEl) pevMonthEl.value = m[2].padStart(2, '0');
+            if (pevYearInp) pevYearInp.value = m[3];
+            syncStructuredDate();
+            return true;
+          }
+          m = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+          if (m) {
+            if (pevDayEl) pevDayEl.value = m[3];
+            if (pevMonthEl) pevMonthEl.value = m[2];
+            if (pevYearInp) pevYearInp.value = m[1];
+            syncStructuredDate();
+            return true;
+          }
+          return false;
+        };
+
+        pevDayEl?.addEventListener('paste', (e) => {
+          const txt = e.clipboardData?.getData('text') || '';
+          if (tryParsePastedDate(txt)) e.preventDefault();
         });
+        pevYearInp?.addEventListener('paste', (e) => {
+          const txt = e.clipboardData?.getData('text') || '';
+          if (tryParsePastedDate(txt)) e.preventDefault();
+        });
+        pevDayEl?.addEventListener('input', () => {
+          syncStructuredDate();
+          if (pevDayEl.value.length === 2 && !pevDateErr?.textContent) pevMonthEl?.focus();
+        });
+        pevMonthEl?.addEventListener('change', () => {
+          syncStructuredDate();
+          if (pevMonthEl.value && !pevYearInp?.value) pevYearInp?.focus();
+        });
+        pevYearInp?.addEventListener('input', syncStructuredDate);
+        document.getElementById('pev-approx')?.addEventListener('change', syncStructuredDate);
+
+        pevCalBtn?.addEventListener('click', () => {
+          if (!pevCalPicker) return;
+          const yCur = String(pevYearInp?.value || '').trim();
+          const mCur = String(pevMonthEl?.value || '').trim() || '01';
+          const dCur = String(pevDayEl?.value || '').trim().padStart(2, '0');
+          const fallbackYr = String(cp?.birth_year || '').match(/(1[7-9]\d{2}|20[0-2]\d)/)?.[1] || '1850';
+          const isoY = yCur.length === 4 ? yCur : fallbackYr;
+          const isoD = (parseInt(dCur, 10) >= 1 && parseInt(dCur, 10) <= 31) ? dCur : '01';
+          pevCalPicker.value = `${isoY}-${mCur}-${isoD}`;
+          try {
+            if (typeof pevCalPicker.showPicker === 'function') pevCalPicker.showPicker();
+            else { pevCalPicker.focus(); pevCalPicker.click(); }
+          } catch (_) {
+            pevCalPicker.focus(); pevCalPicker.click();
+          }
+        });
+        pevCalPicker?.addEventListener('change', () => {
+          if (pevCalPicker.value) tryParsePastedDate(pevCalPicker.value);
+        });
+
+        // Smart village autocomplete + live ~1850 house continuity hint
+        const pevPlaceInp = document.getElementById('pev-place');
+        const pevHouseInp = document.getElementById('pev-house');
+        const pevPlaceBox = document.getElementById('pev-place-suggest');
+        const pevHouseHint = document.getElementById('pev-house-1850-hint');
+        const baseVillages = [
+          "Кам'янка Волоська", 'Старе Село', 'Липник', 'Голе', 'Крушина', 'Буди',
+          'Криве', 'Милява', 'Пирятин', 'Бишків', 'Боброїди', 'Помлинів',
+          'Березина', 'Пільце', 'Рава-Руська', 'Потелич', 'Жовква', 'Магерів', 'Добросин', 'Львів'
+        ];
+        const refEq1850 = estimateHouse1850Equivalent(refVillage, cp?.house || primaryBirth?.house, cp?.birth_year || primaryBirth?.year);
+        const villageSuggestions = [];
+        const addVilSug = (name, badge) => {
+          const n = String(name || '').trim();
+          if (!n || villageSuggestions.some(x => x.name.toLowerCase() === n.toLowerCase())) return;
+          villageSuggestions.push({ name: n, disp: L !== 'ua' ? translitCyr(n, L, 'village') : n, badge: badge || '' });
+        };
+        if (refVillage) addVilSug(refVillage, tr('з картки', 'from card', 'z karty'));
+        if (refEq1850) addVilSug(refEq1850.targetVillage, refEq1850.direction === 'to_post1850' ? tr('після 1850 р.', 'post-1850', 'po 1850 r.') : tr('до 1850 р.', 'pre-1850', 'przed 1850 r.'));
+        baseVillages.forEach(v => addVilSug(v, ''));
+
+        let sugActiveIdx = -1;
+        const normSug = (s) => String(s || '').toLowerCase().replace(/[’'`"\-]/g, '').replace(/ї/g, 'і').replace(/є/g, 'е').replace(/ґ/g, 'г');
+        const updatePevHouse1850 = () => {
+          if (!pevHouseHint) return;
+          const v = String(pevPlaceInp?.value || '').trim();
+          const h = String(pevHouseInp?.value || '').trim();
+          const yr = parseYear1850(pevYearHidden?.value || pevYearInp?.value || 0);
+          const eq = (v && h) ? estimateHouse1850Equivalent(v, h, yr) : null;
+          if (!eq) { pevHouseHint.classList.add('hidden'); pevHouseHint.innerHTML = ''; return; }
+          const tvDisp = L !== 'ua' ? translitCyr(eq.targetVillage, L, 'village') : eq.targetVillage;
+          const numStr = (eq.exact || eq.low === eq.high) ? `${eq.estHouse}` : `${eq.low}–${eq.high}`;
+          const txt = eq.direction === 'to_post1850'
+            ? tr(`Після 1850 р. орієнтовно: ${tvDisp}, буд. №${numStr}`, `Post-1850 approx.: ${tvDisp}, house #${numStr}`, `Po 1850 r. orientacyjnie: ${tvDisp}, dom nr ${numStr}`)
+            : tr(`До 1850 р. орієнтовно: ${tvDisp}, буд. №${numStr}`, `Pre-1850 approx.: ${tvDisp}, house #${numStr}`, `Przed 1850 r. orientacyjnie: ${tvDisp}, dom nr ${numStr}`);
+          pevHouseHint.classList.remove('hidden');
+          pevHouseHint.innerHTML = `<span class="px-2 py-0.5 rounded-md bg-parchment border border-borderwarm/70">${esc(txt)}</span>`;
+        };
+        const renderPlaceSuggest = () => {
+          if (!pevPlaceBox || !pevPlaceInp) return;
+          const q = normSug(pevPlaceInp.value);
+          const filtered = villageSuggestions.filter(it => !q || normSug(it.name).includes(q) || normSug(it.disp).includes(q)).slice(0, 8);
+          if (!filtered.length) { pevPlaceBox.classList.add('hidden'); return; }
+          sugActiveIdx = -1;
+          pevPlaceBox.innerHTML = filtered.map((it, idx) => `
+            <button type="button" data-sug-idx="${idx}" data-sug-val="${esc(it.name)}" class="pev-pl-opt w-full text-left px-3 py-1.5 hover:bg-parchment flex items-center justify-between gap-2 transition-colors">
+              <span class="font-medium text-ink">${esc(it.disp)}</span>
+              ${it.badge ? `<span class="text-[10px] px-1.5 py-0.2 rounded bg-ochreLight text-ochre font-semibold shrink-0">${esc(it.badge)}</span>` : ''}
+            </button>
+          `).join('');
+          pevPlaceBox.classList.remove('hidden');
+          pevPlaceBox.querySelectorAll('.pev-pl-opt').forEach(btn => btn.addEventListener('mousedown', (e) => {
+            e.preventDefault();
+            pevPlaceInp.value = btn.dataset.sugVal || '';
+            pevPlaceBox.classList.add('hidden');
+            updatePevHouse1850();
+          }));
+        };
+        pevPlaceInp?.addEventListener('focus', renderPlaceSuggest);
+        pevPlaceInp?.addEventListener('input', () => { renderPlaceSuggest(); updatePevHouse1850(); });
+        pevPlaceInp?.addEventListener('blur', () => setTimeout(() => pevPlaceBox?.classList.add('hidden'), 140));
+        pevPlaceInp?.addEventListener('keydown', (e) => {
+          if (!pevPlaceBox || pevPlaceBox.classList.contains('hidden')) return;
+          const opts = Array.from(pevPlaceBox.querySelectorAll('.pev-pl-opt'));
+          if (!opts.length) return;
+          if (e.key === 'ArrowDown') {
+            e.preventDefault();
+            sugActiveIdx = (sugActiveIdx + 1) % opts.length;
+            opts.forEach((o, i) => o.classList.toggle('bg-parchment', i === sugActiveIdx));
+          } else if (e.key === 'ArrowUp') {
+            e.preventDefault();
+            sugActiveIdx = (sugActiveIdx - 1 + opts.length) % opts.length;
+            opts.forEach((o, i) => o.classList.toggle('bg-parchment', i === sugActiveIdx));
+          } else if (e.key === 'Enter' && sugActiveIdx >= 0) {
+            e.preventDefault();
+            pevPlaceInp.value = opts[sugActiveIdx].dataset.sugVal || '';
+            pevPlaceBox.classList.add('hidden');
+            updatePevHouse1850();
+          } else if (e.key === 'Escape') {
+            pevPlaceBox.classList.add('hidden');
+          }
+        });
+        pevHouseInp?.addEventListener('input', updatePevHouse1850);
+        if (window.lucide) lucide.createIcons();
 
         syncStrictLabel();
         syncModeUI();
