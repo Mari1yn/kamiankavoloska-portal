@@ -14425,7 +14425,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
                   LIMIT 1
                 `).bind(String(best.id)).first();
                 const hintPid = (psRow && Number(psRow.pid) && Number(psRow.pid) !== Number(ev.person_id)) ? Number(psRow.pid) : null;
-                return [ev.id, { entry_type: 'death', entry_id: String(best.id), entry_role: 'subject', hint_person_id: hintPid, year: best.year, village: best.village || '', label: `${best.name || ''} ${best.surname || ''} (${best.year || ''}${best.age ? ', ' + best.age + ' р.' : ''}${best.village ? ', ' + best.village : ''})`.trim(), hash: `#/record/death/${encodeURIComponent(best.id)}` }];
+                return [ev.id, { entry_type: 'death', entry_id: String(best.id), entry_role: 'subject', hint_person_id: hintPid, year: best.year, village: best.village || '', label: `${best.name || ''} ${best.surname || ''} (${best.year || ''}${best.age ? ', ' + (/р\.?$/i.test(String(best.age).trim()) ? String(best.age).trim() : String(best.age).trim() + ' р.') : ''}${best.village ? ', ' + best.village : ''})`.trim(), hash: `#/profile/death/${encodeURIComponent(best.id)}` }];
               }
             } else if (ev.event_type === 'marriage') {
               const r = await db.prepare(`
@@ -14451,7 +14451,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
                 `).bind(String(best.id), role).first();
                 const hintPid = (psRow && Number(psRow.pid) && Number(psRow.pid) !== Number(ev.person_id)) ? Number(psRow.pid) : null;
                 const vill = best.groom_village || best.bride_village || '';
-                return [ev.id, { entry_type: 'marriage', entry_id: String(best.id), entry_role: role, hint_person_id: hintPid, year: best.year, village: vill, label: `${best.groom_name || ''} ${best.groom_surname || ''} + ${best.bride_name || ''} ${best.bride_surname || ''} (${best.year || ''})`.trim(), hash: `#/record/marriage/${encodeURIComponent(best.id)}` }];
+                return [ev.id, { entry_type: 'marriage', entry_id: String(best.id), entry_role: role, hint_person_id: hintPid, year: best.year, village: vill, label: `${best.groom_name || ''} ${best.groom_surname || ''} + ${best.bride_name || ''} ${best.bride_surname || ''} (${best.year || ''})`.trim(), hash: `#/profile/marriage/${encodeURIComponent(best.id)}` }];
               }
             }
           } catch (_) {}
