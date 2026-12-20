@@ -11023,7 +11023,7 @@ ${_shareCtx.url}`;
                             <input type="checkbox" data-peev-chk="${ev.id}" class="admin-peev-chk mt-1 accent-burgundy shrink-0" ${selMap[ev.id] ? 'checked' : ''} />
                             <div class="space-y-1 min-w-0">
                               <div class="flex flex-wrap items-center gap-1.5">
-                                <span class="px-2 py-0.5 rounded-full font-semibold ${trM.badge}">${trM.dot} ${ev.triage_code === 'dup_metric' ? 'Дубль метрики' : (ev.triage_code === 'conflict_year' ? 'Конфлікт року' : trM.label)}</span>
+                                <span class="px-2 py-0.5 rounded-full font-semibold ${trM.badge}">${trM.dot} ${ev.triage_code === 'dup_metric' ? 'Дубль метрики' : (ev.triage_code === 'conflict_year' ? 'Конфлікт року' : (ev.triage_code === 'conflict_child' ? 'Конфлікт з дітьми' : (ev.triage_code === 'conflict_marriage' ? 'Конфлікт зі шлюбом' : trM.label)))}</span>
                                 <span class="px-2 py-0.5 rounded-full font-semibold ${tm.cls}">${tm.label}</span>
                                 <span class="px-2 py-0.5 rounded-full font-semibold ${stBadgeEv[ev.status] || 'bg-ivory text-muted'}">${stLabelEv[ev.status] || esc(ev.status)}</span>
                                 <span class="px-2 py-0.5 rounded-full font-semibold ${isGed ? 'bg-burgundyLight/70 text-burgundy' : 'bg-parchment text-muted'}">${isGed ? 'GEDCOM' : 'Користувач'}</span>
@@ -11042,6 +11042,28 @@ ${_shareCtx.url}`;
                             <button type="button" data-peev-id="${ev.id}" data-peev-act="delete" class="admin-peev-act-btn p-1.5 rounded-lg border border-borderwarm bg-white text-muted hover:text-red-700" title="Видалити"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
                           </div>
                         </div>
+
+                        <!-- Паспорт збігу з GEDCOM (чому запропоновано) -->
+                        ${ev.match_context ? (() => {
+                          const mc = ev.match_context;
+                          const reasons = Array.isArray(mc.reasons) ? mc.reasons.filter(Boolean) : [];
+                          const gedBits = [
+                            mc.gedName ? `ПІБ: ${mc.gedName}` : '',
+                            mc.gedBirthDate ? `нар. ${mc.gedBirthDate}` : '',
+                            mc.gedBirthPlace ? mc.gedBirthPlace : '',
+                            mc.gedFather || mc.gedMother ? `батьки: ${[mc.gedFather, mc.gedMother].filter(Boolean).join(' та ')}` : '',
+                            mc.gedSpouse ? `подружжя: ${mc.gedSpouse}` : ''
+                          ].filter(Boolean);
+                          return `
+                            <div class="rounded-lg border border-burgundy/20 bg-burgundyLight/25 px-3 py-2 space-y-1.5 text-[11.5px]">
+                              <div class="flex flex-wrap items-center gap-1.5">
+                                <span class="font-bold text-burgundy">Чому запропоновано${mc.score ? ` (збіг ${esc(mc.score)}%)` : ''}:</span>
+                                ${reasons.map(rs => `<span class="px-2 py-0.5 rounded-full bg-white border border-burgundy/20 text-ink font-medium text-[10.5px]">✓ ${esc(rs)}</span>`).join('')}
+                              </div>
+                              ${gedBits.length ? `<div class="text-[11px] text-ink/80"><span class="font-semibold text-muted">У файлі GEDCOM:</span> ${esc(gedBits.join(' · '))}</div>` : ''}
+                            </div>
+                          `;
+                        })() : ''}
 
                         <!-- Порівняння: Зараз на порталі vs Що додасться нового -->
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
@@ -15716,7 +15738,7 @@ ${_shareCtx.url}`;
 
     function decodeGedcomBytes(buf) {
       let bytes = new Uint8Array(buf);
-      // v25.56.4: support UTF-16 LE/BE BOM (Ancestry/Windows) and Windows-1251/ANSI (Drevo Zhizni)
+      // v25.57.0: support UTF-16 LE/BE BOM (Ancestry/Windows) and Windows-1251/ANSI (Drevo Zhizni)
       if (bytes.length >= 2 && bytes[0] === 0xFF && bytes[1] === 0xFE) {
         return new TextDecoder('utf-16le', { fatal: false }).decode(bytes.subarray(2)).replace(/\r?\n\s*\d+\s+CONC\s+/g, '');
       }
@@ -16370,7 +16392,7 @@ ${_shareCtx.url}`;
           const sur = String(d.surname || '').trim();
           if (isInvalidExpGiven(given)) continue;
 
-          // Locate parent FAM — v25.56.4: NEVER add unattached floating relatives without a real parent FAM
+          // Locate parent FAM — v25.57.0: NEVER add unattached floating relatives without a real parent FAM
           let targetFamId = d.sibling_ged_id ? (childGedToFamId.get(d.sibling_ged_id) || '') : '';
           const faMatch = String(d.relationHint || '').match(/(?:батько|father|ojciec):?\s+([^\s,)]+)/i);
           const faName = d.father_name || (faMatch ? faMatch[1] : '');
@@ -16575,7 +16597,7 @@ ${_shareCtx.url}`;
                 <p class="text-xs text-muted mt-1 leading-relaxed">${gedText('Завантажте файл <code>.ged</code> із MyHeritage, FamilySearch чи Gramps. Портал автоматично звірить ваших предків із архівом Кам’янки Волоської (1784–1938), прив’яже знайдених до вашого Кабінету, підкаже нових родичів і дозволить зберегти всі знахідки назад у ваш файл.', 'Upload a <code>.ged</code> file from MyHeritage, FamilySearch, or Gramps. The portal matches your ancestors with the Kamianka Voloska archive (1784–1938), links them to your Cabinet, finds missing relatives, and lets you save findings back into your file.', 'Prześlij plik <code>.ged</code> z MyHeritage, FamilySearch lub Gramps. Portal porówna przodków z archiwum Kamionki Wołoskiej (1784–1938), powiąże ich w Gabinecie, wskaże krewnych i pozwoli zapisać wyniki z powrotem do pliku.')}</p>
               </div>
               <div class="flex items-center gap-2 shrink-0">
-                <span class="px-2 py-1 rounded-lg bg-parchment border border-borderwarm text-[10.5px] font-semibold text-muted">v25.56.4</span>
+                <span class="px-2 py-1 rounded-lg bg-parchment border border-borderwarm text-[10.5px] font-semibold text-muted">v25.57.0</span>
                 <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sageLight text-sage text-xs font-semibold">
                   <i data-lucide="shield-check" class="w-4 h-4"></i>${gedText('Живі особи не надсилаються', 'Living persons are never sent', 'Osoby żyjące nie są wysyłane')}
                 </span>
@@ -17057,7 +17079,7 @@ ${_shareCtx.url}`;
     function bindCabinetEvents() {
       document.getElementById('cab-login-btn')?.addEventListener('click', openAuthModal);
       document.getElementById('prof-open-notifs-btn')?.addEventListener('click', () => openUserNotificationsModal());
-      // GEDCOM v25.56.4 bindings (plain-language UX, built-in 4-step guide, enriched .ged export, unmatched diagnostics, delta re-import, UA/EN/PL)
+      // GEDCOM v25.57.0 bindings (plain-language UX, built-in 4-step guide, enriched .ged export, unmatched diagnostics, delta re-import, UA/EN/PL)
       document.querySelectorAll('.ged-sub-btn').forEach(btn => btn.addEventListener('click', () => {
         if (!state.gedcom) return;
         state.gedcom.subTab = btn.dataset.gsub || 'matches';
@@ -17485,7 +17507,8 @@ ${_shareCtx.url}`;
             surname: r.surname, village: r.village, house: r.house,
             profile_hash: r.profile_hash, story: r.suggestedStory,
             structuredEvents: Array.isArray(r.structuredEvents) ? r.structuredEvents : [],
-            memoryNote: r.memoryNote || null
+            memoryNote: r.memoryNote || null,
+            matchContext: r.matchContext || null
           }));
         if (!items.length) return showToast(gedText('Оберіть хоча б одне доповнення', 'Select at least one fact', 'Wybierz przynajmniej jedno uzupełnienie'));
         if (!confirm(gedText(`Надіслати ${items.length} доповнень із вашого GEDCOM на перевірку адміністратору порталу?`, `Submit ${items.length} facts from your GEDCOM for admin review?`, `Wysłać ${items.length} uzupełnień z Twojego GEDCOM do moderacji?`))) return;
