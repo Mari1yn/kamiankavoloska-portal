@@ -315,7 +315,7 @@
     .ft-spouse-link { display: flex; align-items: center; padding: 0 6px; position: relative; }
     .ft-spouse-link::before { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 2px; background: #C59F59; z-index: 0; }
     .ft-spouse-pill { position: relative; z-index: 1; background: #FBF5E8; border: 1px solid #D9BE87; color: #7A561B; font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 999px; white-space: nowrap; }
-    /* v25.65.0: Portal <-> GEDCOM event moderation comparison table */
+    /* v25.65.1: Portal <-> GEDCOM event moderation comparison table */
     table.kv-ev-cmp { width: 100%; border-collapse: collapse; font-size: 11.5px; }
     table.kv-ev-cmp th { text-align: left; padding: 6px 10px; background: #F3EDE2; color: #76685D; font-size: 10px; text-transform: uppercase; letter-spacing: .04em; border-bottom: 1px solid #E5DDD0; }
     table.kv-ev-cmp td { padding: 6px 10px; border-bottom: 1px solid #F1ECE3; vertical-align: top; }
@@ -4597,7 +4597,7 @@
         return `<span class="inline-flex items-center px-1.5 py-0.5 rounded-md bg-ivory border border-borderwarm/80 text-muted text-[10.5px] font-semibold">${tlTr('вік', 'age', 'wiek')} ${approxMark}${age}${unit}</span>`;
       };
 
-      // Ручні події та доповнення полів з канонічної картки (v25.65.0: дата + GEDCOM + актуальне ім'я автора з профілю)
+      // Ручні події та доповнення полів з канонічної картки (v25.65.1: дата + GEDCOM + актуальне ім'я автора з профілю)
       const parseEvMeta = (raw) => {
         if (!raw) return {};
         if (typeof raw === 'object') return raw;
@@ -6341,7 +6341,7 @@ function renderPersonEventsAndSourcesBlock() {
                 <span class="text-[11px] font-semibold text-muted mr-1">${tr('Джерела:', 'Sources:', 'Źródła:')}</span>
                 ${sources.map(s => `
                   <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-sageLight border border-sage/20 text-[11px] font-medium text-sage">
-                    <a href="#person?type=${encodeURIComponent(s.entry_type)}&id=${encodeURIComponent(s.entry_id)}${s.entry_type === 'marriage' && (s.entry_role === 'groom' || s.entry_role === 'bride') ? `&role=${encodeURIComponent(s.entry_role)}` : ''}" class="hover:underline">${esc(srcTypeLabel(s.entry_type))} #${esc(s.entry_id)}${s.entry_type === 'marriage' && s.entry_role ? ` (${s.entry_role === 'bride' ? tr('нар.', 'bride', 'panna') : tr('нар.', 'groom', 'kaw.')})` : ''}</a>
+                    <a href="#/profile/${encodeURIComponent(s.entry_type)}/${encodeURIComponent(s.entry_id)}${s.entry_type === 'marriage' && (s.entry_role === 'groom' || s.entry_role === 'bride') ? `/${encodeURIComponent(s.entry_role)}` : ''}" class="hover:underline">${esc(srcTypeLabel(s.entry_type))} #${esc(s.entry_id)}${s.entry_type === 'marriage' && s.entry_role ? ` (${s.entry_role === 'bride' ? tr('нар.', 'bride', 'panna') : tr('нар.', 'groom', 'kaw.')})` : ''}</a>
                     ${isStaff ? `<button type="button" data-del-src="${esc(s.id)}" class="person-del-src-btn text-sage/70 hover:text-red-600 ml-0.5" title="${esc(tr('Відв’язати', 'Unlink', 'Odłącz'))}">&times;</button>` : ''}
                   </span>
                 `).join('')}
@@ -11086,7 +11086,7 @@ function renderAdminPage() {
                       <div class="flex flex-wrap items-center justify-between gap-2">
                         <div class="flex flex-wrap items-center gap-2">
                           <span class="px-2 py-0.5 rounded-full text-[11px] font-bold ${stBadge[it.status] || 'bg-ivory text-muted'}">${stLabel[it.status] || esc(it.status)}</span>
-                          <a href="#person?type=person&id=${encodeURIComponent(it.person_id)}" class="font-serif font-bold text-sm text-burgundy hover:underline">Особа #${esc(it.person_id)}: ${esc((it.person_name || '') + ' ' + (it.person_surname || ''))}</a>
+                          <a href="#/profile/person/${encodeURIComponent(it.person_id)}" class="font-serif font-bold text-sm text-burgundy hover:underline">Особа #${esc(it.person_id)}: ${esc((it.person_name || '') + ' ' + (it.person_surname || ''))}</a>
                           <span class="text-[11px] text-muted">· від ${esc(it.submitted_by_name || 'Користувач')} · ${esc((it.created_at || '').slice(0, 16))}</span>
                         </div>
                         <div class="flex flex-wrap items-center gap-1.5">
@@ -11731,9 +11731,9 @@ function renderAdminPage() {
                             <p class="text-[11px] text-muted">${esc(it.reason || '')}${it.source_info ? ` · ${esc(it.source_info)}` : ''}</p>
                           </div>
                           <div class="flex items-center gap-1.5 shrink-0">
-                            <a href="#person?type=person&id=${encodeURIComponent(it.source_id)}" target="_blank" class="px-2 py-0.5 rounded border border-borderwarm text-[11px] hover:border-burgundy">#${esc(it.source_id)}</a>
+                            <a href="#/profile/person/${encodeURIComponent(it.source_id)}" target="_blank" class="px-2 py-0.5 rounded border border-borderwarm text-[11px] hover:border-burgundy">#${esc(it.source_id)}</a>
                             <span class="text-muted">→</span>
-                            <a href="#person?type=person&id=${encodeURIComponent(it.target_id)}" target="_blank" class="px-2 py-0.5 rounded border border-burgundy/40 text-[11px] font-semibold text-burgundy hover:bg-burgundy/5">#${esc(it.target_id)}</a>
+                            <a href="#/profile/person/${encodeURIComponent(it.target_id)}" target="_blank" class="px-2 py-0.5 rounded border border-burgundy/40 text-[11px] font-semibold text-burgundy hover:bg-burgundy/5">#${esc(it.target_id)}</a>
                           </div>
                         </div>
                       `).join('')}
@@ -11773,12 +11773,12 @@ function renderAdminPage() {
                     <div class="text-xs space-y-0.5">
                       <div class="flex flex-wrap items-center gap-1.5">
                         <span class="font-mono font-bold text-burgundy">#${esc(p.id)}</span>
-                        <a href="#person?type=person&id=${encodeURIComponent(p.id)}" class="font-serif font-bold text-sm text-ink hover:text-burgundy hover:underline">${esc((p.name || '—') + ' ' + (p.surname || ''))}</a>
+                        <a href="#/profile/person/${encodeURIComponent(p.id)}" class="font-serif font-bold text-sm text-ink hover:text-burgundy hover:underline">${esc((p.name || '—') + ' ' + (p.surname || ''))}</a>
                         <span class="px-1.5 py-0.5 rounded bg-ivory text-[10px] text-muted">${esc(p.origin || 'from_record')}</span>
                       </div>
                       <p class="text-muted">${esc(p.birth_date || (p.birth_year ? (p.is_birth_approx ? '~' : '') + p.birth_year : '?'))} — ${esc(p.death_date || p.death_year || '?')}${p.village ? ` · ${esc(p.village)}` : ''} · джерел: ${Number(p.sources_count || 0)}, подій: ${Number(p.events_count || 0)}</p>
                     </div>
-                    <a href="#person?type=person&id=${encodeURIComponent(p.id)}" class="px-2.5 py-1 rounded-lg border border-borderwarm bg-white text-xs font-semibold text-burgundy hover:border-burgundy">Відкрити →</a>
+                    <a href="#/profile/person/${encodeURIComponent(p.id)}" class="px-2.5 py-1 rounded-lg border border-borderwarm bg-white text-xs font-semibold text-burgundy hover:border-burgundy">Відкрити →</a>
                   </div>
                 `).join('')}
               </div>
@@ -12496,8 +12496,9 @@ function renderAdminPage() {
             </div>
             <div class="px-5 py-3 border-t border-borderwarm bg-parchment/40 flex flex-wrap items-center justify-between gap-3">
               <div id="acmp-merge-preview" class="text-[11.5px] text-muted"></div>
-              <div class="flex items-center gap-2 ml-auto">
+              <div class="flex flex-wrap items-center gap-2 ml-auto">
                 <button type="button" id="acmp-cancel-btn" class="px-3.5 py-2 rounded-xl border border-borderwarm bg-white text-xs font-semibold text-muted hover:text-ink">Закрити</button>
+                ${(psId || evId) ? `<button type="button" id="acmp-reject-btn" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-red-200 bg-red-50 text-red-700 text-xs font-semibold hover:bg-red-100 hover:border-red-300 transition"><i data-lucide="user-x" class="w-3.5 h-3.5"></i><span>Різні люди — відхилити</span></button>` : ''}
                 <button type="button" id="acmp-confirm-merge-btn" disabled class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-burgundy text-white text-xs font-semibold opacity-50 hover:bg-burgundy/90 transition"><i data-lucide="git-merge" class="w-3.5 h-3.5"></i><span id="acmp-confirm-label">${psId ? 'Схвалити і злити' : 'Об’єднати #' + esc(curSrcId) + ' → #' + esc(curTgtId)}</span></button>
               </div>
             </div>
@@ -12508,6 +12509,27 @@ function renderAdminPage() {
         const close = () => modal.remove();
         document.getElementById('acmp-close-btn')?.addEventListener('click', close);
         document.getElementById('acmp-cancel-btn')?.addEventListener('click', close);
+        document.getElementById('acmp-reject-btn')?.addEventListener('click', async () => {
+          const btn = document.getElementById('acmp-reject-btn');
+          if (!btn) return;
+          btn.disabled = true;
+          btn.classList.add('opacity-50');
+          try {
+            if (psId) {
+              await apiPost('admin/person-sources/moderate', { id: Number(psId), action: 'reject' }, adminHeaders());
+              showToast('Заявку на злиття відхилено — картки залишено окремими.');
+            } else if (evId) {
+              await apiPost('admin/person-events/moderate', { id: Number(evId), action: 'reject' }, adminHeaders());
+              showToast('Заявку GEDCOM відхилено — картки залишено окремими.');
+            }
+            close();
+            await loadAdminReports();
+          } catch (err) {
+            showToast(cabText('Помилка: ', 'Error: ', 'Błąd: ') + err.message);
+            btn.disabled = false;
+            btn.classList.remove('opacity-50');
+          }
+        });
         modal.addEventListener('click', (e) => { if (e.target === modal) close(); });
 
         const normTxt = (v) => String(v || '')
@@ -13046,7 +13068,7 @@ function renderAdminPage() {
                   </div>
                   <div class="flex items-center gap-1.5 shrink-0">
                     ${sp.scanUrl ? `<a href="${esc(sp.scanUrl)}" target="_blank" rel="noopener" class="text-[10px] font-semibold text-ochre hover:underline">Скан</a>` : ''}
-                    ${sp.id ? `<a href="#person?type=marriage&id=${encodeURIComponent(sp.id)}&role=${encodeURIComponent(sp.openRole)}" target="_blank" rel="noopener" class="text-[10.5px] font-semibold text-burgundy hover:underline">↗</a>` : ''}
+                    ${sp.id ? `<a href="#/profile/marriage/${encodeURIComponent(sp.id)}/${encodeURIComponent(sp.openRole)}" target="_blank" rel="noopener" class="text-[10.5px] font-semibold text-burgundy hover:underline">↗</a>` : ''}
                   </div>
                 </div>
               `;
@@ -13057,8 +13079,8 @@ function renderAdminPage() {
                 ${C.kids.map(k => {
                   const isShared = (k.id && analysis.sharedKidKeys.has('id:' + k.id)) || analysis.sharedKidKeys.has('ny:' + firstToken(k.firstName) + ':' + (k.year || ''));
                   const href = k.personId
-                    ? `#person?type=person&id=${encodeURIComponent(k.personId)}`
-                    : (k.id ? `#person?type=birth&id=${encodeURIComponent(k.id)}` : '');
+                    ? `#/profile/person/${encodeURIComponent(k.personId)}`
+                    : (k.id ? `#/person/${encodeURIComponent(k.id)}` : '');
                   return `
                     <div class="rounded-lg border px-2.5 py-1.5 text-[11px] flex items-center justify-between gap-2 ${isShared ? 'border-sage/50 bg-sageLight/40' : 'border-borderwarm/70 bg-white'}">
                       <div class="min-w-0">
@@ -13079,7 +13101,7 @@ function renderAdminPage() {
               <div class="space-y-1">
                 <p class="text-[10.5px] font-semibold text-muted uppercase tracking-wide">Брати та сестри (${C.sibs.length})</p>
                 <div class="flex flex-wrap gap-1">
-                  ${C.sibs.slice(0, 10).map(s => `<a href="#person?type=birth&id=${encodeURIComponent(s.id)}" target="_blank" rel="noopener" class="px-2 py-0.5 rounded-lg border border-borderwarm/70 bg-white text-[10.5px] text-ink hover:border-burgundy hover:text-burgundy">${esc(s.name)}${s.year ? ` (${s.year})` : ''}</a>`).join('')}
+                  ${C.sibs.slice(0, 10).map(s => `<a href="#/person/${encodeURIComponent(s.id)}" target="_blank" rel="noopener" class="px-2 py-0.5 rounded-lg border border-borderwarm/70 bg-white text-[10.5px] text-ink hover:border-burgundy hover:text-burgundy">${esc(s.name)}${s.year ? ` (${s.year})` : ''}</a>`).join('')}
                   ${C.sibs.length > 10 ? `<span class="px-2 py-0.5 text-[10.5px] text-muted">+${C.sibs.length - 10}</span>` : ''}
                 </div>
               </div>
@@ -13093,7 +13115,7 @@ function renderAdminPage() {
                     <h4 class="font-serif text-lg font-bold text-ink mt-1">${esc((p.name || '—') + ' ' + (p.surname || ''))} <span class="font-mono text-sm text-burgundy">#${esc(p.id)}</span></h4>
                     <p class="text-[11px] text-muted">${roleLabel}</p>
                   </div>
-                  <a href="#person?type=person&id=${encodeURIComponent(p.id)}" target="_blank" rel="noopener" class="px-2.5 py-1 rounded-lg border border-borderwarm bg-white text-[11px] font-semibold text-burgundy hover:border-burgundy shrink-0">Відкрити ↗</a>
+                  <a href="#/profile/person/${encodeURIComponent(p.id)}" target="_blank" rel="noopener" class="px-2.5 py-1 rounded-lg border border-borderwarm bg-white text-[11px] font-semibold text-burgundy hover:border-burgundy shrink-0">Відкрити ↗</a>
                 </div>
                 <div class="bg-white rounded-xl border border-borderwarm/70 overflow-hidden">
                   ${rowsHtml}
@@ -16825,7 +16847,7 @@ function renderAdminPage() {
 
     function decodeGedcomBytes(buf) {
       let bytes = new Uint8Array(buf);
-      // v25.65.0: support UTF-16 LE/BE BOM (Ancestry/Windows) and Windows-1251/ANSI (Drevo Zhizni)
+      // v25.65.1: support UTF-16 LE/BE BOM (Ancestry/Windows) and Windows-1251/ANSI (Drevo Zhizni)
       if (bytes.length >= 2 && bytes[0] === 0xFF && bytes[1] === 0xFE) {
         return new TextDecoder('utf-16le', { fatal: false }).decode(bytes.subarray(2)).replace(/\r?\n\s*\d+\s+CONC\s+/g, '');
       }
@@ -17510,7 +17532,7 @@ function renderAdminPage() {
           const sur = String(d.surname || '').trim();
           if (isInvalidExpGiven(given)) continue;
 
-          // Locate parent FAM — v25.65.0: NEVER add unattached floating relatives without a real parent FAM
+          // Locate parent FAM — v25.65.1: NEVER add unattached floating relatives without a real parent FAM
           let targetFamId = d.sibling_ged_id ? (childGedToFamId.get(d.sibling_ged_id) || '') : '';
           const faMatch = String(d.relationHint || '').match(/(?:батько|father|ojciec):?\s+([^\s,)]+)/i);
           const faName = d.father_name || (faMatch ? faMatch[1] : '');
@@ -17715,7 +17737,7 @@ function renderAdminPage() {
                 <p class="text-xs text-muted mt-1 leading-relaxed">${gedText('Завантажте файл <code>.ged</code> із MyHeritage, FamilySearch чи Gramps. Портал автоматично звірить ваших предків із архівом Кам’янки Волоської (1784–1938), прив’яже знайдених до вашого Кабінету, підкаже нових родичів і дозволить зберегти всі знахідки назад у ваш файл.', 'Upload a <code>.ged</code> file from MyHeritage, FamilySearch, or Gramps. The portal matches your ancestors with the Kamianka Voloska archive (1784–1938), links them to your Cabinet, finds missing relatives, and lets you save findings back into your file.', 'Prześlij plik <code>.ged</code> z MyHeritage, FamilySearch lub Gramps. Portal porówna przodków z archiwum Kamionki Wołoskiej (1784–1938), powiąże ich w Gabinecie, wskaże krewnych i pozwoli zapisać wyniki z powrotem do pliku.')}</p>
               </div>
               <div class="flex items-center gap-2 shrink-0">
-                <span class="px-2 py-1 rounded-lg bg-parchment border border-borderwarm text-[10.5px] font-semibold text-muted">v25.65.0</span>
+                <span class="px-2 py-1 rounded-lg bg-parchment border border-borderwarm text-[10.5px] font-semibold text-muted">v25.65.1</span>
                 <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sageLight text-sage text-xs font-semibold">
                   <i data-lucide="shield-check" class="w-4 h-4"></i>${gedText('Живі особи не надсилаються', 'Living persons are never sent', 'Osoby żyjące nie są wysyłane')}
                 </span>
@@ -18197,7 +18219,7 @@ function renderAdminPage() {
     function bindCabinetEvents() {
       document.getElementById('cab-login-btn')?.addEventListener('click', openAuthModal);
       document.getElementById('prof-open-notifs-btn')?.addEventListener('click', () => openUserNotificationsModal());
-      // GEDCOM v25.65.0 bindings (plain-language UX, built-in 4-step guide, enriched .ged export, unmatched diagnostics, delta re-import, UA/EN/PL)
+      // GEDCOM v25.65.1 bindings (plain-language UX, built-in 4-step guide, enriched .ged export, unmatched diagnostics, delta re-import, UA/EN/PL)
       document.querySelectorAll('.ged-sub-btn').forEach(btn => btn.addEventListener('click', () => {
         if (!state.gedcom) return;
         state.gedcom.subTab = btn.dataset.gsub || 'matches';
@@ -22920,8 +22942,8 @@ function renderAdminPage() {
               const sc = it._match.score;
               const scCls = sc >= 75 ? 'bg-sage text-white' : (sc >= 55 ? 'bg-ochreLight text-ochre border border-ochre/30' : 'bg-parchment text-muted border border-borderwarm');
               const cardHref = it.type === 'marriage'
-                ? `#person?type=marriage&id=${encodeURIComponent(it.id)}&role=${inferredGender === 'F' ? 'bride' : 'groom'}`
-                : `#person?type=${encodeURIComponent(it.type)}&id=${encodeURIComponent(it.id)}`;
+                ? `#/profile/marriage/${encodeURIComponent(it.id)}/${inferredGender === 'F' ? 'bride' : 'groom'}`
+                : `#/profile/${encodeURIComponent(it.type)}/${encodeURIComponent(it.id)}`;
               const extraLines = [];
               if (it.type === 'birth') {
                 const par = [it.fatherName, [it.motherName, it.motherMaiden ? `(${it.motherMaiden})` : ''].filter(Boolean).join(' ')].filter(Boolean).join(' + ');
