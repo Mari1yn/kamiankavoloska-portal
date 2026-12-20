@@ -14438,9 +14438,9 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
             SELECT ps.person_id AS pid, sb.name, sb.year, sb.id AS sib_bid, b.id AS own_bid
             FROM person_sources ps
             JOIN births b ON b.id = ps.entry_id
-            JOIN births sb ON LOWER(sb.surname) = LOWER(b.surname)
-              AND LOWER(sb.village) = LOWER(b.village)
-              AND LOWER(sb.father_name) = LOWER(b.father_name)
+            JOIN births sb ON sb.village = b.village
+              AND sb.surname = b.surname
+              AND sb.father_name = b.father_name
               AND sb.id != b.id
               AND ABS(COALESCE(sb.year, 0) - COALESCE(b.year, 0)) <= 22
             WHERE ps.status = 'approved' AND ps.entry_type = 'birth'
