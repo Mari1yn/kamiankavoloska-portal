@@ -11741,12 +11741,16 @@ function renderAdminPage() {
                 <h3 class="font-serif text-lg font-bold text-ink">${esc(tr('Автоматична дедуплікація карток', 'Automatic Record Deduplication', 'Automatyczna deduplikacja kart'))}</h3>
                 <p class="text-xs text-muted">${esc(tr('Гарантовані правила об’єднання дублів і незв’язаних подій (народження, шлюби, смерті, пам’ятники) через безпечний механізм злиття.', 'High-confidence rules for merging duplicates and unlinked events (births, marriages, deaths, graves) via safe canonical merging.', 'Pewne reguły łączenia duplikatów i niepowiązanych zdarzeń (urodzenia, małżeństwa, zgony, nagrobki) przez bezpieczne scalanie.'))}</p>
               </div>
-              <span class="px-2.5 py-1 rounded-full bg-amber-50 border border-amber-200 text-[11px] font-semibold text-amber-800 whitespace-nowrap">v25.27 · 10 ${esc(tr('правил', 'rules', 'reguł'))}</span>
+              <span class="px-2.5 py-1 rounded-full bg-amber-50 border border-amber-200 text-[11px] font-semibold text-amber-800 whitespace-nowrap">v25.69 · 11 ${esc(tr('правил', 'rules', 'reguł'))}</span>
             </div>
             <div class="grid grid-cols-1 md:grid-cols-2 gap-2 text-xs text-ink">
               <label class="inline-flex items-start gap-1.5 cursor-pointer">
                 <input id="admin-dedup-d1" type="checkbox" ${(a.dedupRules?.d1 ?? true) ? 'checked' : ''} class="mt-0.5 rounded border-borderwarm text-burgundy">
                 <span><strong>D1</strong>: ${esc(tr('точні дублі за повною датою смерті + село + буд. №', 'exact duplicates by full death date + village + house #', 'dokładne duplikaty po pełnej dacie zgonu + wsi + nr domu'))}</span>
+              </label>
+              <label class="inline-flex items-start gap-1.5 cursor-pointer">
+                <input id="admin-dedup-d2" type="checkbox" ${(a.dedupRules?.d2 ?? true) ? 'checked' : ''} class="mt-0.5 rounded border-borderwarm text-burgundy">
+                <span><strong>D2</strong>: ${esc(tr('смерті заміжніх жінок за прізвищем чоловіка (село + буд. № чоловіка, вік ±3 р., строго 1-до-1)', 'married women’s deaths under husband’s surname (husband’s village + house #, age ±3y, strict 1-to-1)', 'zgony zamężnych kobiet pod nazwiskiem męża (wieś + nr domu męża, wiek ±3 l., ściśle 1-do-1)'))}</span>
               </label>
               <label class="inline-flex items-start gap-1.5 cursor-pointer">
                 <input id="admin-dedup-b1" type="checkbox" ${(a.dedupRules?.b1 ?? true) ? 'checked' : ''} class="mt-0.5 rounded border-borderwarm text-burgundy">
@@ -11818,7 +11822,7 @@ function renderAdminPage() {
               ${a.dedupReport ? `
                 <div class="rounded-xl border border-borderwarm/80 bg-parchment/30 p-3 space-y-2.5 text-xs">
                   <div class="flex flex-wrap items-center gap-1.5 font-semibold">
-                    ${['d1','b1','m3','b2','m1a','m1b','m2','g1','g2','b0'].filter(k => Number(a.dedupReport.counts?.[k] || 0) > 0).map(k => `<span class="px-2 py-0.5 rounded-lg bg-white border border-borderwarm uppercase">${esc(k)}: ${Number(a.dedupReport.counts[k])}</span>`).join('')}
+                    ${['d1','d2','b1','m3','b2','m1a','m1b','m2','g1','g2','b0'].filter(k => Number(a.dedupReport.counts?.[k] || 0) > 0).map(k => `<span class="px-2 py-0.5 rounded-lg bg-white border border-borderwarm uppercase">${esc(k)}: ${Number(a.dedupReport.counts[k])}</span>`).join('')}
                     <span class="px-2 py-0.5 rounded-lg bg-burgundy/10 text-burgundy border border-burgundy/20">${esc(tr('Разом', 'Total', 'Razem'))}: ${Number(a.dedupReport.counts?.total || 0)}</span>
                     ${a.dedupReport.appliedTotal ? `<span class="px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200">${esc(tr('Об’єднано', 'Merged', 'Scalono'))}: ${Number(a.dedupReport.appliedTotal)}</span>` : ''}
                   </div>
@@ -13628,7 +13632,7 @@ function renderAdminPage() {
         refreshAdminPersonsOnly((state.admin.personsPage || 1) + 1);
       });
 
-      const DEDUP_RULE_KEYS = ['d1', 'b1', 'm3', 'b2', 'm1a', 'm1b', 'm2', 'g1', 'g2', 'b0'];
+      const DEDUP_RULE_KEYS = ['d1', 'd2', 'b1', 'm3', 'b2', 'm1a', 'm1b', 'm2', 'g1', 'g2', 'b0'];
       const readDedupRules = () => {
         const obj = {};
         const arr = [];
@@ -13695,7 +13699,7 @@ function renderAdminPage() {
         const selected = readDedupRules();
         if (!selected.length) { showToast(tr('Оберіть хоча б одне правило', 'Select at least one rule', 'Wybierz co najmniej jedną regułę')); return; }
         // Оптимальний порядок виконання: спочатку точні дублі й М1-А/М1-Б, потім прив'язки й М2
-        const EXEC_ORDER = ['b0', 'd1', 'm1a', 'm1b', 'm3', 'b1', 'b2', 'm2', 'g2', 'g1'];
+        const EXEC_ORDER = ['b0', 'd1', 'm1a', 'm1b', 'm3', 'b1', 'b2', 'm2', 'd2', 'g2', 'g1'];
         const orderedRules = EXEC_ORDER.filter(r => selected.includes(r));
         if (!await kvConfirm(tr(
           'Запустити автоматичне пакетне злиття за обраними правилами (' + orderedRules.join(', ').toUpperCase() + ')? Усі джерела та зв’язки будуть безпечно перенесені.',
@@ -17968,7 +17972,7 @@ function renderAdminPage() {
                 <p class="text-xs text-muted mt-1 leading-relaxed">${gedText('Завантажте файл <code>.ged</code> із MyHeritage, FamilySearch чи Gramps. Портал автоматично звірить ваших предків із архівом Кам’янки Волоської (1784–1938), прив’яже знайдених до вашого Кабінету, підкаже нових родичів і дозволить зберегти всі знахідки назад у ваш файл.', 'Upload a <code>.ged</code> file from MyHeritage, FamilySearch, or Gramps. The portal matches your ancestors with the Kamianka Voloska archive (1784–1938), links them to your Cabinet, finds missing relatives, and lets you save findings back into your file.', 'Prześlij plik <code>.ged</code> z MyHeritage, FamilySearch lub Gramps. Portal porówna przodków z archiwum Kamionki Wołoskiej (1784–1938), powiąże ich w Gabinecie, wskaże krewnych i pozwoli zapisać wyniki z powrotem do pliku.')}</p>
               </div>
               <div class="flex items-center gap-2 shrink-0">
-                <span class="px-2 py-1 rounded-lg bg-parchment border border-borderwarm text-[10.5px] font-semibold text-muted">v25.68.0</span>
+                <span class="px-2 py-1 rounded-lg bg-parchment border border-borderwarm text-[11px] font-semibold text-muted">v25.69.0</span>
                 <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sageLight text-sage text-xs font-semibold">
                   <i data-lucide="shield-check" class="w-4 h-4"></i>${gedText('Живі особи не надсилаються', 'Living persons are never sent', 'Osoby żyjące nie są wysyłane')}
                 </span>
