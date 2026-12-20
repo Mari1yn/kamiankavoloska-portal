@@ -315,7 +315,7 @@
     .ft-spouse-link { display: flex; align-items: center; padding: 0 6px; position: relative; }
     .ft-spouse-link::before { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 2px; background: #C59F59; z-index: 0; }
     .ft-spouse-pill { position: relative; z-index: 1; background: #FBF5E8; border: 1px solid #D9BE87; color: #7A561B; font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 999px; white-space: nowrap; }
-    /* v25.62.1: Portal <-> GEDCOM event moderation comparison table */
+    /* v25.63.0: Portal <-> GEDCOM event moderation comparison table */
     table.kv-ev-cmp { width: 100%; border-collapse: collapse; font-size: 11.5px; }
     table.kv-ev-cmp th { text-align: left; padding: 6px 10px; background: #F3EDE2; color: #76685D; font-size: 10px; text-transform: uppercase; letter-spacing: .04em; border-bottom: 1px solid #E5DDD0; }
     table.kv-ev-cmp td { padding: 6px 10px; border-bottom: 1px solid #F1ECE3; vertical-align: top; }
@@ -4592,7 +4592,7 @@
         return `<span class="inline-flex items-center px-1.5 py-0.5 rounded-md bg-ivory border border-borderwarm/80 text-muted text-[10.5px] font-semibold">${tlTr('вік', 'age', 'wiek')} ${approxMark}${age}${unit}</span>`;
       };
 
-      // Ручні події та доповнення полів з канонічної картки (v25.62.1: дата + GEDCOM + актуальне ім'я автора з профілю)
+      // Ручні події та доповнення полів з канонічної картки (v25.63.0: дата + GEDCOM + актуальне ім'я автора з профілю)
       const parseEvMeta = (raw) => {
         if (!raw) return {};
         if (typeof raw === 'object') return raw;
@@ -10414,7 +10414,110 @@ ${_shareCtx.url}`;
       `;
     }
 
-    function renderAdminPage() {
+    function renderDeepAiReportHtml(res, ctxKey, isLoading = false) {
+  if (isLoading) {
+    return `
+      <div class="rounded-xl border border-purple-200 bg-purple-50/50 p-3.5 text-xs space-y-1.5">
+        <div class="flex items-center gap-2 font-bold text-purple-900"><span class="inline-block w-3.5 h-3.5 border-2 border-purple-300 border-t-purple-700 rounded-full animate-spin"></span>Глибока перевірка ШІ: читаю всі записи та архівні скани…</div>
+        <div class="text-[11px] text-purple-800/80">Завантажуються скани з Google Drive, звіряються батьки, приписки на полях і хронологія (8–15 сек.).</div>
+      </div>
+    `;
+  }
+  if (!res) return '';
+  const v = res.verdict || 'review';
+  const vBarCls = v === 'merge' || v === 'approve'
+    ? 'bg-emerald-50 border-emerald-200 text-emerald-950'
+    : (v === 'reject' ? 'bg-red-50 border-red-200 text-red-950' : 'bg-amber-50 border-amber-200 text-amber-950');
+  const vEmoji = v === 'merge' || v === 'approve' ? '🟢' : (v === 'reject' ? '🔴' : '🟡');
+  const tagClsMap = (tc) => tc === 'tag-dup'
+    ? 'bg-amber-100 text-amber-900 border border-amber-300'
+    : (tc === 'tag-ged' ? 'bg-burgundyLight text-burgundy border border-burgundy/25' : 'bg-emerald-100 text-emerald-900 border border-emerald-300');
+  const impClsMap = (ic) => ic === 'imp-up'
+    ? 'bg-emerald-100 text-emerald-900'
+    : (ic === 'imp-down' ? 'bg-red-100 text-red-900' : 'bg-parchment text-muted');
+  const scans = Array.isArray(res.scans) ? res.scans : [];
+  const findings = Array.isArray(res.findings) ? res.findings : [];
+  const pros = Array.isArray(res.pros) ? res.pros : [];
+  const cons = Array.isArray(res.cons) ? res.cons : [];
+  const scBefore = res.score_before ?? '';
+  const scAfter = res.score_after ?? '';
+  const afterColor = Number(scAfter) >= 85 ? 'text-emerald-800' : (Number(scAfter) < 40 ? 'text-red-700' : 'text-amber-800');
+  return `
+    <div class="rounded-xl border border-purple-200 bg-white overflow-hidden shadow-xs text-xs">
+      <div class="px-3.5 py-2.5 border-b flex flex-wrap items-center justify-between gap-2 ${vBarCls}">
+        <div class="flex items-start gap-2 min-w-0">
+          <span class="text-base leading-none mt-0.5">${vEmoji}</span>
+          <div class="min-w-0">
+            <div class="font-bold text-[13px]">${esc(res.verdict_title || 'Результат перевірки ШІ')}</div>
+            ${res.verdict_sub ? `<div class="text-[11.5px] opacity-90">${esc(res.verdict_sub)}</div>` : ''}
+          </div>
+        </div>
+        ${scAfter !== '' ? `
+          <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/95 border border-black/10 text-[11.5px] font-bold shrink-0">
+            <span class="text-muted">До сканів: ${esc(scBefore)}%</span>
+            <span class="text-muted">→</span>
+            <span class="${afterColor}">Після сканів: ${esc(scAfter)}%</span>
+          </div>
+        ` : ''}
+      </div>
+      <div class="p-3.5 space-y-3">
+        ${scans.length ? `
+          <div class="flex flex-wrap items-center gap-1.5 pb-2 border-b border-dashed border-borderwarm">
+            <span class="text-[10.5px] font-bold uppercase tracking-wide text-muted mr-1">Перевірені скани:</span>
+            ${scans.map(sn => `
+              <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border text-[11px] font-semibold ${sn.status === 'ok' ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : 'bg-amber-50 border-amber-200 text-amber-900'}">
+                <span>${sn.status === 'ok' ? '✅' : '🔒'}</span>
+                <span class="px-1.5 py-0.2 rounded text-[10.5px] font-bold ${tagClsMap(sn.tagCls)}">${esc(sn.tag)}</span>
+                <span class="font-normal">${esc(sn.text)}</span>
+              </span>
+            `).join('')}
+          </div>
+        ` : ''}
+        ${res.has_locked_scans ? `
+          <div class="rounded-lg border border-dashed border-amber-400 bg-amber-50/80 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-amber-950">
+            <span><strong>Один зі сканів закритий (FamilySearch або недоступний).</strong> Можете прикріпити скріншот сторінки для доперевірки:</span>
+            <label class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-amber-400 font-semibold text-burgundy cursor-pointer hover:bg-burgundy hover:text-white transition-colors">
+              <span>📎 Додати скріншот</span>
+              <input type="file" accept="image/*" class="sr-only deep-ai-upload-inp" data-deep-ctx="${esc(ctxKey)}" />
+            </label>
+          </div>
+        ` : ''}
+        <div class="rounded-lg border ${v === 'reject' ? 'border-red-200 bg-red-50/50' : 'border-purple-200 bg-purple-50/40'} p-2.5 space-y-2">
+          <div class="text-[10.5px] font-bold uppercase tracking-wide ${v === 'reject' ? 'text-red-800' : 'text-purple-900'}">🔍 Що нового знайдено на сканах (пропущено при індексації)</div>
+          ${findings.length ? findings.map(f => `
+            <div class="rounded-lg bg-white border border-borderwarm/70 px-2.5 py-2 flex flex-wrap items-start justify-between gap-2">
+              <div class="space-y-1 flex-1 min-w-[200px]">
+                ${f.tag ? `<div><span class="inline-block px-1.5 py-0.5 rounded text-[10.5px] font-bold ${tagClsMap(f.tagCls)}">${esc(f.tag)}</span></div>` : ''}
+                <div class="text-[12px] text-ink">${esc(f.text || '')}</div>
+                ${f.impact ? `<div><span class="inline-block px-1.5 py-0.5 rounded text-[10.5px] font-bold ${impClsMap(f.impactCls)}">${esc(f.impact)}</span></div>` : ''}
+              </div>
+              <button type="button" data-copy-finding="${esc(`${f.tag ? f.tag + ': ' : ''}${f.text || ''}`)}" class="deep-ai-copy-btn px-2 py-1 rounded-md border border-borderwarm bg-white text-[11px] font-semibold text-muted hover:text-burgundy hover:border-burgundy shrink-0">📋 Скопіювати</button>
+            </div>
+          `).join('') : '<div class="text-[11.5px] text-muted italic">На сканах підтверджено лише вже проіндексовані дані (нових пропущених полів не виявлено).</div>'}
+        </div>
+        ${(pros.length || cons.length) ? `
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+            <div class="rounded-lg border border-emerald-200 bg-emerald-50/40 p-2.5">
+              <div class="text-[10.5px] font-bold uppercase tracking-wide text-emerald-900 mb-1">✅ Аргументи ЗА</div>
+              <ul class="list-disc pl-4 space-y-0.5 text-[11.5px] text-ink">${pros.map(p => `<li>${esc(p)}</li>`).join('') || '<li class="text-muted italic">Немає</li>'}</ul>
+            </div>
+            <div class="rounded-lg border border-red-200 bg-red-50/40 p-2.5">
+              <div class="text-[10.5px] font-bold uppercase tracking-wide text-red-900 mb-1">⚠️ Аргументи ПРОТИ / ризики</div>
+              <ul class="list-disc pl-4 space-y-0.5 text-[11.5px] text-ink">${cons.map(c => `<li>${esc(c)}</li>`).join('') || '<li class="text-muted italic">Суттєвих ризиків не виявлено</li>'}</ul>
+            </div>
+          </div>
+        ` : ''}
+        ${res.recommended_action ? `
+          <div class="rounded-lg border border-borderwarm bg-ivory/70 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[11.5px]">
+            <span><strong>📌 Рекомендована дія:</strong> ${esc(res.recommended_action)}</span>
+          </div>
+        ` : ''}
+      </div>
+    </div>
+  `;
+}
+
+function renderAdminPage() {
       const a = state.admin;
       const staffRole = getStaffRole();
       const fullAdmin = isFullAdmin();
@@ -11116,7 +11219,8 @@ ${_shareCtx.url}`;
                               <p class="text-[11.5px] text-ink/80">${esc(ev.triage_reason || '')}</p>
                             </div>
                           </div>
-                          <div class="flex items-center gap-1.5 shrink-0">
+                          <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+                            <button type="button" data-deep-ev="${ev.id}" data-deep-pid="${ev.person_id}" data-deep-dup="${activeHint && activeHint.hint_person_id ? activeHint.hint_person_id : ''}" class="admin-peev-deep-ai-btn inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-gradient-to-r from-purple-700 to-burgundy text-white font-semibold hover:opacity-90 shadow-xs" ${(state.admin.deepAiLoading && state.admin.deepAiLoading[ev.id]) ? 'disabled' : ''}><i data-lucide="sparkles" class="w-3.5 h-3.5"></i>${(state.admin.deepAiResults && state.admin.deepAiResults[ev.id]) ? 'Оновити ШІ' : 'Перевірити з ШІ'}</button>
                             ${ev.status !== 'approved'
                               ? (activeHint
                                 ? `<span class="px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-300 text-amber-900 font-semibold text-[11px]">↓ Оберіть варіант нижче</span>`
@@ -11303,6 +11407,8 @@ ${_shareCtx.url}`;
                           </div>
                         </div>
                         `}
+
+                        ${renderDeepAiReportHtml(state.admin.deepAiResults && state.admin.deepAiResults[ev.id], `ev:${ev.id}`, Boolean(state.admin.deepAiLoading && state.admin.deepAiLoading[ev.id]))}
 
                         <!-- Вибір однієї дії: архівна метрика АБО лише дані з GEDCOM (+ ручний пошук) -->
                         ${activeHint ? `
@@ -12264,6 +12370,8 @@ ${_shareCtx.url}`;
         let curTgtId = Number(tgtId);
         let curSrcData = null;
         let curTgtData = null;
+        let curCmpDeepAi = (evId && state.admin.deepAiResults && state.admin.deepAiResults[evId]) ? state.admin.deepAiResults[evId] : null;
+        let curCmpDeepAiLoading = false;
         const fieldChoice = {}; // fieldKey -> 'src' | 'tgt'
 
         const gedEv = evId ? (state.admin.personEvents || []).find(x => Number(x.id) === Number(evId)) : null;
@@ -12278,7 +12386,8 @@ ${_shareCtx.url}`;
                 <h3 id="acmp-title" class="font-serif text-lg font-bold text-ink flex items-center gap-2"><i data-lucide="${hasGedCol ? 'columns-3' : 'columns-2'}" class="w-4.5 h-4.5 text-burgundy"></i>Порівняння осіб #${esc(curSrcId)} та #${esc(curTgtId)}${hasGedCol ? ' + GEDCOM' : ''}</h3>
                 <p class="text-[11px] text-muted">${hasGedCol ? 'Зліва — дубль, який буде злито; посередині — основна картка; справа — дані з GEDCOM-файлу для звірки.' : 'Зліва — дубль, який буде злито; справа — основна картка, у яку перейдуть усі джерела й події.'}</p>
               </div>
-              <div class="flex items-center gap-2">
+              <div class="flex flex-wrap items-center gap-2">
+                <button type="button" id="acmp-deep-ai-btn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-purple-700 to-burgundy text-white text-[11.5px] font-semibold hover:opacity-90 shadow-xs transition"><i data-lucide="sparkles" class="w-3.5 h-3.5"></i>Глибока перевірка ШІ (зі сканами)</button>
                 ${!psId ? `<button type="button" id="acmp-swap-btn" disabled class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-borderwarm bg-white text-[11.5px] font-semibold text-ink hover:border-burgundy hover:text-burgundy opacity-50 transition"><i data-lucide="arrow-left-right" class="w-3.5 h-3.5"></i>Поміняти місцями</button>` : ''}
                 <button type="button" id="acmp-close-btn" class="p-1.5 rounded-lg text-muted hover:text-ink hover:bg-ivory"><i data-lucide="x" class="w-4 h-4"></i></button>
               </div>
@@ -12726,11 +12835,33 @@ ${_shareCtx.url}`;
           const renderCol = (C, otherC, side, badgeText, badgeCls, roleLabel) => {
             const p = C.p;
             const genderLab = (g) => g === 'M' ? 'Чоловік' : (g === 'F' ? 'Жінка' : 'Не вказано');
+            const fmtMarrTop = (colObj) => {
+              if (!colObj.spouses || !colObj.spouses.length) return '—';
+              return colObj.spouses.map(sp => [sp.date, sp.name].filter(Boolean).join(' · ')).join('; ');
+            };
+            const marrTopVal = fmtMarrTop(C);
+            const otherMarrTopVal = fmtMarrTop(otherC);
+            const gedBirthStrCmp = hasGedCol ? String(gedEv.match_context?.gedBirthDate || '') : '';
+            const gedEvDateStrCmp = hasGedCol ? String(gedEv.event_date || gedEv.event_year || '') : '';
+            const extractExactDate = (s) => { const m = String(s || '').match(/(\d{2}\.\d{2}\.\d{4})/); return m ? m[1] : ''; };
+            const extractYr4 = (s) => { const m = String(s || '').match(/(1[6-9]\d{2}|20[0-2]\d)/); return m ? m[1] : ''; };
+            const datesMatchAny = (valStr, cmpA, cmpB) => {
+              const d0 = extractExactDate(valStr), y0 = extractYr4(valStr);
+              if (!d0 && !y0) return false;
+              for (const other of [cmpA, cmpB]) {
+                if (!other || other === '—') continue;
+                const d1 = extractExactDate(other), y1 = extractYr4(other);
+                if (d0 && d1 && d0 === d1) return 'exact';
+                if (y0 && y1 && y0 === y1) return 'year';
+              }
+              return false;
+            };
             const fields = [
               { key: 'fullname', lbl: 'Ім’я та прізвище', val: `${p.name || ''} ${p.surname || ''}`.trim(), otherVal: `${otherC.p.name || ''} ${otherC.p.surname || ''}`.trim(), pickable: true },
               { key: 'gender', lbl: 'Стать', val: genderLab(p.gender), otherVal: genderLab(otherC.p.gender), rawVal: p.gender, rawOther: otherC.p.gender, pickable: (p.gender === 'M' || p.gender === 'F') },
-              { key: 'birth', lbl: 'Народження', val: C.birthText || '—', otherVal: otherC.birthText || '—', pickable: Boolean(C.birthText) },
-              { key: 'death', lbl: 'Смерть', val: C.deathText || '—', otherVal: otherC.deathText || '—', pickable: Boolean(C.deathText) },
+              { key: 'birth', lbl: 'Народження', val: C.birthText || '—', otherVal: otherC.birthText || '—', pickable: Boolean(C.birthText), isDate: true, dateHit: datesMatchAny(C.birthText, otherC.birthText, gedBirthStrCmp) },
+              { key: 'marriage', lbl: 'Шлюб', val: marrTopVal, otherVal: otherMarrTopVal, pickable: false, isDate: true, dateHit: datesMatchAny(marrTopVal, otherMarrTopVal, gedEv?.event_type === 'marriage' ? gedEvDateStrCmp : '') },
+              { key: 'death', lbl: 'Смерть', val: C.deathText || '—', otherVal: otherC.deathText || '—', pickable: Boolean(C.deathText), isDate: true, dateHit: datesMatchAny(C.deathText, otherC.deathText, gedEv?.event_type === 'death' ? gedEvDateStrCmp : '') },
               { key: 'village', lbl: 'Село / присілок', val: p.village || '—', otherVal: otherC.p.village || '—', pickable: Boolean(p.village) },
               { key: 'house', lbl: 'Будинок', val: p.house ? '№' + p.house : '—', otherVal: otherC.p.house ? '№' + otherC.p.house : '—', pickable: Boolean(p.house) },
               { key: 'maiden', lbl: 'Дівоче / альт.', val: p.maiden_surname || p.maiden_name || p.alt_names || '', otherVal: otherC.p.maiden_surname || otherC.p.maiden_name || otherC.p.alt_names || '', pickable: Boolean(p.maiden_surname || p.maiden_name) }
@@ -12738,15 +12869,22 @@ ${_shareCtx.url}`;
 
             const rowsHtml = fields.map(f => {
               if (f.key === 'maiden' && !f.val && !f.otherVal) return '';
+              if (f.key === 'marriage' && f.val === '—' && f.otherVal === '—' && !(hasGedCol && gedEv?.event_type === 'marriage')) return '';
               const st = analysis.rowState[f.key] || 'neutral';
               const differs = f.val && f.val !== '—' && f.otherVal && f.otherVal !== '—' && normTxt(f.val) !== normTxt(f.otherVal);
               const chosen = fieldChoice[f.key] || 'tgt';
               const showRadio = differs && f.pickable;
+              const hiRowCls = f.dateHit === 'exact'
+                ? 'bg-emerald-50/90 ring-1 ring-inset ring-emerald-200/80'
+                : (f.dateHit === 'year' ? 'bg-amber-50/80' : rowBg(st));
+              const valCls = f.dateHit === 'exact'
+                ? 'text-[13px] font-extrabold text-emerald-900'
+                : (f.dateHit === 'year' ? 'text-[12.5px] font-bold text-amber-950' : (f.isDate && f.val !== '—' ? 'text-[12.5px] font-bold text-ink' : 'font-semibold text-ink'));
               return `
-                <div class="flex items-center justify-between gap-2 px-2.5 py-1.5 border-b border-borderwarm/45 last:border-b-0 ${rowBg(st)}">
-                  <span class="text-muted shrink-0 text-[11px]">${f.lbl}${rowBadge(st)}</span>
+                <div class="flex items-center justify-between gap-2 px-2.5 py-2 border-b border-borderwarm/45 last:border-b-0 ${hiRowCls}">
+                  <span class="text-muted shrink-0 text-[11.5px] font-medium">${f.lbl}${rowBadge(st)}${f.dateHit === 'exact' ? ' <span class="inline-block px-1.5 py-0.2 rounded bg-emerald-600 text-white text-[9.5px] font-bold ml-1">✓ збіг дати</span>' : ''}</span>
                   <div class="flex items-center gap-2 min-w-0 justify-end">
-                    <span class="font-semibold text-ink text-right truncate">${esc(f.val || '—')}</span>
+                    <span class="${valCls} text-right">${esc(f.val || '—')}</span>
                     ${showRadio ? `
                       <label class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border text-[10px] font-semibold cursor-pointer shrink-0 ${chosen === side ? 'border-burgundy bg-burgundy text-white' : 'border-borderwarm bg-white text-muted hover:border-burgundy'}">
                         <input type="radio" name="acmp-pick-${f.key}" value="${side}" ${chosen === side ? 'checked' : ''} class="sr-only acmp-field-pick" data-field="${f.key}" data-side="${side}" />
@@ -12869,11 +13007,11 @@ ${_shareCtx.url}`;
                     const typeLbl = srcTypeMap[s.entry_type] || s.entry_type || 'Запис';
                     const roleLbl = (s.entry_role && s.entry_role !== 'subject') ? (srcRoleMap[s.entry_role] || s.entry_role) : '';
                     return `
-                      <div class="rounded-lg border border-borderwarm/70 bg-white px-2.5 py-1.5 text-[11px] flex items-center justify-between gap-2">
-                        <div class="min-w-0">
-                          <span class="font-semibold text-burgundy">${esc(typeLbl)}${roleLbl ? ` (${esc(roleLbl)})` : ''}</span>
-                          <span class="font-mono text-[10.5px] text-muted ml-1">#${esc(s.entry_id)}</span>
-                          ${subText ? `<span class="text-ink/80 ml-1.5">· ${esc(subText)}</span>` : ''}
+                      <div class="rounded-xl border border-borderwarm/80 bg-white px-3 py-2 text-[12.5px] flex items-center justify-between gap-2 shadow-2xs">
+                        <div class="min-w-0 leading-snug">
+                          <span class="font-bold text-burgundy">${esc(typeLbl)}${roleLbl ? ` (${esc(roleLbl)})` : ''}</span>
+                          ${subText ? `<span class="font-semibold text-ink ml-1.5">· ${esc(subText)}</span>` : ''}
+                          <span class="font-mono text-[10.5px] text-muted ml-1.5">#${esc(s.entry_id)}</span>
                         </div>
                         ${meta.scanUrl ? `<a href="${esc(meta.scanUrl)}" target="_blank" rel="noopener" class="px-2 py-0.5 rounded-md bg-ochreLight text-ochre text-[10px] font-bold hover:underline shrink-0">Скан ↗</a>` : ''}
                       </div>
@@ -12917,9 +13055,9 @@ ${_shareCtx.url}`;
                   </div>
                 </div>
 
-                <div class="rounded-xl border border-burgundy/20 bg-white divide-y divide-borderwarm/50 text-[11.5px]">
-                  <div class="px-3 py-2 flex justify-between gap-2"><span class="text-muted">Народження</span><span class="font-semibold text-ink text-right">${esc([mc.gedBirthDate, mc.gedBirthPlace].filter(Boolean).join(' · ') || '—')}</span></div>
-                  <div class="px-3 py-2 flex justify-between gap-2 bg-amber-50/70"><span class="text-amber-900 font-semibold">${esc(evTypeLab)} (з GEDCOM)</span><span class="font-bold text-burgundy text-right">${esc(evVal || '—')}</span></div>
+                <div class="rounded-xl border border-burgundy/20 bg-white divide-y divide-borderwarm/50 text-[12px]">
+                  <div class="px-3 py-2 flex justify-between gap-2 bg-emerald-50/70"><span class="text-emerald-900 font-medium">Народження</span><span class="text-[13px] font-extrabold text-emerald-900 text-right">${esc([mc.gedBirthDate, mc.gedBirthPlace].filter(Boolean).join(' · ') || '—')}</span></div>
+                  <div class="px-3 py-2 flex justify-between gap-2 bg-emerald-50/90"><span class="text-emerald-900 font-semibold">${esc(evTypeLab)} (з GEDCOM)</span><span class="text-[13px] font-extrabold text-burgundy text-right">${esc(evVal || '—')}</span></div>
                   ${gedEv.age_at_event !== null && gedEv.age_at_event !== undefined ? `<div class="px-3 py-2 flex justify-between gap-2"><span class="text-muted">Вік на момент події</span><span class="font-semibold text-ink text-right">${esc(gedEv.age_at_event)} р.</span></div>` : ''}
                 </div>
 
@@ -12960,6 +13098,7 @@ ${_shareCtx.url}`;
 
           bodyEl.innerHTML = `
             ${verdictHtml}
+            <div id="acmp-deep-ai-slot">${renderDeepAiReportHtml(curCmpDeepAi, 'cmp', curCmpDeepAiLoading)}</div>
             ${renderTimeline(L, R)}
             <div class="grid grid-cols-1 ${hasGedCol ? 'lg:grid-cols-3' : 'md:grid-cols-2'} gap-4">
               ${renderCol(L, R, 'src', 'Дубль (зливається)', 'bg-ochreLight text-ochre border border-ochre/40', 'Усі записи цієї картки перейдуть в основну')}
@@ -12986,6 +13125,61 @@ ${_shareCtx.url}`;
           curSrcData = srcData;
           curTgtData = tgtData;
           renderComparison();
+
+          const runCmpDeepAi = async (extraB64 = '', extraMime = '') => {
+            curCmpDeepAiLoading = true;
+            const slot = document.getElementById('acmp-deep-ai-slot');
+            if (slot) slot.innerHTML = renderDeepAiReportHtml(null, 'cmp', true);
+            const btn = document.getElementById('acmp-deep-ai-btn');
+            if (btn) btn.disabled = true;
+            try {
+              const res = await apiPost('admin/person-events/deep-ai-check', {
+                event_id: evId || 0,
+                person_id: curTgtId,
+                dup_person_id: curSrcId,
+                ...(extraB64 ? { extra_image_base64: extraB64, extra_image_mime: extraMime } : {})
+              }, adminHeaders());
+              curCmpDeepAi = res;
+              if (evId) {
+                if (!state.admin.deepAiResults) state.admin.deepAiResults = {};
+                state.admin.deepAiResults[evId] = res;
+              }
+            } catch (err) {
+              showToast('Помилка ШІ-перевірки: ' + err.message);
+            } finally {
+              curCmpDeepAiLoading = false;
+              if (btn) btn.disabled = false;
+              const slot2 = document.getElementById('acmp-deep-ai-slot');
+              if (slot2) {
+                slot2.innerHTML = renderDeepAiReportHtml(curCmpDeepAi, 'cmp', false);
+                slot2.querySelectorAll('.deep-ai-copy-btn').forEach(cb => cb.addEventListener('click', () => {
+                  navigator.clipboard?.writeText(cb.dataset.copyFinding || '');
+                  showToast('Знахідку скопійовано!');
+                }));
+                slot2.querySelectorAll('.deep-ai-upload-inp').forEach(inp => inp.addEventListener('change', () => {
+                  const f = inp.files && inp.files[0];
+                  if (!f) return;
+                  const reader = new FileReader();
+                  reader.onload = () => {
+                    const dataUrl = String(reader.result || '');
+                    const b64 = dataUrl.includes(',') ? dataUrl.split(',')[1] : dataUrl;
+                    runCmpDeepAi(b64, f.type || 'image/jpeg');
+                  };
+                  reader.readAsDataURL(f);
+                }));
+              }
+            }
+          };
+          document.getElementById('acmp-deep-ai-btn')?.addEventListener('click', () => runCmpDeepAi());
+          if (curCmpDeepAi) {
+            const slot0 = document.getElementById('acmp-deep-ai-slot');
+            if (slot0) {
+              slot0.querySelectorAll('.deep-ai-copy-btn').forEach(cb => cb.addEventListener('click', () => {
+                navigator.clipboard?.writeText(cb.dataset.copyFinding || '');
+                showToast('Знахідку скопійовано!');
+              }));
+            }
+          }
 
           const swapBtn = document.getElementById('acmp-swap-btn');
           if (swapBtn && !psId && curSrcData?.canonicalPerson?.person && curTgtData?.canonicalPerson?.person) {
@@ -13701,6 +13895,57 @@ ${_shareCtx.url}`;
         const evId = Number(btn.dataset.searchEv || 0);
         const ev = (state.admin.personEvents || []).find(x => Number(x.id) === evId);
         if (ev) openAdminMetricSearchModal(ev);
+      }));
+
+      const triggerCardDeepAi = async (evId, pid, dupPid, extraB64 = '', extraMime = '') => {
+        if (!state.admin.deepAiLoading) state.admin.deepAiLoading = {};
+        if (!state.admin.deepAiResults) state.admin.deepAiResults = {};
+        state.admin.deepAiLoading[evId] = true;
+        document.getElementById('app-root').innerHTML = renderAdminPage();
+        bindAdminEvents();
+        lucide.createIcons();
+        try {
+          const res = await apiPost('admin/person-events/deep-ai-check', {
+            event_id: evId,
+            person_id: pid,
+            dup_person_id: dupPid || 0,
+            ...(extraB64 ? { extra_image_base64: extraB64, extra_image_mime: extraMime } : {})
+          }, adminHeaders());
+          state.admin.deepAiResults[evId] = res;
+        } catch (err) {
+          showToast('Помилка ШІ-перевірки: ' + err.message);
+        } finally {
+          state.admin.deepAiLoading[evId] = false;
+          document.getElementById('app-root').innerHTML = renderAdminPage();
+          bindAdminEvents();
+          lucide.createIcons();
+        }
+      };
+      document.querySelectorAll('.admin-peev-deep-ai-btn').forEach(btn => btn.addEventListener('click', () => {
+        const evId = Number(btn.dataset.deepEv || 0);
+        const pid = Number(btn.dataset.deepPid || 0);
+        const dupPid = Number(btn.dataset.deepDup || 0);
+        if (evId && pid) triggerCardDeepAi(evId, pid, dupPid);
+      }));
+      document.querySelectorAll('.deep-ai-copy-btn').forEach(cb => cb.addEventListener('click', () => {
+        navigator.clipboard?.writeText(cb.dataset.copyFinding || '');
+        showToast('Знахідку скопійовано!');
+      }));
+      document.querySelectorAll('.deep-ai-upload-inp').forEach(inp => inp.addEventListener('change', () => {
+        const ctx = String(inp.dataset.deepCtx || '');
+        if (!ctx.startsWith('ev:')) return;
+        const evId = Number(ctx.slice(3));
+        const ev = (state.admin.personEvents || []).find(x => Number(x.id) === evId);
+        const f = inp.files && inp.files[0];
+        if (!ev || !f) return;
+        const activeHint = (state.admin.manualMetricHints && state.admin.manualMetricHints[ev.id]) || ev.metric_hint || null;
+        const reader = new FileReader();
+        reader.onload = () => {
+          const dataUrl = String(reader.result || '');
+          const b64 = dataUrl.includes(',') ? dataUrl.split(',')[1] : dataUrl;
+          triggerCardDeepAi(ev.id, ev.person_id, activeHint?.hint_person_id || 0, b64, f.type || 'image/jpeg');
+        };
+        reader.readAsDataURL(f);
       }));
 
       document.querySelectorAll('.admin-peev-link-metric-btn').forEach(btn => btn.addEventListener('click', async () => {
@@ -16365,7 +16610,7 @@ ${_shareCtx.url}`;
 
     function decodeGedcomBytes(buf) {
       let bytes = new Uint8Array(buf);
-      // v25.62.1: support UTF-16 LE/BE BOM (Ancestry/Windows) and Windows-1251/ANSI (Drevo Zhizni)
+      // v25.63.0: support UTF-16 LE/BE BOM (Ancestry/Windows) and Windows-1251/ANSI (Drevo Zhizni)
       if (bytes.length >= 2 && bytes[0] === 0xFF && bytes[1] === 0xFE) {
         return new TextDecoder('utf-16le', { fatal: false }).decode(bytes.subarray(2)).replace(/\r?\n\s*\d+\s+CONC\s+/g, '');
       }
@@ -17049,7 +17294,7 @@ ${_shareCtx.url}`;
           const sur = String(d.surname || '').trim();
           if (isInvalidExpGiven(given)) continue;
 
-          // Locate parent FAM — v25.62.1: NEVER add unattached floating relatives without a real parent FAM
+          // Locate parent FAM — v25.63.0: NEVER add unattached floating relatives without a real parent FAM
           let targetFamId = d.sibling_ged_id ? (childGedToFamId.get(d.sibling_ged_id) || '') : '';
           const faMatch = String(d.relationHint || '').match(/(?:батько|father|ojciec):?\s+([^\s,)]+)/i);
           const faName = d.father_name || (faMatch ? faMatch[1] : '');
@@ -17254,7 +17499,7 @@ ${_shareCtx.url}`;
                 <p class="text-xs text-muted mt-1 leading-relaxed">${gedText('Завантажте файл <code>.ged</code> із MyHeritage, FamilySearch чи Gramps. Портал автоматично звірить ваших предків із архівом Кам’янки Волоської (1784–1938), прив’яже знайдених до вашого Кабінету, підкаже нових родичів і дозволить зберегти всі знахідки назад у ваш файл.', 'Upload a <code>.ged</code> file from MyHeritage, FamilySearch, or Gramps. The portal matches your ancestors with the Kamianka Voloska archive (1784–1938), links them to your Cabinet, finds missing relatives, and lets you save findings back into your file.', 'Prześlij plik <code>.ged</code> z MyHeritage, FamilySearch lub Gramps. Portal porówna przodków z archiwum Kamionki Wołoskiej (1784–1938), powiąże ich w Gabinecie, wskaże krewnych i pozwoli zapisać wyniki z powrotem do pliku.')}</p>
               </div>
               <div class="flex items-center gap-2 shrink-0">
-                <span class="px-2 py-1 rounded-lg bg-parchment border border-borderwarm text-[10.5px] font-semibold text-muted">v25.62.1</span>
+                <span class="px-2 py-1 rounded-lg bg-parchment border border-borderwarm text-[10.5px] font-semibold text-muted">v25.63.0</span>
                 <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sageLight text-sage text-xs font-semibold">
                   <i data-lucide="shield-check" class="w-4 h-4"></i>${gedText('Живі особи не надсилаються', 'Living persons are never sent', 'Osoby żyjące nie są wysyłane')}
                 </span>
@@ -17736,7 +17981,7 @@ ${_shareCtx.url}`;
     function bindCabinetEvents() {
       document.getElementById('cab-login-btn')?.addEventListener('click', openAuthModal);
       document.getElementById('prof-open-notifs-btn')?.addEventListener('click', () => openUserNotificationsModal());
-      // GEDCOM v25.62.1 bindings (plain-language UX, built-in 4-step guide, enriched .ged export, unmatched diagnostics, delta re-import, UA/EN/PL)
+      // GEDCOM v25.63.0 bindings (plain-language UX, built-in 4-step guide, enriched .ged export, unmatched diagnostics, delta re-import, UA/EN/PL)
       document.querySelectorAll('.ged-sub-btn').forEach(btn => btn.addEventListener('click', () => {
         if (!state.gedcom) return;
         state.gedcom.subTab = btn.dataset.gsub || 'matches';
