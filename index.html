@@ -315,7 +315,7 @@
     .ft-spouse-link { display: flex; align-items: center; padding: 0 6px; position: relative; }
     .ft-spouse-link::before { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 2px; background: #C59F59; z-index: 0; }
     .ft-spouse-pill { position: relative; z-index: 1; background: #FBF5E8; border: 1px solid #D9BE87; color: #7A561B; font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 999px; white-space: nowrap; }
-    /* v25.66.0: Portal <-> GEDCOM event moderation comparison table */
+    /* v25.67.0: Portal <-> GEDCOM event moderation comparison table */
     table.kv-ev-cmp { width: 100%; border-collapse: collapse; font-size: 11.5px; }
     table.kv-ev-cmp th { text-align: left; padding: 6px 10px; background: #F3EDE2; color: #76685D; font-size: 10px; text-transform: uppercase; letter-spacing: .04em; border-bottom: 1px solid #E5DDD0; }
     table.kv-ev-cmp td { padding: 6px 10px; border-bottom: 1px solid #F1ECE3; vertical-align: top; }
@@ -636,7 +636,7 @@
           <h3 class="font-serif text-xl font-bold text-ink flex items-center gap-2">
             <i data-lucide="scan-text" class="w-4 h-4 text-burgundy"></i>ШІ-розшифровка фрагмента скану
           </h3>
-          <p class="text-xs text-muted mt-0.5">Завантажте фото/скріншот рядка метрики або просто натисніть <kbd class="px-1.5 py-0.5 rounded bg-ivory border border-borderwarm font-mono text-[10px]">Ctrl+V</kbd></p>
+          <p class="text-xs text-muted mt-0.5">Завантажте фото/скріншот рядка метрики або просто натисніть <kbd class="px-1.5 py-0.5 rounded bg-ivory border border-borderwarm font-mono text-[11px]">Ctrl+V</kbd></p>
         </div>
         <button id="ai-ocr-close-btn" type="button" class="p-1.5 rounded-lg text-muted hover:text-ink hover:bg-ivory"><i data-lucide="x" class="w-4 h-4"></i></button>
       </div>
@@ -1582,10 +1582,10 @@
         const sAnd = sLang === 'pl' ? 'i' : (sLang === 'en' ? 'and' : 'і');
         const sAgeLbl = sLang === 'pl' ? 'wiek' : (sLang === 'en' ? 'age' : 'вік');
         const sSrcBadge = (st) => {
-          if (st === 'birth') return `<span class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-sageLight text-sage">${sLang === 'pl' ? 'Ur.' : (sLang === 'en' ? 'Birth' : 'Народження')}</span>`;
-          if (st === 'marriage') return `<span class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-burgundyLight text-burgundy">${sLang === 'pl' ? 'Ślub' : (sLang === 'en' ? 'Marriage' : 'Шлюб')}</span>`;
-          if (st === 'death') return `<span class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-ivory text-ink">${sLang === 'pl' ? 'Zgon' : (sLang === 'en' ? 'Death' : 'Смерть')}</span>`;
-          if (st === 'grave') return `<span class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-ochreLight text-ochre">${sLang === 'pl' ? 'Grób' : (sLang === 'en' ? 'Grave' : 'Могила')}</span>`;
+          if (st === 'birth') return `<span class="px-1.5 py-0.5 rounded text-[11px] font-semibold bg-sageLight text-sage">${sLang === 'pl' ? 'Ur.' : (sLang === 'en' ? 'Birth' : 'Народження')}</span>`;
+          if (st === 'marriage') return `<span class="px-1.5 py-0.5 rounded text-[11px] font-semibold bg-burgundyLight text-burgundy">${sLang === 'pl' ? 'Ślub' : (sLang === 'en' ? 'Marriage' : 'Шлюб')}</span>`;
+          if (st === 'death') return `<span class="px-1.5 py-0.5 rounded text-[11px] font-semibold bg-ivory text-ink">${sLang === 'pl' ? 'Zgon' : (sLang === 'en' ? 'Death' : 'Смерть')}</span>`;
+          if (st === 'grave') return `<span class="px-1.5 py-0.5 rounded text-[11px] font-semibold bg-ochreLight text-ochre">${sLang === 'pl' ? 'Grób' : (sLang === 'en' ? 'Grave' : 'Могила')}</span>`;
           return '';
         };
         const showEventBlocks = (sp.scope === 'fulltext' || sp.scope === 'person_or_parents');
@@ -2611,8 +2611,8 @@
           <div class="flex items-center justify-between gap-1">
             <span class="ft-role">${esc(node.label || '')}</span>
             <span class="flex items-center gap-1">
-              ${node.inferredSourceLabel ? `<span class="px-1.5 py-0.5 rounded text-[9px] font-semibold ${node.confirmedRelation ? (node.relationStatus === 'out_of_wedlock' ? 'bg-ochreLight text-ochre' : 'bg-sageLight text-sage') : 'bg-ochreLight text-ochre'}" title="${node.patronymicRaw ? `По батькові на пам'ятнику: ${esc(node.patronymicRaw)}` : (node.confirmedRelation ? 'Підтверджений зв’язок (Дерево села)' : 'Джерело даних про батьків')}">${esc(node.inferredSourceLabel)}</span>` : ''}
-              ${dispId ? `<span class="text-[9.5px] font-mono font-semibold text-sage">#${esc(dispId)}</span>` : ''}
+              ${node.inferredSourceLabel ? `<span class="px-1.5 py-0.5 rounded text-[11px] font-semibold ${node.confirmedRelation ? (node.relationStatus === 'out_of_wedlock' ? 'bg-ochreLight text-ochre' : 'bg-sageLight text-sage') : 'bg-ochreLight text-ochre'}" title="${node.patronymicRaw ? `По батькові на пам'ятнику: ${esc(node.patronymicRaw)}` : (node.confirmedRelation ? 'Підтверджений зв’язок (Дерево села)' : 'Джерело даних про батьків')}">${esc(node.inferredSourceLabel)}</span>` : ''}
+              ${dispId ? `<span class="text-[11px] font-mono font-semibold text-sage">#${esc(dispId)}</span>` : ''}
             </span>
           </div>
           <p class="ft-name">${esc(node.name || '—')} ${esc(node.surname || '')}</p>
@@ -2680,9 +2680,9 @@
           <div class="flex items-center justify-between gap-1">
             <span class="ft-role">${roleLab}</span>
             <span class="inline-flex items-center gap-1">
-              ${node.confirmedRelation ? `<span class="px-1.5 py-0.5 rounded text-[9px] font-semibold ${node.relationStatus === 'out_of_wedlock' ? 'bg-ochreLight text-ochre' : 'bg-sageLight text-sage'}">${node.relationStatus === 'out_of_wedlock' ? (state.lang === 'en' ? 'out of wedlock' : (state.lang === 'pl' ? 'poza małżeństwem' : 'поза шлюбом')) : (node.relationStatus === 'adoptive' ? (state.lang === 'en' ? 'adoptive' : (state.lang === 'pl' ? 'adopcyjni' : 'прийомні')) : (state.lang === 'en' ? 'verified' : (state.lang === 'pl' ? 'potwierdz.' : 'підтвердж.')))}</span>` : ''}
-              ${Number(node.extraSpousesCount || 0) > 0 ? `<span class="px-1.5 py-0.5 rounded bg-ochreLight text-ochre text-[9px] font-bold" title="${esc(tUi('Відкрийте картку, щоб переглянути всі шлюби'))}">+${Number(node.extraSpousesCount)} ${extraSpSuffix}</span>` : ''}
-              <span class="text-[9.5px] font-mono font-semibold text-sage">#${esc(descDispId)}</span>
+              ${node.confirmedRelation ? `<span class="px-1.5 py-0.5 rounded text-[11px] font-semibold ${node.relationStatus === 'out_of_wedlock' ? 'bg-ochreLight text-ochre' : 'bg-sageLight text-sage'}">${node.relationStatus === 'out_of_wedlock' ? (state.lang === 'en' ? 'out of wedlock' : (state.lang === 'pl' ? 'poza małżeństwem' : 'поза шлюбом')) : (node.relationStatus === 'adoptive' ? (state.lang === 'en' ? 'adoptive' : (state.lang === 'pl' ? 'adopcyjni' : 'прийомні')) : (state.lang === 'en' ? 'verified' : (state.lang === 'pl' ? 'potwierdz.' : 'підтвердж.')))}</span>` : ''}
+              ${Number(node.extraSpousesCount || 0) > 0 ? `<span class="px-1.5 py-0.5 rounded bg-ochreLight text-ochre text-[11px] font-bold" title="${esc(tUi('Відкрийте картку, щоб переглянути всі шлюби'))}">+${Number(node.extraSpousesCount)} ${extraSpSuffix}</span>` : ''}
+              <span class="text-[11px] font-mono font-semibold text-sage">#${esc(descDispId)}</span>
             </span>
           </div>
           <p class="ft-name">${esc(node.name || '—')} ${esc(node.surname || '')}</p>
@@ -2711,7 +2711,7 @@
           <div class="ft-node ft-node-inlaw ${spNav ? 'ft-node-clickable ft-tree-nav-card' : 'ft-node-inlaw-unlinked'} ${sm}" ${spNav} ${spNav ? 'title="Натисніть, щоб перейти до картки подружжя"' : ''}>
             <div class="flex items-center justify-between gap-1">
               <span class="ft-role text-ochre">${spRoleTxt}</span>
-              ${spDispId ? `<span class="text-[9.5px] font-mono font-semibold text-ochre">#${esc(spDispId)}</span>` : ''}
+              ${spDispId ? `<span class="text-[11px] font-mono font-semibold text-ochre">#${esc(spDispId)}</span>` : ''}
             </div>
             <p class="ft-name">${esc(spItem.name || '—')} ${esc(spItem.surname || '')}</p>
             <p class="ft-meta">${esc([inlawDateTxt, spItem.village ? ((state.lang && state.lang !== 'ua') ? translitCyr(spItem.village, state.lang, 'village') : spItem.village) : ''].filter(Boolean).join(' · '))}</p>
@@ -2806,7 +2806,7 @@
               <div class="ft-node ft-node-inlaw ft-desc-inactive-card ${sm}" data-desc-sp-switch="${esc(nodeKey)}" data-desc-sp-idx="${idx}" title="${esc(switchTitle)}">
                 <div class="flex items-center justify-between gap-1">
                   <span class="ft-role text-ochre">${esc(spRoleLab)}</span>
-                  ${spDispId ? `<span class="text-[9.5px] font-mono font-semibold text-ochre">#${esc(spDispId)}</span>` : ''}
+                  ${spDispId ? `<span class="text-[11px] font-mono font-semibold text-ochre">#${esc(spDispId)}</span>` : ''}
                 </div>
                 <p class="ft-name">${esc(dispName || '—')}</p>
                 <p class="ft-meta">${esc(metaStr)}</p>
@@ -3012,7 +3012,7 @@
               <span class="ft-ep-${esc(lvl)} inline-flex items-center justify-center w-6 h-6 rounded-full text-xs font-bold shrink-0">${esc(prov.code || 'i')}</span>
               <h3 class="font-serif text-sm font-bold text-ink truncate">${esc(labelTr)}</h3>
             </div>
-            <button type="button" id="ft-eim-close" class="w-8 h-8 rounded-lg border border-borderwarm bg-white text-muted hover:text-ink text-lg leading-none">&times;</button>
+            <button type="button" aria-label="Закрити" id="ft-eim-close" class="w-8 h-8 rounded-lg border border-borderwarm bg-white text-muted hover:text-ink text-lg leading-none">&times;</button>
           </div>
           <div class="p-4 space-y-2 text-xs leading-relaxed">
             ${subjTr ? `<div class="font-semibold text-ink">${esc(subjTr)}</div>` : ''}
@@ -3052,7 +3052,7 @@
         <div class="ft-modal-box">
           <div class="flex items-center justify-between px-5 py-3.5 border-b border-borderwarm sticky top-0 bg-white z-10">
             <h3 class="font-serif text-base font-bold text-ink">Як будується родинне дерево на порталі</h3>
-            <button type="button" id="ft-how-close" class="w-8 h-8 rounded-lg border border-borderwarm bg-white text-muted hover:text-ink hover:bg-parchment text-lg leading-none">&times;</button>
+            <button type="button" aria-label="Закрити" id="ft-how-close" class="w-8 h-8 rounded-lg border border-borderwarm bg-white text-muted hover:text-ink hover:bg-parchment text-lg leading-none">&times;</button>
           </div>
           <div class="p-5 space-y-3 text-sm text-ink">
             <p class="text-muted text-[13px] leading-relaxed">Дерево формується автоматично з проіндексованих метричних книг Кам’янки Волоської та присілків і поєднує <strong>три рівні достовірності</strong>:</p>
@@ -3110,7 +3110,7 @@
         <div class="ft-modal-box">
           <div class="flex items-center justify-between px-5 py-3.5 border-b border-borderwarm sticky top-0 bg-white z-10">
             <h3 class="font-serif text-base font-bold text-ink">Уточнити зв’язок у дереві</h3>
-            <button type="button" id="ft-edit-close" class="w-8 h-8 rounded-lg border border-borderwarm bg-white text-muted hover:text-ink hover:bg-parchment text-lg leading-none">&times;</button>
+            <button type="button" aria-label="Закрити" id="ft-edit-close" class="w-8 h-8 rounded-lg border border-borderwarm bg-white text-muted hover:text-ink hover:bg-parchment text-lg leading-none">&times;</button>
           </div>
           <div class="p-5 space-y-3.5 text-sm">
             <div class="rounded-xl border border-borderwarm bg-parchment/60 px-3.5 py-2.5 text-xs">
@@ -3119,7 +3119,7 @@
             </div>
             ${ctx.epDetail ? `
               <div class="rounded-xl border border-borderwarm bg-white px-3.5 py-2.5 text-xs flex items-start gap-2.5">
-                <span class="ft-ep-${esc(ctx.epLevel || 'auto')} inline-flex items-center justify-center w-5 h-5 rounded-full text-[10px] font-bold shrink-0 mt-0.5">${esc(ctx.epCode || 'i')}</span>
+                <span class="ft-ep-${esc(ctx.epLevel || 'auto')} inline-flex items-center justify-center w-5 h-5 rounded-full text-[11px] font-bold shrink-0 mt-0.5">${esc(ctx.epCode || 'i')}</span>
                 <div class="min-w-0 space-y-0.5">
                   <div class="font-bold text-ink">${esc(translateEdgeText(ctx.epLabel || 'Джерело зв’язку', state.lang || 'ua'))}</div>
                   <div class="text-muted leading-relaxed">${esc(translateEdgeText(ctx.epDetail, state.lang || 'ua'))}</div>
@@ -3454,8 +3454,8 @@
         <div ${cardId ? `id="${cardId}"` : ''} class="ft-node ft-node-root ${state.treeAnimDir ? 'ft-focus-pulse' : ''} ${isRootInactive ? 'ft-spouse-pick-card ft-node-clickable' : ''}" ${isRootInactive ? `data-ft-spouse-idx="-1" title="${esc(rootAncPillTitle)}"` : ''}>
           <div>
             <div class="flex items-center justify-between gap-1">
-              <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-burgundy text-white text-[9px] font-bold uppercase tracking-wider">Ви тут</span>
-              ${rootDispId ? `<span class="text-[10px] font-mono font-bold text-burgundy">#${esc(rootDispId)}</span>` : ''}
+              <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-burgundy text-white text-[11px] font-bold uppercase tracking-wider">Ви тут</span>
+              ${rootDispId ? `<span class="text-[11px] font-mono font-bold text-burgundy">#${esc(rootDispId)}</span>` : ''}
             </div>
             <p class="ft-name text-sm mt-1 truncate" title="${esc((r.name || '—') + ' ' + (r.surname || ''))}">${esc(r.name || '—')} ${esc(r.surname || '')}</p>
             ${(() => {
@@ -3473,7 +3473,7 @@
           <div class="ft-actions justify-between">
             ${isRootInactive
               ? `<button type="button" data-ft-spouse-idx="-1" class="ft-spouse-pick-btn ft-extra-anc-pill" title="${esc(rootAncPillTitle)}">${esc(rootAncPillTxt)}</button>`
-              : `<span class="text-[10px] font-semibold text-burgundy/80">${rootIsWife ? 'Дружина · поточна картка' : (activeSpouse ? 'Чоловік · поточна картка' : 'Поточна картка')}</span>`}
+              : `<span class="text-[11px] font-semibold text-burgundy/80">${rootIsWife ? 'Дружина · поточна картка' : (activeSpouse ? 'Чоловік · поточна картка' : 'Поточна картка')}</span>`}
             <span class="inline-flex items-center gap-1">
               <button type="button" class="ft-add-mem-btn ft-btn ft-btn-icon" data-mem-id="${esc(rootMemId)}" data-mem-name="${esc((r.name || '') + ' ' + (r.surname || ''))}" data-mem-surname="${esc(r.surname || '')}" data-mem-village="${esc(r.village || '')}" title="${esc(tUi('Додати фото або спогад'))}"><i data-lucide="camera" class="w-3 h-3"></i></button>
               <button type="button" class="ft-report-err-btn ft-btn ft-btn-icon" data-err-type="person" data-err-id="${esc(rootMemId)}" data-err-label="${esc(`${(r.name || '')} ${(r.surname || '')}`.trim())}" data-err-cat="Помилковий зв'язок у дереві" title="${esc(tUi('Повідомити про помилку'))}"><i data-lucide="flag" class="w-3 h-3"></i></button>
@@ -3510,9 +3510,9 @@
               <div class="flex items-center justify-between gap-1">
                 <span class="ft-role text-ochre">${esc(roleTxt)}</span>
                 <span class="inline-flex items-center gap-1">
-                  ${sp.isManualMarriage ? `<span class="px-1.5 py-0.5 rounded text-[9px] font-semibold bg-amber-100 text-amber-900 border border-amber-300/70" title="${esc(state.lang === 'en' ? 'Added from a manual marriage' : (state.lang === 'pl' ? 'Dodano ze ślubu ręcznego' : 'Особа додана з ручного шлюбу'))}">${esc(state.lang === 'en' ? (!hasSpCard ? 'manual marriage' : 'manual') : (state.lang === 'pl' ? (!hasSpCard ? 'ślub ręczny' : 'ręcznie') : (!hasSpCard ? 'з ручного шлюбу' : 'ручний шлюб')))}</span>` : ''}
-                  ${sp.confirmedRelation ? `<span class="px-1.5 py-0.5 rounded text-[9px] font-semibold bg-sageLight text-sage">підтвердж.</span>` : ''}
-                  ${spDispId ? `<span class="text-[9.5px] font-mono font-semibold text-ochre">#${esc(spDispId)}</span>` : ''}
+                  ${sp.isManualMarriage ? `<span class="px-1.5 py-0.5 rounded text-[11px] font-semibold bg-amber-100 text-amber-900 border border-amber-300/70" title="${esc(state.lang === 'en' ? 'Added from a manual marriage' : (state.lang === 'pl' ? 'Dodano ze ślubu ręcznego' : 'Особа додана з ручного шлюбу'))}">${esc(state.lang === 'en' ? (!hasSpCard ? 'manual marriage' : 'manual') : (state.lang === 'pl' ? (!hasSpCard ? 'ślub ręczny' : 'ręcznie') : (!hasSpCard ? 'з ручного шлюбу' : 'ручний шлюб')))}</span>` : ''}
+                  ${sp.confirmedRelation ? `<span class="px-1.5 py-0.5 rounded text-[11px] font-semibold bg-sageLight text-sage">підтвердж.</span>` : ''}
+                  ${spDispId ? `<span class="text-[11px] font-mono font-semibold text-ochre">#${esc(spDispId)}</span>` : ''}
                 </span>
               </div>
               <p class="ft-name text-sm mt-1 truncate" title="${esc((sp.name || '—') + ' ' + (sp.surname || ''))}">${esc(sp.name || '—')} ${esc(sp.surname || '')}</p>
@@ -3668,10 +3668,10 @@
               </label>
             </div>
             <div class="ft-fs-hide-mobile flex flex-wrap items-center gap-2.5 text-[11px] text-muted">
-              <span class="inline-flex items-center gap-1"><span class="ft-ep-verified inline-flex items-center justify-center w-4 h-4 rounded-full text-[9px] font-bold">✓</span>Підтверджено</span>
-              <span class="inline-flex items-center gap-1"><span class="ft-ep-metric inline-flex items-center justify-center w-4 h-4 rounded-full text-[9px] font-bold">М</span>З метрики</span>
-              <span class="inline-flex items-center gap-1"><span class="ft-ep-auto inline-flex items-center justify-center w-4 h-4 rounded-full text-[9px] font-bold">~</span>Автозбіг</span>
-              <span class="inline-flex items-center gap-1"><span class="ft-ep-inferred inline-flex items-center justify-center w-4 h-4 rounded-full text-[9px] font-bold">?</span>За дітьми / без картки</span>
+              <span class="inline-flex items-center gap-1"><span class="ft-ep-verified inline-flex items-center justify-center w-4 h-4 rounded-full text-[11px] font-bold">✓</span>Підтверджено</span>
+              <span class="inline-flex items-center gap-1"><span class="ft-ep-metric inline-flex items-center justify-center w-4 h-4 rounded-full text-[11px] font-bold">М</span>З метрики</span>
+              <span class="inline-flex items-center gap-1"><span class="ft-ep-auto inline-flex items-center justify-center w-4 h-4 rounded-full text-[11px] font-bold">~</span>Автозбіг</span>
+              <span class="inline-flex items-center gap-1"><span class="ft-ep-inferred inline-flex items-center justify-center w-4 h-4 rounded-full text-[11px] font-bold">?</span>За дітьми / без картки</span>
             </div>
           </div>
 
@@ -3837,7 +3837,7 @@
           </div>
           <div id="ft-edge-inspector" class="ft-edge-inspector">
             <div class="flex items-center gap-2 min-w-0 flex-1">
-              <span id="ft-ei-badge" class="ft-ep-metric inline-flex items-center justify-center w-5 h-5 rounded-full text-[10px] font-bold shrink-0">i</span>
+              <span id="ft-ei-badge" class="ft-ep-metric inline-flex items-center justify-center w-5 h-5 rounded-full text-[11px] font-bold shrink-0">i</span>
               <div class="min-w-0">
                 <div id="ft-ei-title" class="font-semibold text-ink text-xs truncate">Достовірність зв’язків на лініях дерева</div>
                 <div id="ft-ei-detail" class="text-[11.5px] text-muted">Наведіть на будь-яку мітку на лінії (✓, М, ~, ?), щоб побачити джерело зв’язку, або натисніть, щоб переглянути деталі чи повідомити про помилку.</div>
@@ -4112,7 +4112,7 @@
                           <p class="font-semibold text-sm text-ink mt-1">${esc(cName)} ${dispId ? `<span class="text-xs font-mono font-normal text-muted">${esc(dispId)}</span>` : ''}</p>
                           <p class="text-xs text-muted">${esc(trBirthDate(c.birthDate))}${cVill ? ` · ${esc(cVill)}` : ''}</p>
                         </div>
-                        <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold border shrink-0 ${reasonStyle(c.reasonCode)}">${esc(trReasonBadge(c))}</span>
+                        <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold border shrink-0 ${reasonStyle(c.reasonCode)}">${esc(trReasonBadge(c))}</span>
                       </div>
                       <p class="text-xs text-muted leading-snug">${esc(trReasonDetail(c))}</p>
                       <div class="flex items-center gap-2 pt-1">
@@ -4597,7 +4597,7 @@
         return `<span class="inline-flex items-center px-1.5 py-0.5 rounded-md bg-ivory border border-borderwarm/80 text-muted text-[10.5px] font-semibold">${tlTr('вік', 'age', 'wiek')} ${approxMark}${age}${unit}</span>`;
       };
 
-      // Ручні події та доповнення полів з канонічної картки (v25.66.0: дата + GEDCOM + актуальне ім'я автора з профілю)
+      // Ручні події та доповнення полів з канонічної картки (v25.67.0: дата + GEDCOM + актуальне ім'я автора з профілю)
       const parseEvMeta = (raw) => {
         if (!raw) return {};
         if (typeof raw === 'object') return raw;
@@ -4644,7 +4644,7 @@
         const ds = cleanDesc ? ` — ${esc(cleanDesc)}` : '';
         const attr = fmtManualAttribution(ev, isEnr);
         const delBtn = isStaffTl ? ` <button type="button" data-del-ev="${esc(ev.id)}" class="person-del-ev-btn text-muted hover:text-red-600 font-bold ml-1" title="${esc(tlTr('Видалити', 'Delete', 'Usuń'))}">&times;</button>` : '';
-        return `<span class="inline-flex items-center px-1.5 py-0.5 rounded bg-burgundy/10 text-burgundy text-[10px] font-bold uppercase mr-1">${isEnr ? tlTr('Доповнено вручну', 'Manual addition', 'Uzupełnienie ręczne') : tlTr('Внесено вручну', 'Manual entry', 'Wpis ręczny')}</span>${dt ? `<strong>${esc(dt)}</strong>` : ''}${pl}${ds} <span class="text-[11px] text-muted italic">(${esc(attr)})</span>${delBtn}`;
+        return `<span class="inline-flex items-center px-1.5 py-0.5 rounded bg-burgundy/10 text-burgundy text-[11px] font-bold uppercase mr-1">${isEnr ? tlTr('Доповнено вручну', 'Manual addition', 'Uzupełnienie ręczne') : tlTr('Внесено вручну', 'Manual entry', 'Wpis ręczny')}</span>${dt ? `<strong>${esc(dt)}</strong>` : ''}${pl}${ds} <span class="text-[11px] text-muted italic">(${esc(attr)})</span>${delBtn}`;
       };
 
       const makeTlReportBtn = (evType, evId, evTitle, defCat = "Неправильна прив'язка події") => {
@@ -4783,7 +4783,7 @@
         const ageBadge = makeAgeBadge(mm.parsed, myAgeInRecord ? `${myAgeInRecord} р.` : '');
         const dateDisp = m.marriage_date || m.year || tlTr('Дата невідома', 'Date unknown', 'Data nieznana');
         const inferredHint = mm.inferredByChildren
-          ? `<span class="inline-flex items-center px-1.5 py-0.5 rounded-md bg-ochreLight text-ochre text-[10px] font-semibold">${tlTr('порядок за дітьми', 'ordered by children', 'kolejność wg dzieci')}</span>`
+          ? `<span class="inline-flex items-center px-1.5 py-0.5 rounded-md bg-ochreLight text-ochre text-[11px] font-semibold">${tlTr('порядок за дітьми', 'ordered by children', 'kolejność wg dzieci')}</span>`
           : '';
         middleEvents.push({
           _sortVal: mm.sortVal,
@@ -4884,7 +4884,7 @@
         const parsed = parseTlDate(ev.event_date, ev.event_year);
         const dtStr = `${ev.is_approx ? '~' : ''}${ev.event_date || ev.event_year || tlTr('Дата невідома', 'Date unknown', 'Data nieznana')}`;
         const ageBadge = makeAgeBadge(parsed, '');
-        const manualBadge = `<span class="inline-flex items-center px-1.5 py-0.5 rounded-md bg-burgundy/10 text-burgundy text-[10px] font-bold uppercase">${tlTr('Внесено вручну', 'Manual', 'Ręczny')}</span>`;
+        const manualBadge = `<span class="inline-flex items-center px-1.5 py-0.5 rounded-md bg-burgundy/10 text-burgundy text-[11px] font-bold uppercase">${tlTr('Внесено вручну', 'Manual', 'Ręczny')}</span>`;
         const cleanMidDesc = String(ev.description || '').replace(/\s*\(?(?:із родинного дерева\s*\(?GEDCOM\)?|from GEDCOM|z GEDCOM)\)?/gi, '').trim();
         const midAttr = fmtManualAttribution(ev, Boolean(ev._meta?.isEnrichment));
         const spObj = ev.event_type === 'marriage' ? (ev.spouse_person || null) : null;
@@ -5088,7 +5088,7 @@
                   <div>
                     <div class="flex items-center justify-between gap-2">
                       <p class="text-xs text-muted">${pLang === 'pl' ? 'Ojciec' : (pLang === 'en' ? 'Father' : 'Батько')}</p>
-                      ${tf?.birthId ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-sageLight text-sage">${pLang === 'pl' ? 'Karta' : (pLang === 'en' ? 'Card' : 'Картка')} #${esc(tf.birthId)}</span>` : ''}
+                      ${tf?.birthId ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-sageLight text-sage">${pLang === 'pl' ? 'Karta' : (pLang === 'en' ? 'Card' : 'Картка')} #${esc(tf.birthId)}</span>` : ''}
                     </div>
                     <p class="font-semibold text-ink mt-0.5">${esc(trN(b.father_name) || '—')} ${esc(trS(toMaleSurname(b.surname || '')))}</p>
                     <p class="text-xs text-muted mt-1">${pLang === 'pl' ? 'Rodzice:' : (pLang === 'en' ? 'Parents:' : 'Батьки:')} ${esc(trN(b.ff_name) || '—')} ${andW} ${esc(trN(b.fm_name) || '—')} ${b.fm_maiden ? `(${esc(trS(b.fm_maiden))})` : ''}</p>
@@ -5104,7 +5104,7 @@
                   <div>
                     <div class="flex items-center justify-between gap-2">
                       <p class="text-xs text-muted">${pLang === 'pl' ? 'Matka' : (pLang === 'en' ? 'Mother' : 'Мати')}</p>
-                      ${tm?.birthId ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-sageLight text-sage">${pLang === 'pl' ? 'Karta' : (pLang === 'en' ? 'Card' : 'Картка')} #${esc(tm.birthId)}</span>` : ''}
+                      ${tm?.birthId ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-sageLight text-sage">${pLang === 'pl' ? 'Karta' : (pLang === 'en' ? 'Card' : 'Картка')} #${esc(tm.birthId)}</span>` : ''}
                     </div>
                     <p class="font-semibold text-ink mt-0.5">${esc(trN(b.mother_name) || '—')} ${b.mother_maiden ? `(${neeW} ${esc(trS(b.mother_maiden))})` : ''}</p>
                     <p class="text-xs text-muted mt-1">${pLang === 'pl' ? 'Rodzice:' : (pLang === 'en' ? 'Parents:' : 'Батьки:')} ${esc(trN(b.mf_name) || '—')} ${andW} ${esc(trN(b.mm_name) || '—')} ${b.mm_maiden ? `(${esc(trS(b.mm_maiden))})` : ''}</p>
@@ -5135,7 +5135,7 @@
                   <div>
                     <div class="flex items-center justify-between gap-2">
                       <p class="text-xs text-muted">${pLang === 'pl' ? 'Ojciec' : (pLang === 'en' ? 'Father' : 'Батько')}${pf.patronymic ? (pLang === 'pl' ? ` · z patronimiku: „${esc(translitCyr(pf.patronymic, 'pl'))}”` : (pLang === 'en' ? ` · from patronymic: "${esc(translitCyr(pf.patronymic, 'en'))}"` : ` · по батькові: «${esc(pf.patronymic)}»`)) : ''}</p>
-                      ${tf?.birthId ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-sageLight text-sage">${pLang === 'pl' ? 'Karta' : (pLang === 'en' ? 'Card' : 'Картка')} #${esc(tf.birthId)}</span>` : ''}
+                      ${tf?.birthId ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-sageLight text-sage">${pLang === 'pl' ? 'Karta' : (pLang === 'en' ? 'Card' : 'Картка')} #${esc(tf.birthId)}</span>` : ''}
                     </div>
                     <p class="font-semibold text-ink mt-0.5">${esc(trN(pf.fatherName) || '—')} ${pf.fatherName ? esc(trS(pfFatherSur)) : ''}</p>
                     ${tf?.parentsText ? `<p class="text-xs text-muted mt-1">${pLang === 'pl' ? 'Rodzice:' : (pLang === 'en' ? 'Parents:' : 'Батьки:')} ${esc(pLang !== 'ua' ? translitCyr(tf.parentsText, pLang) : tf.parentsText)}</p>` : ''}
@@ -5152,7 +5152,7 @@
                   <div>
                     <div class="flex items-center justify-between gap-2">
                       <p class="text-xs text-muted">${pLang === 'pl' ? 'Matka' : (pLang === 'en' ? 'Mother' : 'Мати')}</p>
-                      ${tm?.birthId ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-sageLight text-sage">${pLang === 'pl' ? 'Karta' : (pLang === 'en' ? 'Card' : 'Картка')} #${esc(tm.birthId)}</span>` : ''}
+                      ${tm?.birthId ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-sageLight text-sage">${pLang === 'pl' ? 'Karta' : (pLang === 'en' ? 'Card' : 'Картка')} #${esc(tm.birthId)}</span>` : ''}
                     </div>
                     <p class="font-semibold text-ink mt-0.5">${esc(trN(pf.motherName) || '—')} ${pf.motherMaiden ? `(${neeW} ${esc(trS(pf.motherMaiden))})` : ''}</p>
                     ${tm?.parentsText ? `<p class="text-xs text-muted mt-1">${pLang === 'pl' ? 'Rodzice:' : (pLang === 'en' ? 'Parents:' : 'Батьки:')} ${esc(pLang !== 'ua' ? translitCyr(tm.parentsText, pLang) : tm.parentsText)}</p>` : ''}
@@ -5201,7 +5201,7 @@
               <div class="p-3.5 rounded-xl border border-amber-300/80 bg-amber-50/40 space-y-1.5">
                 <div class="flex items-start justify-between gap-2">
                   <p class="text-sm font-semibold">${esc(selfDisp)} + ${esc(spDisp)}</p>
-                  <span class="shrink-0 px-1.5 py-0.5 rounded-md bg-burgundy/10 text-burgundy text-[10px] font-bold uppercase">${esc(manTag)}</span>
+                  <span class="shrink-0 px-1.5 py-0.5 rounded-md bg-burgundy/10 text-burgundy text-[11px] font-bold uppercase">${esc(manTag)}</span>
                 </div>
                 <p class="text-xs text-muted">${esc(dt)} · ${esc(pl)}${ev.house ? `, №${esc(ev.house)}` : ''}</p>
                 ${spP?.id ? `<div class="flex flex-wrap gap-1.5 pt-1"><a href="#/profile/person/${esc(spP.id)}" class="inline-flex items-center px-2.5 py-1 rounded-lg bg-white border border-borderwarm text-xs font-semibold text-burgundy hover:border-burgundy">${esc(spBtnLbl)}</a></div>` : ''}
@@ -6221,7 +6221,7 @@
                     ${m.photo_data ? `
                       <button type="button" data-mem-idx="${idx}" class="memory-photo-thumb group relative block w-full overflow-hidden rounded-lg border border-borderwarm bg-white">
                         <img src="${esc(m.photo_data)}" alt="${esc(m.person_name || m.surname || 'Родинне фото')}" class="w-full h-44 object-cover group-hover:scale-[1.02] transition-transform duration-200">
-                        <span class="absolute bottom-2 right-2 px-2 py-0.5 rounded-md bg-black/60 text-white text-[10px] font-medium">${esc(tUi('Збільшити'))}</span>
+                        <span class="absolute bottom-2 right-2 px-2 py-0.5 rounded-md bg-black/60 text-white text-[11px] font-medium">${esc(tUi('Збільшити'))}</span>
                       </button>
                     ` : ''}
                     <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
@@ -6367,7 +6367,7 @@ function renderPersonEventsAndSourcesBlock() {
                   <div class="px-3.5 py-2.5 flex items-start justify-between gap-2 bg-parchment/25">
                     <div class="space-y-0.5">
                       <div class="flex flex-wrap items-center gap-1.5">
-                        <span class="px-2 py-0.5 rounded bg-burgundy/10 text-burgundy text-[10px] font-bold uppercase tracking-wide">${esc(evTypeLabel(ev.event_type))}</span>
+                        <span class="px-2 py-0.5 rounded bg-burgundy/10 text-burgundy text-[11px] font-bold uppercase tracking-wide">${esc(evTypeLabel(ev.event_type))}</span>
                         <span class="text-xs font-semibold text-ink">${esc(ev.is_approx ? '~' : '')}${esc(ev.event_date || ev.event_year || tr('Дата невідома', 'Unknown date', 'Data nieznana'))}</span>
                         ${ev.place ? `<span class="text-xs text-muted">· ${esc(ev.place)}${ev.house ? ` (${tr('буд.', 'h.', 'dom')} №${esc(ev.house)})` : ''}</span>` : ''}
                       </div>
@@ -6395,8 +6395,8 @@ function renderPersonEventsAndSourcesBlock() {
             <div class="flex flex-wrap items-center justify-between gap-1.5">
               <span class="font-semibold text-sm text-burgundy group-hover:underline">${esc(it.label)}</span>
               <span class="inline-flex flex-wrap items-center gap-1">
-                ${roleBadge ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-white border border-borderwarm text-ink">${esc(roleBadge)}</span>` : ''}
-                ${showStatusTag ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${stInfo.badge}">${esc(stInfo.short)}</span>` : ''}
+                ${roleBadge ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-white border border-borderwarm text-ink">${esc(roleBadge)}</span>` : ''}
+                ${showStatusTag ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold ${stInfo.badge}">${esc(stInfo.short)}</span>` : ''}
               </span>
             </div>
             ${it.meta ? `<span class="text-[11.5px] text-muted">${esc(it.meta)}</span>` : ''}
@@ -6601,7 +6601,7 @@ function renderPersonEventsAndSourcesBlock() {
                       <div class="flex flex-wrap items-center gap-1.5">
                         <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold border ${roleClass(it.role)}">${esc(roleLabel(it.role))}</span>
                         <span class="text-xs font-bold text-ink">${esc(it.date || (it.year ? String(it.year) : '—'))}</span>
-                        ${it.sameVillage ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-sage/10 text-sage border border-sage/20">${esc(tUi('Той самий н.п.'))}</span>` : ''}
+                        ${it.sameVillage ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-sage/10 text-sage border border-sage/20">${esc(tUi('Той самий н.п.'))}</span>` : ''}
                       </div>
                       <p class="text-sm font-semibold text-ink">
                         <a href="${mainHref}" class="hover:text-burgundy hover:underline">${esc(dispTitle)}</a>
@@ -6837,7 +6837,7 @@ function renderPersonEventsAndSourcesBlock() {
                 return `
                   <button type="button" data-cv="${esc(v.village)}" data-cd="${d}" title="${esc(v.village)} (${d}–${d + 9}): ${val}" class="cov-cell-btn flex flex-col items-center justify-center py-1 px-0.5 rounded-md border leading-none transition-transform active:scale-95 ${cls} ${isSel ? 'ring-2 ring-burgundy ring-offset-1' : ''}">
                     <span class="text-[8.5px] font-mono opacity-80">${d}</span>
-                    <span class="text-[10px] font-mono font-bold mt-0.5">${val > 0 ? val : '·'}</span>
+                    <span class="text-[11px] font-mono font-bold mt-0.5">${val > 0 ? val : '·'}</span>
                   </button>
                 `;
               }).join('');
@@ -7029,7 +7029,7 @@ function renderPersonEventsAndSourcesBlock() {
               return `
                 <button type="button" data-map-jump="${v.slug}" class="vmap-jump-btn inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-medium transition-colors ${isSel ? 'bg-ink text-white border-ink' : 'bg-parchment/70 text-ink border-borderwarm hover:border-burgundy'}">
                   <span>${esc(disp)}</span>
-                  ${st.total ? `<span class="text-[10px] opacity-75 font-mono">${fmtNum(st.total)}</span>` : ''}
+                  ${st.total ? `<span class="text-[11px] opacity-75 font-mono">${fmtNum(st.total)}</span>` : ''}
                 </button>
               `;
             }).join('')}
@@ -7278,9 +7278,9 @@ function renderPersonEventsAndSourcesBlock() {
                     const pct = Math.max(4, Math.round((dc.count / maxDec) * 100));
                     return `
                       <div class="flex flex-col items-center justify-end h-full gap-1" title="${dc.decade}-ті: ${dc.count}">
-                        <span class="text-[9px] font-mono text-muted">${dc.count || ''}</span>
+                        <span class="text-[11px] font-mono text-muted">${dc.count || ''}</span>
                         <div class="w-full rounded-t bg-sage/80" style="height:${pct}%"></div>
-                        <span class="text-[9px] text-muted">${String(dc.decade).slice(2)}</span>
+                        <span class="text-[11px] text-muted">${String(dc.decade).slice(2)}</span>
                       </div>
                     `;
                   }).join('')}
@@ -7692,10 +7692,10 @@ function renderPersonEventsAndSourcesBlock() {
         return eLang === 'pl' ? 'Osoba' : (eLang === 'en' ? 'Person' : 'Особа');
       };
       const evSrcBadge = (st) => {
-        if (st === 'birth') return `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-sageLight text-sage">${eLang === 'pl' ? 'Urodzenie' : (eLang === 'en' ? 'Birth' : 'Народження')}</span>`;
-        if (st === 'marriage') return `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-burgundyLight text-burgundy">${eLang === 'pl' ? 'Ślub' : (eLang === 'en' ? 'Marriage' : 'Шлюб')}</span>`;
-        if (st === 'death') return `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-ivory text-ink">${eLang === 'pl' ? 'Zgon' : (eLang === 'en' ? 'Death' : 'Смерть')}</span>`;
-        if (st === 'grave') return `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-ochreLight text-ochre">${eLang === 'pl' ? 'Grób' : (eLang === 'en' ? 'Grave' : 'Могила')}</span>`;
+        if (st === 'birth') return `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-sageLight text-sage">${eLang === 'pl' ? 'Urodzenie' : (eLang === 'en' ? 'Birth' : 'Народження')}</span>`;
+        if (st === 'marriage') return `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-burgundyLight text-burgundy">${eLang === 'pl' ? 'Ślub' : (eLang === 'en' ? 'Marriage' : 'Шлюб')}</span>`;
+        if (st === 'death') return `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-ivory text-ink">${eLang === 'pl' ? 'Zgon' : (eLang === 'en' ? 'Death' : 'Смерть')}</span>`;
+        if (st === 'grave') return `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-ochreLight text-ochre">${eLang === 'pl' ? 'Grób' : (eLang === 'en' ? 'Grave' : 'Могила')}</span>`;
         return '';
       };
       const linkedPersonsHtml = linkedPersons.length ? `
@@ -7720,7 +7720,7 @@ function renderPersonEventsAndSourcesBlock() {
                   <div class="rounded-xl bg-white border border-borderwarm p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
                     <div class="min-w-0 space-y-1">
                       <div class="flex flex-wrap items-center gap-1.5">
-                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide bg-burgundyLight/70 text-burgundy">${esc(evRoleLbl(lp.role))}</span>
+                        <span class="px-2 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wide bg-burgundyLight/70 text-burgundy">${esc(evRoleLbl(lp.role))}</span>
                         <span class="text-[11px] font-mono text-muted">ID #${esc(lp.id)}</span>
                       </div>
                       <p class="font-serif text-lg font-bold text-ink truncate">${esc(lpName)}</p>
@@ -9225,7 +9225,7 @@ ${_shareCtx.url}`;
                       <div class="flex flex-wrap items-center justify-between gap-1.5">
                         <div class="flex items-center gap-1.5">
                           <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold ${badgeCls}">${esc(catInfo.label)}</span>
-                          ${it.is_pinned ? `<span class="px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-ochreLight text-ochre" title="Закріплено">★</span>` : ''}
+                          ${it.is_pinned ? `<span class="px-1.5 py-0.5 rounded-full text-[11px] font-semibold bg-ochreLight text-ochre" title="Закріплено">★</span>` : ''}
                         </div>
                         ${it.years ? `<span class="text-[11px] font-mono text-muted">${esc(it.years)}</span>` : ''}
                       </div>
@@ -9937,8 +9937,8 @@ ${_shareCtx.url}`;
                           <div class="flex flex-wrap items-center gap-1.5">
                             <span class="text-sm font-semibold text-ink truncate">${u.isAuth ? esc(u.userName || 'Користувач Google') : `Гість #${esc(u.shortId || '—')}`}</span>
                             ${u.isAuth
-                              ? `<span class="px-1.5 py-0.5 rounded-md bg-sageLight text-sage text-[10px] font-semibold">Google</span>`
-                              : `<span class="px-1.5 py-0.5 rounded-md bg-ivory text-muted text-[10px] font-semibold">Гість</span>`
+                              ? `<span class="px-1.5 py-0.5 rounded-md bg-sageLight text-sage text-[11px] font-semibold">Google</span>`
+                              : `<span class="px-1.5 py-0.5 rounded-md bg-ivory text-muted text-[11px] font-semibold">Гість</span>`
                             }
                             ${u.isAuth && u.userEmail ? `<span class="text-xs text-muted truncate">${esc(u.userEmail)}</span>` : ''}
                           </div>
@@ -10323,7 +10323,7 @@ ${_shareCtx.url}`;
                   ${invs.map(inv => `
                     <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-parchment border border-borderwarm text-xs">
                       <span class="font-semibold text-ink">${esc(inv.email)}</span>
-                      <span class="px-1.5 py-0.5 rounded-md text-[10px] font-bold ${inv.role === 'admin' ? 'bg-ochreLight text-ochre' : 'bg-sageLight text-sage'}">${esc(roleLabels[inv.role] || inv.role)}</span>
+                      <span class="px-1.5 py-0.5 rounded-md text-[11px] font-bold ${inv.role === 'admin' ? 'bg-ochreLight text-ochre' : 'bg-sageLight text-sage'}">${esc(roleLabels[inv.role] || inv.role)}</span>
                       ${inv.admin_note ? `<span class="text-[11px] text-muted">· ${esc(inv.admin_note)}</span>` : ''}
                       ${(owner || inv.role !== 'admin') ? `<button type="button" class="admin-inv-del-btn text-muted hover:text-burgundy ml-1" data-inv-email="${esc(inv.email)}" title="Скасувати"><i data-lucide="x" class="w-3.5 h-3.5"></i></button>` : ''}
                     </div>
@@ -10368,9 +10368,9 @@ ${_shareCtx.url}`;
                           <div class="min-w-0">
                             <div class="flex items-center gap-2 flex-wrap">
                               <span class="font-semibold text-sm text-ink truncate">${esc(u.name || 'Без імені')}</span>
-                              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${roleBadges[u.role] || roleBadges.user}">${esc(roleLabels[u.role] || u.role)}</span>
-                              ${u.ai_vip && u.role === 'user' ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-burgundyLight text-burgundy">VIP ШІ</span>` : ''}
-                              ${u.is_blocked ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-burgundy text-white">Заблоковано</span>` : ''}
+                              <span class="px-2 py-0.5 rounded-full text-[11px] font-bold ${roleBadges[u.role] || roleBadges.user}">${esc(roleLabels[u.role] || u.role)}</span>
+                              ${u.ai_vip && u.role === 'user' ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-burgundyLight text-burgundy">VIP ШІ</span>` : ''}
+                              ${u.is_blocked ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-burgundy text-white">Заблоковано</span>` : ''}
                             </div>
                             <p class="text-xs text-muted truncate">${esc(u.email)}</p>
                             <p class="text-[11px] text-muted mt-0.5">
@@ -10449,8 +10449,8 @@ ${_shareCtx.url}`;
                   <div class="space-y-0.5 min-w-0">
                     <div class="flex items-center gap-2 flex-wrap">
                       <span class="font-semibold text-ink">${esc(l.actor_name || l.actor_email || 'Система')}</span>
-                      ${l.actor_role ? `<span class="px-1.5 py-0.5 rounded-md bg-parchment border border-borderwarm text-[10px] font-semibold text-muted">${esc(roleLabels[l.actor_role] || l.actor_role)}</span>` : ''}
-                      <span class="px-2 py-0.5 rounded-md bg-burgundyLight text-burgundy text-[10px] font-bold">${esc(actLabels[l.action] || l.action)}</span>
+                      ${l.actor_role ? `<span class="px-1.5 py-0.5 rounded-md bg-parchment border border-borderwarm text-[11px] font-semibold text-muted">${esc(roleLabels[l.actor_role] || l.actor_role)}</span>` : ''}
+                      <span class="px-2 py-0.5 rounded-md bg-burgundyLight text-burgundy text-[11px] font-bold">${esc(actLabels[l.action] || l.action)}</span>
                       ${l.target ? `<span class="font-medium text-ink/90">${esc(l.target)}</span>` : ''}
                     </div>
                     ${l.details ? `<p class="text-muted">${esc(l.details)}</p>` : ''}
@@ -10736,12 +10736,12 @@ function renderAdminPage() {
                       <div class="flex flex-wrap items-center gap-1.5">
                         <span class="text-xs font-mono text-muted">#${it.id}</span>
                         <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold ${LIB_CAT_BADGE[it.category] || 'bg-ivory text-ink'}">${esc(catInfo.label)}</span>
-                        ${it.is_featured ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-sageLight text-sage">На головній</span>' : ''}
-                        ${it.is_pinned ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-ochreLight text-ochre">Закріплено</span>' : ''}
-                        <span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-sageLight text-sage">UA</span>
-                        <span class="px-1.5 py-0.5 rounded text-[10px] font-bold ${it.has_en ? 'bg-sageLight text-sage' : 'bg-ivory text-muted'}">EN</span>
-                        <span class="px-1.5 py-0.5 rounded text-[10px] font-bold ${it.has_pl ? 'bg-sageLight text-sage' : 'bg-ivory text-muted'}">PL</span>
-                        <a href="/library/${it.id}" target="_blank" rel="noopener" class="text-[10px] font-semibold text-burgundy hover:underline" title="SEO-сторінка статті">SEO ↗</a>
+                        ${it.is_featured ? '<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-sageLight text-sage">На головній</span>' : ''}
+                        ${it.is_pinned ? '<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-ochreLight text-ochre">Закріплено</span>' : ''}
+                        <span class="px-1.5 py-0.5 rounded text-[11px] font-bold bg-sageLight text-sage">UA</span>
+                        <span class="px-1.5 py-0.5 rounded text-[11px] font-bold ${it.has_en ? 'bg-sageLight text-sage' : 'bg-ivory text-muted'}">EN</span>
+                        <span class="px-1.5 py-0.5 rounded text-[11px] font-bold ${it.has_pl ? 'bg-sageLight text-sage' : 'bg-ivory text-muted'}">PL</span>
+                        <a href="/library/${it.id}" target="_blank" rel="noopener" class="text-[11px] font-semibold text-burgundy hover:underline" title="SEO-сторінка статті">SEO ↗</a>
                         ${it.years ? `<span class="text-[11px] font-mono text-muted">${esc(it.years)}</span>` : ''}
                         ${it.created_at ? `<span class="text-[11px] text-muted">· ${esc(fmtLibDate(it.created_at))}</span>` : ''}
                       </div>
@@ -10827,16 +10827,16 @@ function renderAdminPage() {
                 <!-- Хто повідомив -->
                 <div class="flex flex-wrap items-center gap-2 text-xs text-muted bg-ivory/60 border border-borderwarm/60 rounded-xl px-3 py-2">
                   ${isGoogle
-                    ? `${it.reporter_picture ? `<img src="${esc(it.reporter_picture)}" alt="" class="w-5 h-5 rounded-full object-cover border border-borderwarm" referrerpolicy="no-referrer" />` : `<span class="w-5 h-5 rounded-full bg-sage text-white text-[10px] font-bold flex items-center justify-center">${esc((it.reporter_name || it.reporter_email || 'G')[0].toUpperCase())}</span>`}
-                       <span class="px-1.5 py-0.5 rounded-md bg-sageLight text-sage text-[10px] font-semibold">Google</span>
+                    ? `${it.reporter_picture ? `<img src="${esc(it.reporter_picture)}" alt="" class="w-5 h-5 rounded-full object-cover border border-borderwarm" referrerpolicy="no-referrer" />` : `<span class="w-5 h-5 rounded-full bg-sage text-white text-[11px] font-bold flex items-center justify-center">${esc((it.reporter_name || it.reporter_email || 'G')[0].toUpperCase())}</span>`}
+                       <span class="px-1.5 py-0.5 rounded-md bg-sageLight text-sage text-[11px] font-semibold">Google</span>
                        <strong class="text-ink">${esc(it.reporter_name || 'Користувач Google')}</strong>
                        ${emailVal ? `<a href="mailto:${esc(emailVal)}?subject=${encodeURIComponent('Щодо звернення #' + it.id + ' на kamiankavoloska.org')}" class="text-burgundy hover:underline">${esc(emailVal)}</a>` : ''}
                        ${contactVal && contactVal !== emailVal ? `<span>· ${esc(contactVal)}</span>` : ''}`
                     : (it.reporter_name || contactVal
-                        ? `<span class="px-1.5 py-0.5 rounded-md bg-ochreLight text-ochre text-[10px] font-semibold">Гість</span>
+                        ? `<span class="px-1.5 py-0.5 rounded-md bg-ochreLight text-ochre text-[11px] font-semibold">Гість</span>
                            <strong class="text-ink">${esc(it.reporter_name || 'Відвідувач')}</strong>
                            ${contactVal ? (contactVal.includes('@') ? `<a href="mailto:${esc(contactVal)}?subject=${encodeURIComponent('Щодо звернення #' + it.id + ' на kamiankavoloska.org')}" class="text-burgundy hover:underline">${esc(contactVal)}</a>` : `<span>· ${esc(contactVal)}</span>`) : ''}`
-                        : `<span class="px-1.5 py-0.5 rounded-md bg-white border border-borderwarm text-muted text-[10px] font-semibold">Анонім</span>
+                        : `<span class="px-1.5 py-0.5 rounded-md bg-white border border-borderwarm text-muted text-[11px] font-semibold">Анонім</span>
                            <span>Відвідувач без входу</span>`)
                   }
                   ${it.reporter_token ? `<span class="ml-auto text-[10.5px] text-muted/80" title="Користувач отримає спливаюче сповіщення у своєму браузері">🔔 Сповіщення активне</span>` : (!isGoogle ? `<span class="ml-auto text-[10.5px] text-muted/60">Старе звернення (без токена)</span>` : '')}
@@ -11490,9 +11490,9 @@ function renderAdminPage() {
                                 <span class="text-[10.5px] text-muted">Прив’язана особа автоматично побачить цей шлюб і у своїй хронології та дереві</span>
                               </div>
                               <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                                <label class="block"><span class="text-[10px] font-bold uppercase text-muted">Дата / рік шлюбу</span><input type="text" data-md-ev="${ev.id}" data-md-field="event_date" value="${esc(dr.event_date)}" placeholder="16.06.1850 або 1850" class="admin-marr-draft-inp mt-0.5 w-full rounded-lg border border-borderwarm bg-white px-2.5 py-1.5 text-xs focus:border-burgundy focus:outline-none"></label>
-                                <label class="block"><span class="text-[10px] font-bold uppercase text-muted">Місце</span><input type="text" data-md-ev="${ev.id}" data-md-field="place" value="${esc(dr.place)}" placeholder="Кам'янка Волоська" class="admin-marr-draft-inp mt-0.5 w-full rounded-lg border border-borderwarm bg-white px-2.5 py-1.5 text-xs focus:border-burgundy focus:outline-none"></label>
-                                <label class="block"><span class="text-[10px] font-bold uppercase text-muted">Подружжя (ПІБ)</span><input type="text" data-md-ev="${ev.id}" data-md-field="spouse_name" value="${esc(dr.spouse_name)}" placeholder="Ім'я Прізвище" class="admin-marr-draft-inp mt-0.5 w-full rounded-lg border border-borderwarm bg-white px-2.5 py-1.5 text-xs focus:border-burgundy focus:outline-none"></label>
+                                <label class="block"><span class="text-[11px] font-bold uppercase text-muted">Дата / рік шлюбу</span><input type="text" data-md-ev="${ev.id}" data-md-field="event_date" value="${esc(dr.event_date)}" placeholder="16.06.1850 або 1850" class="admin-marr-draft-inp mt-0.5 w-full rounded-lg border border-borderwarm bg-white px-2.5 py-1.5 text-xs focus:border-burgundy focus:outline-none"></label>
+                                <label class="block"><span class="text-[11px] font-bold uppercase text-muted">Місце</span><input type="text" data-md-ev="${ev.id}" data-md-field="place" value="${esc(dr.place)}" placeholder="Кам'янка Волоська" class="admin-marr-draft-inp mt-0.5 w-full rounded-lg border border-borderwarm bg-white px-2.5 py-1.5 text-xs focus:border-burgundy focus:outline-none"></label>
+                                <label class="block"><span class="text-[11px] font-bold uppercase text-muted">Подружжя (ПІБ)</span><input type="text" data-md-ev="${ev.id}" data-md-field="spouse_name" value="${esc(dr.spouse_name)}" placeholder="Ім'я Прізвище" class="admin-marr-draft-inp mt-0.5 w-full rounded-lg border border-borderwarm bg-white px-2.5 py-1.5 text-xs focus:border-burgundy focus:outline-none"></label>
                               </div>
                               <div class="pt-0.5">${spBadge}</div>
                               ${dr.pickerOpen ? `
@@ -11530,8 +11530,8 @@ function renderAdminPage() {
                               <div class="space-y-0.5 min-w-0">
                                 <div class="flex flex-wrap items-center gap-1.5">
                                   ${activeHint.unbridged_warning
-                                    ? `<span class="px-1.5 py-0.5 rounded bg-amber-600 text-white text-[10px] font-bold uppercase tracking-wide">Варіант 1 · ⚠️ Потрібна перевірка</span>`
-                                    : `<span class="px-1.5 py-0.5 rounded bg-burgundy text-white text-[10px] font-bold uppercase tracking-wide">Варіант 1 · Рекомендовано</span>`}
+                                    ? `<span class="px-1.5 py-0.5 rounded bg-amber-600 text-white text-[11px] font-bold uppercase tracking-wide">Варіант 1 · ⚠️ Потрібна перевірка</span>`
+                                    : `<span class="px-1.5 py-0.5 rounded bg-burgundy text-white text-[11px] font-bold uppercase tracking-wide">Варіант 1 · Рекомендовано</span>`}
                                   <strong>${esc(activeHint.label)}</strong>
                                 </div>
                                 <div class="text-[11px] text-amber-900/90">
@@ -11551,7 +11551,7 @@ function renderAdminPage() {
                               <div class="px-3 py-2 bg-white/85 border-t border-amber-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-ink/90">
                                 <div class="space-y-0.5 min-w-0">
                                   <div class="flex flex-wrap items-center gap-1.5">
-                                    <span class="px-1.5 py-0.5 rounded bg-parchment border border-borderwarm text-muted text-[10px] font-bold uppercase tracking-wide">АБО Варіант 2 · Лише GEDCOM</span>
+                                    <span class="px-1.5 py-0.5 rounded bg-parchment border border-borderwarm text-muted text-[11px] font-bold uppercase tracking-wide">АБО Варіант 2 · Лише GEDCOM</span>
                                     <span class="font-semibold text-ink">Якщо метрика в архіві — інша людина</span>
                                   </div>
                                   <div class="text-[11px] text-muted">
@@ -11725,15 +11725,15 @@ function renderAdminPage() {
                         <div class="px-3 py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
                           <div class="space-y-0.5">
                             <div class="flex flex-wrap items-center gap-1.5">
-                              <span class="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase ${['b0','d1','m1a','g1','g2'].includes(it.rule) ? 'bg-emerald-50 text-emerald-800' : (['m1b','m3','b1','b2'].includes(it.rule) ? 'bg-amber-50 text-amber-800' : 'bg-sky-50 text-sky-800')}">${esc(it.rule)}</span>
+                              <span class="px-1.5 py-0.5 rounded text-[11px] font-bold uppercase ${['b0','d1','m1a','g1','g2'].includes(it.rule) ? 'bg-emerald-50 text-emerald-800' : (['m1b','m3','b1','b2'].includes(it.rule) ? 'bg-amber-50 text-amber-800' : 'bg-sky-50 text-sky-800')}">${esc(it.rule)}</span>
                               <span class="font-semibold text-ink">${esc(it.label || '')}</span>
                             </div>
                             <p class="text-[11px] text-muted">${esc(it.reason || '')}${it.source_info ? ` · ${esc(it.source_info)}` : ''}</p>
                           </div>
                           <div class="flex items-center gap-1.5 shrink-0">
-                            <a href="#/profile/person/${encodeURIComponent(it.source_id)}" target="_blank" class="px-2 py-0.5 rounded border border-borderwarm text-[11px] hover:border-burgundy">#${esc(it.source_id)}</a>
+                            <a href="#/profile/person/${encodeURIComponent(it.source_id)}" target="_blank" rel="noopener noreferrer" class="px-2 py-0.5 rounded border border-borderwarm text-[11px] hover:border-burgundy">#${esc(it.source_id)}</a>
                             <span class="text-muted">→</span>
-                            <a href="#/profile/person/${encodeURIComponent(it.target_id)}" target="_blank" class="px-2 py-0.5 rounded border border-burgundy/40 text-[11px] font-semibold text-burgundy hover:bg-burgundy/5">#${esc(it.target_id)}</a>
+                            <a href="#/profile/person/${encodeURIComponent(it.target_id)}" target="_blank" rel="noopener noreferrer" class="px-2 py-0.5 rounded border border-burgundy/40 text-[11px] font-semibold text-burgundy hover:bg-burgundy/5">#${esc(it.target_id)}</a>
                           </div>
                         </div>
                       `).join('')}
@@ -11774,7 +11774,7 @@ function renderAdminPage() {
                       <div class="flex flex-wrap items-center gap-1.5">
                         <span class="font-mono font-bold text-burgundy">#${esc(p.id)}</span>
                         <a href="#/profile/person/${encodeURIComponent(p.id)}" class="font-serif font-bold text-sm text-ink hover:text-burgundy hover:underline">${esc((p.name || '—') + ' ' + (p.surname || ''))}</a>
-                        <span class="px-1.5 py-0.5 rounded bg-ivory text-[10px] text-muted">${esc(p.origin || 'from_record')}</span>
+                        <span class="px-1.5 py-0.5 rounded bg-ivory text-[11px] text-muted">${esc(p.origin || 'from_record')}</span>
                       </div>
                       <p class="text-muted">${esc(p.birth_date || (p.birth_year ? (p.is_birth_approx ? '~' : '') + p.birth_year : '?'))} — ${esc(p.death_date || p.death_year || '?')}${p.village ? ` · ${esc(p.village)}` : ''} · джерел: ${Number(p.sources_count || 0)}, подій: ${Number(p.events_count || 0)}</p>
                     </div>
@@ -12681,7 +12681,7 @@ function renderAdminPage() {
           const flags = [];
           const rowState = {};
 
-          // 1) Ім'я та прізвище (з урахуванням прізвища за чоловіком для жінок, v25.66.0)
+          // 1) Ім'я та прізвище (з урахуванням прізвища за чоловіком для жінок, v25.67.0)
           const fnRes = namesRoughMatch(L.p.name, R.p.name);
           const snRes = namesRoughMatch(L.p.surname, R.p.surname);
           const maidenCross = (namesRoughMatch(L.p.surname, R.p.maiden_surname || R.p.maiden_name) === 'exact' || namesRoughMatch(R.p.surname, L.p.maiden_surname || L.p.maiden_name) === 'exact');
@@ -13026,8 +13026,8 @@ function renderAdminPage() {
 
           const rowBg = (st) => st === 'match' ? 'bg-sageLight/45' : (st === 'conflict' ? 'bg-red-50/90' : (st === 'warn' ? 'bg-ochreLight/35' : ''));
           const rowBadge = (st) => st === 'match'
-            ? '<span class="text-[9.5px] font-bold text-sage ml-1">✓</span>'
-            : (st === 'conflict' ? '<span class="text-[9.5px] font-bold text-red-600 ml-1">!</span>' : '');
+            ? '<span class="text-[11px] font-bold text-sage ml-1">✓</span>'
+            : (st === 'conflict' ? '<span class="text-[11px] font-bold text-red-600 ml-1">!</span>' : '');
 
           const renderCol = (C, otherC, side, badgeText, badgeCls, roleLabel) => {
             const p = C.p;
@@ -13079,11 +13079,11 @@ function renderAdminPage() {
                 : (f.dateHit === 'year' ? 'text-[12.5px] font-bold text-amber-950' : (f.isDate && f.val !== '—' ? 'text-[12.5px] font-bold text-ink' : 'font-semibold text-ink'));
               return `
                 <div class="flex items-center justify-between gap-2 px-2.5 py-2 border-b border-borderwarm/45 last:border-b-0 ${hiRowCls}">
-                  <span class="text-muted shrink-0 text-[11.5px] font-medium">${f.lbl}${rowBadge(st)}${f.dateHit === 'exact' ? ' <span class="inline-block px-1.5 py-0.2 rounded bg-emerald-600 text-white text-[9.5px] font-bold ml-1">✓ збіг дати</span>' : ''}</span>
+                  <span class="text-muted shrink-0 text-[11.5px] font-medium">${f.lbl}${rowBadge(st)}${f.dateHit === 'exact' ? ' <span class="inline-block px-1.5 py-0.2 rounded bg-emerald-600 text-white text-[11px] font-bold ml-1">✓ збіг дати</span>' : ''}</span>
                   <div class="flex items-center gap-2 min-w-0 justify-end">
-                    <span class="${valCls} text-right">${esc(f.val || '—')}${f.subHint ? `<span class="block text-[10px] font-normal text-muted leading-tight mt-0.5">${esc(f.subHint)}</span>` : ''}</span>
+                    <span class="${valCls} text-right">${esc(f.val || '—')}${f.subHint ? `<span class="block text-[11px] font-normal text-muted leading-tight mt-0.5">${esc(f.subHint)}</span>` : ''}</span>
                     ${showRadio ? `
-                      <label class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border text-[10px] font-semibold cursor-pointer shrink-0 ${chosen === side ? 'border-burgundy bg-burgundy text-white' : 'border-borderwarm bg-white text-muted hover:border-burgundy'}">
+                      <label class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border text-[11px] font-semibold cursor-pointer shrink-0 ${chosen === side ? 'border-burgundy bg-burgundy text-white' : 'border-borderwarm bg-white text-muted hover:border-burgundy'}">
                         <input type="radio" name="acmp-pick-${f.key}" value="${side}" ${chosen === side ? 'checked' : ''} class="sr-only acmp-field-pick" data-field="${f.key}" data-side="${side}" />
                         <span>Лишити</span>
                       </label>
@@ -13119,11 +13119,11 @@ function renderAdminPage() {
                 <div class="rounded-lg border px-2.5 py-1.5 text-[11px] flex items-center justify-between gap-2 ${isShared ? 'border-sage/50 bg-sageLight/40' : 'border-borderwarm/70 bg-white'}">
                   <div class="min-w-0">
                     <span class="font-semibold text-ink">${esc(sp.name)}</span>
-                    <span class="text-muted"> (${esc(sp.roleLabel)}${sp.date ? ', ' + esc(sp.date) : ''}${sp.place ? ' · ' + esc(sp.place) : ''})</span>${sp.village && sp.house ? (() => { const h = formatHouse1850HintText(sp.village, sp.house, sp.year); return h ? `<span class="block text-[10px] text-muted mt-0.5">${esc(h)}</span>` : ''; })() : ''}
-                    ${isShared ? `<span class="ml-1 inline-block px-1.5 py-0.2 rounded bg-sage text-white text-[9.5px] font-bold">спільний</span>` : ''}
+                    <span class="text-muted"> (${esc(sp.roleLabel)}${sp.date ? ', ' + esc(sp.date) : ''}${sp.place ? ' · ' + esc(sp.place) : ''})</span>${sp.village && sp.house ? (() => { const h = formatHouse1850HintText(sp.village, sp.house, sp.year); return h ? `<span class="block text-[11px] text-muted mt-0.5">${esc(h)}</span>` : ''; })() : ''}
+                    ${isShared ? `<span class="ml-1 inline-block px-1.5 py-0.2 rounded bg-sage text-white text-[11px] font-bold">спільний</span>` : ''}
                   </div>
                   <div class="flex items-center gap-1.5 shrink-0">
-                    ${sp.scanUrl ? `<a href="${esc(sp.scanUrl)}" target="_blank" rel="noopener" class="text-[10px] font-semibold text-ochre hover:underline">Скан</a>` : ''}
+                    ${sp.scanUrl ? `<a href="${esc(sp.scanUrl)}" target="_blank" rel="noopener" class="text-[11px] font-semibold text-ochre hover:underline">Скан</a>` : ''}
                     ${sp.id ? `<a href="#/profile/marriage/${encodeURIComponent(sp.id)}/${encodeURIComponent(sp.openRole)}" target="_blank" rel="noopener" class="text-[10.5px] font-semibold text-burgundy hover:underline">↗</a>` : ''}
                   </div>
                 </div>
@@ -13142,9 +13142,9 @@ function renderAdminPage() {
                       <div class="min-w-0">
                         <span class="font-semibold text-ink">${esc(k.name)}</span>
                         ${k.date ? `<span class="text-muted"> (${esc(k.date)})</span>` : ''}
-                        ${k.place ? `<span class="text-muted"> · ${esc(k.place)}</span>` : ''}${k.village && k.house ? (() => { const h = formatHouse1850HintText(k.village, k.house, k.year); return h ? `<span class="block text-[10px] text-muted mt-0.5">${esc(h)}</span>` : ''; })() : ''}
-                        ${isShared ? `<span class="ml-1 inline-block px-1.5 py-0.2 rounded bg-sage text-white text-[9.5px] font-bold">спільна</span>` : ''}
-                        ${k.confirmed ? `<span class="ml-1 inline-block px-1.5 py-0.2 rounded bg-sageLight text-sage text-[9.5px] font-semibold">підтв.</span>` : ''}
+                        ${k.place ? `<span class="text-muted"> · ${esc(k.place)}</span>` : ''}${k.village && k.house ? (() => { const h = formatHouse1850HintText(k.village, k.house, k.year); return h ? `<span class="block text-[11px] text-muted mt-0.5">${esc(h)}</span>` : ''; })() : ''}
+                        ${isShared ? `<span class="ml-1 inline-block px-1.5 py-0.2 rounded bg-sage text-white text-[11px] font-bold">спільна</span>` : ''}
+                        ${k.confirmed ? `<span class="ml-1 inline-block px-1.5 py-0.2 rounded bg-sageLight text-sage text-[11px] font-semibold">підтв.</span>` : ''}
                       </div>
                       ${href ? `<a href="${href}" target="_blank" rel="noopener" class="text-[10.5px] font-semibold text-burgundy hover:underline shrink-0">↗</a>` : ''}
                     </div>
@@ -13167,7 +13167,7 @@ function renderAdminPage() {
               <div class="rounded-2xl border border-borderwarm bg-parchment/25 p-4 flex flex-col gap-3">
                 <div class="flex items-start justify-between gap-2">
                   <div>
-                    <span class="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide ${badgeCls}">${badgeText}</span>
+                    <span class="inline-block px-2 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wide ${badgeCls}">${badgeText}</span>
                     <h4 class="font-serif text-lg font-bold text-ink mt-1">${esc((p.name || '—') + ' ' + (p.surname || ''))} <span class="font-mono text-sm text-burgundy">#${esc(p.id)}</span></h4>
                     <p class="text-[11px] text-muted">${roleLabel}</p>
                   </div>
@@ -13210,7 +13210,7 @@ function renderAdminPage() {
                           ${subText ? `<span class="font-semibold text-ink ml-1.5">· ${esc(subText)}</span>` : ''}
                           <span class="font-mono text-[10.5px] text-muted ml-1.5">#${esc(s.entry_id)}</span>${meta.village && meta.house ? (() => { const h = formatHouse1850HintText(meta.village, meta.house, meta.year); return h ? `<span class="block text-[10.5px] font-normal text-muted mt-0.5">${esc(h)}</span>` : ''; })() : ''}
                         </div>
-                        ${meta.scanUrl ? `<a href="${esc(meta.scanUrl)}" target="_blank" rel="noopener" class="px-2 py-0.5 rounded-md bg-ochreLight text-ochre text-[10px] font-bold hover:underline shrink-0">Скан ↗</a>` : ''}
+                        ${meta.scanUrl ? `<a href="${esc(meta.scanUrl)}" target="_blank" rel="noopener" class="px-2 py-0.5 rounded-md bg-ochreLight text-ochre text-[11px] font-bold hover:underline shrink-0">Скан ↗</a>` : ''}
                       </div>
                     `;
                   }).join('') : '<p class="text-[11px] text-muted italic">Немає прив’язаних метрик.</p>'}
@@ -13244,8 +13244,8 @@ function renderAdminPage() {
                 <div class="flex items-start justify-between gap-2">
                   <div>
                     <div class="flex flex-wrap items-center gap-1.5 mb-1">
-                      <span class="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide bg-burgundyLight text-burgundy border border-burgundy/25">Дані з GEDCOM</span>
-                      ${mc.score ? `<span class="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">Збіг ${esc(mc.score)}%</span>` : ''}
+                      <span class="inline-block px-2 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wide bg-burgundyLight text-burgundy border border-burgundy/25">Дані з GEDCOM</span>
+                      ${mc.score ? `<span class="inline-block px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">Збіг ${esc(mc.score)}%</span>` : ''}
                     </div>
                     <div class="font-serif text-base font-bold text-ink">${esc(mc.gedName || [gedEv.person_name, gedEv.person_surname].filter(Boolean).join(' '))}</div>
                     <div class="text-[11px] text-muted">Із родинного дерева (GEDCOM)</div>
@@ -13261,7 +13261,7 @@ function renderAdminPage() {
                 <div class="rounded-xl border border-burgundy/20 bg-white p-3 space-y-2.5 text-[11.5px]">
                   <div class="text-[10.5px] font-bold uppercase tracking-wide text-burgundy flex items-center gap-1.5"><i data-lucide="users" class="w-3.5 h-3.5"></i>Найближчі родичі в GEDCOM</div>
                   <div>
-                    <div class="text-[10px] font-bold uppercase text-muted mb-1">Батьки</div>
+                    <div class="text-[11px] font-bold uppercase text-muted mb-1">Батьки</div>
                     ${mc.gedFather || mc.gedMother ? `
                       <div class="rounded-lg bg-parchment/50 border border-borderwarm/60 px-2.5 py-1.5 space-y-0.5">
                         ${mc.gedFather ? `<div class="flex justify-between gap-2"><span class="text-muted">Батько:</span><span class="font-semibold text-ink text-right">${esc(mc.gedFather)}</span></div>` : ''}
@@ -13270,22 +13270,22 @@ function renderAdminPage() {
                     ` : `<p class="italic text-muted">Батьків у GEDCOM не вказано.</p>`}
                   </div>
                   <div>
-                    <div class="text-[10px] font-bold uppercase text-muted mb-1">Чоловік / Дружина</div>
+                    <div class="text-[11px] font-bold uppercase text-muted mb-1">Чоловік / Дружина</div>
                     ${mc.gedSpouse ? `<div class="rounded-lg bg-parchment/50 border border-borderwarm/60 px-2.5 py-1.5 font-semibold text-ink">${esc(mc.gedSpouse)}</div>` : `<p class="italic text-muted">Подружжя не вказано.</p>`}
                   </div>
                   <div>
-                    <div class="text-[10px] font-bold uppercase text-muted mb-1">Діти (${gChildren.length})</div>
+                    <div class="text-[11px] font-bold uppercase text-muted mb-1">Діти (${gChildren.length})</div>
                     ${gChildren.length ? `<div class="flex flex-wrap gap-1">${gChildren.map(ch => `<span class="px-2 py-0.5 rounded-md bg-parchment border border-borderwarm text-[11px] font-medium text-ink">${esc(ch)}</span>`).join('')}</div>` : `<p class="italic text-muted">Дітей не вказано.</p>`}
                   </div>
                   <div>
-                    <div class="text-[10px] font-bold uppercase text-muted mb-1">Брати та сестри (${gSiblings.length})</div>
+                    <div class="text-[11px] font-bold uppercase text-muted mb-1">Брати та сестри (${gSiblings.length})</div>
                     ${gSiblings.length ? `<div class="flex flex-wrap gap-1">${gSiblings.map(sb => `<span class="px-2 py-0.5 rounded-md bg-parchment border border-borderwarm text-[11px] font-medium text-ink">${esc(sb)}</span>`).join('')}</div>` : `<p class="italic text-muted">Братів/сестер не вказано.</p>`}
                   </div>
                 </div>
 
                 ${gReasons.length ? `
                   <div class="space-y-1">
-                    <div class="text-[10px] font-bold uppercase tracking-wide text-muted">Збіги з основною карткою</div>
+                    <div class="text-[11px] font-bold uppercase tracking-wide text-muted">Збіги з основною карткою</div>
                     <div class="flex flex-wrap gap-1">${gReasons.map(rs => `<span class="px-2 py-0.5 rounded-full bg-white border border-sage/30 text-sage text-[10.5px] font-semibold">✓ ${esc(rs)}</span>`).join('')}</div>
                   </div>
                 ` : ''}
@@ -13867,26 +13867,26 @@ function renderAdminPage() {
           <div class="bg-white rounded-2xl border border-borderwarm shadow-2xl w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden">
             <div class="px-4 py-3 bg-parchment border-b border-borderwarm flex items-center justify-between gap-2">
               <h3 class="font-serif text-base font-bold text-ink flex items-center gap-2"><i data-lucide="search" class="w-4 h-4 text-burgundy"></i>${isMarr ? 'Пошук метрики шлюбу в архіві' : 'Пошук метрики смерті в архіві'}</h3>
-              <button type="button" id="ams-close" class="p-1.5 rounded-lg text-muted hover:text-ink hover:bg-ivory"><i data-lucide="x" class="w-4 h-4"></i></button>
+              <button type="button" aria-label="Закрити" id="ams-close" class="p-1.5 rounded-lg text-muted hover:text-ink hover:bg-ivory"><i data-lucide="x" class="w-4 h-4"></i></button>
             </div>
             <div class="px-4 py-2.5 bg-[#FDF8F8] border-b border-burgundy/15 grid grid-cols-1 md:grid-cols-2 gap-2.5 text-[11.5px]">
               <div class="rounded-lg bg-white border border-burgundy/15 px-3 py-2">
-                <div class="text-[10px] font-bold uppercase tracking-wide text-burgundy">Кого шукаємо (портал)</div>
+                <div class="text-[11px] font-bold uppercase tracking-wide text-burgundy">Кого шукаємо (портал)</div>
                 <div class="text-ink"><strong>${esc(pName)}</strong> <span class="text-muted font-mono">#${esc(ev.person_id)}</span>${pBirth ? ` · нар. ${esc(pBirth)}` : ''}${renderHouse1850Hint(ev.person_village, ev.person_house, ev.person_birth_year)}</div>
                 ${ev.portal_parents ? `<div class="text-[11px] text-muted">Батьки: ${esc(ev.portal_parents)}</div>` : ''}
               </div>
               <div class="rounded-lg bg-white border border-burgundy/15 px-3 py-2">
-                <div class="text-[10px] font-bold uppercase tracking-wide text-burgundy">Що вказано у GEDCOM</div>
+                <div class="text-[11px] font-bold uppercase tracking-wide text-burgundy">Що вказано у GEDCOM</div>
                 <div class="text-ink"><strong>${isMarr ? 'Шлюб' : 'Смерть'}:</strong> ${esc(gedEvStr || '—')}</div>
                 <div class="text-[11px] text-muted">${ev.age_at_event !== null && ev.age_at_event !== undefined ? `Вік на момент події: ${esc(ev.age_at_event)} р.` : ''}${mc.gedSpouse ? `${ev.age_at_event !== null && ev.age_at_event !== undefined ? ' · ' : ''}Подружжя: ${esc(mc.gedSpouse)}` : ''}</div>
               </div>
             </div>
             <div class="px-4 py-2.5 bg-parchment/60 border-b border-borderwarm space-y-2 text-xs">
               <div class="grid grid-cols-2 sm:grid-cols-6 gap-2 items-end">
-                <label class="block sm:col-span-2"><span class="text-[10px] font-bold uppercase text-muted">Прізвище (можна через кому)${amsMarriedOnly.length ? ` <span class="text-burgundy normal-case font-semibold">· + за чоловіком</span>` : ''}</span><input id="ams-surname" type="text" value="${esc(defSurnamesStr)}" class="mt-0.5 w-full rounded-lg border border-borderwarm bg-white px-2.5 py-1.5 text-xs" /></label>
-                <label class="block sm:col-span-1"><span class="text-[10px] font-bold uppercase text-muted">Ім’я (через кому)</span><input id="ams-name" type="text" value="${esc(ev.person_name || '')}" placeholder="Будь-яке" class="mt-0.5 w-full rounded-lg border border-borderwarm bg-white px-2.5 py-1.5 text-xs" /></label>
-                <label class="block"><span class="text-[10px] font-bold uppercase text-muted">Рік</span><input id="ams-year" type="number" value="${defY || ''}" placeholder="Рік" class="mt-0.5 w-full rounded-lg border border-borderwarm bg-white px-2 py-1.5 text-xs" /></label>
-                <label class="block"><span class="text-[10px] font-bold uppercase text-muted">Точність</span>
+                <label class="block sm:col-span-2"><span class="text-[11px] font-bold uppercase text-muted">Прізвище (можна через кому)${amsMarriedOnly.length ? ` <span class="text-burgundy normal-case font-semibold">· + за чоловіком: ${esc(amsMarriedOnly.join(', '))}</span>` : ''}</span><input id="ams-surname" type="text" value="${esc(defSurnamesStr)}" class="mt-0.5 w-full rounded-lg border border-borderwarm bg-white px-2.5 py-1.5 text-xs" /></label>
+                <label class="block sm:col-span-1"><span class="text-[11px] font-bold uppercase text-muted">Ім’я (через кому)</span><input id="ams-name" type="text" value="${esc(ev.person_name || '')}" placeholder="Будь-яке" class="mt-0.5 w-full rounded-lg border border-borderwarm bg-white px-2.5 py-1.5 text-xs" /></label>
+                <label class="block"><span class="text-[11px] font-bold uppercase text-muted">Рік</span><input id="ams-year" type="number" value="${defY || ''}" placeholder="Рік" class="mt-0.5 w-full rounded-lg border border-borderwarm bg-white px-2 py-1.5 text-xs" /></label>
+                <label class="block"><span class="text-[11px] font-bold uppercase text-muted">Точність</span>
                   <select id="ams-tol" class="mt-0.5 w-full rounded-lg border border-borderwarm bg-white px-2 py-1.5 text-xs">
                     <option value="0">Точно (±0)</option>
                     <option value="1">±1 р.</option>
@@ -13897,13 +13897,13 @@ function renderAdminPage() {
                   </select>
                 </label>
                 <div class="grid grid-cols-3 gap-1.5">
-                  <label class="block col-span-2"><span class="text-[10px] font-bold uppercase text-muted">Село</span>
+                  <label class="block col-span-2"><span class="text-[11px] font-bold uppercase text-muted">Село</span>
                     <select id="ams-village" class="mt-0.5 w-full rounded-lg border border-borderwarm bg-white px-1.5 py-1.5 text-xs">
                       <option value="">Усі села</option>
                       ${villageOpts.map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join('')}
                     </select>
                   </label>
-                  <label class="block col-span-1"><span class="text-[10px] font-bold uppercase text-muted">Буд.</span><input id="ams-house" type="text" value="" placeholder="№" class="mt-0.5 w-full rounded-lg border border-borderwarm bg-white px-1.5 py-1.5 text-xs" /></label>
+                  <label class="block col-span-1"><span class="text-[11px] font-bold uppercase text-muted">Буд.</span><input id="ams-house" type="text" value="" placeholder="№" class="mt-0.5 w-full rounded-lg border border-borderwarm bg-white px-1.5 py-1.5 text-xs" /></label>
                 </div>
               </div>
               <div class="flex flex-wrap items-center justify-between gap-2 pt-0.5">
@@ -14000,8 +14000,8 @@ function renderAdminPage() {
                       <span>${esc(r.title)}</span>
                       <span class="text-burgundy">· ${esc(r.date || r.year || '—')}</span>
                       ${r.age ? `<span class="px-1.5 py-0.5 rounded bg-parchment text-[10.5px] font-semibold text-ink">${esc(r.age)}</span>` : ''}
-                      ${r.has_scan ? `<span class="px-1.5 py-0.5 rounded bg-ivory text-burgundy text-[10px] font-bold">📄 Є скан</span>` : ''}
-                      ${r.hint_person_id ? `<span class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-bold">Особа #${esc(r.hint_person_id)}</span>` : `<span class="px-1.5 py-0.5 rounded bg-parchment text-muted text-[10px] font-semibold">Без картки особи</span>`}
+                      ${r.has_scan ? `<span class="px-1.5 py-0.5 rounded bg-ivory text-burgundy text-[11px] font-bold">📄 Є скан</span>` : ''}
+                      ${r.hint_person_id ? `<span class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] font-bold">Особа #${esc(r.hint_person_id)}</span>` : `<span class="px-1.5 py-0.5 rounded bg-parchment text-muted text-[11px] font-semibold">Без картки особи</span>`}
                     </div>
                     <div class="text-[11px] text-muted">${esc([r.village, r.house ? `буд. №${r.house}` : '', r.note].filter(Boolean).join(' · '))}</div>
                   </div>
@@ -14333,7 +14333,7 @@ function renderAdminPage() {
             return `
               <div class="flex flex-wrap items-center justify-between gap-2 p-2 rounded-lg border border-borderwarm/80 bg-parchment/30">
                 <div class="min-w-0">
-                  <div class="font-bold text-ink">${esc(full)} <span class="text-muted font-normal">#${esc(c.id)}</span>${c.age_at_event !== null ? ` <span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 text-[10px] font-semibold">вік на шлюб: ${esc(c.age_at_event)} р.</span>` : ''}</div>
+                  <div class="font-bold text-ink">${esc(full)} <span class="text-muted font-normal">#${esc(c.id)}</span>${c.age_at_event !== null ? ` <span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 text-[11px] font-semibold">вік на шлюб: ${esc(c.age_at_event)} р.</span>` : ''}</div>
                   <div class="text-[11px] text-muted">${c.birth_date || c.birth_year ? `нар. ${esc(c.birth_date || c.birth_year)}` : 'нар. невідомо'}${c.village ? ` · ${esc(c.village)}` : ''}${c.house ? `, буд. №${esc(c.house)}` : ''}${par ? ` · батьки: ${esc(par)}` : ''}</div>
                 </div>
                 <div class="flex items-center gap-1.5 shrink-0">
@@ -14988,7 +14988,7 @@ function renderAdminPage() {
       return m[cat] || cat || cabText('Інше', 'Other', 'Inne');
     }
 
-    function renderUserAvatarHtml(u, sizeCls = 'w-7 h-7 sm:w-5 sm:h-5 rounded-full text-xs sm:text-[10px]') {
+    function renderUserAvatarHtml(u, sizeCls = 'w-7 h-7 sm:w-5 sm:h-5 rounded-full text-xs sm:text-[11px]') {
       const pic = String(u?.picture || '').trim();
       const initial = esc(((u?.name || u?.email || 'Д')[0] || 'Д').toUpperCase());
       if (pic.startsWith('initial:#')) {
@@ -15019,10 +15019,10 @@ function renderAdminPage() {
             ` : ''}
             <button id="hdr-user-notif-btn" type="button" title="${cabText('Сповіщення та підписки', 'Notifications & subscriptions', 'Powiadomienia i subskrypcje')}" aria-label="${cabText('Сповіщення', 'Notifications', 'Powiadomienia')}" class="relative inline-flex items-center justify-center w-9 h-9 sm:w-8 sm:h-8 rounded-full sm:rounded-xl border border-borderwarm bg-white hover:border-burgundy text-muted hover:text-burgundy transition-colors shrink-0">
               <i data-lucide="bell" class="w-4 h-4"></i>
-              ${unreadNotifs > 0 ? `<span class="absolute -top-1 -right-1 min-w-[17px] h-[17px] px-1 rounded-full bg-sage text-white text-[10px] font-bold flex items-center justify-center leading-none">${unreadNotifs > 9 ? '9+' : unreadNotifs}</span>` : ''}
+              ${unreadNotifs > 0 ? `<span class="absolute -top-1 -right-1 min-w-[17px] h-[17px] px-1 rounded-full bg-sage text-white text-[11px] font-bold flex items-center justify-center leading-none">${unreadNotifs > 9 ? '9+' : unreadNotifs}</span>` : ''}
             </button>
             <button id="hdr-cabinet-btn" type="button" aria-label="${cabText('Кабінет дослідника', 'Researcher cabinet', 'Panel badacza')}" class="inline-flex items-center justify-center sm:justify-start gap-2 w-9 h-9 sm:w-auto sm:h-auto p-0 sm:px-2.5 sm:py-1.5 rounded-full sm:rounded-xl shrink-0 border ${state.route === 'cabinet' ? 'border-burgundy bg-burgundyLight text-burgundy' : 'border-borderwarm bg-parchment hover:border-burgundy text-ink'} text-xs font-semibold transition-colors">
-              ${renderUserAvatarHtml(u, 'w-7 h-7 sm:w-5 sm:h-5 rounded-full text-xs sm:text-[10px]')}
+              ${renderUserAvatarHtml(u, 'w-7 h-7 sm:w-5 sm:h-5 rounded-full text-xs sm:text-[11px]')}
               <span class="hidden sm:inline max-w-[110px] truncate">${esc(firstName)}</span>
             </button>
           </div>
@@ -15165,7 +15165,7 @@ function renderAdminPage() {
                 <p class="text-xs text-muted">${cabText('Оновлення вашого дерева, родів та новини порталу', 'Updates to your tree, surnames & portal news', 'Aktualizacje drzewa, rodów i nowości portalu')}</p>
               </div>
             </div>
-            <button type="button" id="unotif-close" class="p-1.5 rounded-lg text-muted hover:text-ink hover:bg-ivory"><i data-lucide="x" class="w-4 h-4"></i></button>
+            <button type="button" aria-label="Закрити" id="unotif-close" class="p-1.5 rounded-lg text-muted hover:text-ink hover:bg-ivory"><i data-lucide="x" class="w-4 h-4"></i></button>
           </div>
           <div class="p-4 space-y-2.5 max-h-[58vh] overflow-y-auto">
             ${items.length ? items.map(it => {
@@ -15325,7 +15325,7 @@ function renderAdminPage() {
                 <p class="text-xs text-muted mt-0.5">Панель команди · <strong class="text-ink">${esc(roleLabel)}</strong></p>
               </div>
             </div>
-            <button type="button" id="staff-mod-close" class="p-1.5 rounded-lg text-muted hover:text-ink hover:bg-ivory transition-colors" title="Закрити"><i data-lucide="x" class="w-4 h-4"></i></button>
+            <button type="button" aria-label="Закрити" id="staff-mod-close" class="p-1.5 rounded-lg text-muted hover:text-ink hover:bg-ivory transition-colors" title="Закрити"><i data-lucide="x" class="w-4 h-4"></i></button>
           </div>
           <div class="p-5 space-y-3 max-h-[60vh] overflow-y-auto">
             ${sections.map(s => `
@@ -15732,10 +15732,10 @@ function renderAdminPage() {
         : (!isAuth ? `<button type="button" class="ai-open-login-btn inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-burgundyLight text-burgundy text-xs font-semibold hover:bg-burgundy hover:text-white transition-colors">Увійти через Google для ШІ</button>` : '');
 
       const confBadge = c => c === 'high'
-        ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sageLight text-sage">Висока ймовірність</span>'
+        ? '<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-sageLight text-sage">Висока ймовірність</span>'
         : (c === 'low'
-          ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-ivory text-muted">Низька ймовірність</span>'
-          : '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-ochreLight text-ochre">Середня ймовірність</span>');
+          ? '<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-ivory text-muted">Низька ймовірність</span>'
+          : '<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-ochreLight text-ochre">Середня ймовірність</span>');
 
       return `
         <div class="space-y-5">
@@ -15990,7 +15990,7 @@ function renderAdminPage() {
                     <i data-lucide="info" class="w-4 h-4 text-ochre shrink-0"></i>Скан цієї події зберігається на FamilySearch
                   </p>
                   <p class="text-xs text-muted leading-relaxed">
-                    FamilySearch вимагає входу у ваш акаунт, тому ШІ не може відкрити сторінку автоматично. Відкрийте скан поруч, скопіюйте потрібний рядок (<kbd class="px-1.5 py-0.5 rounded bg-white border border-borderwarm font-mono text-[10px]">Win+Shift+S</kbd>) і натисніть кнопку вище, щоб вставити його через <kbd class="px-1.5 py-0.5 rounded bg-white border border-borderwarm font-mono text-[10px]">Ctrl+V</kbd>.
+                    FamilySearch вимагає входу у ваш акаунт, тому ШІ не може відкрити сторінку автоматично. Відкрийте скан поруч, скопіюйте потрібний рядок (<kbd class="px-1.5 py-0.5 rounded bg-white border border-borderwarm font-mono text-[11px]">Win+Shift+S</kbd>) і натисніть кнопку вище, щоб вставити його через <kbd class="px-1.5 py-0.5 rounded bg-white border border-borderwarm font-mono text-[11px]">Ctrl+V</kbd>.
                   </p>
                 </div>
                 <a href="${esc(scanUrl)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-ochre/50 text-xs font-semibold text-burgundy hover:bg-burgundy hover:text-white transition-colors shrink-0">
@@ -16975,7 +16975,7 @@ function renderAdminPage() {
 
     function decodeGedcomBytes(buf) {
       let bytes = new Uint8Array(buf);
-      // v25.66.0: support UTF-16 LE/BE BOM (Ancestry/Windows) and Windows-1251/ANSI (Drevo Zhizni)
+      // v25.67.0: support UTF-16 LE/BE BOM (Ancestry/Windows) and Windows-1251/ANSI (Drevo Zhizni)
       if (bytes.length >= 2 && bytes[0] === 0xFF && bytes[1] === 0xFE) {
         return new TextDecoder('utf-16le', { fatal: false }).decode(bytes.subarray(2)).replace(/\r?\n\s*\d+\s+CONC\s+/g, '');
       }
@@ -17660,7 +17660,7 @@ function renderAdminPage() {
           const sur = String(d.surname || '').trim();
           if (isInvalidExpGiven(given)) continue;
 
-          // Locate parent FAM — v25.66.0: NEVER add unattached floating relatives without a real parent FAM
+          // Locate parent FAM — v25.67.0: NEVER add unattached floating relatives without a real parent FAM
           let targetFamId = d.sibling_ged_id ? (childGedToFamId.get(d.sibling_ged_id) || '') : '';
           const faMatch = String(d.relationHint || '').match(/(?:батько|father|ojciec):?\s+([^\s,)]+)/i);
           const faName = d.father_name || (faMatch ? faMatch[1] : '');
@@ -17865,7 +17865,7 @@ function renderAdminPage() {
                 <p class="text-xs text-muted mt-1 leading-relaxed">${gedText('Завантажте файл <code>.ged</code> із MyHeritage, FamilySearch чи Gramps. Портал автоматично звірить ваших предків із архівом Кам’янки Волоської (1784–1938), прив’яже знайдених до вашого Кабінету, підкаже нових родичів і дозволить зберегти всі знахідки назад у ваш файл.', 'Upload a <code>.ged</code> file from MyHeritage, FamilySearch, or Gramps. The portal matches your ancestors with the Kamianka Voloska archive (1784–1938), links them to your Cabinet, finds missing relatives, and lets you save findings back into your file.', 'Prześlij plik <code>.ged</code> z MyHeritage, FamilySearch lub Gramps. Portal porówna przodków z archiwum Kamionki Wołoskiej (1784–1938), powiąże ich w Gabinecie, wskaże krewnych i pozwoli zapisać wyniki z powrotem do pliku.')}</p>
               </div>
               <div class="flex items-center gap-2 shrink-0">
-                <span class="px-2 py-1 rounded-lg bg-parchment border border-borderwarm text-[10.5px] font-semibold text-muted">v25.66.0</span>
+                <span class="px-2 py-1 rounded-lg bg-parchment border border-borderwarm text-[10.5px] font-semibold text-muted">v25.67.0</span>
                 <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sageLight text-sage text-xs font-semibold">
                   <i data-lucide="shield-check" class="w-4 h-4"></i>${gedText('Живі особи не надсилаються', 'Living persons are never sent', 'Osoby żyjące nie są wysyłane')}
                 </span>
@@ -18103,7 +18103,7 @@ function renderAdminPage() {
                           <div class="min-w-0 space-y-0.5">
                             <div class="flex flex-wrap items-center gap-2">
                               <a href="${d.hash}" target="_blank" rel="noopener" class="font-semibold text-sm text-burgundy hover:underline">${esc(gedTr(d.person_label))}</a>
-                              ${alreadySaved ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-white border border-sage/40 text-sage">${gedText('Уже в закладках', 'Already saved', 'Już zapisane')}</span>` : ''}
+                              ${alreadySaved ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-white border border-sage/40 text-sage">${gedText('Уже в закладках', 'Already saved', 'Już zapisane')}</span>` : ''}
                               <span class="text-xs text-muted">${esc(d.birth_date || d.year || '—')} · ${esc(gedTr(d.village || '—', 'village'))}${d.house ? ', ' + hPref + esc(d.house) : ''}</span>
                             </div>
                             <p class="text-xs text-muted">${esc(gedTr(d.relationHint))}</p>
@@ -18347,7 +18347,7 @@ function renderAdminPage() {
     function bindCabinetEvents() {
       document.getElementById('cab-login-btn')?.addEventListener('click', openAuthModal);
       document.getElementById('prof-open-notifs-btn')?.addEventListener('click', () => openUserNotificationsModal());
-      // GEDCOM v25.66.0 bindings (plain-language UX, built-in 4-step guide, enriched .ged export, unmatched diagnostics, delta re-import, UA/EN/PL)
+      // GEDCOM v25.67.0 bindings (plain-language UX, built-in 4-step guide, enriched .ged export, unmatched diagnostics, delta re-import, UA/EN/PL)
       document.querySelectorAll('.ged-sub-btn').forEach(btn => btn.addEventListener('click', () => {
         if (!state.gedcom) return;
         state.gedcom.subTab = btn.dataset.gsub || 'matches';
@@ -19213,7 +19213,7 @@ function renderAdminPage() {
 
                   <div class="rounded-xl bg-white border border-borderwarm px-3.5 py-2.5 space-y-1.5">
                     <div class="flex items-center justify-between gap-2">
-                      <p class="text-[10px] uppercase tracking-wider font-semibold text-muted">${a.supCardLbl}</p>
+                      <p class="text-[11px] uppercase tracking-wider font-semibold text-muted">${a.supCardLbl}</p>
                       <button type="button" data-copy-val="4441111065736021" class="px-2.5 py-1 rounded-lg bg-parchment border border-borderwarm text-[11px] font-semibold text-ink hover:border-burgundy hover:text-burgundy transition-colors shrink-0">${a.copyBtn}</button>
                     </div>
                     <code class="text-[15px] sm:text-base font-mono font-semibold text-ink tracking-wider whitespace-nowrap block">4441 1110 6573 6021</code>
@@ -19238,18 +19238,18 @@ function renderAdminPage() {
                   <summary class="cursor-pointer font-semibold text-ink/85 hover:text-burgundy select-none">${a.supIbanSummary}</summary>
                   <div class="mt-2.5 pt-2.5 border-t border-borderwarm/70 space-y-2">
                     <div class="flex items-center justify-between gap-2">
-                      <div class="min-w-0"><span class="text-muted block text-[10px] uppercase">IBAN</span><code class="font-mono text-[11px] text-ink break-all">UA063220010000026207361245681</code></div>
+                      <div class="min-w-0"><span class="text-muted block text-[11px] uppercase">IBAN</span><code class="font-mono text-[11px] text-ink break-all">UA063220010000026207361245681</code></div>
                       <button type="button" data-copy-val="UA063220010000026207361245681" class="px-2 py-0.5 rounded-md bg-parchment border border-borderwarm text-[11px] font-semibold text-ink hover:border-burgundy shrink-0">${a.copyBtn}</button>
                     </div>
                     <div class="flex items-center justify-between gap-2">
-                      <div class="min-w-0"><span class="text-muted block text-[10px] uppercase">${a.supRecipLbl}</span><span class="text-ink font-medium">Солтис Павло Петрович</span></div>
+                      <div class="min-w-0"><span class="text-muted block text-[11px] uppercase">${a.supRecipLbl}</span><span class="text-ink font-medium">Солтис Павло Петрович</span></div>
                       <button type="button" data-copy-val="Солтис Павло Петрович" class="px-2 py-0.5 rounded-md bg-parchment border border-borderwarm text-[11px] font-semibold text-ink hover:border-burgundy shrink-0">${a.copyBtn}</button>
                     </div>
                     <div class="flex items-center justify-between gap-2">
-                      <div class="min-w-0"><span class="text-muted block text-[10px] uppercase">${a.supTaxLbl}</span><code class="font-mono text-[11px] text-ink">3010010495</code></div>
+                      <div class="min-w-0"><span class="text-muted block text-[11px] uppercase">${a.supTaxLbl}</span><code class="font-mono text-[11px] text-ink">3010010495</code></div>
                       <button type="button" data-copy-val="3010010495" class="px-2 py-0.5 rounded-md bg-parchment border border-borderwarm text-[11px] font-semibold text-ink hover:border-burgundy shrink-0">${a.copyBtn}</button>
                     </div>
-                    <div><span class="text-muted block text-[10px] uppercase">${a.supPurpLbl}</span><span class="text-ink">Поповнення рахунку</span></div>
+                    <div><span class="text-muted block text-[11px] uppercase">${a.supPurpLbl}</span><span class="text-ink">Поповнення рахунку</span></div>
                   </div>
                 </details>
               </div>
@@ -19267,7 +19267,7 @@ function renderAdminPage() {
 
                   <div class="rounded-xl bg-white border border-borderwarm px-3.5 py-2.5 space-y-1.5">
                     <div class="flex items-center justify-between gap-2">
-                      <p class="text-[10px] uppercase tracking-wider font-semibold text-muted">${a.supCardLbl}</p>
+                      <p class="text-[11px] uppercase tracking-wider font-semibold text-muted">${a.supCardLbl}</p>
                       <button type="button" data-copy-val="4149499377161847" class="px-2.5 py-1 rounded-lg bg-parchment border border-borderwarm text-[11px] font-semibold text-ink hover:border-burgundy hover:text-burgundy transition-colors shrink-0">${a.copyBtn}</button>
                     </div>
                     <code class="text-[15px] sm:text-base font-mono font-semibold text-ink tracking-wider whitespace-nowrap block">4149 4993 7716 1847</code>
@@ -19292,18 +19292,18 @@ function renderAdminPage() {
                   <summary class="cursor-pointer font-semibold text-ink/85 hover:text-burgundy select-none">${a.supIbanSummary}</summary>
                   <div class="mt-2.5 pt-2.5 border-t border-borderwarm/70 space-y-2">
                     <div class="flex items-center justify-between gap-2">
-                      <div class="min-w-0"><span class="text-muted block text-[10px] uppercase">IBAN</span><code class="font-mono text-[11px] text-ink break-all">UA903052990262076400947545749</code></div>
+                      <div class="min-w-0"><span class="text-muted block text-[11px] uppercase">IBAN</span><code class="font-mono text-[11px] text-ink break-all">UA903052990262076400947545749</code></div>
                       <button type="button" data-copy-val="UA903052990262076400947545749" class="px-2 py-0.5 rounded-md bg-parchment border border-borderwarm text-[11px] font-semibold text-ink hover:border-burgundy shrink-0">${a.copyBtn}</button>
                     </div>
                     <div class="flex items-center justify-between gap-2">
-                      <div class="min-w-0"><span class="text-muted block text-[10px] uppercase">${a.supRecipLbl}</span><span class="text-ink font-medium">Солтис Павло Петрович</span></div>
+                      <div class="min-w-0"><span class="text-muted block text-[11px] uppercase">${a.supRecipLbl}</span><span class="text-ink font-medium">Солтис Павло Петрович</span></div>
                       <button type="button" data-copy-val="Солтис Павло Петрович" class="px-2 py-0.5 rounded-md bg-parchment border border-borderwarm text-[11px] font-semibold text-ink hover:border-burgundy shrink-0">${a.copyBtn}</button>
                     </div>
                     <div class="flex items-center justify-between gap-2">
-                      <div class="min-w-0"><span class="text-muted block text-[10px] uppercase">${a.supTaxLbl}</span><code class="font-mono text-[11px] text-ink">3010010495</code></div>
+                      <div class="min-w-0"><span class="text-muted block text-[11px] uppercase">${a.supTaxLbl}</span><code class="font-mono text-[11px] text-ink">3010010495</code></div>
                       <button type="button" data-copy-val="3010010495" class="px-2 py-0.5 rounded-md bg-parchment border border-borderwarm text-[11px] font-semibold text-ink hover:border-burgundy shrink-0">${a.copyBtn}</button>
                     </div>
-                    <div><span class="text-muted block text-[10px] uppercase">${a.supPurpLbl}</span><span class="text-ink">Поповнення рахунку</span></div>
+                    <div><span class="text-muted block text-[11px] uppercase">${a.supPurpLbl}</span><span class="text-ink">Поповнення рахунку</span></div>
                   </div>
                 </details>
               </div>
@@ -21445,7 +21445,7 @@ function renderAdminPage() {
       }
     }
 
-    // Married-surname helpers for women (v25.66.0)
+    // Married-surname helpers for women (v25.67.0)
 const FEMALE_NAMES_CLIENT = new Set([
   'олена','марія','анна','ганна','катерина','параскевія','параска','тетяна','єва','євдокія',
   'пелагія','анастасія','настя','юстина','юлія','софія','ксенія','оксана','варвара','ірина',
@@ -21484,11 +21484,11 @@ function renderHouse1850Hint(village, house, year) {
       if (!txt) return '';
       const lang = state.lang || 'ua';
       const tip = lang === 'en'
-        ? 'Estimated house number equivalent across the ~1850–1855 parish renumbering (based on 335 family anchors)'
+        ? 'Estimated house number equivalent across the ~1850–1855 parish renumbering (based on 357 family anchors)'
         : (lang === 'pl'
-          ? 'Orientacyjny odpowiednik numeru domu sprzed/po reformie ~1850–1855 r. (na podstawie 335 rodzinnych kotwic)'
-          : 'Орієнтовна відповідність номера будинку за реформою ~1850–1855 рр. (на основі 335 сімейних якорів у базі)');
-      return ` <span class="inline-block text-[11px] font-normal text-muted bg-parchment/90 border border-borderwarm/70 rounded-md px-1.5 py-0.2 align-baseline" title="${esc(tip)}">${esc(txt)}</span>`;
+          ? 'Orientacyjny odpowiednik numeru domu sprzed/po reformie ~1850–1855 r. (na podstawie 357 rodzinnych kotwic)'
+          : 'Орієнтовна відповідність номера будинку за реформою ~1850–1855 рр. (на основі 357 сімейних якорів у базі)');
+      return ` <span class="inline-block text-[11px] font-medium text-ink/80 bg-[#FAF3E6] border border-burgundy/20 rounded-md px-1.5 py-0.5 align-baseline" title="${esc(tip)}">${esc(txt)}</span>`;
     }
 
     function renderHouseChip(village, house, cls, year) {
@@ -21734,7 +21734,7 @@ function renderHouse1850Hint(village, house, year) {
           <div class="bg-white rounded-2xl border border-borderwarm shadow-2xl w-full max-w-xl max-h-[92vh] flex flex-col overflow-hidden">
             <div class="px-5 py-4 border-b border-borderwarm bg-parchment/60 flex items-center justify-between gap-2">
               <div>
-                <p class="text-[10px] font-bold uppercase tracking-wider text-burgundy">${tr('НОВА ОСОБА', 'NEW PERSON', 'NOWA OSOBA')}</p>
+                <p class="text-[11px] font-bold uppercase tracking-wider text-burgundy">${tr('НОВА ОСОБА', 'NEW PERSON', 'NOWA OSOBA')}</p>
                 <h2 class="font-serif text-lg sm:text-xl font-bold text-ink">${isStaff ? tr('Додати особу в базу', 'Add person to database', 'Dodaj osobę do bazy') : tr('Запропонувати нову особу', 'Suggest a new person', 'Zaproponuj nową osobę')}</h2>
               </div>
               <button type="button" id="cp-close-btn" class="w-8 h-8 rounded-lg border border-borderwarm bg-white flex items-center justify-center text-muted hover:text-ink">&times;</button>
@@ -21808,7 +21808,7 @@ function renderHouse1850Hint(village, house, year) {
                 const span = `${p.birth_date || (p.birth_year ? `${p.is_birth_approx ? '~' : ''}${p.birth_year}` : '?')} — ${p.death_date || p.death_year || '?'}`;
                 return `<a href="#/profile/person/${encodeURIComponent(p.id)}" class="cp-dup-link flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-white/80 hover:bg-white border border-borderwarm/70 text-xs">
                   <span class="font-semibold text-ink truncate">${esc(p.surname || '')} ${esc(p.name || '')} <span class="font-normal text-muted">· ${esc(span)}</span></span>
-                  <span class="font-mono text-[10px] text-burgundy shrink-0">#${esc(p.id)} →</span>
+                  <span class="font-mono text-[11px] text-burgundy shrink-0">#${esc(p.id)} →</span>
                 </a>`;
               }).join('');
               list.querySelectorAll('.cp-dup-link').forEach(a => a.addEventListener('click', () => close()));
@@ -21944,7 +21944,7 @@ function renderHouse1850Hint(village, house, year) {
         if (!b || !t || !d) return;
         const lang = state.lang || 'ua';
         const lvl = el.dataset.epLevel || 'auto';
-        b.className = `ft-ep-${lvl} inline-flex items-center justify-center w-5 h-5 rounded-full text-[10px] font-bold shrink-0`;
+        b.className = `ft-ep-${lvl} inline-flex items-center justify-center w-5 h-5 rounded-full text-[11px] font-bold shrink-0`;
         b.textContent = el.dataset.epCode || 'i';
         const trLbl = translateEdgeText(el.dataset.epLabel || 'Зв’язок', lang);
         const trSub = el.dataset.epSubject ? translateEdgeText(el.dataset.epSubject, lang) : '';
@@ -22542,7 +22542,7 @@ function renderHouse1850Hint(village, house, year) {
           const sp = inferredGender === 'F' ? [m.groom_name, m.groom_surname] : [m.bride_name, m.bride_surname];
           return sp.filter(Boolean).join(' ').trim();
         }).filter(Boolean);
-        // Married surnames for women (v25.66.0): used for death, grave & remarriage searches (never birth)
+        // Married surnames for women (v25.67.0): used for death, grave & remarriage searches (never birth)
         const refMarriedSurnames = [];
         if (inferredGender === 'F') {
           const addMsPev = (s) => {
@@ -22596,7 +22596,7 @@ function renderHouse1850Hint(village, house, year) {
           <div class="bg-white rounded-2xl border border-borderwarm shadow-2xl w-full max-w-2xl max-h-[92vh] flex flex-col overflow-hidden">
             <div class="px-5 py-3.5 border-b border-borderwarm bg-parchment/60 flex items-center justify-between gap-2">
               <div>
-                <p class="text-[10px] font-bold uppercase tracking-wider text-burgundy">${esc(cpDispName)} · #${esc(cp.id)}</p>
+                <p class="text-[11px] font-bold uppercase tracking-wider text-burgundy">${esc(cpDispName)} · #${esc(cp.id)}</p>
                 <h3 class="font-serif text-lg font-bold text-ink">${isLockedAnchor
                   ? (isStaff
                       ? tr(`Прив’язати: ${activeCfg.label}`, `Link: ${activeCfg.label}`, `Powiąż: ${activeCfg.label}`)
@@ -22605,7 +22605,7 @@ function renderHouse1850Hint(village, house, year) {
                       ? tr('Додати подію або прив’язати запис', 'Add event or link archival record', 'Dodaj wydarzenie lub powiąż rekord')
                       : tr('Запропонувати подію або прив’язку запису', 'Suggest event or record link', 'Zaproponuj wydarzenie lub powiązanie rekordu'))}</h3>
               </div>
-              <button type="button" id="pev-close" class="w-8 h-8 rounded-lg border border-borderwarm bg-white text-muted hover:text-ink">&times;</button>
+              <button type="button" aria-label="Закрити" id="pev-close" class="w-8 h-8 rounded-lg border border-borderwarm bg-white text-muted hover:text-ink">&times;</button>
             </div>
             <div class="p-4 sm:p-5 overflow-y-auto space-y-3 flex-1 text-xs">
               ${isLockedAnchor ? '' : `<div>
@@ -22622,8 +22622,8 @@ function renderHouse1850Hint(village, house, year) {
 
               <div class="rounded-xl border border-burgundy/25 bg-ivory/80 px-3.5 py-2.5 space-y-1">
                 <div class="flex flex-wrap items-center justify-between gap-1.5">
-                  <span class="text-[10px] font-bold uppercase tracking-wider text-burgundy">${tr('Для кого шукаємо (картка-орієнтир)', 'Searching for (reference profile)', 'Dla kogo szukamy (karta odniesienia)')}</span>
-                  ${refGenderLab ? `<span class="px-1.5 py-0.5 rounded bg-parchment border border-borderwarm text-[10px] font-semibold text-muted">${esc(refGenderLab)}</span>` : ''}
+                  <span class="text-[11px] font-bold uppercase tracking-wider text-burgundy">${tr('Для кого шукаємо (картка-орієнтир)', 'Searching for (reference profile)', 'Dla kogo szukamy (karta odniesienia)')}</span>
+                  ${refGenderLab ? `<span class="px-1.5 py-0.5 rounded bg-parchment border border-borderwarm text-[11px] font-semibold text-muted">${esc(refGenderLab)}</span>` : ''}
                 </div>
                 <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px] text-ink">
                   <span class="font-bold">${esc(cpDispName)}${cp.maiden_surname ? ` <span class="font-normal text-muted">(${tr('дівоче:', 'née', 'z d.')} ${esc(trPickTxt(cp.maiden_surname))})</span>` : ''}</span>
@@ -22666,7 +22666,7 @@ function renderHouse1850Hint(village, house, year) {
                 <div id="pev-selected-bar" class="hidden rounded-xl border border-burgundy/30 bg-burgundyLight/30 p-3 space-y-2">
                   <div class="flex items-start justify-between gap-2">
                     <div class="min-w-0">
-                      <p class="text-[10px] font-bold uppercase tracking-wider text-burgundy">${tr('Обраний запис із бази', 'Selected archive record', 'Wybrany rekord z bazy')}</p>
+                      <p class="text-[11px] font-bold uppercase tracking-wider text-burgundy">${tr('Обраний запис із бази', 'Selected archive record', 'Wybrany rekord z bazy')}</p>
                       <p id="pev-sel-title" class="text-sm font-bold text-ink truncate"></p>
                       <p id="pev-sel-sub" class="text-[11px] text-muted truncate"></p>
                     </div>
@@ -23198,10 +23198,10 @@ function renderHouse1850Hint(village, house, year) {
                     </div>
                     <div class="flex items-center gap-1.5 shrink-0">
                       ${alreadyHere
-                        ? `<span class="px-1.5 py-0.5 rounded bg-sageLight text-sage text-[10px] font-semibold">✓ ${tr('Вже прив’язано', 'Linked', 'Powiązano')}</span>`
+                        ? `<span class="px-1.5 py-0.5 rounded bg-sageLight text-sage text-[11px] font-semibold">✓ ${tr('Вже прив’язано', 'Linked', 'Powiązano')}</span>`
                         : (otherLinks.length
-                          ? `<span class="px-1.5 py-0.5 rounded bg-ochreLight text-ochre text-[10px] font-semibold">${activeCfg.id === 'child_birth' ? tr('Особа', 'Person', 'Osoba') : tr('Об’єднає з', 'Merges with', 'Połączy z')} #${esc(otherLinks[0].personId)}</span>`
-                          : `<span class="px-1.5 py-0.5 rounded bg-parchment text-muted text-[10px] font-semibold">${tr('Вільний', 'Unlinked', 'Wolny')}</span>`)}
+                          ? `<span class="px-1.5 py-0.5 rounded bg-ochreLight text-ochre text-[11px] font-semibold">${activeCfg.id === 'child_birth' ? tr('Особа', 'Person', 'Osoba') : tr('Об’єднає з', 'Merges with', 'Połączy z')} #${esc(otherLinks[0].personId)}</span>`
+                          : `<span class="px-1.5 py-0.5 rounded bg-parchment text-muted text-[11px] font-semibold">${tr('Вільний', 'Unlinked', 'Wolny')}</span>`)}
                       <span class="text-[10.5px] font-mono text-muted">#${esc(it.id)}</span>
                     </div>
                   </div>
@@ -23209,7 +23209,7 @@ function renderHouse1850Hint(village, house, year) {
                   ${extraLines.length ? `<p class="text-[11px] text-ink/80 mt-0.5 leading-snug">${extraLines.join(' · ')}</p>` : ''}
                   <div class="flex flex-wrap items-center justify-between gap-2 mt-1.5">
                     <div class="flex flex-wrap gap-1">
-                      ${it._match.tags.map(tg => `<span class="px-1.5 py-0.5 rounded-md text-[10px] font-semibold ${tg.ok ? 'bg-sageLight/80 text-sage' : 'bg-red-50 text-red-700'}">${tg.ok ? '✓' : '!'} ${esc(tg.text)}</span>`).join('')}
+                      ${it._match.tags.map(tg => `<span class="px-1.5 py-0.5 rounded-md text-[11px] font-semibold ${tg.ok ? 'bg-sageLight/80 text-sage' : 'bg-red-50 text-red-700'}">${tg.ok ? '✓' : '!'} ${esc(tg.text)}</span>`).join('')}
                     </div>
                     <div class="flex items-center gap-2 shrink-0 ml-auto">
                       ${it.scanUrl ? `<a href="${esc(it.scanUrl)}" target="_blank" rel="noopener" class="pev-ext-link text-[10.5px] font-bold text-ochre hover:underline">${tr('Скан ↗', 'Scan ↗', 'Skan ↗')}</a>` : ''}
@@ -23482,7 +23482,7 @@ function renderHouse1850Hint(village, house, year) {
           pevPlaceBox.innerHTML = filtered.map((it, idx) => `
             <button type="button" data-sug-idx="${idx}" data-sug-val="${esc(it.name)}" class="pev-pl-opt w-full text-left px-3 py-1.5 hover:bg-parchment flex items-center justify-between gap-2 transition-colors">
               <span class="font-medium text-ink">${esc(it.disp)}</span>
-              ${it.badge ? `<span class="text-[10px] px-1.5 py-0.2 rounded bg-ochreLight text-ochre font-semibold shrink-0">${esc(it.badge)}</span>` : ''}
+              ${it.badge ? `<span class="text-[11px] px-1.5 py-0.2 rounded bg-ochreLight text-ochre font-semibold shrink-0">${esc(it.badge)}</span>` : ''}
             </button>
           `).join('');
           pevPlaceBox.classList.remove('hidden');
@@ -23660,7 +23660,7 @@ function renderHouse1850Hint(village, house, year) {
           <div class="bg-white rounded-2xl border border-borderwarm shadow-2xl w-full max-w-xl max-h-[92vh] flex flex-col overflow-hidden">
             <div class="px-5 py-4 border-b border-borderwarm bg-parchment/60 flex items-center justify-between gap-2">
               <div>
-                <p class="text-[10px] font-bold uppercase tracking-wider text-burgundy">${tr('КАРТКА ОСОБИ', 'PERSON CARD', 'KARTA OSOBY')} #${esc(cp.id)}</p>
+                <p class="text-[11px] font-bold uppercase tracking-wider text-burgundy">${tr('КАРТКА ОСОБИ', 'PERSON CARD', 'KARTA OSOBY')} #${esc(cp.id)}</p>
                 <h2 class="font-serif text-lg sm:text-xl font-bold text-ink">${isStaff ? tr('Редагувати дані особи', 'Edit person details', 'Edytuj dane osoby') : tr('Запропонувати правку даних особи', 'Suggest edit to person details', 'Zaproponuj poprawkę danych osoby')}</h2>
               </div>
               <button type="button" id="pe-close-btn" class="w-8 h-8 rounded-lg border border-borderwarm bg-white flex items-center justify-center text-muted hover:text-ink">&times;</button>
@@ -24143,5 +24143,32 @@ function renderHouse1850Hint(village, house, year) {
     });
 
   </script>
+<script>
+    // v25.67.0: global Escape handler to close topmost visible modal cleanly
+    if (!window.__kvGlobalEscBound) {
+      window.__kvGlobalEscBound = true;
+      document.addEventListener('keydown', (ev) => {
+        if (ev.key !== 'Escape') return;
+        const ids = [
+          'admin-metric-search-modal', 'admin-compare-persons-modal', 'person-event-modal',
+          'canonical-person-edit-modal', 'create-person-modal', 'auth-modal',
+          'report-modal', 'share-modal', 'library-article-modal', 'library-editor-modal',
+          'user-notifications-modal', 'tree-how-modal', 'edge-info-modal', 'memory-submit-modal',
+          'ai-ocr-modal', 'myheritage-modal', 'event-myheritage-modal', 'staff-moderation-modal'
+        ];
+        for (const id of ids) {
+          const m = document.getElementById(id);
+          if (m && !m.classList.contains('hidden')) {
+            const closeBtn = m.querySelector('[id$="-close"], [aria-label="Закрити"]');
+            if (closeBtn) closeBtn.click();
+            else m.remove();
+            ev.preventDefault();
+            break;
+          }
+        }
+      });
+    }
+    // kv-global-esc-modal
+</script>
 </body>
 </html>
