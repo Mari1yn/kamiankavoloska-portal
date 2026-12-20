@@ -315,7 +315,7 @@
     .ft-spouse-link { display: flex; align-items: center; padding: 0 6px; position: relative; }
     .ft-spouse-link::before { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 2px; background: #C59F59; z-index: 0; }
     .ft-spouse-pill { position: relative; z-index: 1; background: #FBF5E8; border: 1px solid #D9BE87; color: #7A561B; font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 999px; white-space: nowrap; }
-    /* v25.59.2: Portal <-> GEDCOM event moderation comparison table */
+    /* v25.60.0: Portal <-> GEDCOM event moderation comparison table */
     table.kv-ev-cmp { width: 100%; border-collapse: collapse; font-size: 11.5px; }
     table.kv-ev-cmp th { text-align: left; padding: 6px 10px; background: #F3EDE2; color: #76685D; font-size: 10px; text-transform: uppercase; letter-spacing: .04em; border-bottom: 1px solid #E5DDD0; }
     table.kv-ev-cmp td { padding: 6px 10px; border-bottom: 1px solid #F1ECE3; vertical-align: top; }
@@ -11258,11 +11258,19 @@ ${_shareCtx.url}`;
                                 ${ev.status === 'pending' && (ev.event_type === 'death' || ev.event_type === 'marriage') ? `<button type="button" data-search-ev="${ev.id}" class="admin-peev-search-metric-btn inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white border border-amber-300 text-[10.5px] font-semibold text-burgundy hover:border-burgundy"><i data-lucide="search" class="w-3 h-3"></i>Шукати іншу</button>` : ''}
                               </div>
                             </div>
+                            ${activeHint.unbridged_warning && activeHint.hint_person_id ? `
+                              <div class="px-3 py-2 bg-red-50/90 border-b border-red-200 text-red-900 text-[11px] flex items-start gap-2">
+                                <span class="shrink-0">⚠️</span>
+                                <span><strong>Увага — можливий тезка:</strong> у GEDCOM немає батьків і точної дати народження, тому зв’язок між Особою #${esc(activeHint.hint_person_id)} та #${esc(ev.person_id)} не доведений. Перевірте через «Порівняти»; якщо це різні люди або немає доказів — натисніть «Відхилити» (метрика вже прив’язана до #${esc(activeHint.hint_person_id)}).</span>
+                              </div>
+                            ` : ''}
                             <!-- Варіант 1: Приєднати офіційну метрику (і злити дубль) -->
                             <div class="px-3 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-amber-950">
                               <div class="space-y-0.5 min-w-0">
                                 <div class="flex flex-wrap items-center gap-1.5">
-                                  <span class="px-1.5 py-0.5 rounded bg-burgundy text-white text-[10px] font-bold uppercase tracking-wide">Варіант 1 · Рекомендовано</span>
+                                  ${activeHint.unbridged_warning
+                                    ? `<span class="px-1.5 py-0.5 rounded bg-amber-600 text-white text-[10px] font-bold uppercase tracking-wide">Варіант 1 · ⚠️ Потрібна перевірка</span>`
+                                    : `<span class="px-1.5 py-0.5 rounded bg-burgundy text-white text-[10px] font-bold uppercase tracking-wide">Варіант 1 · Рекомендовано</span>`}
                                   <strong>${esc(activeHint.label)}</strong>
                                 </div>
                                 <div class="text-[11px] text-amber-900/90">
@@ -16169,7 +16177,7 @@ ${_shareCtx.url}`;
 
     function decodeGedcomBytes(buf) {
       let bytes = new Uint8Array(buf);
-      // v25.59.2: support UTF-16 LE/BE BOM (Ancestry/Windows) and Windows-1251/ANSI (Drevo Zhizni)
+      // v25.60.0: support UTF-16 LE/BE BOM (Ancestry/Windows) and Windows-1251/ANSI (Drevo Zhizni)
       if (bytes.length >= 2 && bytes[0] === 0xFF && bytes[1] === 0xFE) {
         return new TextDecoder('utf-16le', { fatal: false }).decode(bytes.subarray(2)).replace(/\r?\n\s*\d+\s+CONC\s+/g, '');
       }
@@ -16853,7 +16861,7 @@ ${_shareCtx.url}`;
           const sur = String(d.surname || '').trim();
           if (isInvalidExpGiven(given)) continue;
 
-          // Locate parent FAM — v25.59.2: NEVER add unattached floating relatives without a real parent FAM
+          // Locate parent FAM — v25.60.0: NEVER add unattached floating relatives without a real parent FAM
           let targetFamId = d.sibling_ged_id ? (childGedToFamId.get(d.sibling_ged_id) || '') : '';
           const faMatch = String(d.relationHint || '').match(/(?:батько|father|ojciec):?\s+([^\s,)]+)/i);
           const faName = d.father_name || (faMatch ? faMatch[1] : '');
@@ -17058,7 +17066,7 @@ ${_shareCtx.url}`;
                 <p class="text-xs text-muted mt-1 leading-relaxed">${gedText('Завантажте файл <code>.ged</code> із MyHeritage, FamilySearch чи Gramps. Портал автоматично звірить ваших предків із архівом Кам’янки Волоської (1784–1938), прив’яже знайдених до вашого Кабінету, підкаже нових родичів і дозволить зберегти всі знахідки назад у ваш файл.', 'Upload a <code>.ged</code> file from MyHeritage, FamilySearch, or Gramps. The portal matches your ancestors with the Kamianka Voloska archive (1784–1938), links them to your Cabinet, finds missing relatives, and lets you save findings back into your file.', 'Prześlij plik <code>.ged</code> z MyHeritage, FamilySearch lub Gramps. Portal porówna przodków z archiwum Kamionki Wołoskiej (1784–1938), powiąże ich w Gabinecie, wskaże krewnych i pozwoli zapisać wyniki z powrotem do pliku.')}</p>
               </div>
               <div class="flex items-center gap-2 shrink-0">
-                <span class="px-2 py-1 rounded-lg bg-parchment border border-borderwarm text-[10.5px] font-semibold text-muted">v25.59.2</span>
+                <span class="px-2 py-1 rounded-lg bg-parchment border border-borderwarm text-[10.5px] font-semibold text-muted">v25.60.0</span>
                 <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sageLight text-sage text-xs font-semibold">
                   <i data-lucide="shield-check" class="w-4 h-4"></i>${gedText('Живі особи не надсилаються', 'Living persons are never sent', 'Osoby żyjące nie są wysyłane')}
                 </span>
@@ -17540,7 +17548,7 @@ ${_shareCtx.url}`;
     function bindCabinetEvents() {
       document.getElementById('cab-login-btn')?.addEventListener('click', openAuthModal);
       document.getElementById('prof-open-notifs-btn')?.addEventListener('click', () => openUserNotificationsModal());
-      // GEDCOM v25.59.2 bindings (plain-language UX, built-in 4-step guide, enriched .ged export, unmatched diagnostics, delta re-import, UA/EN/PL)
+      // GEDCOM v25.60.0 bindings (plain-language UX, built-in 4-step guide, enriched .ged export, unmatched diagnostics, delta re-import, UA/EN/PL)
       document.querySelectorAll('.ged-sub-btn').forEach(btn => btn.addEventListener('click', () => {
         if (!state.gedcom) return;
         state.gedcom.subTab = btn.dataset.gsub || 'matches';
