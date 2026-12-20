@@ -14375,7 +14375,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         temperature: 0.15,
         maxTokens: 1800
       });
-      const parsed = parseGeminiJson(aiRes.text);
+      const parsed = parseAiJson(aiRes.text);
       const list = Array.isArray(parsed?.results) ? parsed.results : [];
       return jsonNoCache({ ok: true, results: list });
     }
