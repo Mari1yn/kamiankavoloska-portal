@@ -14691,24 +14691,71 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       if (_staffErr) return _staffErr;
       await ensurePersonsSchema(db);
       const evType = String(url.searchParams.get('type') || 'death').trim().toLowerCase();
-      const surname = String(url.searchParams.get('surname') || '').trim();
-      const name = String(url.searchParams.get('name') || '').trim();
+      const surnameRaw = String(url.searchParams.get('surname') || '').trim();
+      const nameRaw = String(url.searchParams.get('name') || '').trim();
+      const surTokens = surnameRaw.split(/[,;]+/).map(s => s.trim()).filter(Boolean).slice(0, 10);
+      const nameTokens = nameRaw.split(/[,;]+/).map(s => s.trim()).filter(Boolean).slice(0, 10);
       const yFrom = parseInt(String(url.searchParams.get('year_from') || ''), 10) || 0;
       const yTo = parseInt(String(url.searchParams.get('year_to') || ''), 10) || 0;
       const village = String(url.searchParams.get('village') || '').trim();
       const house = String(url.searchParams.get('house') || '').trim();
       const curPid = parseInt(String(url.searchParams.get('person_id') || ''), 10) || 0;
 
+      // Build smart similar name & surname suggestions (v25.62.0)
+      const capFirst = (w) => w ? (w.charAt(0).toUpperCase() + w.slice(1)) : '';
+      const expandedNamesSet = new Set();
+      for (const nt of nameTokens) {
+        expandedNamesSet.add(capFirst(nt));
+        const grp = NAME_SYNONYM_MAP.get(nt.toLowerCase());
+        if (Array.isArray(grp)) {
+          for (const g of grp) {
+            if (/^[а-яіїєґ']/i.test(g)) expandedNamesSet.add(capFirst(g));
+          }
+        }
+      }
+      const expandedSurnamesSet = new Set(surTokens.map(capFirst));
+      if (surTokens.length) {
+        const baseSur = surTokens[0];
+        const stem = baseSur.length >= 4 ? baseSur.slice(0, 3) : baseSur.slice(0, 2);
+        if (stem.length >= 2) {
+          try {
+            const sSql = evType === 'marriage'
+              ? `SELECT DISTINCT groom_surname AS s FROM marriages WHERE LOWER(groom_surname) LIKE LOWER(?) UNION SELECT DISTINCT bride_surname AS s FROM marriages WHERE LOWER(bride_surname) LIKE LOWER(?) LIMIT 20`
+              : `SELECT DISTINCT surname AS s FROM deaths WHERE LOWER(surname) LIKE LOWER(?) LIMIT 20`;
+            const sBinds = evType === 'marriage' ? [`${stem}%`, `${stem}%`] : [`${stem}%`];
+            const sRes = await db.prepare(sSql).bind(...sBinds).all();
+            for (const row of (sRes.results || [])) {
+              const sv = String(row.s || '').trim();
+              if (sv && Math.abs(sv.length - baseSur.length) <= 4 && expandedSurnamesSet.size < 6) {
+                expandedSurnamesSet.add(sv);
+              }
+            }
+          } catch (_) {}
+        }
+      }
+      const expanded = {
+        surnames: [...expandedSurnamesSet].slice(0, 6),
+        names: [...expandedNamesSet].slice(0, 6)
+      };
+
       if (evType === 'marriage') {
         const conds = [];
         const binds = [];
-        if (surname) {
-          conds.push('(LOWER(groom_surname) LIKE LOWER(?) OR LOWER(bride_surname) LIKE LOWER(?))');
-          binds.push(`%${surname}%`, `%${surname}%`);
+        if (surTokens.length) {
+          const orParts = [];
+          for (const st of surTokens) {
+            orParts.push('(LOWER(groom_surname) LIKE LOWER(?) OR LOWER(bride_surname) LIKE LOWER(?))');
+            binds.push(`%${st}%`, `%${st}%`);
+          }
+          conds.push(`(${orParts.join(' OR ')})`);
         }
-        if (name) {
-          conds.push('(LOWER(groom_name) LIKE LOWER(?) OR LOWER(bride_name) LIKE LOWER(?))');
-          binds.push(`%${name}%`, `%${name}%`);
+        if (nameTokens.length) {
+          const orParts = [];
+          for (const nt of nameTokens) {
+            orParts.push('(LOWER(groom_name) LIKE LOWER(?) OR LOWER(bride_name) LIKE LOWER(?))');
+            binds.push(`%${nt}%`, `%${nt}%`);
+          }
+          conds.push(`(${orParts.join(' OR ')})`);
         }
         if (yFrom > 1500) { conds.push('year >= ?'); binds.push(yFrom); }
         if (yTo > 1500) { conds.push('year <= ?'); binds.push(yTo); }
@@ -14720,7 +14767,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
           conds.push('(LOWER(groom_house) LIKE LOWER(?) OR LOWER(bride_house) LIKE LOWER(?))');
           binds.push(`%${house}%`, `%${house}%`);
         }
-        if (!conds.length) return jsonNoCache({ items: [] });
+        if (!conds.length) return jsonNoCache({ items: [], expanded });
         const rows = await db.prepare(`
           SELECT id, marriage_date, year, groom_name, groom_surname, groom_age, groom_village, groom_house,
                  bride_name, bride_surname, bride_age, bride_village, bride_house,
@@ -14728,7 +14775,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
           FROM marriages
           WHERE ${conds.join(' AND ')}
           ORDER BY year ASC, id ASC
-          LIMIT 30
+          LIMIT 40
         `).bind(...binds).all();
         const list = rows.results || [];
         const eids = list.map(x => String(x.id));
@@ -14744,9 +14791,13 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
             psMap.set(`${pr.entry_id}:${pr.entry_role}`, Number(pr.pid));
           }
         }
-        const surLow = surname.toLowerCase();
+        const surLows = surTokens.map(s => s.toLowerCase());
         const items = list.map(m => {
-          const isBride = surLow && String(m.bride_surname || '').toLowerCase().includes(surLow) && !String(m.groom_surname || '').toLowerCase().includes(surLow);
+          const bSur = String(m.bride_surname || '').toLowerCase();
+          const gSur = String(m.groom_surname || '').toLowerCase();
+          const hitBride = surLows.some(s => bSur.includes(s));
+          const hitGroom = surLows.some(s => gSur.includes(s));
+          const isBride = hitBride && !hitGroom;
           const role = isBride ? 'bride' : 'groom';
           const linkedPid = psMap.get(`${m.id}:${role}`) || null;
           const hintPid = (linkedPid && linkedPid !== curPid) ? linkedPid : null;
@@ -14777,23 +14828,29 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
             hash: `#/profile/marriage/${encodeURIComponent(m.id)}`
           };
         });
-        return jsonNoCache({ items });
+        return jsonNoCache({ items, expanded });
       } else {
         const conds = [];
         const binds = [];
-        if (surname) { conds.push('LOWER(surname) LIKE LOWER(?)'); binds.push(`%${surname}%`); }
-        if (name) { conds.push('LOWER(name) LIKE LOWER(?)'); binds.push(`%${name}%`); }
+        if (surTokens.length) {
+          conds.push(`(${surTokens.map(() => 'LOWER(surname) LIKE LOWER(?)').join(' OR ')})`);
+          for (const st of surTokens) binds.push(`%${st}%`);
+        }
+        if (nameTokens.length) {
+          conds.push(`(${nameTokens.map(() => 'LOWER(name) LIKE LOWER(?)').join(' OR ')})`);
+          for (const nt of nameTokens) binds.push(`%${nt}%`);
+        }
         if (yFrom > 1500) { conds.push('year >= ?'); binds.push(yFrom); }
         if (yTo > 1500) { conds.push('year <= ?'); binds.push(yTo); }
         if (village) { conds.push('LOWER(village) = LOWER(?)'); binds.push(village); }
         if (house) { conds.push('LOWER(house) LIKE LOWER(?)'); binds.push(`%${house}%`); }
-        if (!conds.length) return jsonNoCache({ items: [] });
+        if (!conds.length) return jsonNoCache({ items: [], expanded });
         const rows = await db.prepare(`
           SELECT id, name, surname, death_date, year, village, house, age, book, page, note, scan_url
           FROM deaths
           WHERE ${conds.join(' AND ')}
           ORDER BY year ASC, id ASC
-          LIMIT 30
+          LIMIT 40
         `).bind(...binds).all();
         const list = rows.results || [];
         const eids = list.map(x => String(x.id));
@@ -14833,7 +14890,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
             hash: `#/profile/death/${encodeURIComponent(d.id)}`
           };
         });
-        return jsonNoCache({ items });
+        return jsonNoCache({ items, expanded });
       }
     }
 
