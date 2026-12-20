@@ -11057,9 +11057,16 @@ ${_shareCtx.url}`;
 
                         <!-- Підказка про схожу метрику в базі -->
                         ${ev.metric_hint ? `
-                          <div class="rounded-lg border border-amber-300 bg-amber-50/80 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-amber-950">
-                            <span><strong>Схожа метрика вже є в архіві:</strong> ${esc(ev.metric_hint.label)}</span>
-                            <a href="${esc(ev.metric_hint.hash)}" target="_blank" rel="noopener" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-amber-300 font-semibold text-burgundy hover:border-burgundy">Відкрити метрику #${esc(ev.metric_hint.entry_id)}<i data-lucide="external-link" class="w-3 h-3"></i></a>
+                          <div class="rounded-lg border border-amber-300 bg-amber-50/85 px-3 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[11.5px] text-amber-950">
+                            <div class="space-y-0.5">
+                              <div><strong>Схожа метрика вже є в архіві:</strong> ${esc(ev.metric_hint.label)}</div>
+                              ${ev.metric_hint.hint_person_id ? `<div class="text-[11px] text-amber-800">⚡ При приєднанні автоматично об’єднає картку Особи #${esc(ev.metric_hint.hint_person_id)} → #${esc(ev.person_id)}</div>` : ''}
+                            </div>
+                            <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+                              <a href="${esc(ev.metric_hint.hash)}" target="_blank" rel="noopener" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-amber-300 font-semibold text-burgundy hover:border-burgundy">Метрика #${esc(ev.metric_hint.entry_id)}<i data-lucide="external-link" class="w-3 h-3"></i></a>
+                              ${ev.metric_hint.hint_person_id ? `<button type="button" data-cmp-src="${esc(ev.metric_hint.hint_person_id)}" data-cmp-tgt="${esc(ev.person_id)}" class="admin-cmp-persons-btn inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-burgundy/40 font-semibold text-burgundy hover:bg-burgundyLight"><i data-lucide="columns-2" class="w-3.5 h-3.5"></i>Порівняти</button>` : ''}
+                              <button type="button" data-lm-ev="${ev.id}" data-lm-pid="${ev.person_id}" data-lm-type="${esc(ev.metric_hint.entry_type)}" data-lm-eid="${esc(ev.metric_hint.entry_id)}" data-lm-role="${esc(ev.metric_hint.entry_role || 'subject')}" data-lm-merge="${ev.metric_hint.hint_person_id ? '1' : '0'}" class="admin-peev-link-metric-btn inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-burgundy text-white font-semibold hover:bg-burgundyHover"><i data-lucide="link-2" class="w-3.5 h-3.5"></i>Приєднати${ev.metric_hint.hint_person_id ? ' і злити' : ''}</button>
+                            </div>
                           </div>
                         ` : ''}
 
@@ -13052,7 +13059,28 @@ ${_shareCtx.url}`;
           showToast(cabText('Помилка: ', 'Error: ', 'Błąd: ') + err.message);
         }
       });
-      document.getElementById('admin-peev-ai-check')?.addEventListener('click', async () => {
+      document.querySelectorAll('.admin-peev-link-metric-btn').forEach(btn => btn.addEventListener('click', async () => {
+        const eventId = Number(btn.dataset.lmEv);
+        const personId = Number(btn.dataset.lmPid);
+        const entryType = btn.dataset.lmType;
+        const entryId = btn.dataset.lmEid;
+        const entryRole = btn.dataset.lmRole || 'subject';
+        const willMerge = btn.dataset.lmMerge === '1';
+        const msg = willMerge
+          ? `Приєднати архівну метрику (${entryType} #${entryId}) до Особи #${personId}, об’єднати дубль і закрити цю GEDCOM-подію?`
+          : `Приєднати архівну метрику (${entryType} #${entryId}) до Особи #${personId} і закрити цю GEDCOM-подію?`;
+        if (!confirm(msg)) return;
+        btn.disabled = true;
+        try {
+          const res = await apiPost('admin/person-events/link-metric', { event_id: eventId, person_id: personId, entry_type: entryType, entry_id: entryId, entry_role: entryRole }, adminHeaders());
+          showToast(res?.mergedFromPersonId ? `Метрику приєднано і злито Особу #${res.mergedFromPersonId} → #${res.intoPersonId}!` : `Архівну метрику #${entryId} приєднано до Особи #${personId}!`);
+          await refreshAdminPersonEventsOnly(state.admin.peEvPage || 1);
+        } catch (err) {
+          btn.disabled = false;
+          showToast(cabText('Помилка: ', 'Error: ', 'Błąd: ') + err.message);
+        }
+      }));
+            document.getElementById('admin-peev-ai-check')?.addEventListener('click', async () => {
         const a = state.admin;
         const ids = (a.personEvents || []).filter(e => e.triage === 'yellow' || e.triage === 'red').slice(0, 15).map(e => Number(e.id));
         if (!ids.length) return showToast('На сторінці немає 🟡 або 🔴 подій для перевірки');
@@ -15680,7 +15708,7 @@ ${_shareCtx.url}`;
 
     function decodeGedcomBytes(buf) {
       let bytes = new Uint8Array(buf);
-      // v25.56.0: support UTF-16 LE/BE BOM (Ancestry/Windows) and Windows-1251/ANSI (Drevo Zhizni)
+      // v25.56.1: support UTF-16 LE/BE BOM (Ancestry/Windows) and Windows-1251/ANSI (Drevo Zhizni)
       if (bytes.length >= 2 && bytes[0] === 0xFF && bytes[1] === 0xFE) {
         return new TextDecoder('utf-16le', { fatal: false }).decode(bytes.subarray(2)).replace(/\r?\n\s*\d+\s+CONC\s+/g, '');
       }
@@ -16334,7 +16362,7 @@ ${_shareCtx.url}`;
           const sur = String(d.surname || '').trim();
           if (isInvalidExpGiven(given)) continue;
 
-          // Locate parent FAM — v25.56.0: NEVER add unattached floating relatives without a real parent FAM
+          // Locate parent FAM — v25.56.1: NEVER add unattached floating relatives without a real parent FAM
           let targetFamId = d.sibling_ged_id ? (childGedToFamId.get(d.sibling_ged_id) || '') : '';
           const faMatch = String(d.relationHint || '').match(/(?:батько|father|ojciec):?\s+([^\s,)]+)/i);
           const faName = d.father_name || (faMatch ? faMatch[1] : '');
@@ -16539,7 +16567,7 @@ ${_shareCtx.url}`;
                 <p class="text-xs text-muted mt-1 leading-relaxed">${gedText('Завантажте файл <code>.ged</code> із MyHeritage, FamilySearch чи Gramps. Портал автоматично звірить ваших предків із архівом Кам’янки Волоської (1784–1938), прив’яже знайдених до вашого Кабінету, підкаже нових родичів і дозволить зберегти всі знахідки назад у ваш файл.', 'Upload a <code>.ged</code> file from MyHeritage, FamilySearch, or Gramps. The portal matches your ancestors with the Kamianka Voloska archive (1784–1938), links them to your Cabinet, finds missing relatives, and lets you save findings back into your file.', 'Prześlij plik <code>.ged</code> z MyHeritage, FamilySearch lub Gramps. Portal porówna przodków z archiwum Kamionki Wołoskiej (1784–1938), powiąże ich w Gabinecie, wskaże krewnych i pozwoli zapisać wyniki z powrotem do pliku.')}</p>
               </div>
               <div class="flex items-center gap-2 shrink-0">
-                <span class="px-2 py-1 rounded-lg bg-parchment border border-borderwarm text-[10.5px] font-semibold text-muted">v25.56.0</span>
+                <span class="px-2 py-1 rounded-lg bg-parchment border border-borderwarm text-[10.5px] font-semibold text-muted">v25.56.1</span>
                 <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sageLight text-sage text-xs font-semibold">
                   <i data-lucide="shield-check" class="w-4 h-4"></i>${gedText('Живі особи не надсилаються', 'Living persons are never sent', 'Osoby żyjące nie są wysyłane')}
                 </span>
@@ -17021,7 +17049,7 @@ ${_shareCtx.url}`;
     function bindCabinetEvents() {
       document.getElementById('cab-login-btn')?.addEventListener('click', openAuthModal);
       document.getElementById('prof-open-notifs-btn')?.addEventListener('click', () => openUserNotificationsModal());
-      // GEDCOM v25.56.0 bindings (plain-language UX, built-in 4-step guide, enriched .ged export, unmatched diagnostics, delta re-import, UA/EN/PL)
+      // GEDCOM v25.56.1 bindings (plain-language UX, built-in 4-step guide, enriched .ged export, unmatched diagnostics, delta re-import, UA/EN/PL)
       document.querySelectorAll('.ged-sub-btn').forEach(btn => btn.addEventListener('click', () => {
         if (!state.gedcom) return;
         state.gedcom.subTab = btn.dataset.gsub || 'matches';
