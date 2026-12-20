@@ -721,7 +721,7 @@
       treeDepthDown: (() => { try { const v = parseInt(localStorage.getItem('kv_tree_depth_down'), 10); return (v >= 1 && v <= 3) ? v : 2; } catch (_) { return 2; } })(),
       auth: { user: null, googleClientId: '', checked: false },
       cardCabinet: { key: '', bookmark: null, notes: [], editingNoteId: null },
-      cabinet: { tab: 'bookmarks', tagFilter: 'all', treeFilter: 'all', noteQuery: '', bookmarks: [], notes: [], reports: [], loaded: false },
+      cabinet: { tab: 'bookmarks', tagFilter: 'all', treeFilter: 'all', bmQuery: '', bmPage: 1, noteQuery: '', bookmarks: [], notes: [], reports: [], loaded: false },
       myUnreadReports: [],
       library: { items: [], counts: { all: 0 }, featured: [], loaded: false, cat: 'all', q: '', targetId: 0 },
       treeError: '',
@@ -7451,9 +7451,10 @@ function renderPersonEventsAndSourcesBlock() {
         if (it) openMemoryPhotoLightbox(it);
       }));
       document.getElementById('sur-copy-seo-btn')?.addEventListener('click', async (e) => {
-        const url = e.currentTarget.dataset.url || window.location.href;
+        const btn = e.currentTarget;
+        const url = btn?.dataset?.url || window.location.href;
         try { await navigator.clipboard.writeText(url); } catch {}
-        e.currentTarget.innerHTML = `<i data-lucide="check" class="w-3.5 h-3.5 text-sage"></i>${esc(tUi('Посилання скопійовано'))}`;
+        if (btn) btn.innerHTML = `<i data-lucide="check" class="w-3.5 h-3.5 text-sage"></i>${esc(tUi('Посилання скопійовано'))}`;
         lucide.createIcons();
       });
     }
@@ -12574,9 +12575,9 @@ function renderAdminPage() {
         lucide.createIcons();
       }));
       document.getElementById('admin-rel-bulk-approve-btn')?.addEventListener('click', async (ev) => {
+        const btn = ev.currentTarget;
         const cleanCnt = state.admin.relCounts?.clean_pending || 0;
         if (!await kvConfirm(`Схвалити пакетно до 250 чистих зв’язків без жодного конфлікту (у черзі чистих: ${cleanCnt})?`)) return;
-        const btn = ev.currentTarget;
         btn.disabled = true; btn.classList.add('opacity-60');
         try {
           const res = await apiPost('admin/relations/bulk-moderate', { action: 'approve_clean', limit: 250 }, adminHeaders());
@@ -16808,11 +16809,29 @@ function renderAdminPage() {
       const c = state.cabinet;
       const notesCountByCard = {};
       c.notes.forEach(n => { const k = `${n.entry_type}:${n.entry_id}`; notesCountByCard[k] = (notesCountByCard[k] || 0) + 1; });
+      const bmQ = (c.bmQuery || '').toLowerCase().trim();
       const filteredBm = c.bookmarks.filter(b => {
         const tagOk = c.tagFilter === 'all' || (b.tag || 'Без мітки') === c.tagFilter;
         const treeOk = (c.treeFilter || 'all') === 'all' || (c.treeFilter === 'none' ? !b.tree_status : b.tree_status === c.treeFilter);
-        return tagOk && treeOk;
+        const qOk = !bmQ || (b.person_label || '').toLowerCase().includes(bmQ) || (b.meta_text || '').toLowerCase().includes(bmQ) || String(b.entry_id || '').includes(bmQ);
+        return tagOk && treeOk && qOk;
       });
+      const bmPerPage = 30;
+      const bmTotalPages = Math.max(1, Math.ceil(filteredBm.length / bmPerPage));
+      const bmPage = Math.min(Math.max(1, Number(c.bmPage) || 1), bmTotalPages);
+      c.bmPage = bmPage;
+      const bmStart = (bmPage - 1) * bmPerPage;
+      const pagedBm = filteredBm.slice(bmStart, bmStart + bmPerPage);
+      const bmPageNums = [];
+      if (bmTotalPages <= 7) {
+        for (let p = 1; p <= bmTotalPages; p++) bmPageNums.push(p);
+      } else {
+        bmPageNums.push(1);
+        if (bmPage > 3) bmPageNums.push('...');
+        for (let p = Math.max(2, bmPage - 1); p <= Math.min(bmTotalPages - 1, bmPage + 1); p++) bmPageNums.push(p);
+        if (bmPage < bmTotalPages - 2) bmPageNums.push('...');
+        bmPageNums.push(bmTotalPages);
+      }
       const treeCounts = { to_add: 0, in_tree: 0, verify: 0, not_mine: 0 };
       c.bookmarks.forEach(b => { if (b.tree_status && treeCounts[b.tree_status] !== undefined) treeCounts[b.tree_status]++; });
       const q = (c.noteQuery || '').toLowerCase().trim();
@@ -16849,7 +16868,7 @@ function renderAdminPage() {
           </nav>
 
           ${c.tab === 'bookmarks' ? `
-            <div class="space-y-4">
+            <div id="cab-bm-top" class="space-y-4">
               <div class="bg-white rounded-2xl border border-borderwarm p-3.5 space-y-2.5">
                 <div class="flex flex-wrap items-center gap-1.5">
                   <span class="text-[11px] font-semibold uppercase tracking-wide text-muted mr-1">${cabText('Статус для дерева:', 'Tree status:', 'Status w drzewie:')}</span>
@@ -16864,9 +16883,13 @@ function renderAdminPage() {
                     <button type="button" data-ctag="${esc(t)}" class="cab-tag-btn px-2.5 py-1 rounded-xl text-xs font-semibold border border-borderwarm ${c.tagFilter === t ? 'pill-active' : 'bg-white text-ink hover:border-burgundy'}">${t === 'all' ? cabText('Усі мітки', 'All tags', 'Wszystkie etykiety') : esc(cabTagLabel(t))}</button>
                   `).join('')}
                 </div>
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-2 border-t border-borderwarm/60">
+                  <input id="cab-bm-search" type="text" value="${esc(c.bmQuery || '')}" placeholder="${cabText('Пошук по обраних (прізвище, ім’я, присілок, ID)...', 'Search bookmarks (name, hamlet, ID)...', 'Szukaj w ulubionych (nazwisko, przysiółek, ID)...')}" class="w-full sm:max-w-md px-3 py-1.5 rounded-xl border border-borderwarm bg-parchment/40 text-xs focus:outline-none focus:border-burgundy" />
+                  <span class="text-xs text-muted shrink-0">${filteredBm.length ? cabText(`Показано ${bmStart + 1}–${Math.min(bmStart + bmPerPage, filteredBm.length)} із ${filteredBm.length.toLocaleString('uk-UA')}`, `Showing ${bmStart + 1}–${Math.min(bmStart + bmPerPage, filteredBm.length)} of ${filteredBm.length.toLocaleString('en-US')}`, `Pokazano ${bmStart + 1}–${Math.min(bmStart + bmPerPage, filteredBm.length)} z ${filteredBm.length.toLocaleString('pl-PL')}`) : cabText('Нічого не знайдено', 'Nothing found', 'Nic nie znaleziono')}</span>
+                </div>
               </div>
               <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                ${filteredBm.length ? filteredBm.map(b => {
+                ${pagedBm.length ? pagedBm.map(b => {
                   const nCnt = notesCountByCard[`${b.entry_type}:${b.entry_id}`] || 0;
                   const tsInfo = b.tree_status ? TREE_STATUS_MAP[b.tree_status] : null;
                   return `
@@ -16904,6 +16927,19 @@ function renderAdminPage() {
                   'Brak zapisanych kart w tej kategorii. Otwórz dowolną kartę osoby i wybierz status w drzewie lub kliknij „★ Do ulubionych”.'
                 )}</div>`}
               </div>
+              ${bmTotalPages > 1 ? `
+                <div class="bg-white rounded-2xl border border-borderwarm p-3 flex flex-wrap items-center justify-between gap-2">
+                  <span class="text-xs text-muted">${cabText(`Сторінка ${bmPage} із ${bmTotalPages}`, `Page ${bmPage} of ${bmTotalPages}`, `Strona ${bmPage} z ${bmTotalPages}`)}</span>
+                  <div class="flex flex-wrap items-center gap-1">
+                    <button type="button" data-bm-page="${Math.max(1, bmPage - 1)}" ${bmPage <= 1 ? 'disabled' : ''} class="cab-bm-page-btn px-2.5 py-1.5 rounded-xl border border-borderwarm text-xs font-semibold ${bmPage <= 1 ? 'opacity-40 cursor-not-allowed text-muted' : 'bg-white text-ink hover:border-burgundy'}">${cabText('← Назад', '← Prev', '← Poprzednia')}</button>
+                    ${bmPageNums.map(p => p === '...'
+                      ? `<span class="px-1.5 text-xs text-muted">…</span>`
+                      : `<button type="button" data-bm-page="${p}" class="cab-bm-page-btn min-w-[32px] px-2 py-1.5 rounded-xl border text-xs font-semibold ${p === bmPage ? 'pill-active border-burgundy' : 'bg-white border-borderwarm text-ink hover:border-burgundy'}">${p}</button>`
+                    ).join('')}
+                    <button type="button" data-bm-page="${Math.min(bmTotalPages, bmPage + 1)}" ${bmPage >= bmTotalPages ? 'disabled' : ''} class="cab-bm-page-btn px-2.5 py-1.5 rounded-xl border border-borderwarm text-xs font-semibold ${bmPage >= bmTotalPages ? 'opacity-40 cursor-not-allowed text-muted' : 'bg-white text-ink hover:border-burgundy'}">${cabText('Далі →', 'Next →', 'Następna →')}</button>
+                  </div>
+                </div>
+              ` : ''}
             </div>
           ` : ((c.tab === 'profile' || c.tab === 'gedcom') ? '' : (c.tab === 'reports' ? `
             <div class="space-y-3">
@@ -18076,7 +18112,7 @@ function renderAdminPage() {
                 <p class="text-xs text-muted mt-1 leading-relaxed">${gedText('Завантажте файл <code>.ged</code> із MyHeritage, FamilySearch чи Gramps. Портал автоматично звірить ваших предків із архівом Кам’янки Волоської (1784–1938), прив’яже знайдених до вашого Кабінету, підкаже нових родичів і дозволить зберегти всі знахідки назад у ваш файл.', 'Upload a <code>.ged</code> file from MyHeritage, FamilySearch, or Gramps. The portal matches your ancestors with the Kamianka Voloska archive (1784–1938), links them to your Cabinet, finds missing relatives, and lets you save findings back into your file.', 'Prześlij plik <code>.ged</code> z MyHeritage, FamilySearch lub Gramps. Portal porówna przodków z archiwum Kamionki Wołoskiej (1784–1938), powiąże ich w Gabinecie, wskaże krewnych i pozwoli zapisać wyniki z powrotem do pliku.')}</p>
               </div>
               <div class="flex items-center gap-2 shrink-0">
-                <span class="px-2 py-1 rounded-lg bg-parchment border border-borderwarm text-[11px] font-semibold text-muted">v25.71.4</span>
+                <span class="px-2 py-1 rounded-lg bg-parchment border border-borderwarm text-[11px] font-semibold text-muted">v25.71.5</span>
                 <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sageLight text-sage text-xs font-semibold">
                   <i data-lucide="shield-check" class="w-4 h-4"></i>${gedText('Живі особи не надсилаються', 'Living persons are never sent', 'Osoby żyjące nie są wysyłane')}
                 </span>
@@ -18771,12 +18807,16 @@ function renderAdminPage() {
             relation_type: rl.relation_type, relation_status: rl.relation_status,
             event_year: rl.event_year, note: rl.note
           }));
+        const btn = ev.currentTarget || document.getElementById('ged-submit-rel-btn');
         if (!items.length) return showToast(gedText('Оберіть хоча б один зв’язок', 'Select at least one relation', 'Wybierz przynajmniej jedno powiązanie'));
         if (!await kvConfirm(gedText(`Надіслати ${items.length} родинних зв’язків на перевірку адміністратору для дерева села?`, `Submit ${items.length} family relations for admin moderation?`, `Wysłać ${items.length} powiązań rodzinnych do moderacji?`))) return;
-        const btn = ev.currentTarget; btn.disabled = true; btn.classList.add('opacity-60');
+        const origHtml = btn ? btn.innerHTML : '';
+        if (btn) { btn.disabled = true; btn.classList.add('opacity-60'); }
         try {
           let totalSub = 0, totalConf = 0;
           for (let i = 0; i < items.length; i += 30) {
+            const done = Math.min(i + 30, items.length);
+            if (btn) btn.textContent = gedText(`Надсилання ${done} / ${items.length}...`, `Submitting ${done} / ${items.length}...`, `Wysyłanie ${done} / ${items.length}...`);
             const res = await apiPost('cabinet/gedcom-relations', { items: items.slice(i, i + 30) });
             totalSub += Number(res.submitted || 0);
             totalConf += Number(res.confirmedExisting ?? res.confirmed ?? 0);
@@ -18785,7 +18825,7 @@ function renderAdminPage() {
         } catch (err) {
           showToast(gedText('Помилка: ', 'Error: ', 'Błąd: ') + err.message);
         } finally {
-          btn.disabled = false; btn.classList.remove('opacity-60');
+          if (btn) { btn.innerHTML = origHtml; btn.disabled = false; btn.classList.remove('opacity-60'); lucide.createIcons(); }
         }
       });
       document.querySelectorAll('.ged-rtxt').forEach(ta => ta.addEventListener('input', () => {
@@ -19013,12 +19053,16 @@ function renderAdminPage() {
             memoryNote: r.memoryNote || null,
             matchContext: r.matchContext || null
           }));
+        const btn = ev.currentTarget || document.getElementById('ged-submit-rev-btn');
         if (!items.length) return showToast(gedText('Оберіть хоча б одне доповнення', 'Select at least one fact', 'Wybierz przynajmniej jedno uzupełnienie'));
         if (!await kvConfirm(gedText(`Надіслати ${items.length} доповнень із вашого GEDCOM на перевірку адміністратору порталу?`, `Submit ${items.length} facts from your GEDCOM for admin review?`, `Wysłać ${items.length} uzupełnień z Twojego GEDCOM do moderacji?`))) return;
-        const btn = ev.currentTarget; btn.disabled = true; btn.classList.add('opacity-60');
+        const origHtml = btn ? btn.innerHTML : '';
+        if (btn) { btn.disabled = true; btn.classList.add('opacity-60'); }
         try {
           let totalEv = 0, totalMem = 0, totalSkip = 0;
           for (let i = 0; i < items.length; i += 25) {
+            const done = Math.min(i + 25, items.length);
+            if (btn) btn.textContent = gedText(`Надсилання ${done} / ${items.length}...`, `Submitting ${done} / ${items.length}...`, `Wysyłanie ${done} / ${items.length}...`);
             const res = await apiPost('cabinet/gedcom-contribute', { items: items.slice(i, i + 25), gedFileName: g.fileName || '' });
             totalEv += Number(res.submittedEvents || 0);
             totalMem += Number(res.submittedMemories || 0);
@@ -19038,7 +19082,7 @@ function renderAdminPage() {
         } catch (err) {
           showToast(gedText('Помилка: ', 'Error: ', 'Błąd: ') + err.message);
         } finally {
-          btn.disabled = false; btn.classList.remove('opacity-60');
+          if (btn) { btn.innerHTML = origHtml; btn.disabled = false; btn.classList.remove('opacity-60'); lucide.createIcons(); }
         }
       });
 
@@ -19179,6 +19223,7 @@ function renderAdminPage() {
       }));
       document.querySelectorAll('.cab-tree-btn').forEach(b => b.addEventListener('click', () => {
         state.cabinet.treeFilter = b.dataset.ctree;
+        state.cabinet.bmPage = 1;
         document.getElementById('app-root').innerHTML = renderCabinetPage();
         bindCabinetEvents();
         lucide.createIcons();
@@ -19200,9 +19245,29 @@ function renderAdminPage() {
       }));
       document.querySelectorAll('.cab-tag-btn').forEach(b => b.addEventListener('click', () => {
         state.cabinet.tagFilter = b.dataset.ctag;
+        state.cabinet.bmPage = 1;
         document.getElementById('app-root').innerHTML = renderCabinetPage();
         bindCabinetEvents();
         lucide.createIcons();
+      }));
+      document.getElementById('cab-bm-search')?.addEventListener('input', e => {
+        state.cabinet.bmQuery = e.target.value;
+        state.cabinet.bmPage = 1;
+        const pos = e.target.selectionStart;
+        document.getElementById('app-root').innerHTML = renderCabinetPage();
+        bindCabinetEvents();
+        lucide.createIcons();
+        const inp = document.getElementById('cab-bm-search');
+        if (inp) { inp.focus(); inp.setSelectionRange(pos, pos); }
+      });
+      document.querySelectorAll('.cab-bm-page-btn').forEach(b => b.addEventListener('click', () => {
+        const nextP = Number(b.dataset.bmPage) || 1;
+        if (nextP === state.cabinet.bmPage) return;
+        state.cabinet.bmPage = nextP;
+        document.getElementById('app-root').innerHTML = renderCabinetPage();
+        bindCabinetEvents();
+        lucide.createIcons();
+        document.getElementById('cab-bm-top')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }));
       document.getElementById('cab-note-search')?.addEventListener('input', e => {
         state.cabinet.noteQuery = e.target.value;
