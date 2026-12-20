@@ -10692,7 +10692,7 @@ ${_shareCtx.url}`;
           ` : ''}
 
           ${a.auditLoading ? `<p class="text-sm text-muted py-8 text-center">Завантаження журналу...</p>` : (
-            !logs.length ? `<div class="rounded-xl border border-dashed border-borderwarm py-8 text-center text-sm text-muted">${hasFilters ? 'За обраними фільтрами подій у журналі не знайдено.' : 'Журнал дій поки що порожній.'}</div>` : `
+            !logs.length ? `<div class="rounded-xl border border-dashed border-borderwarm py-8 px-4 text-center space-y-2.5"><p class="text-sm text-muted">${a.auditDay ? `За <strong>${esc(fmtDayChip(a.auditDay))}</strong> подій за обраним фільтром немає.${Number(a.auditAllDaysTotal || 0) > 0 ? ` Але є <strong>${Number(a.auditAllDaysTotal).toLocaleString('uk-UA')}</strong> за іншими днями.` : ''}` : (hasFilters ? 'За обраними фільтрами подій у журналі не знайдено.' : 'Журнал дій поки що порожній.')}</p>${(a.auditDay && Number(a.auditAllDaysTotal || 0) > 0) ? `<button type="button" data-audit-day="" class="admin-audit-day-btn px-3.5 py-1.5 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundyHover">Показати за всі дні (${Number(a.auditAllDaysTotal).toLocaleString('uk-UA')})</button>` : ''}</div>` : `
             <div class="space-y-4">
               ${dayGroups.map(grp => `
                 <div class="rounded-xl border border-borderwarm/80 overflow-hidden">
@@ -12617,7 +12617,7 @@ function renderAdminPage() {
       }
     }
 
-    async function loadAdminAuditLog(scrollTop = false) {
+    async function loadAdminAuditLog(scrollTop = false, autoFallbackAllDays = false) {
       if (!isStaff()) return;
       const a = state.admin;
       a.auditLoading = true;
@@ -12644,6 +12644,13 @@ function renderAdminPage() {
         a.auditDays = res.days || [];
         a.auditActors = res.actors || [];
         a.auditActions = res.actions || [];
+        if (autoFallbackAllDays && a.auditDay && a.auditTotal === 0 && a.auditAllDaysTotal > 0) {
+          const prevDay = a.auditDay;
+          a.auditDay = '';
+          a.auditPage = 1;
+          showToast(`За ${prevDay.split('-').reverse().join('.')} таких подій немає — показано за всі дні (${a.auditAllDaysTotal})`);
+          return loadAdminAuditLog(scrollTop, false);
+        }
       } catch (err) {
         showToast('Помилка завантаження журналу: ' + err.message);
       } finally {
@@ -15001,17 +15008,17 @@ function renderAdminPage() {
       document.getElementById('admin-audit-hide-auto')?.addEventListener('change', e => {
         state.admin.auditHideAutoMerge = Boolean(e.target.checked);
         state.admin.auditPage = 1;
-        loadAdminAuditLog();
+        loadAdminAuditLog(false, true);
       });
       document.getElementById('admin-audit-action-sel')?.addEventListener('change', e => {
         state.admin.auditAction = e.target.value || 'all';
         state.admin.auditPage = 1;
-        loadAdminAuditLog();
+        loadAdminAuditLog(false, true);
       });
       document.getElementById('admin-audit-actor-sel')?.addEventListener('change', e => {
         state.admin.auditActor = e.target.value || 'all';
         state.admin.auditPage = 1;
-        loadAdminAuditLog();
+        loadAdminAuditLog(false, true);
       });
       let _auditSearchTm = null;
       document.getElementById('admin-audit-q')?.addEventListener('input', e => {
@@ -18391,7 +18398,7 @@ function renderAdminPage() {
                 <p class="text-xs text-muted mt-1 leading-relaxed">${gedText('Завантажте файл <code>.ged</code> із MyHeritage, FamilySearch чи Gramps. Портал автоматично звірить ваших предків із архівом Кам’янки Волоської (1784–1938), прив’яже знайдених до вашого Кабінету, підкаже нових родичів і дозволить зберегти всі знахідки назад у ваш файл.', 'Upload a <code>.ged</code> file from MyHeritage, FamilySearch, or Gramps. The portal matches your ancestors with the Kamianka Voloska archive (1784–1938), links them to your Cabinet, finds missing relatives, and lets you save findings back into your file.', 'Prześlij plik <code>.ged</code> z MyHeritage, FamilySearch lub Gramps. Portal porówna przodków z archiwum Kamionki Wołoskiej (1784–1938), powiąże ich w Gabinecie, wskaże krewnych i pozwoli zapisać wyniki z powrotem do pliku.')}</p>
               </div>
               <div class="flex items-center gap-2 shrink-0">
-                <span class="px-2 py-1 rounded-lg bg-parchment border border-borderwarm text-[11px] font-semibold text-muted">v25.73.1</span>
+                <span class="px-2 py-1 rounded-lg bg-parchment border border-borderwarm text-[11px] font-semibold text-muted">v25.73.2</span>
                 <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sageLight text-sage text-xs font-semibold">
                   <i data-lucide="shield-check" class="w-4 h-4"></i>${gedText('Живі особи не надсилаються', 'Living persons are never sent', 'Osoby żyjące nie są wysyłane')}
                 </span>
