@@ -15840,7 +15840,11 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
 2. На кожному скані знайди потрібний рядок за датою/ПІБ/будинком/сторінкою й перевір, чи індексатор НЕ ПРОПУСТИВ важливі дані: батьків (особливо матір і дівоче прізвище), дідів/бабів, статус (вдівець/вдова, позашлюбний), свідків/хресних, номер будинку або пізніші приписки на полях (наприклад, "cop. 1856").
 3. Якщо на скані текст нерозбірливий або потрібного запису не видно — чесно напиши про це, НІЧОГО НЕ ВИГАДУЙ!
 4. ІСТОРИЧНА СПАДКОВІСТЬ НУМЕРАЦІЇ БУДИНКІВ (~1850–1855 рр.): До ~1850 р. вся парафія мала єдину наскрізну нумерацію як "Кам'янка Волоська" (№1–950+), а після ~1850–1855 рр. кожен присілок (Старе Село, Липник, Голе, Крушина, Буди, Криве, Милява, Пирятин, Бишків, Боброїди, Помлинів) отримав власну нумерацію з №1. Якщо у блоці АНАЛІЗ СПАДКОВОСТІ БУДИНКІВ (~1850) нижче підтверджено, що будинок у "Кам'янці Волоській" до 1850 р. відповідає тому самому або сусідньому будинку (±1–2) у присілку після 1850 р. — це НЕ переїзд і НЕ конфлікт адреси, а сильне підтвердження тієї самої родини/господарства! Обов'язково врахуй це в аргументах ЗА/ПРОТИ та оцінці score_after.
-5. Поверни СТРОГО JSON українською мовою без markdown-обгорток:
+5. КРИТИЧНО ПРО ШКАЛУ ОЦІНКИ ТА КОЛЬОРИ:
+   - "score_after" (0..100) — це ВИКЛЮЧНО ймовірність того, що ці дві картки є ОДНІЄЮ Й ТІЄЮ САМОЮ ОСОБОЮ (або що подію можна додати до цієї особи). НЕ впевненість у твоєму аналізі!
+   - Якщо ти довів, що це ДВІ РІЗНІ ЛЮДИНИ (наприклад, два брати-тезки, де старший помер дитиною за припискою "mort:", або різні батьки, або конфлікт віку/дат) — "verdict" ОБОВ'ЯЗКОВО має бути "reject", а "score_after" — НИЗЬКИМ (від 0 до 15)!
+   - "impactCls": став "imp-up" (зелений) ТІЛЬКИ якщо знахідка підтверджує тотожність (що це одна й та сама людина для злиття). Став "imp-down" (червоний), якщо знахідка СПРОСТОВУЄ злиття або доводить, що це різні люди (наприклад, приписка "mort:" про дитячу смерть першої дитини, інший вік, інша родина)!
+6. Поверни СТРОГО JSON українською мовою без markdown-обгорток:
 {
   "verdict": "merge" | "approve" | "review" | "reject",
   "verdict_title": "короткий чіткий заголовок людською мовою",
@@ -15851,7 +15855,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       "tag": "Скан шлюбу 16.11.1856",
       "tagCls": "tag-dup" | "tag-main",
       "text": "що саме знайдено на скані (або підтверджено), чого не було в індексі",
-      "impact": "як це впливає на впевненість (+20% / пряма суперечність / без змін)",
+      "impact": "як це впливає на ймовірність злиття (+20% / пряма суперечність — різні особи / без змін)",
       "impactCls": "imp-up" | "imp-down" | "imp-neutral"
     }
   ],
@@ -15882,14 +15886,30 @@ ${continuityNotes.length ? `\nАНАЛІЗ СПАДКОВОСТІ БУДИНКІ
           lang: 'ua'
         });
         const parsed = parseGeminiJson(aiRes.text || '');
+        let finalVerdict = String(parsed.verdict || 'review').toLowerCase();
+        const combinedText = `${parsed.verdict_title || ''} ${parsed.verdict_sub || ''} ${parsed.recommended_action || ''}`.toLowerCase();
+        const clearlyDifferent = /не зливати|різні особи|різних осіб|різних братів|двох різних|різні люди|різних людей|не об'єднувати|не об’єднувати|помер у дитинстві|помер дитиною|дитяч\w* смерт/.test(combinedText);
+        if (clearlyDifferent) finalVerdict = 'reject';
+        let finalScore = Number.isFinite(Number(parsed.score_after)) ? Math.max(0, Math.min(100, Number(parsed.score_after))) : baseScore;
+        if (finalVerdict === 'reject' && finalScore > 20) finalScore = Math.min(15, Math.max(2, 100 - finalScore));
+        const normFindings = (Array.isArray(parsed.findings) ? parsed.findings.slice(0, 8) : []).map(f => {
+          const item = { ...f };
+          if (finalVerdict === 'reject') {
+            const ft = `${item.text || ''} ${item.impact || ''}`.toLowerCase();
+            if (item.impactCls === 'imp-up' && /mort|смерт|помер|конфлікт|супереч|різн|інш|дубля|другого|брат|не 18|не відпов/.test(ft)) {
+              item.impactCls = 'imp-down';
+            }
+          }
+          return item;
+        });
         return jsonNoCache({
-          verdict: parsed.verdict || 'review',
+          verdict: finalVerdict,
           verdict_title: parsed.verdict_title || 'Потрібне рішення модератора',
           verdict_sub: parsed.verdict_sub || '',
           score_before: baseScore,
-          score_after: Number.isFinite(Number(parsed.score_after)) ? Math.max(0, Math.min(100, Number(parsed.score_after))) : baseScore,
+          score_after: finalScore,
           scans: scanResults,
-          findings: Array.isArray(parsed.findings) ? parsed.findings.slice(0, 8) : [],
+          findings: normFindings,
           pros: Array.isArray(parsed.pros) ? parsed.pros.slice(0, 6) : [],
           cons: Array.isArray(parsed.cons) ? parsed.cons.slice(0, 6) : [],
           recommended_action: parsed.recommended_action || '',
