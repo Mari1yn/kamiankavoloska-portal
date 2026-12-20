@@ -14018,11 +14018,8 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
 
       // Existing portal summary
       const diffExisting = [];
-      if (bYear) diffExisting.push(`Народження: ${bYear}`);
-      if (ev.person_father_name || ev.person_mother_name) {
-        const pars = [ev.person_father_name, ev.person_mother_name].filter(Boolean).join(' та ');
-        if (pars) diffExisting.push(`Батьки: ${pars}`);
-      }
+      if (ev.person_birth_date || bYear) diffExisting.push(`Народження: ${ev.person_birth_date || bYear}`);
+      if (ev.person_patronymic) diffExisting.push(`По батькові: ${ev.person_patronymic}`);
       if (evType === 'death') {
         if (hasDeathSrc) diffExisting.push(`Метрика смерті: вже прив’язана${pDeathYear ? ` (${pDeathYear})` : ''}`);
         else if (pDeathYear) diffExisting.push(`У картці вже вказано рік смерті: ${pDeathYear} (без події в хронології)`);
@@ -14146,7 +14143,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         SELECT e.*,
                p.name AS person_name, p.surname AS person_surname, p.village AS person_village, p.house AS person_house,
                p.birth_year AS person_birth_year, p.death_year AS person_death_year,
-               p.father_name AS person_father_name, p.mother_name AS person_mother_name,
+               p.patronymic AS person_patronymic, p.maiden_surname AS person_maiden_surname, p.birth_date AS person_birth_date, p.death_date AS person_death_date,
                u.name AS author_name, u.email AS author_email,
                (SELECT COUNT(*) FROM person_sources ps WHERE ps.person_id = e.person_id AND ps.entry_type = 'death' AND ps.status = 'approved') AS has_death_src,
                (SELECT COUNT(*) FROM person_sources ps WHERE ps.person_id = e.person_id AND ps.entry_type = 'marriage' AND ps.status = 'approved') AS has_marriage_src
@@ -14186,11 +14183,18 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
               if (hits.length) {
                 const nm = String(ev.person_name || '').trim().toLowerCase().slice(0, 4);
                 const best = hits.find(x => nm && String(x.name || '').toLowerCase().startsWith(nm)) || hits[0];
-                return [ev.id, { entry_type: 'death', entry_id: String(best.id), year: best.year, village: best.village || '', label: `${best.name || ''} ${best.surname || ''} (${best.year || ''}${best.village ? ', ' + best.village : ''})`.trim(), hash: `#/record/death/${encodeURIComponent(best.id)}` }];
+                const psRow = await db.prepare(`
+                  SELECT COALESCE(p.merged_into_id, ps.person_id) AS pid
+                  FROM person_sources ps LEFT JOIN persons p ON p.id = ps.person_id
+                  WHERE ps.entry_type = 'death' AND ps.entry_id = ? AND ps.status = 'approved'
+                  LIMIT 1
+                `).bind(String(best.id)).first();
+                const hintPid = (psRow && Number(psRow.pid) && Number(psRow.pid) !== Number(ev.person_id)) ? Number(psRow.pid) : null;
+                return [ev.id, { entry_type: 'death', entry_id: String(best.id), entry_role: 'subject', hint_person_id: hintPid, year: best.year, village: best.village || '', label: `${best.name || ''} ${best.surname || ''} (${best.year || ''}${best.village ? ', ' + best.village : ''})`.trim(), hash: `#/record/death/${encodeURIComponent(best.id)}` }];
               }
             } else if (ev.event_type === 'marriage') {
               const r = await db.prepare(`
-                SELECT id, year, village, groom_name, groom_surname, bride_name, bride_surname
+                SELECT id, year, groom_village, bride_village, groom_name, groom_surname, bride_name, bride_surname
                 FROM marriages
                 WHERE (LOWER(groom_surname) = LOWER(?) OR LOWER(bride_surname) = LOWER(?)) AND year BETWEEN ? AND ?
                 LIMIT 3
@@ -14198,7 +14202,17 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
               const hits = r.results || [];
               if (hits.length) {
                 const best = hits[0];
-                return [ev.id, { entry_type: 'marriage', entry_id: String(best.id), year: best.year, village: best.village || '', label: `${best.groom_name || ''} ${best.groom_surname || ''} + ${best.bride_name || ''} ${best.bride_surname || ''} (${best.year || ''})`.trim(), hash: `#/record/marriage/${encodeURIComponent(best.id)}` }];
+                const isGroom = String(best.groom_surname || '').toLowerCase() === sur.toLowerCase();
+                const role = isGroom ? 'groom' : 'bride';
+                const psRow = await db.prepare(`
+                  SELECT COALESCE(p.merged_into_id, ps.person_id) AS pid
+                  FROM person_sources ps LEFT JOIN persons p ON p.id = ps.person_id
+                  WHERE ps.entry_type = 'marriage' AND ps.entry_id = ? AND ps.entry_role = ? AND ps.status = 'approved'
+                  LIMIT 1
+                `).bind(String(best.id), role).first();
+                const hintPid = (psRow && Number(psRow.pid) && Number(psRow.pid) !== Number(ev.person_id)) ? Number(psRow.pid) : null;
+                const vill = best.groom_village || best.bride_village || '';
+                return [ev.id, { entry_type: 'marriage', entry_id: String(best.id), entry_role: role, hint_person_id: hintPid, year: best.year, village: vill, label: `${best.groom_name || ''} ${best.groom_surname || ''} + ${best.bride_name || ''} ${best.bride_surname || ''} (${best.year || ''})`.trim(), hash: `#/record/marriage/${encodeURIComponent(best.id)}` }];
               }
             }
           } catch (_) {}
@@ -14328,7 +14342,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         SELECT e.*,
                p.name AS person_name, p.surname AS person_surname, p.village AS person_village, p.house AS person_house,
                p.birth_year AS person_birth_year, p.death_year AS person_death_year,
-               p.father_name AS person_father_name, p.mother_name AS person_mother_name,
+               p.patronymic AS person_patronymic, p.maiden_surname AS person_maiden_surname, p.birth_date AS person_birth_date, p.death_date AS person_death_date,
                (SELECT COUNT(*) FROM person_sources ps WHERE ps.person_id = e.person_id AND ps.entry_type = 'death' AND ps.status = 'approved') AS has_death_src,
                (SELECT COUNT(*) FROM person_sources ps WHERE ps.person_id = e.person_id AND ps.entry_type = 'marriage' AND ps.status = 'approved') AS has_marriage_src
         FROM person_events e
@@ -14364,6 +14378,68 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       const parsed = parseGeminiJson(aiRes.text);
       const list = Array.isArray(parsed?.results) ? parsed.results : [];
       return jsonNoCache({ ok: true, results: list });
+    }
+
+    if (path === 'admin/person-events/link-metric' && request.method === 'POST') {
+      const { actor: _staffActor, error: _staffErr } = await requireStaff(request, env, db, 'moderator');
+      if (_staffErr) return _staffErr;
+      await ensurePersonsSchema(db);
+      const body = await request.json().catch(() => ({}));
+      const eventId = parseInt(String(body.event_id || '0'), 10) || 0;
+      const rawPid = parseInt(String(body.person_id || '0'), 10) || 0;
+      const entryType = String(body.entry_type || '').trim().toLowerCase();
+      const entryId = String(body.entry_id || '').trim();
+      const entryRole = String(body.entry_role || (entryType === 'death' ? 'subject' : 'groom')).trim().toLowerCase();
+      if (!rawPid || !entryId || !['death', 'marriage', 'birth'].includes(entryType)) {
+        return jsonNoCache({ error: 'Некоректні параметри прив’язки метрики' }, 400);
+      }
+
+      const tgtPid = await resolveActivePersonId(db, rawPid);
+      if (!tgtPid) return jsonNoCache({ error: 'Особу не знайдено' }, 404);
+
+      // Check if this metric record is already attached to another active person -> merge safely
+      const other = await db.prepare(`
+        SELECT ps.person_id
+        FROM person_sources ps JOIN persons p ON p.id = ps.person_id
+        WHERE ps.entry_type = ? AND ps.entry_id = ? AND ps.entry_role = ?
+          AND ps.status = 'approved' AND p.status != 'merged' AND ps.person_id != ?
+        LIMIT 1
+      `).bind(entryType, entryId, entryRole, tgtPid).first();
+
+      let mergedFromPersonId = null;
+      if (other && Number(other.person_id) !== tgtPid) {
+        const mRes = await mergePersonsSafe(db, other.person_id, tgtPid, _staffActor);
+        if (mRes && mRes.merged) mergedFromPersonId = mRes.srcPid;
+      }
+
+      // Ensure approved link exists in person_sources
+      const existsLink = await db.prepare(`
+        SELECT id FROM person_sources WHERE person_id = ? AND entry_type = ? AND entry_id = ? AND entry_role = ? LIMIT 1
+      `).bind(tgtPid, entryType, entryId, entryRole).first();
+      if (existsLink) {
+        await db.prepare(`UPDATE person_sources SET status = 'approved' WHERE id = ?`).bind(existsLink.id).run();
+      } else {
+        await db.prepare(`
+          INSERT INTO person_sources (person_id, entry_type, entry_id, entry_role, status, created_by_user_id)
+          VALUES (?, ?, ?, ?, 'approved', ?)
+        `).bind(tgtPid, entryType, entryId, entryRole, Number(_staffActor?.id || 0)).run();
+      }
+
+      // Backfill death_year / death_date if linking a death metric
+      if (entryType === 'death') {
+        const dRow = await db.prepare(`SELECT year, death_date FROM deaths WHERE id = ? LIMIT 1`).bind(entryId).first();
+        if (dRow && dRow.year) {
+          await db.prepare(`UPDATE persons SET death_year = COALESCE(death_year, ?), death_date = CASE WHEN COALESCE(death_date, '') = '' THEN ? ELSE death_date END WHERE id = ?`)
+            .bind(Number(dRow.year), String(dRow.death_date || ''), tgtPid).run();
+        }
+      }
+
+      // Close the pending GEDCOM event (replaced by official archive metric)
+      if (eventId) {
+        await db.prepare(`UPDATE person_events SET status = 'rejected' WHERE id = ?`).bind(eventId).run();
+      }
+
+      return jsonNoCache({ ok: true, mergedFromPersonId, intoPersonId: tgtPid });
     }
 
     if (path === 'admin/memories' && request.method === 'GET') {
