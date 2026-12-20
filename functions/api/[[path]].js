@@ -2104,7 +2104,7 @@ async function resolveCanonicalPersonId(db, entryType, entryId, entryRole = '') 
 async function loadCanonicalPersonBundle(db, rawPersonId) {
   const pid = await resolveActivePersonId(db, rawPersonId);
   if (!pid) return null;
-  const [person, srcRes, evRes] = await Promise.all([
+  const [person, srcRes, evRes, revMarrRes] = await Promise.all([
     db.prepare('SELECT * FROM persons WHERE id = ?').bind(pid).first(),
     db.prepare('SELECT * FROM person_sources WHERE person_id = ? AND status = ? ORDER BY is_primary DESC, id ASC').bind(pid, 'approved').all(),
     db.prepare(`
@@ -2113,13 +2113,106 @@ async function loadCanonicalPersonBundle(db, rawPersonId) {
       LEFT JOIN users u ON u.id = pe.created_by_user_id
       WHERE pe.person_id = ? AND pe.status = ?
       ORDER BY COALESCE(pe.event_year, 9999) ASC, pe.id ASC
-    `).bind(pid, 'approved').all()
+    `).bind(pid, 'approved').all(),
+    db.prepare(`
+      SELECT pe.*, COALESCE(NULLIF(TRIM(u.name), ''), '') AS author_name,
+             p.name AS orig_name, p.surname AS orig_surname, p.maiden_surname AS orig_maiden_surname,
+             p.birth_year AS orig_birth_year, p.village AS orig_village, p.house AS orig_house
+      FROM person_events pe
+      LEFT JOIN users u ON u.id = pe.created_by_user_id
+      JOIN persons p ON p.id = pe.person_id
+      WHERE pe.event_type = 'marriage'
+        AND pe.status = 'approved'
+        AND pe.person_id != ?
+        AND pe.meta_json LIKE '%"spouse_person_id"%'
+        AND CAST(json_extract(pe.meta_json, '$.spouse_person_id') AS INTEGER) = ?
+      ORDER BY COALESCE(pe.event_year, 9999) ASC, pe.id ASC
+    `).bind(pid, pid).all().catch(() => ({ results: [] }))
   ]);
   if (!person) return null;
+
+  const events = (evRes.results || []).map(ev => ({ ...ev }));
+  // Enrich forward manual marriages that reference spouse_person_id
+  const fwdSpouseIds = new Set();
+  for (const ev of events) {
+    if (ev.event_type === 'marriage' && ev.meta_json) {
+      try {
+        const m = JSON.parse(ev.meta_json);
+        const spId = Number(m?.spouse_person_id || 0);
+        if (spId > 0) fwdSpouseIds.add(spId);
+      } catch (_) {}
+    }
+  }
+  const spMap = new Map();
+  if (fwdSpouseIds.size) {
+    const arr = [...fwdSpouseIds];
+    const ph = arr.map(() => '?').join(',');
+    const spRows = await db.prepare(`SELECT id, name, surname, maiden_surname, birth_year, village, house, merged_into_id FROM persons WHERE id IN (${ph})`).bind(...arr).all().catch(() => ({ results: [] }));
+    for (const sr of (spRows.results || [])) {
+      spMap.set(Number(sr.id), {
+        id: Number(sr.merged_into_id || sr.id),
+        name: sr.name || '',
+        surname: sr.surname || '',
+        maiden_surname: sr.maiden_surname || '',
+        birth_year: sr.birth_year || null,
+        village: sr.village || '',
+        house: sr.house || ''
+      });
+    }
+  }
+  for (const ev of events) {
+    if (ev.event_type === 'marriage' && ev.meta_json) {
+      try {
+        const m = JSON.parse(ev.meta_json);
+        const spId = Number(m?.spouse_person_id || 0);
+        if (spId > 0 && spMap.has(spId)) {
+          ev.spouse_person = spMap.get(spId);
+        }
+      } catch (_) {}
+    }
+  }
+  // Append reverse-linked manual marriages (from spouse's card) without duplicates
+  const existingEvIds = new Set(events.map(e => Number(e.id)));
+  for (const rv of (revMarrRes.results || [])) {
+    if (existingEvIds.has(Number(rv.id))) continue;
+    const spObj = {
+      id: Number(rv.person_id),
+      name: rv.orig_name || '',
+      surname: rv.orig_surname || '',
+      maiden_surname: rv.orig_maiden_surname || '',
+      birth_year: rv.orig_birth_year || null,
+      village: rv.orig_village || '',
+      house: rv.orig_house || ''
+    };
+    const origFull = `${spObj.name} ${spObj.surname}`.trim();
+    events.push({
+      id: rv.id,
+      person_id: pid,
+      origin_person_id: Number(rv.person_id),
+      event_type: 'marriage',
+      event_date: rv.event_date,
+      event_year: rv.event_year,
+      is_approx: rv.is_approx,
+      place: rv.place,
+      house: rv.house,
+      description: rv.description,
+      source_entry_type: rv.source_entry_type,
+      source_entry_id: rv.source_entry_id,
+      status: rv.status,
+      created_by_user_id: rv.created_by_user_id,
+      created_at: rv.created_at,
+      meta_json: rv.meta_json,
+      author_name: rv.author_name || '',
+      is_reverse_marriage: true,
+      spouse_name_resolved: origFull,
+      spouse_person: spObj
+    });
+  }
+  events.sort((a, b) => (Number(a.event_year || 9999) - Number(b.event_year || 9999)) || (Number(a.id) - Number(b.id)));
   return {
     person,
     sources: srcRes.results || [],
-    events: evRes.results || []
+    events
   };
 }
 
@@ -3819,6 +3912,19 @@ async function callGeminiApi(env, opts) {
     throw e;
   }
   return { text, model: activeModel };
+}
+
+function parseGeminiJson(rawText) {
+  const raw = String(rawText || '').trim();
+  if (!raw) return {};
+  const cleaned = raw.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+  try { return JSON.parse(cleaned); } catch (_) {}
+  const firstObj = cleaned.indexOf('{');
+  const lastObj = cleaned.lastIndexOf('}');
+  if (firstObj !== -1 && lastObj > firstObj) {
+    try { return JSON.parse(cleaned.slice(firstObj, lastObj + 1)); } catch (_) {}
+  }
+  return {};
 }
 
 function extractDriveFileId(url) {
@@ -6316,23 +6422,41 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
           const fmtGedDate = (rawD) => {
             const s = String(rawD || '').trim();
             if (!s) return { text: '', year: null, isApprox: 0 };
-            const monMap = { JAN:'01', FEB:'02', MAR:'03', APR:'04', MAY:'05', JUN:'06', JUL:'07', AUG:'08', SEP:'09', OCT:'10', NOV:'11', DEC:'12', STY:'01', LUT:'02', KWI:'04', MAJ:'05', CZE:'06', LIP:'07', SIE:'08', WRZ:'09', PAZ:'10', LIS:'11', GRU:'12' };
-            const yrM = s.match(/\b(1[6-9]\d{2}|20[0-2]\d)\b/);
+            const monMap = {
+              JAN:'01', FEB:'02', MAR:'03', APR:'04', MAY:'05', JUN:'06', JUL:'07', AUG:'08', SEP:'09', OCT:'10', NOV:'11', DEC:'12',
+              STY:'01', LUT:'02', KWI:'04', MAJ:'05', CZE:'06', LIP:'07', SIE:'08', WRZ:'09', PAZ:'10', 'PAŹ':'10', LIS:'11', GRU:'12',
+              'СІЧ':'01', 'ЛЮТ':'02', 'БЕР':'03', 'КВІ':'04', 'ТРА':'05', 'ЧЕР':'06', 'ЛИП':'07', 'СЕР':'08', 'ВЕР':'09', 'ЖОВ':'10', 'ЛИС':'11', 'ГРУ':'12',
+              'ЯНВ':'01', 'ФЕВ':'02', 'МАР':'03', 'АПР':'04', 'МАЙ':'05', 'МАЯ':'05', 'ИЮН':'06', 'ИЮЛ':'07', 'АВГ':'08', 'СЕН':'09', 'ОКТ':'10', 'НОЯ':'11', 'ДЕК':'12'
+            };
+            const yrM = s.match(/(?:^|\D)(1[6-9]\d{2}|20[0-2]\d)(?:\D|$)/);
             const year = yrM ? Number(yrM[1]) : null;
             const upper = s.toUpperCase();
             let isApprox = 0;
             let pref = '';
-            if (/^(ABT|EST|CAL)\b/.test(upper)) { isApprox = 1; pref = '~'; }
-            else if (/^BEF\b/.test(upper)) { isApprox = 1; pref = lang === 'en' ? 'before ' : (lang === 'pl' ? 'przed ' : 'до '); }
-            else if (/^AFT\b/.test(upper)) { isApprox = 1; pref = lang === 'en' ? 'after ' : (lang === 'pl' ? 'po ' : 'після '); }
-            const dmy = upper.match(/\b(\d{1,2})\s+([A-Z]{3})\s+(\d{4})\b/);
-            if (dmy && monMap[dmy[2]]) {
-              const dd = dmy[1].padStart(2, '0');
-              return { text: `${pref}${dd}.${monMap[dmy[2]]}.${dmy[3]}`, year: Number(dmy[3]), isApprox };
+            if (/^(ABT|EST|CAL)\b|ПРИБЛИЗ|БЛИЗЬК|OKOŁO/i.test(upper)) { isApprox = 1; pref = '~'; }
+            else if (/^BEF\b|^ДО\s+\d|^PRZED\s+/i.test(upper)) { isApprox = 1; pref = lang === 'en' ? 'before ' : (lang === 'pl' ? 'przed ' : 'до '); }
+            else if (/^AFT\b|^ПІСЛЯ\s+\d|^PO\s+\d/i.test(upper)) { isApprox = 1; pref = lang === 'en' ? 'after ' : (lang === 'pl' ? 'po ' : 'після '); }
+            const dmyDot = upper.match(/(?:^|\D)(\d{1,2})\.(\d{1,2})\.(\d{4})(?:\D|$)/);
+            if (dmyDot) {
+              const dd = Number(dmyDot[1]), mm = Number(dmyDot[2]);
+              if (dd >= 1 && dd <= 31 && mm >= 1 && mm <= 12) {
+                return { text: `${pref}${String(dd).padStart(2, '0')}.${String(mm).padStart(2, '0')}.${dmyDot[3]}`, year: Number(dmyDot[3]), isApprox };
+              }
             }
-            const my = upper.match(/\b([A-Z]{3})\s+(\d{4})\b/);
-            if (my && monMap[my[1]]) {
-              return { text: `${pref}${monMap[my[1]]}.${my[2]}`, year: Number(my[2]), isApprox: 1 };
+            const dmy = upper.match(/(?:^|\D)(\d{1,2})\s+([A-ZА-ЯІЇЄҐĄĆĘŁŃÓŚŹŻ]{3,})\.?\s+(\d{4})(?:\D|$)/);
+            if (dmy) {
+              const mCode = monMap[dmy[2].slice(0, 3)];
+              if (mCode) {
+                const dd = dmy[1].padStart(2, '0');
+                return { text: `${pref}${dd}.${mCode}.${dmy[3]}`, year: Number(dmy[3]), isApprox };
+              }
+            }
+            const my = upper.match(/(?:^|[^A-ZА-ЯІЇЄҐĄĆĘŁŃÓŚŹŻ])([A-ZА-ЯІЇЄҐĄĆĘŁŃÓŚŹŻ]{3,})\.?\s+(\d{4})(?:\D|$)/);
+            if (my) {
+              const mCode = monMap[my[1].slice(0, 3)];
+              if (mCode) {
+                return { text: `${pref}${mCode}.${my[2]}`, year: Number(my[2]), isApprox: 1 };
+              }
             }
             if (year) return { text: `${pref}${year}`, year, isApprox: isApprox || (s.length > 4 && !/^\d{4}$/.test(s) ? 1 : 0) };
             return { text: s.slice(0, 40), year: null, isApprox: 1 };
@@ -6402,6 +6526,8 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
                 event_year: fd.year,
                 is_approx: fd.isApprox,
                 place,
+                spouse_name: spClean || '',
+                spouse_ged_id: String(gp.spouseGedId || '').trim(),
                 description: spClean
                   ? (lang === 'en' ? `Spouse: ${spClean} (from GEDCOM)` : (lang === 'pl' ? `Małżonek: ${spClean} (z GEDCOM)` : `Подружжя: ${spClean} (із родинного дерева GEDCOM)`))
                   : (lang === 'en' ? 'From family tree (GEDCOM)' : (lang === 'pl' ? 'Z drzewa rodzinnego (GEDCOM)' : 'Із родинного дерева (GEDCOM)'))
@@ -6595,6 +6721,35 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         }
       }
 
+      // v25.64.0: Auto-link spouse_person_id on marriage structuredEvents when spouse matched with high confidence in same GEDCOM
+      try {
+        const highByGedId = new Map();
+        for (const m of matches) {
+          if (m.gedId && Number(m.score || 0) >= 85 && m.entry_id) {
+            highByGedId.set(String(m.gedId), m);
+          }
+        }
+        const needSpouseResolve = [];
+        for (const rs of reverseSuggestions) {
+          for (const ev of (rs.structuredEvents || [])) {
+            if (ev.event_type === 'marriage' && ev.spouse_ged_id && highByGedId.has(String(ev.spouse_ged_id))) {
+              needSpouseResolve.push({ ev, spMatch: highByGedId.get(String(ev.spouse_ged_id)) });
+            }
+          }
+        }
+        if (needSpouseResolve.length) {
+          await ensurePersonsSchema(db);
+          for (const pair of needSpouseResolve.slice(0, 60)) {
+            const sm = pair.spMatch;
+            const spPid = await resolveCanonicalPersonId(db, sm.entry_type, sm.entry_id, sm.entry_role || '').catch(() => null);
+            if (spPid) {
+              pair.ev.spouse_person_id = Number(spPid);
+              pair.ev.spouse_match_score = Number(sm.score || 0);
+            }
+          }
+        }
+      } catch (_) {}
+
       return jsonNoCache({
         matches,
         discoveries: [...discoveriesMap.values()].slice(0, 60),
@@ -6736,8 +6891,14 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
               if (['marriage', 'death', 'birth'].includes(evType) && !evDate && !place) continue;
               const isEnrichment = Boolean(ev.is_enrichment);
               if (evType === 'death' && !isEnrichment && pidsWithDeathMetric.has(pid)) { skippedDuplicates++; continue; }
+              const evSpName = String(ev.spouse_name || '').trim().slice(0, 120);
+              const evSpPid = Number.isFinite(Number(ev.spouse_person_id)) && Number(ev.spouse_person_id) > 0 ? Number(ev.spouse_person_id) : null;
+              const evSpScore = Number.isFinite(Number(ev.spouse_match_score)) && Number(ev.spouse_match_score) > 0 ? Number(ev.spouse_match_score) : null;
               const mcRaw = (it.matchContext && typeof it.matchContext === 'object') ? JSON.stringify({
                 ...(isEnrichment ? { isEnrichment: true, targetEntryType: String(ev.target_entry_type || evType).slice(0, 20), targetEntryId: String(ev.target_entry_id || '').slice(0, 60) } : {}),
+                ...(evSpName ? { spouse_name: evSpName } : {}),
+                ...(evSpPid ? { spouse_person_id: evSpPid } : {}),
+                ...(evSpScore ? { spouse_match_score: evSpScore } : {}),
                 score: Number(it.matchContext.score || 0),
                 reasons: Array.isArray(it.matchContext.reasons) ? it.matchContext.reasons.slice(0, 8).map(x => String(x || '').slice(0, 80)) : [],
                 gedName: String(it.matchContext.gedName || '').slice(0, 100),
@@ -7412,12 +7573,94 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       const isStaff = user.role === 'admin' || user.role === 'moderator';
       const status = isStaff ? 'approved' : 'pending';
 
+      let metaJson = '';
+      if (evType === 'marriage') {
+        const spName = String(body.spouse_name || '').trim().slice(0, 120);
+        const rawSpPid = parseInt(String(body.spouse_person_id ?? ''), 10);
+        let spPid = (Number.isFinite(rawSpPid) && rawSpPid > 0 && rawSpPid !== pid) ? rawSpPid : null;
+        if (spPid) {
+          const resolvedSp = await resolveActivePersonId(db, spPid);
+          spPid = (resolvedSp && resolvedSp !== pid) ? resolvedSp : null;
+        }
+        if (spName || spPid) {
+          metaJson = JSON.stringify({ ...(spName ? { spouse_name: spName } : {}), ...(spPid ? { spouse_person_id: spPid } : {}) });
+        }
+      }
+
       const ins = await db.prepare(`
-        INSERT INTO person_events (person_id, event_type, event_date, event_year, is_approx, place, house, description, source_entry_type, source_entry_id, status, created_by_user_id)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      `).bind(pid, evType, evDate, evYear, isApprox, place, house, description, srcType, srcId, status, user.id).run();
+        INSERT INTO person_events (person_id, event_type, event_date, event_year, is_approx, place, house, description, source_entry_type, source_entry_id, status, meta_json, created_by_user_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).bind(pid, evType, evDate, evYear, isApprox, place, house, description, srcType, srcId, status, metaJson, user.id).run();
       const bundle = await loadCanonicalPersonBundle(db, pid);
       return jsonNoCache({ ok: true, id: Number(ins.meta?.last_row_id || 0), status, ...bundle });
+    }
+
+    if (path === 'persons/search-spouse' && request.method === 'GET') {
+      const user = await getAuthUser(request, env, db);
+      const staffChk = user ? null : await requireStaff(request, env, db, 'moderator');
+      if (!user && staffChk?.error) return staffChk.error;
+      await ensurePersonsSchema(db);
+      const q = String(url.searchParams.get('q') || '').trim();
+      const yrRaw = parseInt(String(url.searchParams.get('year') || ''), 10);
+      const marrYr = (Number.isFinite(yrRaw) && yrRaw >= 1650 && yrRaw <= 2030) ? yrRaw : null;
+      const exclId = parseInt(String(url.searchParams.get('exclude_id') || ''), 10) || 0;
+      const tokens = q.replace(/[,;()]+/g, ' ').split(/\s+/).map(t => t.trim()).filter(t => t.length >= 2).slice(0, 4);
+      if (!tokens.length) return jsonNoCache({ items: [] });
+
+      const conds = ["p.status = 'active'"];
+      const binds = [];
+      if (exclId > 0) { conds.push('p.id != ?'); binds.push(exclId); }
+      for (const tok of tokens) {
+        const pat = `%${tok.toLowerCase()}%`;
+        conds.push("(LOWER(p.surname) LIKE ? OR LOWER(p.name) LIKE ? OR LOWER(COALESCE(p.maiden_surname, '')) LIKE ?)");
+        binds.push(pat, pat, pat);
+      }
+      if (marrYr) {
+        conds.push('(p.birth_year IS NULL OR (p.birth_year BETWEEN ? AND ?))');
+        binds.push(marrYr - 68, marrYr - 13);
+      }
+      const rowsRes = await db.prepare(`
+        SELECT p.id, p.name, p.surname, p.maiden_surname, p.gender, p.birth_date, p.birth_year,
+               p.death_date, p.death_year, p.village, p.house,
+               (SELECT b.father_name FROM person_sources ps JOIN births b ON b.id = ps.entry_id
+                WHERE ps.person_id = p.id AND ps.entry_type = 'birth' AND ps.status = 'approved' LIMIT 1) AS father_name,
+               (SELECT b.mother_name FROM person_sources ps JOIN births b ON b.id = ps.entry_id
+                WHERE ps.person_id = p.id AND ps.entry_type = 'birth' AND ps.status = 'approved' LIMIT 1) AS mother_name,
+               (SELECT b.mother_maiden FROM person_sources ps JOIN births b ON b.id = ps.entry_id
+                WHERE ps.person_id = p.id AND ps.entry_type = 'birth' AND ps.status = 'approved' LIMIT 1) AS mother_maiden
+        FROM persons p
+        WHERE ${conds.join(' AND ')}
+        ORDER BY CASE WHEN p.birth_year IS NOT NULL THEN 0 ELSE 1 END ASC, p.birth_year DESC, p.id ASC
+        LIMIT 20
+      `).bind(...binds).all();
+      const items = (rowsRes.results || []).map(r => {
+        const ageAtMarr = (marrYr && r.birth_year) ? (marrYr - Number(r.birth_year)) : null;
+        return {
+          id: Number(r.id),
+          name: r.name || '',
+          surname: r.surname || '',
+          maiden_surname: r.maiden_surname || '',
+          gender: r.gender || '',
+          birth_date: r.birth_date || '',
+          birth_year: r.birth_year ? Number(r.birth_year) : null,
+          death_date: r.death_date || '',
+          death_year: r.death_year ? Number(r.death_year) : null,
+          village: r.village || '',
+          house: r.house || '',
+          father_name: r.father_name || '',
+          mother_name: r.mother_name || '',
+          mother_maiden: r.mother_maiden || '',
+          age_at_event: ageAtMarr
+        };
+      });
+      if (marrYr) {
+        items.sort((a, b) => {
+          const da = a.age_at_event !== null ? Math.abs(a.age_at_event - 24) : 99;
+          const dbv = b.age_at_event !== null ? Math.abs(b.age_at_event - 24) : 99;
+          return da - dbv;
+        });
+      }
+      return jsonNoCache({ items: items.slice(0, 15) });
     }
 
     const personEventsDelMatch = path.match(/^persons\/(\d+)\/events\/delete$/);
@@ -14679,6 +14922,36 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         }
       }
 
+      // Enrich marriage events with structured spouse info & inferred year
+      const linkedSpIds = new Set();
+      for (const ev of pageItems) {
+        if (ev.event_type !== 'marriage') continue;
+        let metaObj = {};
+        if (ev.meta_json) { try { metaObj = JSON.parse(ev.meta_json) || {}; } catch (_) {} }
+        const mcSpRaw = String(ev.match_context?.gedSpouse || '').trim();
+        const descSpM = String(ev.description || '').match(/(?:Подружжя|Spouse|Małżonek):\s*([^(;]+)/i);
+        const spFromMc = mcSpRaw ? mcSpRaw.split(';')[0].replace(/\s*\([^)]*\)\s*$/g, '').trim() : '';
+        ev.spouse_name = String(metaObj.spouse_name || (descSpM ? descSpM[1].trim() : '') || spFromMc || '').trim();
+        ev.spouse_person_id = Number.isFinite(Number(metaObj.spouse_person_id)) && Number(metaObj.spouse_person_id) > 0 ? Number(metaObj.spouse_person_id) : null;
+        ev.spouse_match_score = Number.isFinite(Number(metaObj.spouse_match_score)) && Number(metaObj.spouse_match_score) > 0 ? Number(metaObj.spouse_match_score) : null;
+        if (ev.spouse_person_id) linkedSpIds.add(ev.spouse_person_id);
+        if (!ev.event_date && !ev.event_year && mcSpRaw) {
+          const ym = mcSpRaw.match(/(1[6-9]\d{2}|20[0-2]\d)/);
+          if (ym) ev.inferred_marriage_year = Number(ym[1]);
+        }
+      }
+      if (linkedSpIds.size) {
+        const arr = [...linkedSpIds];
+        const ph = arr.map(() => '?').join(',');
+        const spRes = await db.prepare(`SELECT id, name, surname, maiden_surname, birth_date, birth_year, village, house FROM persons WHERE id IN (${ph})`).bind(...arr).all().catch(() => ({ results: [] }));
+        const spById = new Map((spRes.results || []).map(r => [Number(r.id), r]));
+        for (const ev of pageItems) {
+          if (ev.spouse_person_id && spById.has(ev.spouse_person_id)) {
+            ev.spouse_linked = spById.get(ev.spouse_person_id);
+          }
+        }
+      }
+
       return jsonNoCache({
         items: pageItems,
         counts,
@@ -14908,7 +15181,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       await ensurePersonsSchema(db);
       const body = await request.json().catch(() => ({}));
       const action = String(body.action || '').trim().toLowerCase();
-      if (!['approve', 'reject', 'delete'].includes(action)) {
+      if (!['approve', 'reject', 'delete', 'update'].includes(action)) {
         return jsonNoCache({ error: 'Невідома дія' }, 400);
       }
 
@@ -14985,6 +15258,47 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       if (action === 'delete') {
         const r = await db.prepare(`DELETE FROM person_events WHERE id IN (${ph})`).bind(...ids).run();
         return jsonNoCache({ ok: true, deleted: Number(r.meta?.changes || ids.length) });
+      }
+      // Optional inline edits for single event (date, place, house, spouse_name, spouse_person_id)
+      const hasInlineEdits = ids.length === 1 && (
+        body.event_date !== undefined || body.event_year !== undefined || body.place !== undefined ||
+        body.house !== undefined || body.spouse_name !== undefined || body.spouse_person_id !== undefined
+      );
+      if (hasInlineEdits) {
+        const curEv = await db.prepare('SELECT id, person_id, event_date, event_year, place, house, meta_json FROM person_events WHERE id = ?').bind(ids[0]).first();
+        if (curEv) {
+          let metaObj = {};
+          if (curEv.meta_json) { try { metaObj = JSON.parse(curEv.meta_json) || {}; } catch (_) {} }
+          if (body.spouse_name !== undefined) {
+            const sn = String(body.spouse_name || '').trim().slice(0, 120);
+            if (sn) metaObj.spouse_name = sn; else delete metaObj.spouse_name;
+          }
+          if (body.spouse_person_id !== undefined) {
+            if (body.spouse_person_id === null || body.spouse_person_id === '' || Number(body.spouse_person_id) <= 0) {
+              delete metaObj.spouse_person_id;
+              delete metaObj.spouse_match_score;
+            } else {
+              const rSp = await resolveActivePersonId(db, Number(body.spouse_person_id));
+              if (rSp && rSp !== Number(curEv.person_id)) metaObj.spouse_person_id = rSp;
+            }
+          }
+          const nextDate = body.event_date !== undefined ? String(body.event_date || '').trim().slice(0, 60) : (curEv.event_date || '');
+          const yrFromNext = nextDate.match(/(1[6-9]\d{2}|20[0-2]\d)/);
+          let nextYear = curEv.event_year;
+          if (body.event_year !== undefined) {
+            const parsedY = parseInt(String(body.event_year ?? ''), 10);
+            nextYear = (Number.isFinite(parsedY) && parsedY > 1500) ? parsedY : (yrFromNext ? Number(yrFromNext[1]) : null);
+          } else if (body.event_date !== undefined && yrFromNext) {
+            nextYear = Number(yrFromNext[1]);
+          }
+          const nextPlace = body.place !== undefined ? String(body.place || '').trim().slice(0, 160) : (curEv.place || '');
+          const nextHouse = body.house !== undefined ? String(body.house || '').trim().slice(0, 40) : (curEv.house || '');
+          await db.prepare('UPDATE person_events SET event_date = ?, event_year = ?, place = ?, house = ?, meta_json = ? WHERE id = ?')
+            .bind(nextDate, nextYear, nextPlace, nextHouse, JSON.stringify(metaObj), ids[0]).run();
+        }
+      }
+      if (action === 'update') {
+        return jsonNoCache({ ok: true, updated: 1 });
       }
       const newSt = action === 'approve' ? 'approved' : 'rejected';
       const r = await db.prepare(`UPDATE person_events SET status = ? WHERE id IN (${ph})`).bind(newSt, ...ids).run();
