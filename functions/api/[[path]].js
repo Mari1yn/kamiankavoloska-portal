@@ -14981,6 +14981,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       const village = String(url.searchParams.get('village') || '').trim();
       const house = String(url.searchParams.get('house') || '').trim();
       const curPid = parseInt(String(url.searchParams.get('person_id') || ''), 10) || 0;
+      const birthYrParam = parseInt(String(url.searchParams.get('birth_year') || ''), 10) || 0;
 
       // Build smart similar name & surname suggestions (v25.62.0)
       const capFirst = (w) => w ? (w.charAt(0).toUpperCase() + w.slice(1)) : '';
@@ -15022,15 +15023,25 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       if (evType === 'marriage') {
         const conds = [];
         const binds = [];
-        if (surTokens.length) {
+        // Same-person matching: surname & name must match the SAME role (groom OR bride), never cross-role!
+        if (surTokens.length && nameTokens.length) {
+          const gSurOr = surTokens.map(() => 'LOWER(groom_surname) LIKE LOWER(?)').join(' OR ');
+          const gNamOr = nameTokens.map(() => 'LOWER(groom_name) LIKE LOWER(?)').join(' OR ');
+          const bSurOr = surTokens.map(() => 'LOWER(bride_surname) LIKE LOWER(?)').join(' OR ');
+          const bNamOr = nameTokens.map(() => 'LOWER(bride_name) LIKE LOWER(?)').join(' OR ');
+          conds.push(`(((${gSurOr}) AND (${gNamOr})) OR ((${bSurOr}) AND (${bNamOr})))`);
+          for (const st of surTokens) binds.push(`%${st}%`);
+          for (const nt of nameTokens) binds.push(`%${nt}%`);
+          for (const st of surTokens) binds.push(`%${st}%`);
+          for (const nt of nameTokens) binds.push(`%${nt}%`);
+        } else if (surTokens.length) {
           const orParts = [];
           for (const st of surTokens) {
             orParts.push('(LOWER(groom_surname) LIKE LOWER(?) OR LOWER(bride_surname) LIKE LOWER(?))');
             binds.push(`%${st}%`, `%${st}%`);
           }
           conds.push(`(${orParts.join(' OR ')})`);
-        }
-        if (nameTokens.length) {
+        } else if (nameTokens.length) {
           const orParts = [];
           for (const nt of nameTokens) {
             orParts.push('(LOWER(groom_name) LIKE LOWER(?) OR LOWER(bride_name) LIKE LOWER(?))');
@@ -15038,8 +15049,10 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
           }
           conds.push(`(${orParts.join(' OR ')})`);
         }
-        if (yFrom > 1500) { conds.push('year >= ?'); binds.push(yFrom); }
-        if (yTo > 1500) { conds.push('year <= ?'); binds.push(yTo); }
+        const effFrom = yFrom > 1500 ? yFrom : (birthYrParam > 1600 ? birthYrParam + 13 : 0);
+        const effTo = yTo > 1500 ? yTo : (birthYrParam > 1600 ? birthYrParam + 75 : 0);
+        if (effFrom > 1500) { conds.push('year >= ?'); binds.push(effFrom); }
+        if (effTo > 1500) { conds.push('year <= ?'); binds.push(effTo); }
         if (village) {
           conds.push('(LOWER(groom_village) = LOWER(?) OR LOWER(bride_village) = LOWER(?))');
           binds.push(village, village);
@@ -15073,12 +15086,17 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
           }
         }
         const surLows = surTokens.map(s => s.toLowerCase());
+        const namLows = nameTokens.map(s => s.toLowerCase());
         const items = list.map(m => {
           const bSur = String(m.bride_surname || '').toLowerCase();
           const gSur = String(m.groom_surname || '').toLowerCase();
-          const hitBride = surLows.some(s => bSur.includes(s));
-          const hitGroom = surLows.some(s => gSur.includes(s));
-          const isBride = hitBride && !hitGroom;
+          const bNam = String(m.bride_name || '').toLowerCase();
+          const gNam = String(m.groom_name || '').toLowerCase();
+          const hitBrideSur = !surLows.length || surLows.some(s => bSur.includes(s));
+          const hitGroomSur = !surLows.length || surLows.some(s => gSur.includes(s));
+          const hitBrideNam = !namLows.length || namLows.some(n => bNam.includes(n));
+          const hitGroomNam = !namLows.length || namLows.some(n => gNam.includes(n));
+          const isBride = (hitBrideSur && hitBrideNam) && !(hitGroomSur && hitGroomNam);
           const role = isBride ? 'bride' : 'groom';
           const linkedPid = psMap.get(`${m.id}:${role}`) || null;
           const hintPid = (linkedPid && linkedPid !== curPid) ? linkedPid : null;
