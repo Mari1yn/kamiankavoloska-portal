@@ -315,7 +315,7 @@
     .ft-spouse-link { display: flex; align-items: center; padding: 0 6px; position: relative; }
     .ft-spouse-link::before { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 2px; background: #C59F59; z-index: 0; }
     .ft-spouse-pill { position: relative; z-index: 1; background: #FBF5E8; border: 1px solid #D9BE87; color: #7A561B; font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 999px; white-space: nowrap; }
-    /* v25.64.3: Portal <-> GEDCOM event moderation comparison table */
+    /* v25.65.0: Portal <-> GEDCOM event moderation comparison table */
     table.kv-ev-cmp { width: 100%; border-collapse: collapse; font-size: 11.5px; }
     table.kv-ev-cmp th { text-align: left; padding: 6px 10px; background: #F3EDE2; color: #76685D; font-size: 10px; text-transform: uppercase; letter-spacing: .04em; border-bottom: 1px solid #E5DDD0; }
     table.kv-ev-cmp td { padding: 6px 10px; border-bottom: 1px solid #F1ECE3; vertical-align: top; }
@@ -4597,7 +4597,7 @@
         return `<span class="inline-flex items-center px-1.5 py-0.5 rounded-md bg-ivory border border-borderwarm/80 text-muted text-[10.5px] font-semibold">${tlTr('вік', 'age', 'wiek')} ${approxMark}${age}${unit}</span>`;
       };
 
-      // Ручні події та доповнення полів з канонічної картки (v25.64.3: дата + GEDCOM + актуальне ім'я автора з профілю)
+      // Ручні події та доповнення полів з канонічної картки (v25.65.0: дата + GEDCOM + актуальне ім'я автора з профілю)
       const parseEvMeta = (raw) => {
         if (!raw) return {};
         if (typeof raw === 'object') return raw;
@@ -4669,7 +4669,7 @@
           icon: 'baby', color: 'bg-sage text-white', date: b.birth_date || b.year || tUi('Народження'),
           title: `${pLang === 'pl' ? 'Urodzenie' : (pLang === 'en' ? 'Birth' : 'Народження')} — ${trFull(b.name, b.surname)}${b.village ? ` (${trV(b.village)})` : ''}`,
           details: [
-            b.village || b.house ? `${pLang === 'pl' ? 'Miejsce:' : (pLang === 'en' ? 'Place:' : 'Місце:')} <strong>${renderHouseChip(b.village, b.house, 'underline decoration-sage/50 hover:text-burgundy font-bold')}</strong>` : '',
+            b.village || b.house ? `${pLang === 'pl' ? 'Miejsce:' : (pLang === 'en' ? 'Place:' : 'Місце:')} <strong>${renderHouseChip(b.village, b.house, 'underline decoration-sage/50 hover:text-burgundy font-bold', b.year || b.birth_date)}</strong>` : '',
             `${pLang === 'pl' ? 'Ojciec:' : (pLang === 'en' ? 'Father:' : 'Батько:')} <strong>${esc(trN(b.father_name) || '—')} ${esc(trS(toMaleSurname(b.surname || '')))}</strong>${gpPat ? ` <span class="text-muted">(${pLang === 'pl' ? 'rodzice:' : (pLang === 'en' ? 'parents:' : 'батьки:')} ${esc(gpPat)})</span>` : ''}`,
             `${pLang === 'pl' ? 'Matka:' : (pLang === 'en' ? 'Mother:' : 'Мати:')} <strong>${esc(trN(b.mother_name) || '—')}</strong>${b.mother_maiden ? ` (${neeW} <strong>${esc(trS(b.mother_maiden))}</strong>)` : ''}${gpMat ? ` <span class="text-muted">(${pLang === 'pl' ? 'rodzice:' : (pLang === 'en' ? 'parents:' : 'батьки:')} ${esc(gpMat)})</span>` : ''}`,
             b.status ? `${pLang === 'pl' ? 'Zawód / status:' : (pLang === 'en' ? 'Occupation / status:' : 'Вид діяльності / статус:')} ${esc(trStatus(b.status))}` : '',
@@ -4793,10 +4793,10 @@
           metaBadges: [ageBadge, inferredHint].filter(Boolean).join(' '),
           title: `${pLang === 'pl' ? 'Małżeństwo:' : (pLang === 'en' ? 'Marriage:' : 'Шлюб:')} ${trFull(m.groom_name, m.groom_surname)} + ${trFull(m.bride_name, m.bride_surname)}`,
           details: [
-            `${pLang === 'pl' ? 'Pan młody:' : (pLang === 'en' ? 'Groom:' : 'Наречений:')} <strong>${esc(trFull(m.groom_name, m.groom_surname))}</strong>${m.groom_age ? `, ${pLang === 'pl' ? 'wiek:' : (pLang === 'en' ? 'age:' : 'вік:')} ${esc(m.groom_age)}` : ''}${m.groom_village || m.groom_house ? `, ${renderHouseChip(m.groom_village, m.groom_house)}` : ''}`,
+            `${pLang === 'pl' ? 'Pan młody:' : (pLang === 'en' ? 'Groom:' : 'Наречений:')} <strong>${esc(trFull(m.groom_name, m.groom_surname))}</strong>${m.groom_age ? `, ${pLang === 'pl' ? 'wiek:' : (pLang === 'en' ? 'age:' : 'вік:')} ${esc(m.groom_age)}` : ''}${m.groom_village || m.groom_house ? `, ${renderHouseChip(m.groom_village, m.groom_house, '', m.year || m.marriage_date)}` : ''}`,
             (m.groom_father_name || m.groom_mother_name || m.groom_mother_maiden)
               ? `${pLang === 'pl' ? 'Rodzice pana młodego:' : (pLang === 'en' ? "Groom's parents:" : 'Батьки нареченого:')} <strong>${esc(trN(m.groom_father_name) || '—')}</strong> ${andW} <strong>${esc(trN(m.groom_mother_name) || '—')}</strong>${m.groom_mother_maiden ? ` (${neeW} ${esc(trS(m.groom_mother_maiden))})` : ''}` : '',
-            `${pLang === 'pl' ? 'Panna młoda:' : (pLang === 'en' ? 'Bride:' : 'Наречена:')} <strong>${esc(trFull(m.bride_name, m.bride_surname))}</strong>${m.bride_age ? `, ${pLang === 'pl' ? 'wiek:' : (pLang === 'en' ? 'age:' : 'вік:')} ${esc(m.bride_age)}` : ''}${m.bride_village || m.bride_house ? `, ${renderHouseChip(m.bride_village, m.bride_house)}` : ''}`,
+            `${pLang === 'pl' ? 'Panna młoda:' : (pLang === 'en' ? 'Bride:' : 'Наречена:')} <strong>${esc(trFull(m.bride_name, m.bride_surname))}</strong>${m.bride_age ? `, ${pLang === 'pl' ? 'wiek:' : (pLang === 'en' ? 'age:' : 'вік:')} ${esc(m.bride_age)}` : ''}${m.bride_village || m.bride_house ? `, ${renderHouseChip(m.bride_village, m.bride_house, '', m.year || m.marriage_date)}` : ''}`,
             (m.bride_father_name || m.bride_mother_name || m.bride_mother_maiden)
               ? `${pLang === 'pl' ? 'Rodzice panny młodej:' : (pLang === 'en' ? "Bride's parents:" : 'Батьки нареченої:')} <strong>${esc(trN(m.bride_father_name) || '—')}</strong> ${andW} <strong>${esc(trN(m.bride_mother_name) || '—')}</strong>${m.bride_mother_maiden ? ` (${neeW} ${esc(trS(m.bride_mother_maiden))})` : ''}` : '',
             m.witnesses ? `${pLang === 'pl' ? 'Świadkowie:' : (pLang === 'en' ? 'Witnesses:' : 'Свідки:')} <strong>${esc(trWit(m.witnesses))}</strong>` : (pLang === 'pl' ? 'Świadkowie: brak danych' : (pLang === 'en' ? 'Witnesses: not listed' : 'Свідки: не вказано')),
@@ -4937,7 +4937,7 @@
             title: `${pLang === 'pl' ? 'Zgon' : (pLang === 'en' ? 'Death' : 'Смерть')} — ${trFull(d.name, d.surname)}${d.village ? ` (${trV(d.village)})` : ''}`,
             details: [
               d.age ? `${pLang === 'pl' ? 'Wiek w chwili zgonu:' : (pLang === 'en' ? 'Age at death:' : 'Вік на момент смерті:')} <strong>${esc(trAge(d.age))}</strong>` : '',
-              d.village || d.house ? `${pLang === 'pl' ? 'Miejsce:' : (pLang === 'en' ? 'Place:' : 'Місце:')} <strong>${renderHouseChip(d.village, d.house, 'underline decoration-ochre/60 hover:text-burgundy font-bold')}</strong>` : '',
+              d.village || d.house ? `${pLang === 'pl' ? 'Miejsce:' : (pLang === 'en' ? 'Place:' : 'Місце:')} <strong>${renderHouseChip(d.village, d.house, 'underline decoration-ochre/60 hover:text-burgundy font-bold', d.year || d.death_date)}</strong>` : '',
               d.note ? `${noteLbl} ${renderArchivalNoteHtml(d.note, 'whitespace-pre-line')}` : '',
               ...manualDeathEvents.map(ev => fmtManualLine(ev, true))
             ].filter(Boolean),
@@ -5267,7 +5267,7 @@
                 <div>
                   <div class="flex flex-wrap items-center gap-1.5"><span class="px-2.5 py-0.5 rounded-full text-xs font-medium bg-sageLight text-sage">${sourceCount}/4 джерел</span>${state.personData?.canonicalPerson ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-mono font-semibold bg-burgundy/10 text-burgundy border border-burgundy/20">${state.lang === 'en' ? 'Person' : (state.lang === 'pl' ? 'Osoba' : 'Особа')} #${esc(state.personData.canonicalPerson.id)}</span>` : ''}</div>
                   <h1 class="font-serif text-2xl sm:text-3xl font-bold text-ink mt-1">${fmtPersonHeading(display, state.personData)}</h1>
-                  <p class="text-sm text-muted">${renderHouseChip(display.village, display.house)} · ${esc(display.birthDate || '?')} — ${esc(display.deathDate || '?')}</p>
+                  <p class="text-sm text-muted">${renderHouseChip(display.village, display.house, '', display.birthDate || display.deathDate)} · ${esc(display.birthDate || '?')} — ${esc(display.deathDate || '?')}</p>
                   ${headerSpousesHtml}
                 </div>
               </div>
@@ -7433,7 +7433,7 @@ function renderPersonEventsAndSourcesBlock() {
           badgeCls: 'bg-sageLight text-sage',
           title: `${trN(r.name)} ${trS(r.surname)}`.trim() || `${tUi('Народження')} #${r.id}`,
           date: r.birth_date || (r.year ? `${r.year}` : tUi('Дата не вказана')),
-          place: (r.village && r.house) ? renderHouseChip(r.village, r.house, 'underline decoration-borderwarm hover:text-burgundy font-semibold') : esc([trV(r.village), r.house ? `${hPref}${r.house}` : ''].filter(Boolean).join(', '))
+          place: (r.village && r.house) ? renderHouseChip(r.village, r.house, 'underline decoration-borderwarm hover:text-burgundy font-semibold', r.year || r.birth_date || r.death_date) : esc([trV(r.village), r.house ? `${hPref}${r.house}` : ''].filter(Boolean).join(', '))
         },
         marriage: {
           badge: 'Подія: Одруження (Шлюб)',
@@ -7451,7 +7451,7 @@ function renderPersonEventsAndSourcesBlock() {
           badgeCls: 'bg-ivory text-ink',
           title: `${trN(r.name)} ${trS(r.surname)}`.trim() || `${tUi('Смерть')} #${r.id}`,
           date: r.death_date || (r.year ? `${r.year}` : tUi('Дата не вказана')),
-          place: (r.village && r.house) ? renderHouseChip(r.village, r.house, 'underline decoration-borderwarm hover:text-burgundy font-semibold') : esc([trV(r.village), r.house ? `${hPref}${r.house}` : ''].filter(Boolean).join(', '))
+          place: (r.village && r.house) ? renderHouseChip(r.village, r.house, 'underline decoration-borderwarm hover:text-burgundy font-semibold', r.year || r.birth_date || r.death_date) : esc([trV(r.village), r.house ? `${hPref}${r.house}` : ''].filter(Boolean).join(', '))
         },
         grave: {
           badge: eLang === 'pl' ? 'Zdarzenie: Nagrobek' : (eLang === 'en' ? 'Event: Gravestone' : "Подія: Пам'ятник на цвинтарі"),
@@ -7475,7 +7475,7 @@ function renderPersonEventsAndSourcesBlock() {
           renderEventField('Дата народження', r.birth_date || (r.year ? String(r.year) : '')),
           renderEventField('Дата хрещення', ex.baptism_date),
           renderEventField('Населений пункт', trV(r.village)),
-          renderEventField('Номер будинку', (r.village && r.house) ? `<a href="#/${houseHash(r.village, r.house)}" class="underline decoration-borderwarm hover:text-burgundy font-semibold">№${esc(r.house)}</a>${ex.house_extra ? ` (+№${esc(ex.house_extra)})` : ''}` : esc(r.house ? `№${r.house}${ex.house_extra ? ` (+№${esc(ex.house_extra)})` : ''}` : ex.house_extra), { raw: true }),
+          renderEventField('Номер будинку', (r.village && r.house) ? `<a href="#/${houseHash(r.village, r.house)}" class="underline decoration-borderwarm hover:text-burgundy font-semibold">№${esc(r.house)}</a>${ex.house_extra ? ` (+№${esc(ex.house_extra)})` : ''}${renderHouse1850Hint(r.village, r.house, r.year || r.birth_date)}` : esc(r.house ? `№${r.house}${ex.house_extra ? ` (+№${esc(ex.house_extra)})` : ''}` : ex.house_extra), { raw: true }),
           renderEventField('Вид діяльності / статус', trStatE(r.status)),
           renderEventField('Перша дитина', ex.first_child)
         ].filter(Boolean).join('');
@@ -7531,7 +7531,7 @@ function renderPersonEventsAndSourcesBlock() {
           renderEventField('Прізвище', [trS(r.groom_surname), ex.groom_surname_alt ? `/ ${trS(ex.groom_surname_alt)}` : ''].filter(Boolean).join(' ')),
           renderEventField('Вік на момент шлюбу', trAgeE(r.groom_age)),
           renderEventField('Обчислений рік народження', ex.groom_calc_birth),
-          renderEventField('Населений пункт і будинок', renderHouseChip(r.groom_village, r.groom_house, 'underline decoration-borderwarm hover:text-burgundy font-semibold'), { raw: true }),
+          renderEventField('Населений пункт і будинок', renderHouseChip(r.groom_village, r.groom_house, 'underline decoration-borderwarm hover:text-burgundy font-semibold', r.year || r.marriage_date), { raw: true }),
           renderEventField('Вид діяльності / статус', trStatE(ex.groom_status)),
           renderEventField('Батько нареченого', [trN(r.groom_father_name), ex.groom_father_extra ? `(${trN(ex.groom_father_extra)})` : ''].filter(Boolean).join(' ')),
           renderEventField('Звідки батько', trV(ex.groom_father_origin)),
@@ -7544,7 +7544,7 @@ function renderPersonEventsAndSourcesBlock() {
           renderEventField('Прізвище за іншим шлюбом', trS(ex.bride_prev_marriage)),
           renderEventField('Вік на момент шлюбу', trAgeE(r.bride_age)),
           renderEventField('Обчислений рік народження', ex.bride_calc_birth),
-          renderEventField('Населений пункт і будинок', renderHouseChip(r.bride_village, r.bride_house, 'underline decoration-borderwarm hover:text-burgundy font-semibold'), { raw: true }),
+          renderEventField('Населений пункт і будинок', renderHouseChip(r.bride_village, r.bride_house, 'underline decoration-borderwarm hover:text-burgundy font-semibold', r.year || r.marriage_date), { raw: true }),
           renderEventField('Вид діяльності / статус', trStatE(ex.bride_status)),
           renderEventField('Батько нареченої', [trN(r.bride_father_name), ex.bride_father_extra ? `(${trN(ex.bride_father_extra)})` : ''].filter(Boolean).join(' ')),
           renderEventField('Мати нареченої', [trN(r.bride_mother_name), ex.bride_mother_extra ? `(${trN(ex.bride_mother_extra)})` : '', r.bride_mother_maiden ? `${neeW} ${trS(r.bride_mother_maiden)}` : '', ex.bride_mother_alt ? `/ ${trS(ex.bride_mother_alt)}` : ''].filter(Boolean).join(' '), { full: true }),
@@ -7599,7 +7599,7 @@ function renderPersonEventsAndSourcesBlock() {
           renderEventField('Вік на момент смерті', trAgeE(r.age)),
           renderEventField('Орієнтовний рік народження', ex.calc_birth_year),
           renderEventField('Населений пункт', trV(r.village)),
-          renderEventField('Номер будинку', (r.village && r.house) ? `<a href="#/${houseHash(r.village, r.house)}" class="underline decoration-borderwarm hover:text-burgundy font-semibold">№${esc(r.house)}</a>` : esc(r.house ? `№${r.house}` : ''), { raw: true })
+          renderEventField('Номер будинку', (r.village && r.house) ? `<a href="#/${houseHash(r.village, r.house)}" class="underline decoration-borderwarm hover:text-burgundy font-semibold">№${esc(r.house)}</a>${renderHouse1850Hint(r.village, r.house, r.year || r.death_date)}` : esc(r.house ? `№${r.house}` : ''), { raw: true })
         ].filter(Boolean).join('');
 
         sectionsHtml = `
@@ -12703,19 +12703,39 @@ function renderAdminPage() {
             rowState.death = 'neutral';
           }
 
-          // 5) Село
+          // 5–6) Село та будинок (з урахуванням реформи нумерації ~1850–1855 рр.)
           const vRes = namesRoughMatch(L.p.village, R.p.village);
-          if (vRes === 'exact' || vRes === 'partial') { score += 8; rowState.village = 'match'; pros.push(`Одне село (${L.p.village || R.p.village})`); }
-          else if (vRes === 'conflict') { score -= 8; rowState.village = 'warn'; cons.push(`Різні села: ${L.p.village} vs ${R.p.village}`); }
-          else { rowState.village = (L.p.village || R.p.village) ? 'warn' : 'neutral'; }
-
-          // 6) Будинок
           const hL = normHouse(L.p.house), hR = normHouse(R.p.house);
-          if (hL && hR) {
-            if (hL === hR) { score += 10; rowState.house = 'match'; pros.push(`Збіг номера будинку (№${L.p.house})`); }
-            else { rowState.house = 'warn'; cons.push(`Різні номери будинків (№${L.p.house} vs №${R.p.house})`); }
-          } else {
+          const yrL = L.birth?.year || L.deaths?.[0]?.year || L.marriages?.[0]?.year || L.birthYear || L.deathYear || 0;
+          const yrR = R.birth?.year || R.deaths?.[0]?.year || R.marriages?.[0]?.year || R.birthYear || R.deathYear || 0;
+          const hcPair = (vRes === 'conflict') ? evaluateHouseContinuity(L.p.village, L.p.house, yrL, R.p.village, R.p.house, yrR) : null;
+
+          if (hcPair && hcPair.level === 'exact_or_adjacent') {
+            score += 10;
+            rowState.village = 'match';
+            rowState.house = 'match';
+            pros.push(hcPair.summaryUa);
+          } else if (hcPair && hcPair.level === 'same_hamlet') {
+            score += 5;
+            rowState.village = 'match';
+            rowState.house = 'warn';
+            pros.push(hcPair.summaryUa);
+          } else if (hcPair && hcPair.level === 'parish_split_no_house') {
+            score += 4;
+            rowState.village = 'match';
             rowState.house = (hL || hR) ? 'warn' : 'neutral';
+            pros.push(hcPair.summaryUa);
+          } else {
+            if (vRes === 'exact' || vRes === 'partial') { score += 8; rowState.village = 'match'; pros.push(`Одне село (${L.p.village || R.p.village})`); }
+            else if (vRes === 'conflict') { score -= 8; rowState.village = 'warn'; cons.push(hcPair?.summaryUa || `Різні села: ${L.p.village} vs ${R.p.village}`); }
+            else { rowState.village = (L.p.village || R.p.village) ? 'warn' : 'neutral'; }
+
+            if (hL && hR) {
+              if (hL === hR) { score += 10; rowState.house = 'match'; pros.push(`Збіг номера будинку (№${L.p.house})`); }
+              else { rowState.house = 'warn'; cons.push(`Різні номери будинків (№${L.p.house} vs №${R.p.house})`); }
+            } else {
+              rowState.house = (hL || hR) ? 'warn' : 'neutral';
+            }
           }
 
           // 7) Дівоче / альт. прізвище
@@ -12962,7 +12982,7 @@ function renderAdminPage() {
               { key: 'marriage', lbl: 'Шлюб', val: marrTopVal, otherVal: otherMarrTopVal, pickable: false, isDate: true, dateHit: datesMatchAny(marrTopVal, otherMarrTopVal, gedEv?.event_type === 'marriage' ? gedEvDateStrCmp : '') },
               { key: 'death', lbl: 'Смерть', val: C.deathText || '—', otherVal: otherC.deathText || '—', pickable: Boolean(C.deathText), isDate: true, dateHit: datesMatchAny(C.deathText, otherC.deathText, gedEv?.event_type === 'death' ? gedEvDateStrCmp : '') },
               { key: 'village', lbl: 'Село / присілок', val: p.village || '—', otherVal: otherC.p.village || '—', pickable: Boolean(p.village) },
-              { key: 'house', lbl: 'Будинок', val: p.house ? '№' + p.house : '—', otherVal: otherC.p.house ? '№' + otherC.p.house : '—', pickable: Boolean(p.house) },
+              { key: 'house', lbl: 'Будинок', val: p.house ? '№' + p.house : '—', subHint: p.village && p.house ? formatHouse1850HintText(p.village, p.house, C.birth?.year || C.deaths?.[0]?.year || C.birthYear || C.deathYear) : '', otherVal: otherC.p.house ? '№' + otherC.p.house : '—', pickable: Boolean(p.house) },
               { key: 'maiden', lbl: 'Дівоче / альт.', val: p.maiden_surname || p.maiden_name || p.alt_names || '', otherVal: otherC.p.maiden_surname || otherC.p.maiden_name || otherC.p.alt_names || '', pickable: Boolean(p.maiden_surname || p.maiden_name) }
             ];
 
@@ -12983,7 +13003,7 @@ function renderAdminPage() {
                 <div class="flex items-center justify-between gap-2 px-2.5 py-2 border-b border-borderwarm/45 last:border-b-0 ${hiRowCls}">
                   <span class="text-muted shrink-0 text-[11.5px] font-medium">${f.lbl}${rowBadge(st)}${f.dateHit === 'exact' ? ' <span class="inline-block px-1.5 py-0.2 rounded bg-emerald-600 text-white text-[9.5px] font-bold ml-1">✓ збіг дати</span>' : ''}</span>
                   <div class="flex items-center gap-2 min-w-0 justify-end">
-                    <span class="${valCls} text-right">${esc(f.val || '—')}</span>
+                    <span class="${valCls} text-right">${esc(f.val || '—')}${f.subHint ? `<span class="block text-[10px] font-normal text-muted leading-tight mt-0.5">${esc(f.subHint)}</span>` : ''}</span>
                     ${showRadio ? `
                       <label class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border text-[10px] font-semibold cursor-pointer shrink-0 ${chosen === side ? 'border-burgundy bg-burgundy text-white' : 'border-borderwarm bg-white text-muted hover:border-burgundy'}">
                         <input type="radio" name="acmp-pick-${f.key}" value="${side}" ${chosen === side ? 'checked' : ''} class="sr-only acmp-field-pick" data-field="${f.key}" data-side="${side}" />
@@ -16805,7 +16825,7 @@ function renderAdminPage() {
 
     function decodeGedcomBytes(buf) {
       let bytes = new Uint8Array(buf);
-      // v25.64.3: support UTF-16 LE/BE BOM (Ancestry/Windows) and Windows-1251/ANSI (Drevo Zhizni)
+      // v25.65.0: support UTF-16 LE/BE BOM (Ancestry/Windows) and Windows-1251/ANSI (Drevo Zhizni)
       if (bytes.length >= 2 && bytes[0] === 0xFF && bytes[1] === 0xFE) {
         return new TextDecoder('utf-16le', { fatal: false }).decode(bytes.subarray(2)).replace(/\r?\n\s*\d+\s+CONC\s+/g, '');
       }
@@ -17490,7 +17510,7 @@ function renderAdminPage() {
           const sur = String(d.surname || '').trim();
           if (isInvalidExpGiven(given)) continue;
 
-          // Locate parent FAM — v25.64.3: NEVER add unattached floating relatives without a real parent FAM
+          // Locate parent FAM — v25.65.0: NEVER add unattached floating relatives without a real parent FAM
           let targetFamId = d.sibling_ged_id ? (childGedToFamId.get(d.sibling_ged_id) || '') : '';
           const faMatch = String(d.relationHint || '').match(/(?:батько|father|ojciec):?\s+([^\s,)]+)/i);
           const faName = d.father_name || (faMatch ? faMatch[1] : '');
@@ -17695,7 +17715,7 @@ function renderAdminPage() {
                 <p class="text-xs text-muted mt-1 leading-relaxed">${gedText('Завантажте файл <code>.ged</code> із MyHeritage, FamilySearch чи Gramps. Портал автоматично звірить ваших предків із архівом Кам’янки Волоської (1784–1938), прив’яже знайдених до вашого Кабінету, підкаже нових родичів і дозволить зберегти всі знахідки назад у ваш файл.', 'Upload a <code>.ged</code> file from MyHeritage, FamilySearch, or Gramps. The portal matches your ancestors with the Kamianka Voloska archive (1784–1938), links them to your Cabinet, finds missing relatives, and lets you save findings back into your file.', 'Prześlij plik <code>.ged</code> z MyHeritage, FamilySearch lub Gramps. Portal porówna przodków z archiwum Kamionki Wołoskiej (1784–1938), powiąże ich w Gabinecie, wskaże krewnych i pozwoli zapisać wyniki z powrotem do pliku.')}</p>
               </div>
               <div class="flex items-center gap-2 shrink-0">
-                <span class="px-2 py-1 rounded-lg bg-parchment border border-borderwarm text-[10.5px] font-semibold text-muted">v25.64.3</span>
+                <span class="px-2 py-1 rounded-lg bg-parchment border border-borderwarm text-[10.5px] font-semibold text-muted">v25.65.0</span>
                 <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sageLight text-sage text-xs font-semibold">
                   <i data-lucide="shield-check" class="w-4 h-4"></i>${gedText('Живі особи не надсилаються', 'Living persons are never sent', 'Osoby żyjące nie są wysyłane')}
                 </span>
@@ -18177,7 +18197,7 @@ function renderAdminPage() {
     function bindCabinetEvents() {
       document.getElementById('cab-login-btn')?.addEventListener('click', openAuthModal);
       document.getElementById('prof-open-notifs-btn')?.addEventListener('click', () => openUserNotificationsModal());
-      // GEDCOM v25.64.3 bindings (plain-language UX, built-in 4-step guide, enriched .ged export, unmatched diagnostics, delta re-import, UA/EN/PL)
+      // GEDCOM v25.65.0 bindings (plain-language UX, built-in 4-step guide, enriched .ged export, unmatched diagnostics, delta re-import, UA/EN/PL)
       document.querySelectorAll('.ged-sub-btn').forEach(btn => btn.addEventListener('click', () => {
         if (!state.gedcom) return;
         state.gedcom.subTab = btn.dataset.gsub || 'matches';
@@ -21090,7 +21110,201 @@ function renderAdminPage() {
       return `house/${encodeURIComponent(String(village || '').trim())}/${encodeURIComponent(String(house || '').trim())}`;
     }
 
-    function renderHouseChip(village, house, cls) {
+    // ~1850–1855 Kamianka Voloska house-number continuity map (335 verified D1 family anchors)
+    const HOUSE_1850_DATA = {"Старе Село":{"minOld":7,"maxOld":165,"minNew":13,"maxNew":205,"medOff":-12,"anchors":[[7,13],[8,15],[11,20],[17,24],[18,25],[19,28],[20,27],[22,29],[29,32],[37,36],[38,79],[41,37],[52,83],[53,47],[55,52],[56,53],[58,55],[59,64],[60,59],[61,71],[63,60],[64,61],[66,62],[69,80],[70,72],[72,87],[74,74],[76,89],[77,123],[87,97],[89,105],[97,112],[98,113],[100,122],[101,117],[103,118],[104,120],[108,95],[113,126],[117,129],[121,161],[123,123],[127,154],[128,151],[130,130],[138,172],[140,172],[141,179],[144,181],[146,160],[152,185],[153,188],[156,194],[157,192],[162,200],[165,205]]},"Липник":{"minOld":179,"maxOld":268,"minNew":5,"maxNew":125,"medOff":156,"anchors":[[179,11],[183,10],[184,11],[188,5],[190,13],[191,18],[193,26],[200,42],[202,25],[203,45],[204,36],[206,20],[207,40],[208,20],[209,46],[211,47],[214,72],[215,53],[216,56],[217,71],[218,64],[219,63],[220,65],[221,62],[224,70],[225,69],[226,72],[227,75],[231,82],[235,74],[238,89],[241,94],[243,97],[247,94],[248,101],[249,99],[253,108],[254,112],[256,119],[260,117],[261,109],[264,123],[265,121],[267,125],[268,103]]},"Голе":{"minOld":269,"maxOld":318,"minNew":2,"maxNew":50,"medOff":268,"anchors":[[269,18],[272,2],[276,7],[278,10],[281,9],[286,21],[287,20],[295,27],[297,29],[298,31],[304,39],[305,37],[312,48],[314,45],[315,50],[318,43]]},"Крушина":{"minOld":312,"maxOld":363,"minNew":43,"maxNew":101,"medOff":270,"anchors":[[312,54],[314,45],[318,43],[323,54],[324,54],[326,54],[328,71],[335,81],[336,91],[338,94],[339,101],[340,92],[342,100],[345,62],[346,62],[351,64],[354,74],[358,78],[360,70],[362,79],[363,81]]},"Буди":{"minOld":390,"maxOld":454,"minNew":4,"maxNew":83,"medOff":382,"anchors":[[390,4],[394,5],[396,11],[399,14],[407,25],[409,27],[411,46],[414,12],[416,34],[417,33],[426,50],[429,45],[431,48],[432,50],[437,53],[438,54],[439,60],[442,64],[445,66],[447,69],[448,75],[451,77],[452,83],[454,81]]},"Криве":{"minOld":461,"maxOld":524,"minNew":1,"maxNew":68,"medOff":453,"anchors":[[461,16],[463,15],[466,11],[471,1],[477,29],[481,24],[486,32],[487,34],[488,35],[489,32],[490,38],[497,40],[500,39],[506,50],[508,55],[511,58],[513,68],[514,63],[515,68],[516,61],[518,62],[520,67],[524,59]]},"Милява":{"minOld":526,"maxOld":548,"minNew":3,"maxNew":35,"medOff":519,"anchors":[[526,35],[527,17],[535,30],[537,25],[538,20],[539,19],[540,22],[542,16],[544,3],[545,12],[548,5]]},"Пирятин":{"minOld":553,"maxOld":608,"minNew":41,"maxNew":104,"medOff":506,"anchors":[[553,56],[559,62],[562,54],[563,48],[564,47],[565,46],[567,41],[569,42],[570,67],[571,51],[572,68],[573,69],[576,75],[577,79],[578,76],[579,86],[580,80],[584,65],[586,60],[590,93],[594,104],[595,101],[597,98],[598,73],[603,94],[606,81],[608,90]]},"Бишків":{"minOld":611,"maxOld":717,"minNew":1,"maxNew":140,"medOff":589,"anchors":[[611,1],[615,4],[619,10],[621,64],[622,14],[623,13],[631,39],[634,23],[635,25],[637,26],[639,29],[641,31],[643,40],[644,64],[645,38],[646,42],[648,38],[649,45],[654,51],[660,62],[661,62],[662,66],[663,74],[664,72],[665,70],[666,74],[667,75],[671,94],[672,81],[674,86],[675,88],[678,91],[679,85],[681,95],[682,87],[685,98],[686,98],[687,96],[689,101],[690,104],[693,108],[696,108],[699,114],[700,119],[701,122],[702,118],[703,115],[704,120],[705,134],[709,126],[710,121],[712,127],[714,137],[716,140],[717,103]]},"Боброїди":{"minOld":733,"maxOld":835,"minNew":36,"maxNew":136,"medOff":699,"anchors":[[733,51],[734,64],[736,65],[738,59],[739,63],[743,54],[744,54],[745,48],[749,68],[751,45],[754,81],[757,85],[759,43],[760,85],[762,91],[764,88],[765,91],[766,87],[768,39],[769,41],[770,36],[778,54],[796,101],[797,98],[800,96],[801,94],[806,101],[811,112],[814,115],[816,119],[819,136],[820,113],[821,121],[826,131],[827,128],[828,133],[829,132],[830,135],[835,111]]},"Помлинів":{"minOld":913,"maxOld":947,"minNew":3,"maxNew":48,"medOff":898,"anchors":[[913,13],[916,37],[918,32],[919,30],[921,33],[922,28],[923,25],[924,24],[925,22],[927,24],[932,14],[933,7],[934,3],[935,4],[937,6],[942,26],[944,26],[947,48]]}};
+
+    function parseHouseNum1850(h) {
+      const m = String(h || '').trim().match(/(\d+)/);
+      if (!m) return null;
+      const n = parseInt(m[1], 10);
+      return (Number.isFinite(n) && n >= 1 && n <= 1500) ? n : null;
+    }
+
+    function parseYear1850(y) {
+      if (typeof y === 'number' && y >= 1700 && y <= 2030) return y;
+      const m = String(y || '').match(/(1[7-9]\d{2}|20[0-2]\d)/);
+      return m ? parseInt(m[1], 10) : 0;
+    }
+
+    function normVillage1850(v) {
+      const s = String(v || '').toLowerCase()
+        .replace(/[’'`"«».,\-]/g, ' ')
+        .replace(/ї/g, 'і').replace(/є/g, 'е').replace(/ґ/g, 'г').replace(/ё/g, 'е').replace(/ы/g, 'и')
+        .replace(/\s+/g, ' ').trim();
+      if (!s) return null;
+      if (/кам.?янк.*волос|kamionk.*wo[łl]os|kamiank.*volos|^кв$/.test(s)) return '__KV__';
+      const map = [
+        ['Старе Село', /старе\s*сел|stare\s*sio[łl]|stare\s*selo/],
+        ['Липник', /липник|ліпник|lipnik|lypnyk/],
+        ['Голе', /^голе|голе\s|ho[łl]e|hole/],
+        ['Крушина', /крушин|kruszyn|krushyn/],
+        ['Буди', /буди|буда|budy/],
+        ['Криве', /криве|krzywe|kryve/],
+        ['Милява', /миляв|milaw|myliav/],
+        ['Пирятин', /пирятин|пірятин|piratyn|pyriatyn/],
+        ['Бишків', /бишк|бишков|byszk|byshk/],
+        ['Боброїди', /боброід|боброед|боброид|bobroid/],
+        ['Помлинів', /помлин|помлинов|pom[łl]yn|pomlyn/]
+      ];
+      for (const [canon, rx] of map) {
+        if (rx.test(s)) return canon;
+      }
+      return null;
+    }
+
+    function estimateHouse1850Equivalent(village, house, year) {
+      const num = parseHouseNum1850(house);
+      if (!num) return null;
+      const nv = normVillage1850(village);
+      if (!nv) return null;
+      const yr = parseYear1850(year);
+
+      if (nv === '__KV__') {
+        if (yr && yr > 1858) return null;
+        let bestHamlet = null;
+        let bestScore = 1e9;
+        for (const [hName, info] of Object.entries(HOUSE_1850_DATA)) {
+          if (num >= info.minOld - 5 && num <= info.maxOld + 5) {
+            const inside = (num >= info.minOld && num <= info.maxOld) ? 0 : 100;
+            const mid = (info.minOld + info.maxOld) / 2;
+            const dist = inside + Math.abs(num - mid) * 0.01;
+            if (dist < bestScore) { bestScore = dist; bestHamlet = hName; }
+          }
+        }
+        if (!bestHamlet) return null;
+        const info = HOUSE_1850_DATA[bestHamlet];
+        const anchors = info.anchors;
+        let est = null, exact = false, low = null, high = null;
+        for (let i = 0; i < anchors.length; i++) {
+          if (anchors[i][0] === num) {
+            est = anchors[i][1]; exact = true; low = est; high = est; break;
+          }
+          if (i > 0 && anchors[i - 1][0] < num && num < anchors[i][0]) {
+            const [o1, n1] = anchors[i - 1];
+            const [o2, n2] = anchors[i];
+            est = Math.max(1, Math.round(n1 + (num - o1) * (n2 - n1) / (o2 - o1)));
+            const delta = Math.min(2, Math.max(1, Math.round((o2 - o1) / 10)));
+            low = Math.max(1, est - delta);
+            high = est + delta;
+            break;
+          }
+        }
+        if (est === null) {
+          est = Math.max(1, Math.round(num - info.medOff));
+          low = Math.max(1, est - 2);
+          high = est + 2;
+        }
+        return { direction: 'to_post1850', fromVillage: "Кам'янка Волоська", fromHouse: num, targetVillage: bestHamlet, estHouse: est, low, high, exact };
+      }
+
+      const info = HOUSE_1850_DATA[nv];
+      if (!info) return null;
+      if (yr && yr < 1848) return null;
+      if (num < info.minNew - 5 || num > info.maxNew + 5) return null;
+      const byNew = [...info.anchors].sort((a, b) => a[1] - b[1]);
+      let est = null, exact = false, low = null, high = null;
+      for (let i = 0; i < byNew.length; i++) {
+        if (byNew[i][1] === num) {
+          est = byNew[i][0]; exact = true; low = est; high = est; break;
+        }
+        if (i > 0 && byNew[i - 1][1] < num && num < byNew[i][1]) {
+          const [o1, n1] = byNew[i - 1];
+          const [o2, n2] = byNew[i];
+          est = Math.max(1, Math.round(o1 + (num - n1) * (o2 - o1) / (n2 - n1)));
+          const delta = Math.min(2, Math.max(1, Math.round((n2 - n1) / 10)));
+          low = Math.max(1, est - delta);
+          high = est + delta;
+          break;
+        }
+      }
+      if (est === null) {
+        est = Math.max(1, Math.round(num + info.medOff));
+        low = Math.max(1, est - 2);
+        high = est + 2;
+      }
+      return { direction: 'to_pre1850', fromVillage: nv, fromHouse: num, targetVillage: "Кам'янка Волоська", estHouse: est, low, high, exact };
+    }
+
+    function evaluateHouseContinuity(vA, hA, yA, vB, hB, yB) {
+      const nvA = normVillage1850(vA);
+      const nvB = normVillage1850(vB);
+      if (!nvA || !nvB || nvA === nvB) return null;
+      let kvH, kvY, hamV, hamH, hamY;
+      if (nvA === '__KV__' && HOUSE_1850_DATA[nvB]) {
+        kvH = parseHouseNum1850(hA); kvY = parseYear1850(yA);
+        hamV = nvB; hamH = parseHouseNum1850(hB); hamY = parseYear1850(yB);
+      } else if (nvB === '__KV__' && HOUSE_1850_DATA[nvA]) {
+        kvH = parseHouseNum1850(hB); kvY = parseYear1850(yB);
+        hamV = nvA; hamH = parseHouseNum1850(hA); hamY = parseYear1850(yA);
+      } else {
+        return null;
+      }
+      if (kvY && kvY > 1860) return null;
+      if (hamY && hamY < 1845) return null;
+      if (!kvH || !hamH) {
+        return {
+          match: true, level: 'parish_split_no_house', kvHouse: kvH, hamlet: hamV, hamletHouse: hamH,
+          summaryUa: `Історичний поділ парафії (~1850): єдина Кам'янка Волоська → присілок ${hamV}`
+        };
+      }
+      const est = estimateHouse1850Equivalent("Кам'янка Волоська", kvH, kvY || 1840);
+      if (!est) return null;
+      if (est.targetVillage === hamV) {
+        const diff = Math.abs(est.estHouse - hamH);
+        if (diff <= 2) {
+          return {
+            match: true, level: 'exact_or_adjacent', diff, kvHouse: kvH, hamlet: hamV, hamletHouse: hamH, expectedHamletHouse: est.estHouse,
+            summaryUa: `Спадковість будинку (~1850): Кам'янка Волоська №${kvH} ≈ ${hamV} №${hamH} (орієнтовно №${est.estHouse}${diff ? ', ±' + diff : ''})`
+          };
+        }
+        if (diff <= 12) {
+          return {
+            match: true, level: 'same_hamlet', diff, kvHouse: kvH, hamlet: hamV, hamletHouse: hamH, expectedHamletHouse: est.estHouse,
+            summaryUa: `Той самий присілок (~1850): Кам'янка Волоська №${kvH} → ${hamV} (орієнтовно №${est.estHouse}, факт №${hamH})`
+          };
+        }
+        return {
+          match: false, level: 'same_hamlet_far', diff, kvHouse: kvH, hamlet: hamV, hamletHouse: hamH, expectedHamletHouse: est.estHouse,
+          summaryUa: `Той самий присілок ${hamV} (~1850), інша частина: КВ №${kvH} → орієнтовно №${est.estHouse} vs факт №${hamH}`
+        };
+      }
+      return {
+        match: false, level: 'different_hamlet', kvHouse: kvH, hamlet: hamV, hamletHouse: hamH,
+        expectedHamlet: est.targetVillage, expectedHamletHouse: est.estHouse,
+        summaryUa: `Інший присілок (~1850): Кам'янка Волоська №${kvH} → ${est.targetVillage} (орієнтовно №${est.estHouse}), а не ${hamV} №${hamH}`
+      };
+    }
+
+    function formatHouse1850HintText(village, house, year) {
+      const eq = estimateHouse1850Equivalent(village, house, year);
+      if (!eq) return '';
+      const lang = state.lang || 'ua';
+      const tvDisp = lang !== 'ua' ? translitCyr(eq.targetVillage, lang, 'village') : eq.targetVillage;
+      const numRange = (eq.exact || eq.low === eq.high) ? `${eq.estHouse}` : `${eq.low}–${eq.high}`;
+      if (eq.direction === 'to_post1850') {
+        if (lang === 'en') return `post-1850 approx. ${tvDisp}, house #${numRange}`;
+        if (lang === 'pl') return `po 1850 r. orientacyjnie ${tvDisp}, dom nr ${numRange}`;
+        return `після 1850 р. орієнтовно ${tvDisp}, буд. №${numRange}`;
+      } else {
+        if (lang === 'en') return `pre-1850 approx. ${tvDisp}, house #${numRange}`;
+        if (lang === 'pl') return `przed 1850 r. orientacyjnie ${tvDisp}, dom nr ${numRange}`;
+        return `до 1850 р. орієнтовно ${tvDisp}, буд. №${numRange}`;
+      }
+    }
+
+    function renderHouse1850Hint(village, house, year) {
+      const txt = formatHouse1850HintText(village, house, year);
+      if (!txt) return '';
+      const lang = state.lang || 'ua';
+      const tip = lang === 'en'
+        ? 'Estimated house number equivalent across the ~1850–1855 parish renumbering (based on 335 family anchors)'
+        : (lang === 'pl'
+          ? 'Orientacyjny odpowiednik numeru domu sprzed/po reformie ~1850–1855 r. (na podstawie 335 rodzinnych kotwic)'
+          : 'Орієнтовна відповідність номера будинку за реформою ~1850–1855 рр. (на основі 335 сімейних якорів у базі)');
+      return ` <span class="inline-block text-[11px] font-normal text-muted bg-parchment/90 border border-borderwarm/70 rounded-md px-1.5 py-0.2 align-baseline" title="${esc(tip)}">${esc(txt)}</span>`;
+    }
+
+    function renderHouseChip(village, house, cls, year) {
       const v = String(village || '').trim();
       const h = String(house || '').trim();
       const lang = state.lang || 'ua';
@@ -21098,7 +21312,8 @@ function renderAdminPage() {
       const hPref = lang === 'pl' ? 'dom nr ' : (lang === 'en' ? 'house #' : 'буд. №');
       if (!v && !h) return '—';
       if (!v || !h) return `${esc(vDisp || '—')}${h ? `, ${hPref}${esc(h)}` : ''}`;
-      return `${esc(vDisp)}, <a href="#/${houseHash(v, h)}" class="${cls || 'underline decoration-borderwarm hover:decoration-burgundy text-ink hover:text-burgundy font-medium transition-colors'}" title="${esc(vDisp)}, ${hPref}${esc(h)}">${hPref}${esc(h)}</a>`;
+      const hintHtml = renderHouse1850Hint(v, h, year);
+      return `${esc(vDisp)}, <a href="#/${houseHash(v, h)}" class="${cls || 'underline decoration-borderwarm hover:decoration-burgundy text-ink hover:text-burgundy font-medium transition-colors'}" title="${esc(vDisp)}, ${hPref}${esc(h)}">${hPref}${esc(h)}</a>${hintHtml}`;
     }
 
     async function navigate(route, params) {
