@@ -6535,9 +6535,15 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         }
       }
 
-      // Preload existing person_events for dedup
+      // Preload existing person_events & linked death metrics for dedup
       const pids = [...new Set([...pidByKey.values()].filter(Boolean))];
       const existingEvKeys = new Set();
+      const pidsWithDeathMetric = new Set();
+      if (pids.length) {
+        const phD = pids.map(() => '?').join(',');
+        const dmRows = await db.prepare(`SELECT DISTINCT person_id FROM person_sources WHERE status = 'approved' AND entry_type = 'death' AND person_id IN (${phD})`).bind(...pids).all();
+        for (const dr of (dmRows.results || [])) pidsWithDeathMetric.add(Number(dr.person_id));
+      }
       if (pids.length) {
         const ph = pids.map(() => '?').join(',');
         const evRows = await db.prepare(`
@@ -6581,6 +6587,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
               const place = String(ev.place || '').trim().slice(0, 140);
               const desc = String(ev.description || 'Із родинного дерева (GEDCOM)').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 500);
               if (['marriage', 'death', 'birth'].includes(evType) && !evDate && !place) continue;
+              if (evType === 'death' && pidsWithDeathMetric.has(pid)) { skippedDuplicates++; continue; }
               const dedupKey = `${pid}|${evType}|${evDate.toLowerCase()}|${desc.toLowerCase()}`;
               if (existingEvKeys.has(dedupKey)) { skippedDuplicates++; continue; }
               existingEvKeys.add(dedupKey);
@@ -13990,15 +13997,120 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       return jsonNoCache({ ok: true, id: ins.meta?.last_row_id || null, status: 'pending' });
     }
 
+    const evaluatePersonEventRow = (ev) => {
+      const evType = String(ev.event_type || 'other');
+      const evDate = String(ev.event_date || '').trim();
+      const evYear = ev.event_year ? Number(ev.event_year) : null;
+      const place = String(ev.place || '').trim();
+      const desc = String(ev.description || '').trim();
+      const bYear = ev.person_birth_year ? Number(ev.person_birth_year) : null;
+      const pDeathYear = ev.person_death_year ? Number(ev.person_death_year) : null;
+      const hasDeathSrc = Number(ev.has_death_src || 0) > 0;
+      const hasMarrSrc = Number(ev.has_marriage_src || 0) > 0;
+      const age = (evYear && bYear) ? (evYear - bYear) : null;
+
+      // Age / chronological sanity
+      const isAgeAnomaly = (age !== null) && (
+        age < 0 ||
+        (evType === 'death' && age > 105) ||
+        (evType === 'marriage' && (age < 14 || age > 75))
+      );
+
+      // Existing portal summary
+      const diffExisting = [];
+      if (bYear) diffExisting.push(`Народження: ${bYear}`);
+      if (ev.person_father_name || ev.person_mother_name) {
+        const pars = [ev.person_father_name, ev.person_mother_name].filter(Boolean).join(' та ');
+        if (pars) diffExisting.push(`Батьки: ${pars}`);
+      }
+      if (evType === 'death') {
+        if (hasDeathSrc) diffExisting.push(`Метрика смерті: вже прив’язана${pDeathYear ? ` (${pDeathYear})` : ''}`);
+        else if (pDeathYear) diffExisting.push(`У картці вже вказано рік смерті: ${pDeathYear} (без події в хронології)`);
+        else diffExisting.push('Дані про смерть на порталі відсутні');
+      } else if (evType === 'marriage') {
+        if (hasMarrSrc) diffExisting.push('Метрика шлюбу: вже прив’язана до особи');
+        else diffExisting.push('Запису про шлюб на порталі ще немає');
+      }
+
+      // What new info will be added
+      const diffAdds = [];
+      if (evType === 'death') {
+        if (evDate) {
+          if (pDeathYear && evYear === pDeathYear && evDate.length > 4) diffAdds.push(`+ Уточнення дати смерті: ${evDate}`);
+          else if (!pDeathYear) diffAdds.push(`+ Дата смерті: ${evDate}`);
+          else if (evYear && pDeathYear && evYear !== pDeathYear) diffAdds.push(`⚠ Інша дата смерті: ${evDate} (зараз у картці ${pDeathYear})`);
+          else diffAdds.push(`+ Подія в Хронологію: ${evDate}`);
+        }
+        if (place) diffAdds.push(`+ Місце смерті: ${place}`);
+      } else if (evType === 'marriage') {
+        if (evDate) diffAdds.push(`+ Дата шлюбу: ${evDate}`);
+        if (place) diffAdds.push(`+ Місце шлюбу: ${place}`);
+        const spM = desc.match(/Подружжя:\s*([^(]+)/i);
+        if (spM && spM[1].trim()) diffAdds.push(`+ Подружжя: ${spM[1].trim()}`);
+      } else {
+        if (evDate) diffAdds.push(`+ Дата: ${evDate}`);
+        if (place) diffAdds.push(`+ Місце: ${place}`);
+      }
+      if (!diffAdds.length && desc) diffAdds.push(`+ Опис: ${desc.slice(0, 90)}`);
+
+      // Triage classification
+      let triage = 'yellow';
+      let triageCode = 'archive_era';
+      let triageReason = 'Архівний період (≤1938) — варто перевірити наявність метрики';
+
+      if (evType === 'death' && hasDeathSrc) {
+        triage = 'red';
+        triageCode = 'dup_metric';
+        triageReason = `Дубль: в особи вже є офіційна метрика смерті${pDeathYear ? ` (${pDeathYear})` : ''}`;
+      } else if (isAgeAnomaly) {
+        triage = 'red';
+        triageCode = 'age_anomaly';
+        triageReason = `Аномалія віку: ${age} р. (нар. ${bYear}, подія ${evYear})`;
+      } else if (evType === 'death' && pDeathYear && evYear && Math.abs(evYear - pDeathYear) > 2) {
+        triage = 'red';
+        triageCode = 'conflict_year';
+        triageReason = `Конфлікт року смерті: у картці ${pDeathYear}, у GEDCOM — ${evDate || evYear}`;
+      } else if (evYear && evYear > 1938) {
+        triage = 'green';
+        triageCode = 'post_1938';
+        triageReason = `Після 1938 р. (поза архівом 1784–1938)${age !== null ? `, вік ${age} р.` : ''}`;
+      } else if (evType === 'death' && pDeathYear && evYear && evYear === pDeathYear && !hasDeathSrc) {
+        triage = 'green';
+        triageCode = 'confirms_year';
+        triageReason = `Підтверджує рік смерті ${pDeathYear} у картці${evDate.length > 4 || place ? ' та додає деталі' : ''}`;
+      } else if (!evYear) {
+        triage = 'yellow';
+        triageCode = 'no_year';
+        triageReason = 'Вказано лише місце без року — потребує перевірки';
+      } else {
+        triage = 'yellow';
+        triageCode = 'archive_era';
+        triageReason = `Архівний період (${evYear})${age !== null ? `, вік ${age} р.` : ''} — перевірте, чи немає метрики в базі`;
+      }
+
+      return {
+        ...ev,
+        age_at_event: age,
+        triage,
+        triage_code: triageCode,
+        triage_reason: triageReason,
+        diff_existing: diffExisting,
+        diff_adds: diffAdds
+      };
+    };
+
     if (path === 'admin/person-events' && request.method === 'GET') {
       const { error: _staffErr } = await requireStaff(request, env, db, 'moderator');
       if (_staffErr) return _staffErr;
       await ensurePersonsSchema(db);
       const statusF = String(url.searchParams.get('status') || 'pending').trim().toLowerCase();
       const typeF = String(url.searchParams.get('type') || 'all').trim().toLowerCase();
+      const tierF = String(url.searchParams.get('tier') || 'all').trim().toLowerCase();
       const validTypes = ['birth', 'baptism', 'marriage', 'death', 'burial', 'migration', 'other'];
+      const validTiers = ['green', 'yellow', 'red'];
       const hasSt = ['pending', 'approved', 'rejected'].includes(statusF);
       const hasTp = validTypes.includes(typeF);
+      const hasTier = validTiers.includes(tierF);
       const page = Math.max(1, parseInt(String(url.searchParams.get('page') || '1'), 10) || 1);
       const limit = Math.min(100, Math.max(10, parseInt(String(url.searchParams.get('limit') || '50'), 10) || 50));
       const offset = (page - 1) * limit;
@@ -14028,25 +14140,84 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       if (hasSt) { conds.push('e.status = ?'); binds.push(statusF); }
       if (hasTp) { conds.push('e.event_type = ?'); binds.push(typeF); }
       const where = conds.length ? `WHERE ${conds.join(' AND ')}` : '';
-      const totalForTab = hasTp ? Number(typeCounts[typeF] || 0) : (hasSt ? counts[statusF] : counts.all);
 
-      const rows = await db.prepare(`
-        SELECT e.*, p.name AS person_name, p.surname AS person_surname, p.village AS person_village, p.birth_year AS person_birth_year,
-               u.name AS author_name, u.email AS author_email
+      // Load all rows for current status+type (small table, ~420 rows) to compute exact triage counts & filter by tier
+      const allRaw = await db.prepare(`
+        SELECT e.*,
+               p.name AS person_name, p.surname AS person_surname, p.village AS person_village, p.house AS person_house,
+               p.birth_year AS person_birth_year, p.death_year AS person_death_year,
+               p.father_name AS person_father_name, p.mother_name AS person_mother_name,
+               u.name AS author_name, u.email AS author_email,
+               (SELECT COUNT(*) FROM person_sources ps WHERE ps.person_id = e.person_id AND ps.entry_type = 'death' AND ps.status = 'approved') AS has_death_src,
+               (SELECT COUNT(*) FROM person_sources ps WHERE ps.person_id = e.person_id AND ps.entry_type = 'marriage' AND ps.status = 'approved') AS has_marriage_src
         FROM person_events e
         LEFT JOIN persons p ON p.id = e.person_id
         LEFT JOIN users u ON u.id = e.created_by_user_id
         ${where}
         ORDER BY CASE e.status WHEN 'pending' THEN 0 WHEN 'approved' THEN 1 ELSE 2 END, e.id DESC
-        LIMIT ? OFFSET ?
-      `).bind(...binds, limit, offset).all();
+      `).bind(...binds).all();
+
+      const evaluated = (allRaw.results || []).map(evaluatePersonEventRow);
+      const tierCounts = { all: evaluated.length, green: 0, yellow: 0, red: 0, dup_metric: 0 };
+      for (const ev of evaluated) {
+        if (ev.triage in tierCounts) tierCounts[ev.triage]++;
+        if (ev.triage_code === 'dup_metric') tierCounts.dup_metric++;
+      }
+
+      const filtered = hasTier ? evaluated.filter(ev => ev.triage === tierF) : evaluated;
+      const totalForTab = filtered.length;
+      const pageItems = filtered.slice(offset, offset + limit);
+
+      // Attach metric_hint for yellow archive-era items on the current page (fast targeted lookup)
+      const yellowItems = pageItems.filter(ev => ev.triage === 'yellow' && ev.event_year && ev.event_year <= 1938 && ev.person_surname);
+      if (yellowItems.length) {
+        const hints = await Promise.all(yellowItems.map(async (ev) => {
+          const sur = String(ev.person_surname || '').trim();
+          const yr = Number(ev.event_year);
+          try {
+            if (ev.event_type === 'death') {
+              const r = await db.prepare(`
+                SELECT id, year, village, house, name, surname, age
+                FROM deaths
+                WHERE LOWER(surname) = LOWER(?) AND year BETWEEN ? AND ?
+                LIMIT 3
+              `).bind(sur, yr - 1, yr + 1).all();
+              const hits = r.results || [];
+              if (hits.length) {
+                const nm = String(ev.person_name || '').trim().toLowerCase().slice(0, 4);
+                const best = hits.find(x => nm && String(x.name || '').toLowerCase().startsWith(nm)) || hits[0];
+                return [ev.id, { entry_type: 'death', entry_id: String(best.id), year: best.year, village: best.village || '', label: `${best.name || ''} ${best.surname || ''} (${best.year || ''}${best.village ? ', ' + best.village : ''})`.trim(), hash: `#/record/death/${encodeURIComponent(best.id)}` }];
+              }
+            } else if (ev.event_type === 'marriage') {
+              const r = await db.prepare(`
+                SELECT id, year, village, groom_name, groom_surname, bride_name, bride_surname
+                FROM marriages
+                WHERE (LOWER(groom_surname) = LOWER(?) OR LOWER(bride_surname) = LOWER(?)) AND year BETWEEN ? AND ?
+                LIMIT 3
+              `).bind(sur, sur, yr - 1, yr + 1).all();
+              const hits = r.results || [];
+              if (hits.length) {
+                const best = hits[0];
+                return [ev.id, { entry_type: 'marriage', entry_id: String(best.id), year: best.year, village: best.village || '', label: `${best.groom_name || ''} ${best.groom_surname || ''} + ${best.bride_name || ''} ${best.bride_surname || ''} (${best.year || ''})`.trim(), hash: `#/record/marriage/${encodeURIComponent(best.id)}` }];
+              }
+            }
+          } catch (_) {}
+          return [ev.id, null];
+        }));
+        const hintMap = new Map(hints.filter(([, v]) => v));
+        for (const ev of pageItems) {
+          if (hintMap.has(ev.id)) ev.metric_hint = hintMap.get(ev.id);
+        }
+      }
 
       return jsonNoCache({
-        items: rows.results || [],
+        items: pageItems,
         counts,
         typeCounts,
+        tierCounts,
         status: statusF,
         type: hasTp ? typeF : 'all',
+        tier: hasTier ? tierF : 'all',
         page,
         limit,
         total: totalForTab,
@@ -14064,10 +14235,54 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         return jsonNoCache({ error: 'Невідома дія' }, 400);
       }
 
+      const backfillDeathYears = async (idsList) => {
+        if (!idsList || !idsList.length) return;
+        for (let i = 0; i < idsList.length; i += 60) {
+          const chunk = idsList.slice(i, i + 60);
+          const ph = chunk.map(() => '?').join(',');
+          const rows = await db.prepare(`SELECT person_id, event_year FROM person_events WHERE id IN (${ph}) AND event_type = 'death' AND event_year IS NOT NULL`).bind(...chunk).all();
+          const stmts = (rows.results || []).map(r => db.prepare(`UPDATE persons SET death_year = ? WHERE id = ? AND death_year IS NULL`).bind(Number(r.event_year), Number(r.person_id)));
+          if (stmts.length) await db.batch(stmts);
+        }
+      };
+
       if (body.all_pending === true) {
         const validTypes = ['birth', 'baptism', 'marriage', 'death', 'burial', 'migration', 'other'];
         const evTypeF = String(body.event_type || '').trim().toLowerCase();
+        const tierScope = String(body.tier || '').trim().toLowerCase(); // 'green' | 'dup_metric' | ''
         const hasTp = validTypes.includes(evTypeF);
+
+        if (tierScope === 'green' || tierScope === 'dup_metric') {
+          const conds = ["e.status = 'pending'"];
+          const binds = [];
+          if (hasTp) { conds.push('e.event_type = ?'); binds.push(evTypeF); }
+          const allPend = await db.prepare(`
+            SELECT e.*, p.birth_year AS person_birth_year, p.death_year AS person_death_year,
+                   (SELECT COUNT(*) FROM person_sources ps WHERE ps.person_id = e.person_id AND ps.entry_type = 'death' AND ps.status = 'approved') AS has_death_src,
+                   (SELECT COUNT(*) FROM person_sources ps WHERE ps.person_id = e.person_id AND ps.entry_type = 'marriage' AND ps.status = 'approved') AS has_marriage_src
+            FROM person_events e
+            LEFT JOIN persons p ON p.id = e.person_id
+            WHERE ${conds.join(' AND ')}
+          `).bind(...binds).all();
+          const matchedIds = (allPend.results || [])
+            .map(evaluatePersonEventRow)
+            .filter(ev => tierScope === 'dup_metric' ? ev.triage_code === 'dup_metric' : ev.triage === 'green')
+            .map(ev => Number(ev.id));
+          if (!matchedIds.length) return jsonNoCache({ ok: true, affected: 0 });
+          const newSt = action === 'approve' ? 'approved' : 'rejected';
+          let affected = 0;
+          for (let i = 0; i < matchedIds.length; i += 80) {
+            const chunk = matchedIds.slice(i, i + 80);
+            const ph = chunk.map(() => '?').join(',');
+            const r = action === 'delete'
+              ? await db.prepare(`DELETE FROM person_events WHERE id IN (${ph})`).bind(...chunk).run()
+              : await db.prepare(`UPDATE person_events SET status = ? WHERE id IN (${ph})`).bind(newSt, ...chunk).run();
+            affected += Number(r.meta?.changes || 0);
+          }
+          if (action === 'approve') await backfillDeathYears(matchedIds);
+          return jsonNoCache({ ok: true, status: newSt, affected });
+        }
+
         if (action === 'delete') {
           const r = hasTp
             ? await db.prepare(`DELETE FROM person_events WHERE status = 'pending' AND event_type = ?`).bind(evTypeF).run()
@@ -14075,9 +14290,14 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
           return jsonNoCache({ ok: true, affected: Number(r.meta?.changes || 0) });
         }
         const newSt = action === 'approve' ? 'approved' : 'rejected';
+        const pendIdsRes = hasTp
+          ? await db.prepare(`SELECT id FROM person_events WHERE status = 'pending' AND event_type = ?`).bind(evTypeF).all()
+          : await db.prepare(`SELECT id FROM person_events WHERE status = 'pending'`).all();
+        const pendIds = (pendIdsRes.results || []).map(x => Number(x.id));
         const r = hasTp
           ? await db.prepare(`UPDATE person_events SET status = ? WHERE status = 'pending' AND event_type = ?`).bind(newSt, evTypeF).run()
           : await db.prepare(`UPDATE person_events SET status = ? WHERE status = 'pending'`).bind(newSt).run();
+        if (action === 'approve') await backfillDeathYears(pendIds);
         return jsonNoCache({ ok: true, status: newSt, affected: Number(r.meta?.changes || 0) });
       }
 
@@ -14091,7 +14311,59 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       }
       const newSt = action === 'approve' ? 'approved' : 'rejected';
       const r = await db.prepare(`UPDATE person_events SET status = ? WHERE id IN (${ph})`).bind(newSt, ...ids).run();
+      if (action === 'approve') await backfillDeathYears(ids);
       return jsonNoCache({ ok: true, status: newSt, affected: Number(r.meta?.changes || ids.length) });
+    }
+
+    if (path === 'admin/person-events/ai-check' && request.method === 'POST') {
+      const { error: _staffErr } = await requireStaff(request, env, db, 'moderator');
+      if (_staffErr) return _staffErr;
+      await ensurePersonsSchema(db);
+      const body = await request.json().catch(() => ({}));
+      const ids = [...new Set((Array.isArray(body.ids) ? body.ids : []).map(x => parseInt(String(x), 10)).filter(n => Number.isFinite(n) && n > 0))].slice(0, 15);
+      if (!ids.length) return jsonNoCache({ error: 'Немає подій для перевірки ШІ' }, 400);
+
+      const ph = ids.map(() => '?').join(',');
+      const rowsRes = await db.prepare(`
+        SELECT e.*,
+               p.name AS person_name, p.surname AS person_surname, p.village AS person_village, p.house AS person_house,
+               p.birth_year AS person_birth_year, p.death_year AS person_death_year,
+               p.father_name AS person_father_name, p.mother_name AS person_mother_name,
+               (SELECT COUNT(*) FROM person_sources ps WHERE ps.person_id = e.person_id AND ps.entry_type = 'death' AND ps.status = 'approved') AS has_death_src,
+               (SELECT COUNT(*) FROM person_sources ps WHERE ps.person_id = e.person_id AND ps.entry_type = 'marriage' AND ps.status = 'approved') AS has_marriage_src
+        FROM person_events e
+        LEFT JOIN persons p ON p.id = e.person_id
+        WHERE e.id IN (${ph})
+      `).bind(...ids).all();
+      const items = (rowsRes.results || []).map(evaluatePersonEventRow);
+      if (!items.length) return jsonNoCache({ results: [] });
+
+      const compactList = items.map(ev => ({
+        id: ev.id,
+        event_type: ev.event_type,
+        proposed_date: ev.event_date || '',
+        proposed_year: ev.event_year || null,
+        proposed_place: ev.place || '',
+        proposed_desc: ev.description || '',
+        person: `${ev.person_name || ''} ${ev.person_surname || ''}`.trim(),
+        birth_year: ev.person_birth_year || null,
+        portal_death_year: ev.person_death_year || null,
+        has_metric_death: Number(ev.has_death_src || 0) > 0,
+        has_metric_marriage: Number(ev.has_marriage_src || 0) > 0,
+        village: ev.person_village || '',
+        triage_hint: ev.triage_reason
+      }));
+
+      const aiRes = await callGeminiApi(env, {
+        systemPrompt: 'Ти — експерт-генеалог і модератор архівного порталу Кам’янки Волоської (1784–1938). Проаналізуй список пропонованих подій життя з GEDCOM-дерев. Для кожної події поверни короткий вердикт: "approve" (виглядає достовірно і доповнює картку), "review" (потрібна ручна перевірка архіву/метрики), або "reject" (дубль метрики, конфлікт дат або неправдоподібно) та стисле пояснення українською (1 коротке речення до 120 символів). Відповідай СУВОРО у JSON форматі: {"results":[{"id":123,"verdict":"approve","reason":"..."}]}.',
+        userPrompt: JSON.stringify(compactList),
+        jsonMode: true,
+        temperature: 0.15,
+        maxTokens: 1800
+      });
+      const parsed = parseGeminiJson(aiRes.text);
+      const list = Array.isArray(parsed?.results) ? parsed.results : [];
+      return jsonNoCache({ ok: true, results: list });
     }
 
     if (path === 'admin/memories' && request.method === 'GET') {
