@@ -18039,7 +18039,14 @@ function renderAdminPage() {
       const highCnt = g.matches.filter(m => m.confidence === 'high').length;
       const medCnt = g.matches.filter(m => m.confidence !== 'high').length;
       const alreadyLinkedCnt = g.matches.filter(m => existingBm.has(gedBmKey(m))).length;
+      const unlinkedMatches = g.matches.filter(m => !existingBm.has(gedBmKey(m)));
+      const newUnlinkedCnt = unlinkedMatches.length;
+      const newUnlinkedHighCnt = unlinkedMatches.filter(m => m.confidence === 'high').length;
+      const newUnlinkedMedCnt = newUnlinkedCnt - newUnlinkedHighCnt;
       const newHighCnt = g.matches.filter(m => m.confidence === 'high' && existingBm.get(gedBmKey(m)) !== 'in_tree').length;
+      const dispAllCnt = g.filterOnlyNew ? newUnlinkedCnt : g.matches.length;
+      const dispHighCnt = g.filterOnlyNew ? newUnlinkedHighCnt : highCnt;
+      const dispMedCnt = g.filterOnlyNew ? newUnlinkedMedCnt : medCnt;
 
       const housesMap = new Map();
       const surSet = new Set();
@@ -18116,7 +18123,7 @@ function renderAdminPage() {
                 <p class="text-xs text-muted mt-1 leading-relaxed">${gedText('Завантажте файл <code>.ged</code> із MyHeritage, FamilySearch чи Gramps. Портал автоматично звірить ваших предків із архівом Кам’янки Волоської (1784–1938), прив’яже знайдених до вашого Кабінету, підкаже нових родичів і дозволить зберегти всі знахідки назад у ваш файл.', 'Upload a <code>.ged</code> file from MyHeritage, FamilySearch, or Gramps. The portal matches your ancestors with the Kamianka Voloska archive (1784–1938), links them to your Cabinet, finds missing relatives, and lets you save findings back into your file.', 'Prześlij plik <code>.ged</code> z MyHeritage, FamilySearch lub Gramps. Portal porówna przodków z archiwum Kamionki Wołoskiej (1784–1938), powiąże ich w Gabinecie, wskaże krewnych i pozwoli zapisać wyniki z powrotem do pliku.')}</p>
               </div>
               <div class="flex items-center gap-2 shrink-0">
-                <span class="px-2 py-1 rounded-lg bg-parchment border border-borderwarm text-[11px] font-semibold text-muted">v25.72.0</span>
+                <span class="px-2 py-1 rounded-lg bg-parchment border border-borderwarm text-[11px] font-semibold text-muted">v25.72.1</span>
                 <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sageLight text-sage text-xs font-semibold">
                   <i data-lucide="shield-check" class="w-4 h-4"></i>${gedText('Живі особи не надсилаються', 'Living persons are never sent', 'Osoby żyjące nie są wysyłane')}
                 </span>
@@ -18252,7 +18259,15 @@ function renderAdminPage() {
                 <div class="flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <h3 class="font-serif text-lg font-bold text-ink">${gedText('Знайдені предки в базі порталу', 'Matched ancestors in portal database', 'Znalezieni przodkowie w bazie portalu')}</h3>
-                    <p class="text-xs text-muted">${gedText('Точні збіги (85–100%) готові до позначки «У моєму дереві», імовірні — до «Перевірити».', 'Exact matches (85–100%) default to “In my tree”, probable ones to “To verify”.', 'Dokładne dopasowania (85–100%) mają status „W moim drzewie”, prawdopodobne — „Do weryfikacji”.')}</p>
+                    ${alreadyLinkedCnt > 0 ? `
+                      <p class="text-xs text-muted">${gedText(
+                        `Усього знайдено: <strong>${g.matches.length}</strong> · Уже в закладках: <strong>${alreadyLinkedCnt}</strong> · Нових: <strong class="text-burgundy">${newUnlinkedCnt}</strong> (${newUnlinkedHighCnt} точних + ${newUnlinkedMedCnt} імовірних).`,
+                        `Total matched: <strong>${g.matches.length}</strong> · Already saved: <strong>${alreadyLinkedCnt}</strong> · New: <strong class="text-burgundy">${newUnlinkedCnt}</strong> (${newUnlinkedHighCnt} exact + ${newUnlinkedMedCnt} probable).`,
+                        `Łącznie dopasowań: <strong>${g.matches.length}</strong> · Już w zakładkach: <strong>${alreadyLinkedCnt}</strong> · Nowych: <strong class="text-burgundy">${newUnlinkedCnt}</strong> (${newUnlinkedHighCnt} dokładnych + ${newUnlinkedMedCnt} prawdopodobnych).`
+                      )}</p>
+                    ` : `
+                      <p class="text-xs text-muted">${gedText('Точні збіги (85–100%) готові до позначки «У моєму дереві», імовірні — до «Перевірити».', 'Exact matches (85–100%) default to “In my tree”, probable ones to “To verify”.', 'Dokładne dopasowania (85–100%) mają status „W moim drzewie”, prawdopodobne — „Do weryfikacji”.')}</p>
+                    `}
                   </div>
                   ${g.matches.length ? `
                     <div class="flex flex-wrap items-center gap-2">
@@ -18271,9 +18286,9 @@ function renderAdminPage() {
                 ${g.matches.length ? `
                   <div class="flex flex-wrap items-center gap-2 pt-1 pb-2 border-b border-borderwarm/70">
                     <div class="inline-flex rounded-xl border border-borderwarm bg-parchment/50 p-0.5 text-xs font-semibold">
-                      <button type="button" data-ged-fconf="all" class="ged-fconf-btn px-2.5 py-1 rounded-lg ${g.filterConf === 'all' ? 'bg-burgundy text-white' : 'text-ink'}">${gedText('Усі', 'All', 'Wszystkie')} (${g.matches.length})</button>
-                      <button type="button" data-ged-fconf="high" class="ged-fconf-btn px-2.5 py-1 rounded-lg ${g.filterConf === 'high' ? 'bg-sage text-white' : 'text-ink'}">${gedText('Точні 85%+', 'Exact 85%+', 'Dokładne 85%+')} (${highCnt})</button>
-                      <button type="button" data-ged-fconf="medium" class="ged-fconf-btn px-2.5 py-1 rounded-lg ${g.filterConf === 'medium' ? 'bg-ochre text-white' : 'text-ink'}">${gedText('Імовірні', 'Probable', 'Prawdopodobne')} (${medCnt})</button>
+                      <button type="button" data-ged-fconf="all" class="ged-fconf-btn px-2.5 py-1 rounded-lg ${g.filterConf === 'all' ? 'bg-burgundy text-white' : 'text-ink'}">${g.filterOnlyNew ? gedText('Усі нові', 'All new', 'Wszystkie nowe') : gedText('Усі', 'All', 'Wszystkie')} (${dispAllCnt})</button>
+                      <button type="button" data-ged-fconf="high" class="ged-fconf-btn px-2.5 py-1 rounded-lg ${g.filterConf === 'high' ? 'bg-sage text-white' : 'text-ink'}">${gedText('Точні 85%+', 'Exact 85%+', 'Dokładne 85%+')} (${dispHighCnt})</button>
+                      <button type="button" data-ged-fconf="medium" class="ged-fconf-btn px-2.5 py-1 rounded-lg ${g.filterConf === 'medium' ? 'bg-ochre text-white' : 'text-ink'}">${gedText('Імовірні', 'Probable', 'Prawdopodobne')} (${dispMedCnt})</button>
                     </div>
                     ${alreadyLinkedCnt > 0 ? `
                       <label class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-borderwarm bg-white text-xs font-medium text-ink cursor-pointer">
@@ -18288,7 +18303,7 @@ function renderAdminPage() {
                     <input id="ged-filter-q" type="text" value="${esc(g.filterQuery || '')}" placeholder="${esc(gedText('Пошук за прізвищем або ім’ям...', 'Filter by name or surname...', 'Filtruj po nazwisku lub imieniu...'))}" class="flex-1 min-w-[180px] px-3 py-1.5 rounded-xl border border-borderwarm text-xs text-ink" />
                   </div>
                   <div class="space-y-2.5">
-                    ${visibleMatches.map(m => {
+                    ${visibleMatches.length ? visibleMatches.map(m => {
                       const mk = gedMatchKey(m);
                       const stVal = g.selectedMatchIds[mk] || '';
                       const existingStatus = existingBm.get(gedBmKey(m));
@@ -18313,7 +18328,12 @@ function renderAdminPage() {
                           </div>
                         </div>
                       `;
-                    }).join('')}
+                    }).join('') : (g.filterOnlyNew && newUnlinkedCnt === 0 ? `
+                      <div class="rounded-xl border border-sage/35 bg-sageLight/40 px-4 py-5 text-center space-y-1">
+                        <p class="text-sm font-semibold text-sage">✓ ${gedText(`Усі знайдені збіги (${g.matches.length}) вже прив’язано у ваших закладках.`, `All matched records (${g.matches.length}) are already linked in your bookmarks.`, `Wszystkie dopasowane karty (${g.matches.length}) są już zapisane w zakładkach.`)}</p>
+                        <p class="text-xs text-muted">${gedText('Зніміть галочку «Показати лише нові» вище, щоб переглянути весь список.', 'Uncheck “Show only new” above to view the full list.', 'Odznacz „Pokaż tylko nowe” powyżej, aby zobaczyć pełną listę.')}</p>
+                      </div>
+                    ` : `<p class="text-sm text-muted py-5 text-center">${gedText('За обраними фільтрами карток не знайдено.', 'No cards match the selected filters.', 'Brak kart spełniających wybrane filtry.')}</p>`)}
                   </div>
                   ${filteredMatches.length > visibleMatches.length ? `
                     <div class="pt-2 text-center">
@@ -19007,6 +19027,7 @@ function renderAdminPage() {
           const unmatched = classifyUnmatchedGedcom(parsed.historical, allMatches);
 
           state.gedcom.matches = allMatches;
+          state.gedcom.filterOnlyNew = allMatches.some(m => existingBm.has(gedBmKey(m)));
           state.gedcom.discoveries = discs;
           state.gedcom.appliedDiscoveries = appliedDiscs;
           state.gedcom.addedDiscCount = 0;
@@ -19076,7 +19097,13 @@ function renderAdminPage() {
             meta_text: [m.date || m.year, m.village, m.house ? hPref + m.house : ''].filter(Boolean).join(' · '),
             tag: 'GEDCOM', tree_status: 'in_tree'
           }));
-        await runChunkedGedcomApply(items, ev.currentTarget, gedText('Прив’язано нових точних карток у Кабінеті:', 'Linked new exact cards in Cabinet:', 'Powiązano nowych dokładnych kart w Gabinecie:'));
+        const ok = await runChunkedGedcomApply(items, ev.currentTarget, gedText('Прив’язано нових точних карток у Кабінеті:', 'Linked new exact cards in Cabinet:', 'Powiązano nowych dokładnych kart w Gabinecie:'));
+        if (ok) {
+          const savedBm = new Set(items.map(it => `${it.entry_type || 'birth'}:${it.entry_id}`));
+          g.matches.forEach(m => { if (savedBm.has(gedBmKey(m))) g.selectedMatchIds[gedMatchKey(m)] = ''; });
+          document.getElementById('app-root').innerHTML = renderCabinetPage();
+          bindCabinetEvents(); lucide.createIcons();
+        }
       });
 
       document.getElementById('ged-apply-matches-btn')?.addEventListener('click', async (ev) => {
@@ -19090,7 +19117,13 @@ function renderAdminPage() {
             meta_text: [m.date || m.year, m.village, m.house ? hPref + m.house : ''].filter(Boolean).join(' · '),
             tag: 'GEDCOM', tree_status: g.selectedMatchIds[gedMatchKey(m)]
           }));
-        await runChunkedGedcomApply(items, ev.currentTarget, gedText('Прив’язано карток у Кабінеті:', 'Linked cards in Cabinet:', 'Powiązano kart w Gabinecie:'));
+        const ok = await runChunkedGedcomApply(items, ev.currentTarget, gedText('Прив’язано карток у Кабінеті:', 'Linked cards in Cabinet:', 'Powiązano kart w Gabinecie:'));
+        if (ok) {
+          const savedBm = new Set(items.map(it => `${it.entry_type || 'birth'}:${it.entry_id}`));
+          g.matches.forEach(m => { if (savedBm.has(gedBmKey(m))) g.selectedMatchIds[gedMatchKey(m)] = ''; });
+          document.getElementById('app-root').innerHTML = renderCabinetPage();
+          bindCabinetEvents(); lucide.createIcons();
+        }
       });
 
       document.getElementById('ged-apply-disc-btn')?.addEventListener('click', async (ev) => {
