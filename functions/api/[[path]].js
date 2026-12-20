@@ -6319,7 +6319,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         sibFor: 'Rodzeństwo dla', sibFa: 'ojciec:', sibMo: 'matka:'
       } : {
         nameSur: 'прізвище та ім’я', yr: 'рік', exactDate: 'точна дата', estYr: 'ор. рік',
-        father: 'батько', mother: 'мати', maidenM: 'дівоче мат.', house: 'буд. №',
+        father: 'батько', mother: 'мати', maidenM: 'дівоче мат.', house: 'буд. №', houseCont: 'спадковість будинку ~1850:',
         deathYr: 'рік смерті', marrYr: 'рік шлюбу',
         eExactBirth: 'Точна дата нар.:', eVillage: 'Село:', eMaiden: 'Дівоче прізвище матері:',
         eFather: 'Батько:', eHasDeath: 'Є запис про смерть у базі', eHasGrave: 'Є фото пам’ятника на цвинтарі',
@@ -15995,7 +15995,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
    - "score_after" (0..100) — це ВИКЛЮЧНО ймовірність того, що ці дві картки є ОДНІЄЮ Й ТІЄЮ САМОЮ ОСОБОЮ (або що подію можна додати до цієї особи). НЕ впевненість у твоєму аналізі!
    - Якщо ти довів, що це ДВІ РІЗНІ ЛЮДИНИ (наприклад, два брати-тезки, де старший помер дитиною за припискою "mort:", або різні батьки, або конфлікт віку/дат) — "verdict" ОБОВ'ЯЗКОВО має бути "reject", а "score_after" — НИЗЬКИМ (від 0 до 15)!
    - "impactCls": став "imp-up" (зелений) ТІЛЬКИ якщо знахідка підтверджує тотожність (що це одна й та сама людина для злиття). Став "imp-down" (червоний), якщо знахідка СПРОСТОВУЄ злиття або доводить, що це різні люди (наприклад, приписка "mort:" про дитячу смерть першої дитини, інший вік, інша родина)!
-6. Поверни СТРОГО JSON українською мовою без markdown-обгорток:
+7. Поверни СТРОГО JSON українською мовою без markdown-обгорток:
 {
   "verdict": "merge" | "approve" | "review" | "reject",
   "verdict_title": "короткий чіткий заголовок людською мовою",
@@ -16024,7 +16024,7 @@ ${fmtDossierForPrompt(dupD)}` : ''}
 ${evRow ? `
 ЗАПРОПОНОВАНА ПОДІЯ З GEDCOM:
 ${JSON.stringify({ type: evRow.event_type, date: evRow.event_date || evRow.event_year, place: evRow.place, house: evRow.house, description: evRow.description, gedContext: gedMeta })}` : ''}
-${continuityNotes.length ? `\nАНАЛІЗ СПАДКОВОСТІ БУДИНКІВ (~1850, за 335 сімейними якорями бази):\n- ${continuityNotes.join('\n- ')}` : ''}\nПрикріплено сканів для візуального читання: ${geminiImages.length}. Початкова оцінка збігу до читання сканів: ${baseScore}%.`;
+${continuityNotes.length ? `\nАНАЛІЗ СПАДКОВОСТІ БУДИНКІВ (~1850, за 357 сімейними якорями бази):\n- ${continuityNotes.join('\n- ')}` : ''}\nПрикріплено сканів для візуального читання: ${geminiImages.length}. Початкова оцінка збігу до читання сканів: ${baseScore}%.`;
 
       try {
         const aiRes = await callGeminiApi(env, {
