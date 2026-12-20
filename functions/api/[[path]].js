@@ -9398,6 +9398,12 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
     
     // ==================== БІБЛІОТЕКА ДЖЕРЕЛ, СТАТЕЙ ТА НОВИН (v18 тримовна) ====================
     if (path === 'library' && request.method === 'GET') {
+      const _libNoCache = url.searchParams.get('nocache') === '1' || Boolean(request.headers.get('Authorization'));
+      const _libCacheKey = url.href;
+      if (!_libNoCache) {
+        const _libHit = await edgeCacheGet(_libCacheKey);
+        if (_libHit) return _libHit;
+      }
       await ensureLibraryTable(db);
       const cat = (url.searchParams.get('category') || '').trim();
       const q = (url.searchParams.get('q') || '').trim().toLowerCase();
@@ -9471,7 +9477,9 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
           );
         }
       }
-      return jsonNoCache({ items: filtered.slice(0, limit), counts, total: filtered.length });
+      const _libPayload = { items: filtered.slice(0, limit), counts, total: filtered.length };
+      if (!_libNoCache) return await edgeCachePut(_libCacheKey, _libPayload, 120, context);
+      return jsonNoCache(_libPayload);
     }
 
     if (path.startsWith('library/') && request.method === 'GET') {
@@ -10301,6 +10309,12 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
 
     // 3. GET /api/search (розумний пошук особи + ролі + рік ± N + нечіткий пошук + повний текст)
     if (path === 'search') {
+      const _sNoCache = url.searchParams.get('nocache') === '1';
+      const _sCacheKey = url.href;
+      if (!_sNoCache) {
+        const _sHit = await edgeCacheGet(_sCacheKey);
+        if (_sHit) return _sHit;
+      }
       const { vocab } = await getVocabAndFilters(db);
       const q = (url.searchParams.get('q') || '').trim();
       const rawSurnames = splitCsv(url.searchParams.get('surnames'));
@@ -10601,7 +10615,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         gItems = gItems.filter(g => inRange(parseYearFromDate(g.death_date)) || inRange(parseYearFromDate(g.birth_date)));
       }
 
-      return jsonResp({
+      const _searchPayload = {
         people: peopleItems,
         page: pPage,
         pageSize: pPageSize,
@@ -10620,7 +10634,9 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
           surnames: surExp.matched.slice(0, 15),
           names: nameExp.matched.slice(0, 15)
         }
-      });
+      };
+      if (!_sNoCache) return await edgeCachePut(_sCacheKey, _searchPayload, 60, context);
+      return jsonResp(_searchPayload);
     }
 
     // 4. GET /api/family-search (ПОШУК СІМ'Ї: чоловік + жінка у всіх ролях!)
@@ -16297,6 +16313,9 @@ ${continuityNotes.length ? `\nАНАЛІЗ СПАДКОВОСТІ БУДИНКІ
 
     // 5a. GET /api/surnames (каталог прізвищ) & GET /api/surname?q=... (публічна сторінка роду)
     if (path === 'surnames' && request.method === 'GET') {
+      const _surCacheKey = url.href;
+      const _surHit = await edgeCacheGet(_surCacheKey);
+      if (_surHit) return _surHit;
       const q = (url.searchParams.get('q') || '').trim().toLowerCase();
       const letter = (url.searchParams.get('letter') || '').trim().toUpperCase();
       const res = await db.prepare(`
@@ -16315,7 +16334,7 @@ ${continuityNotes.length ? `\nАНАЛІЗ СПАДКОВОСТІ БУДИНКІ
       }));
       if (letter) items = items.filter(x => x.surname.toUpperCase().startsWith(letter));
       if (q) items = items.filter(x => x.surname.toLowerCase().includes(q));
-      return jsonResp({ items: items.slice(0, 200), total: items.length });
+      return await edgeCachePut(_surCacheKey, { items: items.slice(0, 200), total: items.length }, 300, context);
     }
 
     if (path === 'surname' && request.method === 'GET') {
