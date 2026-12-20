@@ -725,7 +725,7 @@
       myUnreadReports: [],
       library: { items: [], counts: { all: 0 }, featured: [], loaded: false, cat: 'all', q: '', targetId: 0 },
       treeError: '',
-      admin: { key: sessionStorage.getItem('kv_admin_key') || '', tab: 'reports', libCat: 'all', libSort: 'newest', fbTopics: [], fbEditId: 0, fbImportWaiting: false, fbImportLoading: false, fbImportError: '', fbImportStats: null, fbImportPendingPosts: [], fbImportCandidates: [], fbShowManualPaste: false, status: 'all', items: [], counts: { all: 0, new: 0, in_progress: 0, fixed: 0, rejected: 0 }, msgStatus: 'all', messages: [], msgCounts: { all: 0, new: 0, replied: 0, archived: 0 }, memories: [], memCounts: { all: 0, pending: 0, approved: 0, rejected: 0 }, memStatus: 'all', memPage: 1, memTotalPages: 1, memTotal: 0, personEvents: [], personEventsCounts: { all: 0, pending: 0, approved: 0, rejected: 0 }, peEvStatus: 'pending', peEvType: 'all', peEvTypeCounts: { all: 0, death: 0, marriage: 0, birth: 0 }, peEvTier: 'all', peEvTierCounts: { all: 0, green: 0, yellow: 0, red: 0, dup_metric: 0 }, peEvAiResults: {}, peEvAiLoading: false, peEvPage: 1, peEvTotalPages: 1, peEvTotal: 0, peEvSelected: {}, relations: [], relCounts: { all: 0, pending: 0, approved: 0, rejected: 0 }, relStatus: 'pending', personEdits: [], personEditCounts: { all: 0, pending: 0, approved: 0, rejected: 0 }, personEditStatus: 'pending', personsList: [], personsQuery: '', analytics: { data: null, loading: false, error: '', days: 30, cfSaving: false, showCfSetup: false, showOnlineList: false }, users: [], invites: [], userCounts: { all: 0, owner: 0, admin: 0, moderator: 0, user: 0, blocked: 0, vip: 0 }, userFilter: 'all', userSearch: '', usersLoading: false, auditLog: [], auditLoading: false, loaded: false, error: '' },
+      admin: { key: sessionStorage.getItem('kv_admin_key') || '', tab: 'persons', libCat: 'all', libSort: 'newest', fbTopics: [], fbEditId: 0, fbImportWaiting: false, fbImportLoading: false, fbImportError: '', fbImportStats: null, fbImportPendingPosts: [], fbImportCandidates: [], fbShowManualPaste: false, status: 'new', items: [], counts: { all: 0, new: 0, in_progress: 0, fixed: 0, rejected: 0 }, msgStatus: 'new', messages: [], msgCounts: { all: 0, new: 0, replied: 0, archived: 0 }, memories: [], memCounts: { all: 0, pending: 0, approved: 0, rejected: 0 }, memStatus: 'pending', memPage: 1, memTotalPages: 1, memTotal: 0, personEvents: [], personEventsCounts: { all: 0, pending: 0, approved: 0, rejected: 0 }, peEvStatus: 'pending', peEvType: 'all', peEvTypeCounts: { all: 0, death: 0, marriage: 0, birth: 0 }, peEvTier: 'all', peEvTierCounts: { all: 0, green: 0, yellow: 0, red: 0, dup_metric: 0 }, peEvAiResults: {}, peEvAiLoading: false, peEvPage: 1, peEvTotalPages: 1, peEvTotal: 0, peEvSelected: {}, relations: [], relCounts: { all: 0, pending: 0, approved: 0, rejected: 0 }, relStatus: 'pending', personEdits: [], personEditCounts: { all: 0, pending: 0, approved: 0, rejected: 0 }, personEditStatus: 'pending', personsList: [], personsQuery: '', analytics: { data: null, loading: false, error: '', days: 30, cfSaving: false, showCfSetup: false, showOnlineList: false }, users: [], invites: [], userCounts: { all: 0, owner: 0, admin: 0, moderator: 0, user: 0, blocked: 0, vip: 0 }, userFilter: 'all', userSearch: '', usersLoading: false, auditLog: [], auditLoading: false, loaded: false, error: '' },
       houseTarget: { village: '', house: '' },
       houseData: null,
       houseFilter: 'all',
@@ -10941,7 +10941,7 @@ function renderAdminPage() {
                   </div>
                   <p class="text-sm text-ink bg-parchment/60 border border-borderwarm/70 rounded-xl p-3 whitespace-pre-wrap">${esc(m.message || '')}</p>
                 </div>
-              `).join('') : '<div class="bg-white rounded-2xl border border-borderwarm p-8 text-center text-sm text-muted">Звернень у цій категорії поки немає.</div>'}
+              `).join('') : `<div class="bg-white rounded-2xl border border-borderwarm p-8 text-center text-sm text-muted">${(a.msgStatus || 'new') === 'new' ? 'Нових звернень, які очікують відповіді, наразі немає.' : 'Звернень у вибраному статусі поки немає.'}</div>`}
             </div>
           ` : `
           <div class="flex flex-wrap items-center justify-between gap-2">
@@ -11031,7 +11031,7 @@ function renderAdminPage() {
                 </div>
               </div>
               `;
-            }).join('') : '<div class="bg-white rounded-2xl border border-borderwarm p-8 text-center text-sm text-muted">Повідомлень у цій категорії поки немає.</div>'}
+            }).join('') : `<div class="bg-white rounded-2xl border border-borderwarm p-8 text-center text-sm text-muted">${(a.status || 'new') === 'new' ? 'Нових повідомлень про помилки, які очікують розгляду, наразі немає.' : 'Повідомлень у вибраному статусі поки немає.'}</div>`}
           </div>
           `))))))))))}
             </div>
@@ -11238,7 +11238,7 @@ function renderAdminPage() {
               </div>
             </div>
             ${!filteredEdits.length ? `
-              <div class="rounded-xl border border-dashed border-borderwarm bg-parchment/40 p-6 text-center text-xs text-muted">Заявок у цьому статусі немає.</div>
+              <div class="rounded-xl border border-dashed border-borderwarm bg-parchment/40 p-6 text-center text-xs text-muted">${stCur === 'pending' ? 'Нових правок карток осіб, які очікують модерації, наразі немає.' : 'Правок карток у вибраному статусі немає.'}</div>
             ` : `
               <div class="space-y-3">
                 ${filteredEdits.map(it => {
@@ -11758,7 +11758,7 @@ function renderAdminPage() {
                     </div>
                   </div>
                 ` : ''}
-              ` : `<p class="text-xs text-muted py-2">Немає подій життя у вибраному фільтрі.</p>`}
+              ` : `<div class="rounded-xl border border-dashed border-borderwarm bg-parchment/40 p-6 text-center text-xs text-muted">${(a.peEvStatus || 'pending') === 'pending' ? 'Нових подій життя, які очікують модерації, наразі немає.' : 'Подій життя у вибраному фільтрі немає.'}</div>`}
             </section>
             `;
           })()}
@@ -12110,7 +12110,7 @@ function renderAdminPage() {
             </div>
           ` : `
             <div class="bg-white rounded-2xl border border-borderwarm p-10 text-center text-sm text-muted">
-              У цій категорії родинних зв’язків поки немає.
+              ${(a.relStatus || 'pending') === 'pending' ? 'Нових родинних зв’язків, які очікують модерації, наразі немає.' : 'Родинних зв’язків у вибраному статусі поки немає.'}
             </div>
           `}
         </div>
@@ -12246,7 +12246,7 @@ function renderAdminPage() {
               </div>
             ` : ''}
           ` : `
-            <div class="bg-white rounded-2xl border border-borderwarm p-8 text-center text-sm text-muted">Спогадів у цій категорії немає.</div>
+            <div class="bg-white rounded-2xl border border-borderwarm p-8 text-center text-sm text-muted">${(a.memStatus || 'pending') === 'pending' ? 'Нових спогадів та фото, які очікують модерації, наразі немає.' : 'Спогадів у вибраному статусі поки немає.'}</div>
           `}
         </div>
       `;
@@ -14754,16 +14754,46 @@ function renderAdminPage() {
         loadAdminReports();
       }));
       document.querySelectorAll('.admin-main-tab').forEach(btn => btn.addEventListener('click', () => {
-        state.admin.tab = btn.dataset.atab;
+        const nextTab = btn.dataset.atab;
+        state.admin.tab = nextTab;
+        let needReload = false;
+        if (nextTab === 'persons') {
+          state.admin.personEditStatus = 'pending';
+          if ((state.admin.peEvStatus || 'pending') !== 'pending') {
+            state.admin.peEvStatus = 'pending';
+            state.admin.peEvPage = 1;
+            needReload = true;
+          }
+        } else if (nextTab === 'relations') {
+          state.admin.relStatus = 'pending';
+        } else if (nextTab === 'memories') {
+          if ((state.admin.memStatus || 'pending') !== 'pending') {
+            state.admin.memStatus = 'pending';
+            state.admin.memPage = 1;
+            needReload = true;
+          }
+        } else if (nextTab === 'reports') {
+          if ((state.admin.status || 'new') !== 'new') {
+            state.admin.status = 'new';
+            needReload = true;
+          }
+        } else if (nextTab === 'messages') {
+          if ((state.admin.msgStatus || 'new') !== 'new') {
+            state.admin.msgStatus = 'new';
+            needReload = true;
+          }
+        }
         document.getElementById('app-root').innerHTML = renderAdminPage();
         bindAdminEvents();
         lucide.createIcons();
-        if (state.admin.tab === 'analytics') {
+        if (needReload) {
+          loadAdminReports();
+        } else if (nextTab === 'analytics') {
           if (state.admin.analytics.data) initAdminAnalyticsChart();
           else loadAdminAnalytics();
-        } else if (state.admin.tab === 'users') {
+        } else if (nextTab === 'users') {
           loadAdminUsers();
-        } else if (state.admin.tab === 'audit') {
+        } else if (nextTab === 'audit') {
           loadAdminAuditLog();
         }
       }));
@@ -18046,7 +18076,7 @@ function renderAdminPage() {
                 <p class="text-xs text-muted mt-1 leading-relaxed">${gedText('Завантажте файл <code>.ged</code> із MyHeritage, FamilySearch чи Gramps. Портал автоматично звірить ваших предків із архівом Кам’янки Волоської (1784–1938), прив’яже знайдених до вашого Кабінету, підкаже нових родичів і дозволить зберегти всі знахідки назад у ваш файл.', 'Upload a <code>.ged</code> file from MyHeritage, FamilySearch, or Gramps. The portal matches your ancestors with the Kamianka Voloska archive (1784–1938), links them to your Cabinet, finds missing relatives, and lets you save findings back into your file.', 'Prześlij plik <code>.ged</code> z MyHeritage, FamilySearch lub Gramps. Portal porówna przodków z archiwum Kamionki Wołoskiej (1784–1938), powiąże ich w Gabinecie, wskaże krewnych i pozwoli zapisać wyniki z powrotem do pliku.')}</p>
               </div>
               <div class="flex items-center gap-2 shrink-0">
-                <span class="px-2 py-1 rounded-lg bg-parchment border border-borderwarm text-[11px] font-semibold text-muted">v25.71.1</span>
+                <span class="px-2 py-1 rounded-lg bg-parchment border border-borderwarm text-[11px] font-semibold text-muted">v25.71.2</span>
                 <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sageLight text-sage text-xs font-semibold">
                   <i data-lucide="shield-check" class="w-4 h-4"></i>${gedText('Живі особи не надсилаються', 'Living persons are never sent', 'Osoby żyjące nie są wysyłane')}
                 </span>
