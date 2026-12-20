@@ -2107,7 +2107,13 @@ async function loadCanonicalPersonBundle(db, rawPersonId) {
   const [person, srcRes, evRes] = await Promise.all([
     db.prepare('SELECT * FROM persons WHERE id = ?').bind(pid).first(),
     db.prepare('SELECT * FROM person_sources WHERE person_id = ? AND status = ? ORDER BY is_primary DESC, id ASC').bind(pid, 'approved').all(),
-    db.prepare('SELECT * FROM person_events WHERE person_id = ? AND status = ? ORDER BY COALESCE(event_year, 9999) ASC, id ASC').bind(pid, 'approved').all()
+    db.prepare(`
+      SELECT pe.*, COALESCE(NULLIF(TRIM(u.name), ''), '') AS author_name
+      FROM person_events pe
+      LEFT JOIN users u ON u.id = pe.created_by_user_id
+      WHERE pe.person_id = ? AND pe.status = ?
+      ORDER BY COALESCE(pe.event_year, 9999) ASC, pe.id ASC
+    `).bind(pid, 'approved').all()
   ]);
   if (!person) return null;
   return {
@@ -6394,17 +6400,86 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
               });
             }
           }
-          if (best.entry_type === 'birth' && (!r.birth_date || String(r.birth_date).length <= 4) && gp.birthDate && String(gp.birthDate).length > 4) {
-            const fd = fmtGedDate(gp.birthDate);
-            missingFacts.push(`${L.fBirth} ${fd.text || gp.birthDate}`);
-            structuredEvents.push({
-              event_type: 'birth',
-              event_date: fd.text || String(gp.birthDate).trim().slice(0, 40),
-              event_year: fd.year || (r.year ? Number(r.year) : null),
-              is_approx: fd.isApprox,
-              place: r.village || '',
-              description: lang === 'en' ? 'Refined birth date (from GEDCOM)' : (lang === 'pl' ? 'Doprecyzowana data urodzenia (z GEDCOM)' : 'Уточнена дата народження (із родинного дерева GEDCOM)')
-            });
+          if (best.entry_type === 'birth') {
+            const needsExactBirthDate = (!r.birth_date || String(r.birth_date).length <= 4) && gp.birthDate && String(gp.birthDate).length > 4;
+            const needsBirthPlace = !String(r.village || '').trim() && Boolean(String(gp.birthPlace || '').trim());
+            if (needsExactBirthDate || needsBirthPlace) {
+              const fd = fmtGedDate(gp.birthDate);
+              const gPl = needsBirthPlace ? String(gp.birthPlace || '').trim().slice(0, 140) : '';
+              const parts = [needsExactBirthDate ? (fd.text || gp.birthDate) : '', gPl].filter(Boolean);
+              if (parts.length) {
+                missingFacts.push(`${L.fBirth} ${parts.join(', ')}`);
+                structuredEvents.push({
+                  event_type: 'birth',
+                  event_date: needsExactBirthDate ? (fd.text || String(gp.birthDate).trim().slice(0, 40)) : (r.birth_date || (r.year ? String(r.year) : '')),
+                  event_year: fd.year || (r.year ? Number(r.year) : null),
+                  is_approx: fd.isApprox,
+                  place: gPl,
+                  is_enrichment: true,
+                  target_entry_type: 'birth',
+                  target_entry_id: String(r.id),
+                  description: needsExactBirthDate && needsBirthPlace
+                    ? (lang === 'en' ? 'Refined birth date and place' : (lang === 'pl' ? 'Uzupełniona data i miejsce urodzenia' : 'Уточнена дата та місце народження'))
+                    : (needsExactBirthDate
+                      ? (lang === 'en' ? 'Refined birth date' : (lang === 'pl' ? 'Doprecyzowana data urodzenia' : 'Уточнена дата народження'))
+                      : (lang === 'en' ? 'Added birth place' : (lang === 'pl' ? 'Dodano miejsce urodzenia' : 'Доповнено місце народження')))
+                });
+              }
+            }
+          }
+          if (best.entry_type === 'marriage') {
+            const needsExactMarrDate = (!r.marriage_date || String(r.marriage_date).length <= 4) && gp.marriageDate && String(gp.marriageDate).length > 4;
+            const needsMarrPlace = !String(r.village || '').trim() && Boolean(String(gp.marriagePlace || '').trim());
+            if (needsExactMarrDate || needsMarrPlace) {
+              const fd = fmtGedDate(gp.marriageDate);
+              const gPl = needsMarrPlace ? String(gp.marriagePlace || '').trim().slice(0, 140) : '';
+              const parts = [needsExactMarrDate ? (fd.text || gp.marriageDate) : '', gPl].filter(Boolean);
+              if (parts.length) {
+                missingFacts.push(`${L.fMarr} ${parts.join(', ')}`);
+                structuredEvents.push({
+                  event_type: 'marriage',
+                  event_date: needsExactMarrDate ? (fd.text || String(gp.marriageDate).trim().slice(0, 40)) : (r.marriage_date || (r.year ? String(r.year) : '')),
+                  event_year: fd.year || (r.year ? Number(r.year) : null),
+                  is_approx: fd.isApprox,
+                  place: gPl,
+                  is_enrichment: true,
+                  target_entry_type: 'marriage',
+                  target_entry_id: String(r.id),
+                  description: needsExactMarrDate && needsMarrPlace
+                    ? (lang === 'en' ? 'Refined marriage date and place' : (lang === 'pl' ? 'Uzupełniona data i miejsce ślubu' : 'Уточнена дата та місце шлюбу'))
+                    : (needsExactMarrDate
+                      ? (lang === 'en' ? 'Refined marriage date' : (lang === 'pl' ? 'Doprecyzowana data ślubu' : 'Уточнена дата шлюбу'))
+                      : (lang === 'en' ? 'Added marriage place' : (lang === 'pl' ? 'Dodano miejsce ślubu' : 'Доповнено місце шлюбу')))
+                });
+              }
+            }
+          }
+          if (best.entry_type === 'death') {
+            const needsExactDeathDate = (!r.death_date || String(r.death_date).length <= 4) && gp.deathDate && String(gp.deathDate).length > 4;
+            const needsDeathPlace = !String(r.village || '').trim() && Boolean(String(gp.deathPlace || '').trim());
+            if (needsExactDeathDate || needsDeathPlace) {
+              const fd = fmtGedDate(gp.deathDate);
+              const gPl = needsDeathPlace ? String(gp.deathPlace || '').trim().slice(0, 140) : '';
+              const parts = [needsExactDeathDate ? (fd.text || gp.deathDate) : '', gPl].filter(Boolean);
+              if (parts.length) {
+                missingFacts.push(`${L.fDeath} ${parts.join(', ')}`);
+                structuredEvents.push({
+                  event_type: 'death',
+                  event_date: needsExactDeathDate ? (fd.text || String(gp.deathDate).trim().slice(0, 40)) : (r.death_date || (r.year ? String(r.year) : '')),
+                  event_year: fd.year || (r.year ? Number(r.year) : null),
+                  is_approx: fd.isApprox,
+                  place: gPl,
+                  is_enrichment: true,
+                  target_entry_type: 'death',
+                  target_entry_id: String(r.id),
+                  description: needsExactDeathDate && needsDeathPlace
+                    ? (lang === 'en' ? 'Refined death date and place' : (lang === 'pl' ? 'Uzupełniona data i miejsce zgonu' : 'Уточнена дата та місце смерті'))
+                    : (needsExactDeathDate
+                      ? (lang === 'en' ? 'Refined death date' : (lang === 'pl' ? 'Doprecyzowana data zgonu' : 'Уточнена дата смерті'))
+                      : (lang === 'en' ? 'Added death place' : (lang === 'pl' ? 'Dodano miejsce zgonu' : 'Доповнено місце смерті')))
+                });
+              }
+            }
           }
           if (gp.note) {
             const cleanNote = String(gp.note)
@@ -6651,8 +6726,10 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
               const evHouse = String(ev.house || _np.house || '').trim().slice(0, 30);
               const desc = String(ev.description || 'Із родинного дерева (GEDCOM)').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 500);
               if (['marriage', 'death', 'birth'].includes(evType) && !evDate && !place) continue;
-              if (evType === 'death' && pidsWithDeathMetric.has(pid)) { skippedDuplicates++; continue; }
+              const isEnrichment = Boolean(ev.is_enrichment);
+              if (evType === 'death' && !isEnrichment && pidsWithDeathMetric.has(pid)) { skippedDuplicates++; continue; }
               const mcRaw = (it.matchContext && typeof it.matchContext === 'object') ? JSON.stringify({
+                ...(isEnrichment ? { isEnrichment: true, targetEntryType: String(ev.target_entry_type || evType).slice(0, 20), targetEntryId: String(ev.target_entry_id || '').slice(0, 60) } : {}),
                 score: Number(it.matchContext.score || 0),
                 reasons: Array.isArray(it.matchContext.reasons) ? it.matchContext.reasons.slice(0, 8).map(x => String(x || '').slice(0, 80)) : [],
                 gedName: String(it.matchContext.gedName || '').slice(0, 100),
