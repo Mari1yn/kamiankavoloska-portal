@@ -315,6 +315,27 @@
     .ft-spouse-link { display: flex; align-items: center; padding: 0 6px; position: relative; }
     .ft-spouse-link::before { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 2px; background: #C59F59; z-index: 0; }
     .ft-spouse-pill { position: relative; z-index: 1; background: #FBF5E8; border: 1px solid #D9BE87; color: #7A561B; font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 999px; white-space: nowrap; }
+    /* v25.58.0: Portal <-> GEDCOM event moderation comparison table */
+    table.kv-ev-cmp { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+    table.kv-ev-cmp th { text-align: left; padding: 6px 10px; background: #F3EDE2; color: #76685D; font-size: 10px; text-transform: uppercase; letter-spacing: .04em; border-bottom: 1px solid #E5DDD0; }
+    table.kv-ev-cmp td { padding: 6px 10px; border-bottom: 1px solid #F1ECE3; vertical-align: top; }
+    table.kv-ev-cmp tr:last-child td { border-bottom: none; }
+    table.kv-ev-cmp td.col-field { width: 17%; font-weight: 700; color: #76685D; white-space: nowrap; }
+    table.kv-ev-cmp td.col-portal { width: 34%; color: #2C241E; }
+    table.kv-ev-cmp td.col-ged { width: 34%; color: #2C241E; }
+    table.kv-ev-cmp td.col-st { width: 15%; text-align: right; white-space: nowrap; }
+    table.kv-ev-cmp tr.row-add { background: #FFFCF0; }
+    table.kv-ev-cmp tr.row-add td.col-ged { font-weight: 700; color: #7A232E; }
+    table.kv-ev-cmp tr.row-diff { background: #FEF5F5; }
+    table.kv-ev-cmp tr.row-diff td { color: #991B1B; }
+    @media (max-width: 680px) {
+      table.kv-ev-cmp thead { display: none; }
+      table.kv-ev-cmp, table.kv-ev-cmp tbody, table.kv-ev-cmp tr, table.kv-ev-cmp td { display: block; width: 100% !important; text-align: left !important; }
+      table.kv-ev-cmp tr { padding: 7px 10px; border-bottom: 1px solid #E5DDD0; }
+      table.kv-ev-cmp td { padding: 2px 0; border: none; }
+      table.kv-ev-cmp td.col-portal::before { content: "Портал: "; font-weight: 600; color: #76685D; }
+      table.kv-ev-cmp td.col-ged::before { content: "GEDCOM: "; font-weight: 600; color: #76685D; }
+    }
   </style>
 </head>
 <body class="font-sans min-h-screen flex flex-col">
@@ -11026,6 +11047,7 @@ ${_shareCtx.url}`;
                                 <span class="px-2 py-0.5 rounded-full font-semibold ${trM.badge}">${trM.dot} ${ev.triage_code === 'dup_metric' ? 'Дубль метрики' : (ev.triage_code === 'conflict_year' ? 'Конфлікт року' : (ev.triage_code === 'conflict_child' ? 'Конфлікт з дітьми' : (ev.triage_code === 'conflict_marriage' ? 'Конфлікт зі шлюбом' : trM.label)))}</span>
                                 <span class="px-2 py-0.5 rounded-full font-semibold ${tm.cls}">${tm.label}</span>
                                 <span class="px-2 py-0.5 rounded-full font-semibold ${stBadgeEv[ev.status] || 'bg-ivory text-muted'}">${stLabelEv[ev.status] || esc(ev.status)}</span>
+                                ${ev.match_context && ev.match_context.score ? `<span class="px-2 py-0.5 rounded-full font-bold border ${Number(ev.match_context.score) >= 80 ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : (Number(ev.match_context.score) >= 65 ? 'bg-amber-50 text-amber-800 border-amber-200' : 'bg-red-50 text-red-800 border-red-200')}">Збіг з GEDCOM: ${esc(ev.match_context.score)}%</span>` : ''}
                                 <span class="px-2 py-0.5 rounded-full font-semibold ${isGed ? 'bg-burgundyLight/70 text-burgundy' : 'bg-parchment text-muted'}">${isGed ? 'GEDCOM' : 'Користувач'}</span>
                               </div>
                               <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5">
@@ -11043,29 +11065,167 @@ ${_shareCtx.url}`;
                           </div>
                         </div>
 
-                        <!-- Паспорт збігу з GEDCOM (чому запропоновано) -->
                         ${ev.match_context ? (() => {
                           const mc = ev.match_context;
+                          const normCmp = (s) => String(s || '').toLowerCase().replace(/[’'`"ʼ()]/g, '').replace(/ї/g, 'і').replace(/є/g, 'е').replace(/\s+/g, ' ').trim();
+                          const firstTok = (s) => normCmp(s).split(/[\s,]+/)[0] || '';
+                          const extractYr = (s) => { const m = String(s || '').match(/(1[7-9]\d{2}|20[0-2]\d)/); return m ? Number(m[1]) : null; };
                           const reasons = Array.isArray(mc.reasons) ? mc.reasons.filter(Boolean) : [];
-                          const gedBits = [
-                            mc.gedName ? `ПІБ: ${mc.gedName}` : '',
-                            mc.gedBirthDate ? `нар. ${mc.gedBirthDate}` : '',
-                            mc.gedBirthPlace ? mc.gedBirthPlace : '',
-                            mc.gedFather || mc.gedMother ? `батьки: ${[mc.gedFather, mc.gedMother].filter(Boolean).join(' та ')}` : '',
-                            mc.gedSpouse ? `подружжя: ${mc.gedSpouse}` : ''
-                          ].filter(Boolean);
+                          const warnChips = [];
+
+                          // Birth comparison
+                          const pBirthDate = ev.person_birth_date || (ev.person_birth_year ? String(ev.person_birth_year) : '');
+                          const pBirthPlace = [ev.person_village, ev.person_house ? `буд. №${ev.person_house}` : ''].filter(Boolean).join(', ');
+                          const pBirthStr = [pBirthDate, pBirthPlace].filter(Boolean).join(' · ');
+                          const gBirthStr = [mc.gedBirthDate, mc.gedBirthPlace].filter(Boolean).join(' · ');
+                          const pBY = ev.person_birth_year ? Number(ev.person_birth_year) : extractYr(pBirthDate);
+                          const gBY = extractYr(mc.gedBirthDate);
+                          let birthSt = '<span class="text-muted font-semibold text-[11px]">⚪ Контекст</span>';
+                          let birthRowCls = '';
+                          if (pBirthDate && mc.gedBirthDate && normCmp(pBirthDate) === normCmp(mc.gedBirthDate)) {
+                            birthSt = '<span class="text-emerald-700 font-bold text-[11px]">🟢 Точний збіг</span>';
+                          } else if (pBY && gBY) {
+                            const dy = Math.abs(pBY - gBY);
+                            if (dy === 0) birthSt = '<span class="text-emerald-700 font-bold text-[11px]">🟢 Збіг року</span>';
+                            else if (dy <= 2) birthSt = `<span class="text-amber-700 font-bold text-[11px]">🟡 ±${dy} р.</span>`;
+                            else { birthSt = `<span class="text-red-700 font-bold text-[11px]">🔴 Різниця ${dy} р.</span>`; birthRowCls = 'row-diff'; warnChips.push(`Різниця року нар. (${pBY} vs ${gBY})`); }
+                          }
+
+                          // Parents comparison
+                          const pParents = ev.portal_parents || '';
+                          const gParents = [mc.gedFather, mc.gedMother].filter(Boolean).join(' та ');
+                          let parSt = '<span class="text-muted font-semibold text-[11px]">⚪ Контекст GEDCOM</span>';
+                          let parRowCls = '';
+                          if (pParents && gParents) {
+                            const pf = firstTok(ev.portal_father || pParents.split(' та ')[0]);
+                            const gf = firstTok(mc.gedFather);
+                            const pm = firstTok(ev.portal_mother || (pParents.split(' та ')[1] || ''));
+                            const gm = firstTok(mc.gedMother);
+                            const fOk = !pf || !gf || pf.slice(0, 3) === gf.slice(0, 3);
+                            const mOk = !pm || !gm || pm.slice(0, 3) === gm.slice(0, 3);
+                            if (fOk && mOk) parSt = '<span class="text-emerald-700 font-bold text-[11px]">🟢 Збіг</span>';
+                            else if (!mOk && fOk) { parSt = '<span class="text-red-700 font-bold text-[11px]">🔴 Інша мати</span>'; parRowCls = 'row-diff'; warnChips.push('Інше ім’я матері'); }
+                            else if (!fOk && mOk) { parSt = '<span class="text-red-700 font-bold text-[11px]">🔴 Інший батько</span>'; parRowCls = 'row-diff'; warnChips.push('Інше ім’я батька'); }
+                            else { parSt = '<span class="text-red-700 font-bold text-[11px]">🔴 Інші батьки</span>'; parRowCls = 'row-diff'; warnChips.push('Відрізняються батьки'); }
+                          } else if (pParents && !gParents) {
+                            parSt = '<span class="text-muted font-semibold text-[11px]">⚪ Лише на порталі</span>';
+                          }
+
+                          // Spouses comparison
+                          const pSpouse = ev.portal_marriages_text || '';
+                          const gSpouse = mc.gedSpouse || '';
+                          let spSt = '<span class="text-muted font-semibold text-[11px]">⚪ Контекст GEDCOM</span>';
+                          if (pSpouse && gSpouse) {
+                            const gTok = firstTok(gSpouse);
+                            spSt = (gTok && normCmp(pSpouse).includes(gTok.slice(0, 3)))
+                              ? '<span class="text-emerald-700 font-bold text-[11px]">🟢 Збіг</span>'
+                              : '<span class="text-amber-700 font-bold text-[11px]">🟡 Перевірити</span>';
+                          } else if (pSpouse && !gSpouse) {
+                            spSt = '<span class="text-muted font-semibold text-[11px]">⚪ Лише на порталі</span>';
+                          }
+
+                          // Children comparison
+                          const pChildList = Array.isArray(ev.portal_children_list) ? ev.portal_children_list : [];
+                          const pChildStr = pChildList.length ? pChildList.join(', ') : (ev.portal_children_text || '');
+                          const gChildList = Array.isArray(mc.gedChildren) ? mc.gedChildren.filter(Boolean) : [];
+                          const gChildStr = gChildList.join(', ');
+                          let chSt = '<span class="text-muted font-semibold text-[11px]">⚪ Контекст GEDCOM</span>';
+                          let chRowCls = '';
+                          if (ev.triage_code === 'conflict_child') {
+                            chSt = `<span class="text-red-700 font-bold text-[11px]">🔴 Дитина у ${esc(ev.portal_children_max_year || '')}</span>`;
+                            chRowCls = 'row-diff';
+                            warnChips.push(`Смерть раніше дитини (${ev.portal_children_max_year || ''})`);
+                          } else if (pChildList.length && gChildList.length) {
+                            const pSet = new Set(pChildList.map(x => firstTok(x).slice(0, 3)).filter(Boolean));
+                            const shared = gChildList.filter(x => pSet.has(firstTok(x).slice(0, 3))).length;
+                            chSt = shared ? `<span class="text-emerald-700 font-bold text-[11px]">🟢 ${shared} спільн.</span>` : '<span class="text-amber-700 font-bold text-[11px]">🟡 Різні імена</span>';
+                          } else if (pChildStr && !gChildStr) {
+                            chSt = '<span class="text-muted font-semibold text-[11px]">⚪ Лише на порталі</span>';
+                          }
+
+                          // Siblings comparison
+                          const pSibList = Array.isArray(ev.portal_siblings_list) ? ev.portal_siblings_list : [];
+                          const gSibList = Array.isArray(mc.gedSiblings) ? mc.gedSiblings.filter(Boolean) : [];
+                          const pSibStr = pSibList.join(', ');
+                          const gSibStr = gSibList.join(', ');
+                          let sibSt = '<span class="text-muted font-semibold text-[11px]">⚪ Контекст GEDCOM</span>';
+                          if (pSibList.length && gSibList.length) {
+                            const pSet = new Set(pSibList.map(x => firstTok(x).slice(0, 3)).filter(Boolean));
+                            const shared = gSibList.filter(x => pSet.has(firstTok(x).slice(0, 3))).length;
+                            sibSt = shared ? `<span class="text-emerald-700 font-bold text-[11px]">🟢 ${shared} спільн.</span>` : '<span class="text-muted font-semibold text-[11px]">⚪ Контекст</span>';
+                          } else if (pSibStr && !gSibStr) {
+                            sibSt = '<span class="text-muted font-semibold text-[11px]">⚪ Лише на порталі</span>';
+                          }
+
+                          // Proposed event row
+                          const evLabelNew = ev.event_type === 'death' ? 'Смерть (нове)' : (ev.event_type === 'marriage' ? 'Шлюб (нове)' : `${tm.label} (нове)`);
+                          const pCurEv = ev.event_type === 'death'
+                            ? (ev.person_death_date || ev.person_death_year ? `${ev.person_death_date || ev.person_death_year}${ev.has_death_src ? ' (є метрика)' : ''}` : '')
+                            : (ev.event_type === 'marriage' ? (ev.portal_marriages_text || '') : '');
+                          const gNewEv = [ev.event_date || (ev.event_year ? String(ev.event_year) : ''), ev.place, ev.house ? `буд. №${ev.house}` : ''].filter(Boolean).join(' · ') || addsArr.join('; ');
+                          const isRedConflict = ev.triage === 'red';
+                          if (ev.triage_code === 'conflict_marriage') warnChips.push(`Смерть раніше шлюбу (${ev.latest_marriage_year || ''})`);
+
+                          const emptyHtml = '<span class="text-muted/60 italic">немає даних</span>';
                           return `
-                            <div class="rounded-lg border border-burgundy/20 bg-burgundyLight/25 px-3 py-2 space-y-1.5 text-[11.5px]">
-                              <div class="flex flex-wrap items-center gap-1.5">
-                                <span class="font-bold text-burgundy">Чому запропоновано${mc.score ? ` (збіг ${esc(mc.score)}%)` : ''}:</span>
-                                ${reasons.map(rs => `<span class="px-2 py-0.5 rounded-full bg-white border border-burgundy/20 text-ink font-medium text-[10.5px]">✓ ${esc(rs)}</span>`).join('')}
-                              </div>
-                              ${gedBits.length ? `<div class="text-[11px] text-ink/80"><span class="font-semibold text-muted">У файлі GEDCOM:</span> ${esc(gedBits.join(' · '))}</div>` : ''}
+                            <div class="rounded-lg border border-burgundy/20 bg-burgundyLight/25 px-3 py-2 flex flex-wrap items-center gap-1.5 text-[11.5px]">
+                              <span class="font-bold text-burgundy mr-0.5">Чому запропоновано:</span>
+                              ${reasons.map(rs => `<span class="px-2 py-0.5 rounded-full bg-white border border-sage/30 text-sage font-semibold text-[10.5px]">✓ ${esc(rs)}</span>`).join('')}
+                              ${warnChips.map(w => `<span class="px-2 py-0.5 rounded-full bg-red-50 border border-red-300 text-red-800 font-semibold text-[10.5px]">✕ ${esc(w)}</span>`).join('')}
+                            </div>
+                            <div class="rounded-lg border border-borderwarm overflow-hidden">
+                              <table class="kv-ev-cmp">
+                                <thead>
+                                  <tr>
+                                    <th>Поле</th>
+                                    <th>Зараз на порталі</th>
+                                    <th>У файлі GEDCOM</th>
+                                    <th style="text-align:right">Статус</th>
+                                  </tr>
+                                </thead>
+                                <tbody>
+                                  ${pBirthStr || gBirthStr ? `<tr class="${birthRowCls}">
+                                    <td class="col-field">Народження</td>
+                                    <td class="col-portal">${pBirthStr ? esc(pBirthStr) : emptyHtml}</td>
+                                    <td class="col-ged">${gBirthStr ? esc(gBirthStr) : emptyHtml}</td>
+                                    <td class="col-st">${birthSt}</td>
+                                  </tr>` : ''}
+                                  ${pParents || gParents ? `<tr class="${parRowCls}">
+                                    <td class="col-field">Батьки</td>
+                                    <td class="col-portal">${pParents ? esc(pParents) : emptyHtml}</td>
+                                    <td class="col-ged">${gParents ? esc(gParents) : emptyHtml}</td>
+                                    <td class="col-st">${parSt}</td>
+                                  </tr>` : ''}
+                                  ${pSpouse || gSpouse ? `<tr>
+                                    <td class="col-field">Подружжя</td>
+                                    <td class="col-portal">${pSpouse ? esc(pSpouse) : emptyHtml}</td>
+                                    <td class="col-ged">${gSpouse ? esc(gSpouse) : emptyHtml}</td>
+                                    <td class="col-st">${spSt}</td>
+                                  </tr>` : ''}
+                                  ${pChildStr || gChildStr ? `<tr class="${chRowCls}">
+                                    <td class="col-field">Діти</td>
+                                    <td class="col-portal">${pChildStr ? esc(pChildStr) : emptyHtml}</td>
+                                    <td class="col-ged">${gChildStr ? esc(gChildStr) : emptyHtml}</td>
+                                    <td class="col-st">${chSt}</td>
+                                  </tr>` : ''}
+                                  ${pSibStr || gSibStr ? `<tr>
+                                    <td class="col-field">Брати / сестри</td>
+                                    <td class="col-portal">${pSibStr ? esc(pSibStr) : emptyHtml}</td>
+                                    <td class="col-ged">${gSibStr ? esc(gSibStr) : emptyHtml}</td>
+                                    <td class="col-st">${sibSt}</td>
+                                  </tr>` : ''}
+                                  <tr class="${isRedConflict ? 'row-diff' : 'row-add'}">
+                                    <td class="col-field">${esc(evLabelNew)}</td>
+                                    <td class="col-portal">${pCurEv ? esc(pCurEv) : emptyHtml}</td>
+                                    <td class="col-ged">${isRedConflict ? '⚠ ' : '+ '}${esc(gNewEv)}</td>
+                                    <td class="col-st">${isRedConflict ? '<span class="text-red-700 font-bold text-[11px]">🔴 Суперечить</span>' : '<span class="text-amber-700 font-bold text-[11px]">🟡 Додасться</span>'}</td>
+                                  </tr>
+                                </tbody>
+                              </table>
                             </div>
                           `;
-                        })() : ''}
-
-                        <!-- Порівняння: Зараз на порталі vs Що додасться нового -->
+                        })() : `
+                        <!-- Порівняння: Зараз на порталі vs Що додасться нового (коли немає match_context) -->
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
                           <div class="rounded-lg border border-borderwarm/80 bg-parchment/35 p-2.5 space-y-1">
                             <div class="text-[10.5px] font-bold uppercase tracking-wide text-muted">Зараз на порталі</div>
@@ -11080,6 +11240,7 @@ ${_shareCtx.url}`;
                             </ul>
                           </div>
                         </div>
+                        `}
 
                         <!-- Підказка про схожу метрику в базі -->
                         ${ev.metric_hint ? `
@@ -11105,7 +11266,7 @@ ${_shareCtx.url}`;
 
                         <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted pt-0.5">
                           <span>#${ev.id} · Автор: <strong class="text-ink/80">${esc(ev.author_name || ev.author_email || 'користувач')}</strong> · ${esc(String(ev.created_at || '').slice(0, 16))}</span>
-                          ${ev.description ? `<span class="truncate max-w-md" title="${esc(ev.description)}">${esc(ev.description)}</span>` : ''}
+                          ${ev.match_context && ev.match_context.gedFile ? `<span class="truncate max-w-md" title="${esc(ev.match_context.gedFile)}">Із родинного дерева (${esc(ev.match_context.gedFile)})</span>` : (ev.description ? `<span class="truncate max-w-md" title="${esc(ev.description)}">${esc(ev.description)}</span>` : '')}
                         </div>
                       </article>
                     `;
@@ -15741,7 +15902,7 @@ ${_shareCtx.url}`;
 
     function decodeGedcomBytes(buf) {
       let bytes = new Uint8Array(buf);
-      // v25.57.2: support UTF-16 LE/BE BOM (Ancestry/Windows) and Windows-1251/ANSI (Drevo Zhizni)
+      // v25.58.0: support UTF-16 LE/BE BOM (Ancestry/Windows) and Windows-1251/ANSI (Drevo Zhizni)
       if (bytes.length >= 2 && bytes[0] === 0xFF && bytes[1] === 0xFE) {
         return new TextDecoder('utf-16le', { fatal: false }).decode(bytes.subarray(2)).replace(/\r?\n\s*\d+\s+CONC\s+/g, '');
       }
@@ -15945,12 +16106,15 @@ ${_shareCtx.url}`;
         const dYear = ind._d.year;
 
         const parentYears = [], childYears = [], marrYears = [], spouseYears = [];
-        let fatherName = '', motherName = '', motherMaiden = '';
+        let fatherName = '', fatherFull = '', motherName = '', motherMaiden = '', motherFull = '';
+        const siblingsArr = [];
         if (ind.famc && fams.has(ind.famc)) {
           const fm = fams.get(ind.famc);
           if (fm.husb && indis.has(fm.husb)) {
             const fa = indis.get(fm.husb);
             fatherName = extractCleanGiven(fa);
+            const faS = extractCleanSurnames(fa.surnTag || fa.surnameRaw)[0] || '';
+            fatherFull = [fatherName, faS].filter(Boolean).join(' ').trim();
             if (fa._b.year) parentYears.push(fa._b.year);
           }
           if (fm.wife && indis.has(fm.wife)) {
@@ -15958,10 +16122,22 @@ ${_shareCtx.url}`;
             motherName = extractCleanGiven(mo);
             const mm = extractCleanSurnames(mo.surnTag || mo.surnameRaw);
             motherMaiden = mm[0] || '';
+            motherFull = motherName ? `${motherName}${motherMaiden ? ' (' + motherMaiden + ')' : ''}` : '';
             if (mo._b.year) parentYears.push(mo._b.year);
           }
+          for (const sid of (fm.chil || [])) {
+            if (sid === ind.gedId || !indis.has(sid)) continue;
+            const sb = indis.get(sid);
+            const sbG = extractCleanGiven(sb);
+            if (sbG) siblingsArr.push({ y: sb._b.year || 9999, txt: `${sbG}${sb._b.year ? ' (' + sb._b.year + ')' : ''}` });
+          }
         }
+        siblingsArr.sort((a, b) => a.y - b.y);
+        const siblings = siblingsArr.slice(0, 6).map(x => x.txt);
+
         let spouseName = '', marriageDate = '', marriagePlace = '', firstMarrYear = 0;
+        const spousesList = [];
+        const childrenArr = [];
         for (const fid of ind.fams) {
           const fm = fams.get(fid);
           if (!fm) continue;
@@ -15973,18 +16149,27 @@ ${_shareCtx.url}`;
           if (spId && indis.has(spId)) {
             const sp = indis.get(spId);
             if (sp._b.year) spouseYears.push(sp._b.year);
-            if (!spouseName) {
-              const spG = extractCleanGiven(sp);
-              const spS = extractCleanSurnames(sp.surnTag || sp.surnameRaw || sp.marnmTag)[0] || '';
-              spouseName = `${spG} ${spS}`.trim();
+            const spG = extractCleanGiven(sp);
+            const spS = extractCleanSurnames(sp.surnTag || sp.surnameRaw || sp.marnmTag)[0] || '';
+            const spFull = `${spG} ${spS}`.trim();
+            if (spFull) {
+              if (!spouseName) spouseName = spFull;
+              const spEntry = fm._m.year ? `${spFull} (шлюб ${fm._m.year})` : spFull;
+              if (!spousesList.includes(spEntry)) spousesList.push(spEntry);
             }
           }
           if (!marriageDate && fm.marrDate) marriageDate = fm.marrDate;
           if (!marriagePlace && fm.marrPlace) marriagePlace = fm.marrPlace;
           for (const cid of (fm.chil || [])) {
-            if (indis.has(cid) && indis.get(cid)._b.year) childYears.push(indis.get(cid)._b.year);
+            if (!indis.has(cid)) continue;
+            const ch = indis.get(cid);
+            if (ch._b.year) childYears.push(ch._b.year);
+            const chG = extractCleanGiven(ch);
+            if (chG) childrenArr.push({ y: ch._b.year || 9999, txt: `${chG}${ch._b.year ? ' (' + ch._b.year + ')' : ''}` });
           }
         }
+        childrenArr.sort((a, b) => a.y - b.y);
+        const children = childrenArr.slice(0, 6).map(x => x.txt);
 
         // Strict living-person filter (direct + family-graph inference)
         const isLiving = !ind.hasDeath && !dYear && (
@@ -16045,10 +16230,16 @@ ${_shareCtx.url}`;
           village: vh.village,
           house: vh.house,
           isKamianka: vh.isKamianka,
+          birthPlace: ind.birthPlace || '',
           fatherName,
+          fatherFull,
           motherName,
           motherMaiden,
+          motherFull,
           spouseName,
+          spouses: spousesList.slice(0, 3),
+          children,
+          siblings,
           marriageDate,
           marriagePlace,
           sex: ind.sex || '',
@@ -16395,7 +16586,7 @@ ${_shareCtx.url}`;
           const sur = String(d.surname || '').trim();
           if (isInvalidExpGiven(given)) continue;
 
-          // Locate parent FAM — v25.57.2: NEVER add unattached floating relatives without a real parent FAM
+          // Locate parent FAM — v25.58.0: NEVER add unattached floating relatives without a real parent FAM
           let targetFamId = d.sibling_ged_id ? (childGedToFamId.get(d.sibling_ged_id) || '') : '';
           const faMatch = String(d.relationHint || '').match(/(?:батько|father|ojciec):?\s+([^\s,)]+)/i);
           const faName = d.father_name || (faMatch ? faMatch[1] : '');
@@ -16600,7 +16791,7 @@ ${_shareCtx.url}`;
                 <p class="text-xs text-muted mt-1 leading-relaxed">${gedText('Завантажте файл <code>.ged</code> із MyHeritage, FamilySearch чи Gramps. Портал автоматично звірить ваших предків із архівом Кам’янки Волоської (1784–1938), прив’яже знайдених до вашого Кабінету, підкаже нових родичів і дозволить зберегти всі знахідки назад у ваш файл.', 'Upload a <code>.ged</code> file from MyHeritage, FamilySearch, or Gramps. The portal matches your ancestors with the Kamianka Voloska archive (1784–1938), links them to your Cabinet, finds missing relatives, and lets you save findings back into your file.', 'Prześlij plik <code>.ged</code> z MyHeritage, FamilySearch lub Gramps. Portal porówna przodków z archiwum Kamionki Wołoskiej (1784–1938), powiąże ich w Gabinecie, wskaże krewnych i pozwoli zapisać wyniki z powrotem do pliku.')}</p>
               </div>
               <div class="flex items-center gap-2 shrink-0">
-                <span class="px-2 py-1 rounded-lg bg-parchment border border-borderwarm text-[10.5px] font-semibold text-muted">v25.57.2</span>
+                <span class="px-2 py-1 rounded-lg bg-parchment border border-borderwarm text-[10.5px] font-semibold text-muted">v25.58.0</span>
                 <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sageLight text-sage text-xs font-semibold">
                   <i data-lucide="shield-check" class="w-4 h-4"></i>${gedText('Живі особи не надсилаються', 'Living persons are never sent', 'Osoby żyjące nie są wysyłane')}
                 </span>
@@ -17082,7 +17273,7 @@ ${_shareCtx.url}`;
     function bindCabinetEvents() {
       document.getElementById('cab-login-btn')?.addEventListener('click', openAuthModal);
       document.getElementById('prof-open-notifs-btn')?.addEventListener('click', () => openUserNotificationsModal());
-      // GEDCOM v25.57.2 bindings (plain-language UX, built-in 4-step guide, enriched .ged export, unmatched diagnostics, delta re-import, UA/EN/PL)
+      // GEDCOM v25.58.0 bindings (plain-language UX, built-in 4-step guide, enriched .ged export, unmatched diagnostics, delta re-import, UA/EN/PL)
       document.querySelectorAll('.ged-sub-btn').forEach(btn => btn.addEventListener('click', () => {
         if (!state.gedcom) return;
         state.gedcom.subTab = btn.dataset.gsub || 'matches';
@@ -17519,7 +17710,7 @@ ${_shareCtx.url}`;
         try {
           let totalEv = 0, totalMem = 0, totalSkip = 0;
           for (let i = 0; i < items.length; i += 25) {
-            const res = await apiPost('cabinet/gedcom-contribute', { items: items.slice(i, i + 25) });
+            const res = await apiPost('cabinet/gedcom-contribute', { items: items.slice(i, i + 25), gedFileName: g.fileName || '' });
             totalEv += Number(res.submittedEvents || 0);
             totalMem += Number(res.submittedMemories || 0);
             totalSkip += Number(res.skippedDuplicates || 0);
