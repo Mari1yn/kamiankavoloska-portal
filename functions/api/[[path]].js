@@ -7265,6 +7265,134 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       });
     }
 
+    // 0a3b1b. POST /api/cabinet/gedcom-relations/check — відсіювання вже схвалених або надісланих цим користувачем зв'язків (v25.72.0)
+    if (path === 'cabinet/gedcom-relations/check' && request.method === 'POST') {
+      const user = await getAuthUser(request, env, db);
+      if (!user) return jsonNoCache({ error: 'Потрібна авторизація' }, 401);
+      await ensureRelationsTable(db);
+      const body = await request.json().catch(() => ({}));
+      const items = Array.isArray(body.items) ? body.items.slice(0, 400) : [];
+      if (!items.length) return jsonNoCache({ existingKeys: [] });
+
+      const idSet = new Set();
+      const normItems = [];
+      for (const raw of items) {
+        let fromType = String(raw.from_entry_type || 'birth').trim();
+        let fromId = String(raw.from_entry_id || '').trim().slice(0, 120);
+        let toType = String(raw.to_entry_type || 'birth').trim();
+        let toId = String(raw.to_entry_id || '').trim().slice(0, 120);
+        const relType = String(raw.relation_type || '').trim();
+        const key = String(raw.key || '').trim();
+        if (!fromId || !toId || !relType || !key) continue;
+        if ((relType === 'spouse_of' || relType === 'partner_of') && `${fromType}:${fromId}` > `${toType}:${toId}`) {
+          [fromType, toType] = [toType, fromType];
+          [fromId, toId] = [toId, fromId];
+        }
+        idSet.add(fromId);
+        normItems.push({ key, sig: `${fromType}:${fromId}|${toType}:${toId}|${relType}` });
+      }
+
+      const existingSigs = new Set();
+      const ids = [...idSet];
+      const uidStr = String(user.id);
+      for (let i = 0; i < ids.length; i += 80) {
+        const sl = ids.slice(i, i + 80);
+        const ph = sl.map(() => '?').join(',');
+        const rows = await db.prepare(`
+          SELECT from_entry_type, from_entry_id, to_entry_type, to_entry_id, relation_type, status, submitted_by_user_id, confirmed_by_users
+          FROM person_relations
+          WHERE from_entry_id IN (${ph}) AND status != 'rejected'
+        `).bind(...sl).all();
+        for (const r of (rows.results || [])) {
+          const usersList = String(r.confirmed_by_users || '').split(',').filter(Boolean);
+          if (r.status === 'approved' || String(r.submitted_by_user_id || '') === uidStr || usersList.includes(uidStr)) {
+            existingSigs.add(`${r.from_entry_type}:${r.from_entry_id}|${r.to_entry_type}:${r.to_entry_id}|${r.relation_type}`);
+          }
+        }
+      }
+      const existingKeys = normItems.filter(x => existingSigs.has(x.sig)).map(x => x.key);
+      return jsonNoCache({ existingKeys });
+    }
+
+    // 0a3b1c. POST /api/cabinet/gedcom-contribute/check — відсіювання вже надісланих або наявних доповнень (v25.72.0)
+    if (path === 'cabinet/gedcom-contribute/check' && request.method === 'POST') {
+      const user = await getAuthUser(request, env, db);
+      if (!user) return jsonNoCache({ error: 'Потрібна авторизація' }, 401);
+      await ensureMemoriesTable(db);
+      await ensurePersonsSchema(db);
+      const body = await request.json().catch(() => ({}));
+      const items = Array.isArray(body.items) ? body.items.slice(0, 150) : [];
+      if (!items.length) return jsonNoCache({ existingKeys: [] });
+
+      const targetIds = [...new Set(items.map(it => String(it.entry_id || '').trim().slice(0, 120)).filter(Boolean))];
+      const pidByKey = new Map();
+      for (let i = 0; i < targetIds.length; i += 80) {
+        const sl = targetIds.slice(i, i + 80);
+        const ph = sl.map(() => '?').join(',');
+        const psRows = await db.prepare(`
+          SELECT ps.entry_type, ps.entry_id, COALESCE(p.merged_into_id, ps.person_id) AS pid
+          FROM person_sources ps
+          LEFT JOIN persons p ON p.id = ps.person_id
+          WHERE ps.status = 'approved' AND ps.entry_id IN (${ph})
+        `).bind(...sl).all();
+        for (const pr of (psRows.results || [])) {
+          pidByKey.set(`${pr.entry_type}:${pr.entry_id}`, Number(pr.pid));
+        }
+      }
+
+      const pids = [...new Set([...pidByKey.values()].filter(Boolean))];
+      const existingEvShort = new Set();
+      const pidsWithDeathMetric = new Set();
+      for (let i = 0; i < pids.length; i += 80) {
+        const sl = pids.slice(i, i + 80);
+        const ph = sl.map(() => '?').join(',');
+        const dmRows = await db.prepare(`SELECT DISTINCT person_id FROM person_sources WHERE status = 'approved' AND entry_type = 'death' AND person_id IN (${ph})`).bind(...sl).all();
+        for (const dr of (dmRows.results || [])) pidsWithDeathMetric.add(Number(dr.person_id));
+        const evRows = await db.prepare(`SELECT person_id, event_type, event_date FROM person_events WHERE status != 'rejected' AND person_id IN (${ph})`).bind(...sl).all();
+        for (const er of (evRows.results || [])) {
+          existingEvShort.add(`${er.person_id}|${er.event_type}|${String(er.event_date || '').trim().toLowerCase()}`);
+        }
+      }
+
+      const existingStoryKeys = new Set();
+      for (let i = 0; i < targetIds.length; i += 80) {
+        const sl = targetIds.slice(i, i + 80);
+        const ph = sl.map(() => '?').join(',');
+        const exRows = await db.prepare(`SELECT target_id, story FROM descendant_memories WHERE target_type = 'person' AND status != 'rejected' AND target_id IN (${ph})`).bind(...sl).all();
+        for (const er of (exRows.results || [])) {
+          existingStoryKeys.add(`${er.target_id}|${String(er.story || '').trim().toLowerCase()}`);
+        }
+      }
+
+      const existingKeys = [];
+      for (const it of items) {
+        const entryType = String(it.entry_type || 'birth').trim().toLowerCase();
+        const targetId = String(it.entry_id || '').trim().slice(0, 120);
+        const key = String(it.key || `${entryType}:${targetId}`);
+        if (!targetId) continue;
+
+        let hasAnyNew = false;
+        const structEvs = Array.isArray(it.structuredEvents) ? it.structuredEvents : [];
+        let pid = pidByKey.get(`${entryType}:${targetId}`) || null;
+        if (!pid && entryType === 'person' && /^\d+$/.test(targetId)) pid = Number(targetId);
+
+        if (structEvs.length && pid) {
+          for (const ev of structEvs) {
+            const evType = String(ev.event_type || 'other');
+            const evDate = String(ev.event_date || '').trim().toLowerCase();
+            if (evType === 'death' && !ev.is_enrichment && pidsWithDeathMetric.has(pid)) continue;
+            if (!existingEvShort.has(`${pid}|${evType}|${evDate}`)) { hasAnyNew = true; break; }
+          }
+        }
+        const memStory = it.memoryNote ? String(it.memoryNote).trim() : (!structEvs.length ? String(it.story || '').trim() : '');
+        if (!hasAnyNew && memStory) {
+          if (!existingStoryKeys.has(`${targetId}|${memStory.toLowerCase()}`)) hasAnyNew = true;
+        }
+        if (!hasAnyNew) existingKeys.push(key);
+      }
+      return jsonNoCache({ existingKeys });
+    }
+
     // 0a3b2. POST /api/cabinet/gedcom-relations (надсилання родинних зв'язків із GEDCOM на пре-модерацію)
     if (path === 'cabinet/gedcom-relations' && request.method === 'POST') {
       const user = await getAuthUser(request, env, db);

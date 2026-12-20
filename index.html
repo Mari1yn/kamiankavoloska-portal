@@ -17898,7 +17898,10 @@ function renderAdminPage() {
       let skippedMotherConflictCount = 0;
 
       if (o.addDiscoveries) {
-        const selectedDiscs = (g.discoveries || []).filter(d => g.selectedDiscIds && g.selectedDiscIds[`${d.entry_type || 'birth'}:${d.entry_id}`]);
+        const selectedDiscs = [
+          ...(g.discoveries || []).filter(d => g.selectedDiscIds && g.selectedDiscIds[`${d.entry_type || 'birth'}:${d.entry_id}`]),
+          ...(g.appliedDiscoveries || [])
+        ];
         const usedIds = new Set(records.map(r => r.id).filter(Boolean));
         for (const d of selectedDiscs) {
           const baseId = `@I_KV_${String(d.entry_id || '').replace(/[^A-Za-z0-9_]/g, '')}@`;
@@ -18071,6 +18074,7 @@ function renderAdminPage() {
       const visibleMatches = filteredMatches.slice(0, g.visibleCount || 50);
       const selectedMatchesCount = Object.values(g.selectedMatchIds || {}).filter(Boolean).length;
       const selectedDiscCount = Object.values(g.selectedDiscIds || {}).filter(Boolean).length;
+      const exportDiscCount = selectedDiscCount + (g.appliedDiscoveries?.length || 0);
       const selectedRevCount = Object.values(g.selectedRevIds || {}).filter(Boolean).length;
       const selectedRelCount = Object.values(g.selectedRelKeys || {}).filter(Boolean).length;
 
@@ -18112,7 +18116,7 @@ function renderAdminPage() {
                 <p class="text-xs text-muted mt-1 leading-relaxed">${gedText('Завантажте файл <code>.ged</code> із MyHeritage, FamilySearch чи Gramps. Портал автоматично звірить ваших предків із архівом Кам’янки Волоської (1784–1938), прив’яже знайдених до вашого Кабінету, підкаже нових родичів і дозволить зберегти всі знахідки назад у ваш файл.', 'Upload a <code>.ged</code> file from MyHeritage, FamilySearch, or Gramps. The portal matches your ancestors with the Kamianka Voloska archive (1784–1938), links them to your Cabinet, finds missing relatives, and lets you save findings back into your file.', 'Prześlij plik <code>.ged</code> z MyHeritage, FamilySearch lub Gramps. Portal porówna przodków z archiwum Kamionki Wołoskiej (1784–1938), powiąże ich w Gabinecie, wskaże krewnych i pozwoli zapisać wyniki z powrotem do pliku.')}</p>
               </div>
               <div class="flex items-center gap-2 shrink-0">
-                <span class="px-2 py-1 rounded-lg bg-parchment border border-borderwarm text-[11px] font-semibold text-muted">v25.71.6</span>
+                <span class="px-2 py-1 rounded-lg bg-parchment border border-borderwarm text-[11px] font-semibold text-muted">v25.72.0</span>
                 <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sageLight text-sage text-xs font-semibold">
                   <i data-lucide="shield-check" class="w-4 h-4"></i>${gedText('Живі особи не надсилаються', 'Living persons are never sent', 'Osoby żyjące nie są wysyłane')}
                 </span>
@@ -18213,7 +18217,7 @@ function renderAdminPage() {
                       <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11.5px] text-ink">
                         <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" id="ged-exp-sources" class="accent-sage" ${expOpts.addSources ? 'checked' : ''} />${gedText('Додати посилання на архівні картки порталу (як джерело для кожного знайденого предка)', 'Add links to portal archive cards (as a source for each matched ancestor)', 'Dodaj linki do kart archiwalnych portalu (jako źródło dla przodków)')}</label>
                         <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" id="ged-exp-notes" class="accent-sage" ${expOpts.addNotes ? 'checked' : ''} />${gedText('Дописати знайдені дати й номери будинків у примітки (ваші записи не перезаписуються)', 'Add found dates and house numbers to notes (your entries are not overwritten)', 'Dopisz znalezione daty i numery domów w notatkach (bez nadpisywania)')}</label>
-                        <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" id="ged-exp-disc" class="accent-sage" ${expOpts.addDiscoveries ? 'checked' : ''} />${gedText(`Додати обраних братів і сестер у відповідні сім’ї (${selectedDiscCount})`, `Add selected missing siblings into their families (${selectedDiscCount})`, `Dodaj wybrane rodzeństwo do odpowiednich rodzin (${selectedDiscCount})`)}</label>
+                        <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" id="ged-exp-disc" class="accent-sage" ${expOpts.addDiscoveries ? 'checked' : ''} />${gedText(`Додати обраних братів і сестер у відповідні сім’ї (${exportDiscCount})`, `Add selected missing siblings into their families (${exportDiscCount})`, `Dodaj wybrane rodzeństwo do odpowiednich rodzin (${exportDiscCount})`)}</label>
                       </div>
                     </div>
                     <button type="button" id="ged-export-gedcom-btn" class="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-sage text-white text-xs font-semibold hover:opacity-90 shrink-0">
@@ -18366,7 +18370,7 @@ function renderAdminPage() {
                       </button>
                     </div>
                   ` : ''}
-                ` : `<p class="text-sm text-muted py-6 text-center">${gedText('Нових невідомих родичів для цього набору поки не знайдено.', 'No new missing relatives found for this file yet.', 'Nie znaleziono jeszcze nowych brakujących krewnych dla tego pliku.')}</p>`}
+                ` : ((g.addedDiscCount || g.appliedDiscoveries?.length) ? `<div class="rounded-xl border border-sage/35 bg-sageLight/40 px-4 py-5 text-center space-y-1"><p class="text-sm font-semibold text-sage">✓ ${gedText(`Усіх знайдених нових родичів (${(g.appliedDiscoveries?.length || g.addedDiscCount)}) вже додано в закладки («Додати в дерево»).`, `All found missing relatives (${(g.appliedDiscoveries?.length || g.addedDiscCount)}) are already saved to your bookmarks (“Add to tree”).`, `Wszyscy znalezieni nowi krewni (${(g.appliedDiscoveries?.length || g.addedDiscCount)}) zostali już dodani do zakładek („Dodaj do drzewa”).`)}</p><p class="text-xs text-muted">${gedText('Ви можете переглянути їх у вкладці «Обрані картки» або одразу зберегти у збагачений .ged-файл вище.', 'You can view them in “Bookmarks” or export them into your enriched .ged file above.', 'Możesz je przejrzeć w „Ulubionych kartach” lub zapisać we wzbogaconym pliku .ged powyżej.')}</p></div>` : `<p class="text-sm text-muted py-6 text-center">${gedText('Нових невідомих родичів для цього набору поки не знайдено.', 'No new missing relatives found for this file yet.', 'Nie znaleziono jeszcze nowych brakujących krewnych dla tego pliku.')}</p>`)}
               </section>
             ` : ''}
 
@@ -18437,7 +18441,7 @@ function renderAdminPage() {
                       </button>
                     </div>
                   ` : ''}
-                ` : `<p class="text-sm text-muted py-6 text-center">${gedText('Поки не знайдено пар карток, обидві з яких присутні в базі порталу та з’єднані родинним зв’язком у цьому GEDCOM.', 'No linked pairs of matched portal cards found in this GEDCOM yet.', 'Nie znaleziono jeszcze par dopasowanych wpisów połączonych relacją w tym pliku GEDCOM.')}</p>`}
+                ` : ((g.submittedRelCount || g.alreadySubmittedRelCount) ? `<div class="rounded-xl border border-sage/35 bg-sageLight/40 px-4 py-5 text-center space-y-1"><p class="text-sm font-semibold text-sage">✓ ${gedText(`Усі родинні зв’язки з цього файлу вже надіслано на модерацію або додано в дерево села (${(g.submittedRelCount || 0) + (g.alreadySubmittedRelCount || 0)}).`, `All family relations from this file have already been submitted for moderation or added to the village tree (${(g.submittedRelCount || 0) + (g.alreadySubmittedRelCount || 0)}).`, `Wszystkie powiązania rodzinne z tego pliku zostały już wysłane do moderacji lub dodane do drzewa wsi (${(g.submittedRelCount || 0) + (g.alreadySubmittedRelCount || 0)}).`)}</p><p class="text-xs text-muted">${gedText('Повторно надсилати їх не потрібно — при наступному завантаженні дерева тут з’являться лише нові зв’язки.', 'No need to submit again — next time you upload an updated tree, only new relations will appear here.', 'Nie trzeba wysyłać ponownie — przy kolejnym imporcie pojawią się tu tylko nowe powiązania.')}</p></div>` : `<p class="text-sm text-muted py-6 text-center">${gedText('Поки не знайдено пар карток, обидві з яких присутні в базі порталу та з’єднані родинним зв’язком у цьому GEDCOM.', 'No linked pairs of matched portal cards found in this GEDCOM yet.', 'Nie znaleziono jeszcze par dopasowanych wpisów połączonych relacją w tym pliku GEDCOM.')}</p>`)}
               </section>
             ` : ''}
 
@@ -18488,7 +18492,7 @@ function renderAdminPage() {
                       </button>
                     </div>
                   ` : ''}
-                ` : `<p class="text-sm text-muted py-6 text-center">${gedText('У цьому файлі немає додаткових фактів (дат смерті, шлюбів чи приміток), яких бракує на знайдених картках.', 'No extra facts (deaths, marriages, notes) missing from matched portal cards.', 'W tym pliku nie ma dodatkowych faktów brakujących na dopasowanych kartach.')}</p>`}
+                ` : ((g.submittedRevCount || g.alreadySubmittedRevCount) ? `<div class="rounded-xl border border-sage/35 bg-sageLight/40 px-4 py-5 text-center space-y-1"><p class="text-sm font-semibold text-sage">✓ ${gedText(`Усі доповнення з цього файлу вже надіслано на модерацію або присутні на порталі (${(g.submittedRevCount || 0) + (g.alreadySubmittedRevCount || 0)}).`, `All portal facts from this file have already been submitted for moderation or exist on the portal (${(g.submittedRevCount || 0) + (g.alreadySubmittedRevCount || 0)}).`, `Wszystkie uzupełnienia z tego pliku zostały już wysłane do moderacji lub są już na portalu (${(g.submittedRevCount || 0) + (g.alreadySubmittedRevCount || 0)}).`)}</p><p class="text-xs text-muted">${gedText('Повторно надсилати їх не потрібно — при наступному імпорті тут з’являться лише нові факти.', 'No need to submit again — next time you upload an updated tree, only new facts will appear here.', 'Nie trzeba wysyłać ponownie — przy kolejnym imporcie pojawią się tu tylko nowe fakty.')}</p></div>` : `<p class="text-sm text-muted py-6 text-center">${gedText('У цьому файлі немає додаткових фактів (дат смерті, шлюбів чи приміток), яких бракує на знайдених картках.', 'No extra facts (deaths, marriages, notes) missing from matched portal cards.', 'W tym pliku nie ma dodatkowych faktów brakujących na dopasowanych kartach.')}</p>`)}
               </section>
             ` : ''}
 
@@ -18821,10 +18825,15 @@ function renderAdminPage() {
             totalSub += Number(res.submitted || 0);
             totalConf += Number(res.confirmedExisting ?? res.confirmed ?? 0);
           }
+          const sentKeys = new Set((g.proposedRelations || []).filter(rl => g.selectedRelKeys[rl.key]).map(rl => rl.key));
+          g.proposedRelations = (g.proposedRelations || []).filter(rl => !sentKeys.has(rl.key));
+          sentKeys.forEach(k => delete g.selectedRelKeys[k]);
+          g.submittedRelCount = (g.submittedRelCount || 0) + sentKeys.size;
           showToast(gedText(`Надіслано на модерацію: ${totalSub}, підтверджено існуючих: ${totalConf}!`, `Submitted: ${totalSub}, confirmed existing: ${totalConf}!`, `Wysłano do moderacji: ${totalSub}, potwierdzono: ${totalConf}!`));
+          document.getElementById('app-root').innerHTML = renderCabinetPage();
+          bindCabinetEvents(); lucide.createIcons();
         } catch (err) {
           showToast(gedText('Помилка: ', 'Error: ', 'Błąd: ') + err.message);
-        } finally {
           if (btn) { btn.innerHTML = origHtml; btn.disabled = false; btn.classList.remove('opacity-60'); lucide.createIcons(); }
         }
       });
@@ -18932,24 +18941,81 @@ function renderAdminPage() {
             const mk = gedMatchKey(m);
             selM[mk] = existingBm.has(gedBmKey(m)) ? '' : (m.confidence === 'high' ? 'in_tree' : 'verify');
           });
-          const discs = [...discMap.values()];
+          const allDiscs = [...discMap.values()];
+          const appliedDiscs = [];
+          const discs = [];
           const selD = {};
-          discs.forEach(d => {
+          allDiscs.forEach(d => {
             const dk = `${d.entry_type || 'birth'}:${d.entry_id}`;
-            selD[dk] = !existingBm.has(dk);
+            if (existingBm.has(dk)) {
+              appliedDiscs.push(d);
+            } else {
+              discs.push(d);
+              selD[dk] = true;
+            }
           });
-          const revs = [...revMap.values()];
+
+          let revs = [...revMap.values()];
+          let alreadyRevCnt = 0;
+          if (revs.length) {
+            try {
+              const exRevSet = new Set();
+              for (let ri = 0; ri < revs.length; ri += 120) {
+                if (ac.signal.aborted) break;
+                const chunk = revs.slice(ri, ri + 120).map(r => ({
+                  key: `${r.entry_type || 'birth'}:${r.entry_id}`,
+                  entry_type: r.entry_type, entry_id: r.entry_id,
+                  structuredEvents: Array.isArray(r.structuredEvents) ? r.structuredEvents : [],
+                  memoryNote: r.memoryNote || null, story: r.suggestedStory || ''
+                }));
+                const chk = await apiPost('cabinet/gedcom-contribute/check', { items: chunk });
+                (chk.existingKeys || []).forEach(k => exRevSet.add(k));
+              }
+              if (exRevSet.size) {
+                alreadyRevCnt = exRevSet.size;
+                revs = revs.filter(r => !exRevSet.has(`${r.entry_type || 'birth'}:${r.entry_id}`));
+              }
+            } catch (_) {}
+          }
           const selR = {};
           revs.forEach(r => { selR[`${r.entry_type || 'birth'}:${r.entry_id}`] = true; });
-          const rels = extractGedcomRelations(parsed.families, allMatches, parsed.pediByGedId);
+
+          let rels = extractGedcomRelations(parsed.families, allMatches, parsed.pediByGedId);
+          let alreadyRelCnt = 0;
+          if (rels.length) {
+            try {
+              const exRelSet = new Set();
+              for (let ri = 0; ri < rels.length; ri += 350) {
+                if (ac.signal.aborted) break;
+                const chunk = rels.slice(ri, ri + 350).map(rl => ({
+                  key: rl.key,
+                  from_entry_type: rl.from_entry_type, from_entry_id: rl.from_entry_id,
+                  to_entry_type: rl.to_entry_type, to_entry_id: rl.to_entry_id,
+                  relation_type: rl.relation_type
+                }));
+                const chk = await apiPost('cabinet/gedcom-relations/check', { items: chunk });
+                (chk.existingKeys || []).forEach(k => exRelSet.add(k));
+              }
+              if (exRelSet.size) {
+                alreadyRelCnt = exRelSet.size;
+                rels = rels.filter(rl => !exRelSet.has(rl.key));
+              }
+            } catch (_) {}
+          }
           const selRel = {};
           rels.forEach(rl => { selRel[rl.key] = rl.warnings.length === 0; });
           const unmatched = classifyUnmatchedGedcom(parsed.historical, allMatches);
 
           state.gedcom.matches = allMatches;
           state.gedcom.discoveries = discs;
+          state.gedcom.appliedDiscoveries = appliedDiscs;
+          state.gedcom.addedDiscCount = 0;
           state.gedcom.reverseSuggestions = revs;
+          state.gedcom.alreadySubmittedRevCount = alreadyRevCnt;
+          state.gedcom.submittedRevCount = 0;
           state.gedcom.proposedRelations = rels;
+          state.gedcom.alreadySubmittedRelCount = alreadyRelCnt;
+          state.gedcom.submittedRelCount = 0;
           state.gedcom.unmatched = unmatched;
           state.gedcom.unmatchedBucket = unmatched.some(u => u.bucket === 'parish') ? 'parish' : 'all';
           state.gedcom.selectedMatchIds = selM;
@@ -18988,11 +19054,13 @@ function renderAdminPage() {
           showToast(`${successPrefix} ${totalSaved}!`);
           document.getElementById('app-root').innerHTML = renderCabinetPage();
           bindCabinetEvents(); lucide.createIcons();
+          return true;
         } catch (err) {
           showToast(gedText('Помилка: ', 'Error: ', 'Błąd: ') + err.message);
           btn.innerHTML = origHtml;
           btn.disabled = false; btn.classList.remove('opacity-60');
           lucide.createIcons();
+          return false;
         }
       };
 
@@ -19029,15 +19097,23 @@ function renderAdminPage() {
         const g = state.gedcom;
         if (!g) return;
         const hPref = gedText('буд. №', 'house #', 'dom nr ');
-        const items = g.discoveries
-          .filter(d => g.selectedDiscIds[`${d.entry_type || 'birth'}:${d.entry_id}`])
-          .map(d => ({
-            entry_type: d.entry_type, entry_id: d.entry_id, person_label: d.person_label,
-            meta_text: [d.birth_date || d.year, d.village, d.house ? hPref + d.house : ''].filter(Boolean).join(' · '),
-            tag: gedText('Знайдено з GEDCOM', 'Found from GEDCOM', 'Znaleziono z GEDCOM'),
-            tree_status: 'to_add'
-          }));
-        await runChunkedGedcomApply(items, ev.currentTarget, gedText('Додано в закладки («Додати в дерево»):', 'Added to bookmarks (“Add to tree”):', 'Dodano do zakładek („Dodaj do drzewa”):'));
+        const pickedDiscs = g.discoveries.filter(d => g.selectedDiscIds[`${d.entry_type || 'birth'}:${d.entry_id}`]);
+        const items = pickedDiscs.map(d => ({
+          entry_type: d.entry_type, entry_id: d.entry_id, person_label: d.person_label,
+          meta_text: [d.birth_date || d.year, d.village, d.house ? hPref + d.house : ''].filter(Boolean).join(' · '),
+          tag: gedText('Знайдено з GEDCOM', 'Found from GEDCOM', 'Znaleziono z GEDCOM'),
+          tree_status: 'to_add'
+        }));
+        const ok = await runChunkedGedcomApply(items, ev.currentTarget, gedText('Додано в закладки («Додати в дерево»):', 'Added to bookmarks (“Add to tree”):', 'Dodano do zakładek („Dodaj do drzewa”):'));
+        if (ok) {
+          const pickedKeys = new Set(pickedDiscs.map(d => `${d.entry_type || 'birth'}:${d.entry_id}`));
+          g.appliedDiscoveries = [...(g.appliedDiscoveries || []), ...pickedDiscs];
+          g.discoveries = (g.discoveries || []).filter(d => !pickedKeys.has(`${d.entry_type || 'birth'}:${d.entry_id}`));
+          pickedKeys.forEach(k => delete g.selectedDiscIds[k]);
+          g.addedDiscCount = (g.addedDiscCount || 0) + pickedKeys.size;
+          document.getElementById('app-root').innerHTML = renderCabinetPage();
+          bindCabinetEvents(); lucide.createIcons();
+        }
       });
 
       document.getElementById('ged-submit-rev-btn')?.addEventListener('click', async (ev) => {
@@ -19074,14 +19150,19 @@ function renderAdminPage() {
           const partsPl = [];
           if (totalEv) { partsUa.push(`подій у Хронологію: ${totalEv}`); partsEn.push(`Timeline events: ${totalEv}`); partsPl.push(`wydarzeń na Oś czasu: ${totalEv}`); }
           if (totalMem) { partsUa.push(`спогадів: ${totalMem}`); partsEn.push(`memories: ${totalMem}`); partsPl.push(`wspomnień: ${totalMem}`); }
+          const sentRevKeys = new Set(items.map(r => `${r.entry_type || 'birth'}:${r.entry_id}`));
+          g.reverseSuggestions = (g.reverseSuggestions || []).filter(r => !sentRevKeys.has(`${r.entry_type || 'birth'}:${r.entry_id}`));
+          sentRevKeys.forEach(k => delete g.selectedRevIds[k]);
+          g.submittedRevCount = (g.submittedRevCount || 0) + sentRevKeys.size;
           if (!partsUa.length && totalSkip) {
             showToast(gedText(`Усі обрані факти (${totalSkip}) вже є на порталі.`, `All selected facts (${totalSkip}) are already on the portal.`, `Wszystkie wybrane fakty (${totalSkip}) są już na portalu.`));
           } else {
             showToast(gedText(`Надіслано на модерацію — ${partsUa.join(', ') || '0'}! Дякуємо за внесок.`, `Submitted for moderation — ${partsEn.join(', ') || '0'}! Thank you.`, `Wysłano do moderacji — ${partsPl.join(', ') || '0'}! Dziękujemy.`));
           }
+          document.getElementById('app-root').innerHTML = renderCabinetPage();
+          bindCabinetEvents(); lucide.createIcons();
         } catch (err) {
           showToast(gedText('Помилка: ', 'Error: ', 'Błąd: ') + err.message);
-        } finally {
           if (btn) { btn.innerHTML = origHtml; btn.disabled = false; btn.classList.remove('opacity-60'); lucide.createIcons(); }
         }
       });
