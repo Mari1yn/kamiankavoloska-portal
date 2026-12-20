@@ -3718,6 +3718,14 @@ async function callGeminiApi(env, opts) {
     if (opts.imageBase64 && opts.mimeType) {
       userParts.push({ inlineData: { mimeType: opts.mimeType, data: opts.imageBase64 } });
     }
+    if (Array.isArray(opts.images)) {
+      for (const im of opts.images) {
+        if (im && im.data && im.mimeType) {
+          if (im.label) userParts.push({ text: `[Скан: ${im.label}]` });
+          userParts.push({ inlineData: { mimeType: im.mimeType, data: im.data } });
+        }
+      }
+    }
     const genCfg = {
       temperature: opts.temperature !== undefined ? opts.temperature : 0.25,
       maxOutputTokens: opts.maxTokens || 2400
@@ -14982,6 +14990,241 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       const r = await db.prepare(`UPDATE person_events SET status = ? WHERE id IN (${ph})`).bind(newSt, ...ids).run();
       if (action === 'approve') await backfillDeathYears(ids);
       return jsonNoCache({ ok: true, status: newSt, affected: Number(r.meta?.changes || ids.length) });
+    }
+
+    if (path === 'admin/person-events/deep-ai-check' && request.method === 'POST') {
+      const { error: _staffErr } = await requireStaff(request, env, db, 'moderator');
+      if (_staffErr) return _staffErr;
+      await ensurePersonsSchema(db);
+      const body = await request.json().catch(() => ({}));
+      const eventId = parseInt(String(body.event_id || ''), 10) || 0;
+      let mainPid = parseInt(String(body.person_id || ''), 10) || 0;
+      const dupPid = parseInt(String(body.dup_person_id || ''), 10) || 0;
+      const extraImgBase64 = String(body.extra_image_base64 || '').trim();
+      const extraImgMime = String(body.extra_image_mime || 'image/jpeg').trim();
+
+      let evRow = null;
+      if (eventId) {
+        evRow = await db.prepare('SELECT * FROM person_events WHERE id = ?').bind(eventId).first();
+        if (evRow && !mainPid) mainPid = Number(evRow.person_id || 0);
+      }
+      if (!mainPid) return jsonNoCache({ error: 'Не вказано особу для перевірки' }, 400);
+
+      // Helper to load full dossier of a person + collect scans
+      const loadDossier = async (pid, roleTag) => {
+        if (!pid) return null;
+        const bundle = await loadCanonicalPersonBundle(db, pid);
+        if (!bundle || !bundle.person) return null;
+        const p = bundle.person;
+        const srcs = bundle.sources || [];
+        const bIds = srcs.filter(s => s.entry_type === 'birth').map(s => String(s.entry_id));
+        const mIds = srcs.filter(s => s.entry_type === 'marriage').map(s => String(s.entry_id));
+        const dIds = srcs.filter(s => s.entry_type === 'death').map(s => String(s.entry_id));
+        const gIds = srcs.filter(s => s.entry_type === 'grave').map(s => String(s.entry_id));
+        const qByIds = async (tbl, ids, cols) => {
+          if (!ids.length) return [];
+          const ph = ids.map(() => '?').join(',');
+          const r = await db.prepare(`SELECT ${cols} FROM ${tbl} WHERE id IN (${ph})`).bind(...ids).all().catch(() => ({ results: [] }));
+          return r.results || [];
+        };
+        const [births, marriages, deaths, graves] = await Promise.all([
+          qByIds('births', bIds, 'id, birth_date, year, name, surname, village, house, father_name, mother_name, mother_maiden, ff_name, fm_name, fm_maiden, mf_name, mm_name, mm_maiden, status, book, page, note, scan_url'),
+          qByIds('marriages', mIds, 'id, marriage_date, year, groom_name, groom_surname, groom_age, groom_village, groom_house, groom_father_name, groom_mother_name, groom_mother_maiden, bride_name, bride_surname, bride_age, bride_village, bride_house, bride_father_name, bride_mother_name, bride_mother_maiden, witnesses, book, page, note, scan_url'),
+          qByIds('deaths', dIds, 'id, death_date, year, name, surname, age, village, house, book, page, note, scan_url'),
+          qByIds('graves', gIds, 'id, name, surname, birth_date, death_date, cemetery, note, photo_url')
+        ]);
+        // Human tag for this card (e.g. "Основна · Нар. 1832" or "Дубль · Шлюб 1856")
+        const bYr = births[0]?.year || p.birth_year || '';
+        const mYr = marriages[0]?.year || '';
+        const dYr = deaths[0]?.year || p.death_year || '';
+        const shortDesc = births.length && bYr ? `Нар. ${bYr}`
+          : (marriages.length && mYr ? `Шлюб ${mYr}`
+          : (deaths.length && dYr ? `Смерть ${dYr}`
+          : (bYr ? `~${bYr}` : 'картка')));
+        const cardTag = `${roleTag} · ${shortDesc}`;
+
+        const scans = [];
+        for (const b of births) {
+          if (b.scan_url) scans.push({ url: b.scan_url, cardTag, tagCls: roleTag === 'Дубль' ? 'tag-dup' : 'tag-main', humanLabel: `${roleTag} · Народження ${b.birth_date || b.year || ''}`.trim(), hint: `Народження: ${b.name || ''} ${b.surname || ''}, дата ${b.birth_date || b.year || ''}, буд. №${b.house || '?'}, стор. ${b.page || '?'}` });
+        }
+        for (const m of marriages) {
+          if (m.scan_url) scans.push({ url: m.scan_url, cardTag, tagCls: roleTag === 'Дубль' ? 'tag-dup' : 'tag-main', humanLabel: `${roleTag} · Шлюб ${m.marriage_date || m.year || ''}`.trim(), hint: `Шлюб: ${m.groom_name || ''} ${m.groom_surname || ''} + ${m.bride_name || ''} ${m.bride_surname || ''}, дата ${m.marriage_date || m.year || ''}, стор. ${m.page || '?'}` });
+        }
+        for (const d of deaths) {
+          if (d.scan_url) scans.push({ url: d.scan_url, cardTag, tagCls: roleTag === 'Дубль' ? 'tag-dup' : 'tag-main', humanLabel: `${roleTag} · Смерть ${d.death_date || d.year || ''}`.trim(), hint: `Смерть: ${d.name || ''} ${d.surname || ''}, дата ${d.death_date || d.year || ''}, вік ${d.age || '?'}, буд. №${d.house || '?'}, стор. ${d.page || '?'}` });
+        }
+        return { p, cardTag, births, marriages, deaths, graves, events: bundle.events || [], scans };
+      };
+
+      const [mainD, dupD] = await Promise.all([
+        loadDossier(mainPid, 'Основна'),
+        dupPid ? loadDossier(dupPid, 'Дубль') : Promise.resolve(null)
+      ]);
+      if (!mainD) return jsonNoCache({ error: 'Основну картку не знайдено' }, 404);
+
+      // Extract Google Drive file ID and fetch up to 4 scans as base64
+      const extractGdriveId = (u) => {
+        const s = String(u || '');
+        const m1 = s.match(/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]{15,})/);
+        if (m1) return m1[1];
+        const m2 = s.match(/drive\.google\.com\/open\?[^#]*id=([a-zA-Z0-9_-]{15,})/);
+        if (m2) return m2[1];
+        const m3 = s.match(/drive\.google\.com\/uc\?[^#]*id=([a-zA-Z0-9_-]{15,})/);
+        if (m3) return m3[1];
+        return null;
+      };
+      const arrayBufToBase64 = (buf) => {
+        const bytes = new Uint8Array(buf);
+        let bin = '';
+        const chunk = 0x8000;
+        for (let i = 0; i < bytes.length; i += chunk) {
+          bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+        }
+        return btoa(bin);
+      };
+
+      const allScans = [];
+      const seenUrls = new Set();
+      for (const s of [...(dupD?.scans || []), ...(mainD?.scans || [])]) {
+        if (!s.url || seenUrls.has(s.url)) continue;
+        seenUrls.add(s.url);
+        allScans.push(s);
+      }
+
+      const scanResults = [];
+      const geminiImages = [];
+      let hasLockedScans = false;
+
+      for (const sc of allScans.slice(0, 4)) {
+        const gid = extractGdriveId(sc.url);
+        if (gid) {
+          try {
+            const ctrl = new AbortController();
+            const tm = setTimeout(() => ctrl.abort(), 9000);
+            const imgUrl = `https://lh3.googleusercontent.com/d/${gid}=w2000`;
+            const resp = await fetch(imgUrl, { signal: ctrl.signal, redirect: 'follow' });
+            clearTimeout(tm);
+            const ct = String(resp.headers.get('content-type') || '').toLowerCase();
+            if (resp.ok && ct.startsWith('image/')) {
+              const ab = await resp.arrayBuffer();
+              if (ab.byteLength > 2000 && ab.byteLength <= 3800000) {
+                geminiImages.push({
+                  mimeType: ct.split(';')[0],
+                  data: arrayBufToBase64(ab),
+                  label: `${sc.humanLabel} (${sc.hint})`
+                });
+                scanResults.push({ tag: sc.humanLabel, tagCls: sc.tagCls, status: 'ok', text: 'прочитано (Google Drive)' });
+                continue;
+              }
+            }
+            scanResults.push({ tag: sc.humanLabel, tagCls: sc.tagCls, status: 'locked', text: 'не вдалося завантажити з Google Drive' });
+            hasLockedScans = true;
+          } catch (_) {
+            scanResults.push({ tag: sc.humanLabel, tagCls: sc.tagCls, status: 'locked', text: 'таймаут завантаження Google Drive' });
+            hasLockedScans = true;
+          }
+        } else if (/familysearch\.org/i.test(sc.url)) {
+          scanResults.push({ tag: sc.humanLabel, tagCls: sc.tagCls, status: 'locked', text: 'FamilySearch (потрібен вхід)' });
+          hasLockedScans = true;
+        } else {
+          scanResults.push({ tag: sc.humanLabel, tagCls: sc.tagCls, status: 'locked', text: 'зовнішнє посилання' });
+          hasLockedScans = true;
+        }
+      }
+
+      if (extraImgBase64 && extraImgBase64.length > 100 && extraImgBase64.length < 5500000) {
+        geminiImages.push({
+          mimeType: extraImgMime.startsWith('image/') ? extraImgMime : 'image/jpeg',
+          data: extraImgBase64,
+          label: 'Додатковий скріншот скану (завантажено модератором вручну)'
+        });
+        scanResults.push({ tag: 'Скріншот модератора', tagCls: 'tag-ged', status: 'ok', text: 'прочитано' });
+      }
+
+      const fmtDossierForPrompt = (D) => {
+        if (!D) return 'Немає';
+        return JSON.stringify({
+          cardLabel: D.cardTag,
+          person: { name: D.p.name, surname: D.p.surname, maiden: D.p.maiden_surname, gender: D.p.gender, birth: D.p.birth_date || D.p.birth_year, death: D.p.death_date || D.p.death_year, village: D.p.village, house: D.p.house },
+          births: D.births.map(b => ({ date: b.birth_date || b.year, name: `${b.name} ${b.surname}`, village: b.village, house: b.house, father: b.father_name, mother: `${b.mother_name || ''} ${b.mother_maiden ? '(' + b.mother_maiden + ')' : ''}`.trim(), grandparents_paternal: [b.ff_name, b.fm_name, b.fm_maiden].filter(Boolean).join(' '), grandparents_maternal: [b.mf_name, b.mm_name, b.mm_maiden].filter(Boolean).join(' '), page: b.page, note: b.note })),
+          marriages: D.marriages.map(m => ({ date: m.marriage_date || m.year, groom: `${m.groom_name} ${m.groom_surname} (${m.groom_age || '?'} р., ${m.groom_village || ''} №${m.groom_house || ''})`, groom_parents: [m.groom_father_name, m.groom_mother_name, m.groom_mother_maiden].filter(Boolean).join(' / '), bride: `${m.bride_name} ${m.bride_surname} (${m.bride_age || '?'} р., ${m.bride_village || ''} №${m.bride_house || ''})`, bride_parents: [m.bride_father_name, m.bride_mother_name, m.bride_mother_maiden].filter(Boolean).join(' / '), witnesses: m.witnesses, page: m.page, note: m.note })),
+          deaths: D.deaths.map(d => ({ date: d.death_date || d.year, name: `${d.name} ${d.surname}`, age: d.age, village: d.village, house: d.house, page: d.page, note: d.note })),
+          graves: D.graves.map(g => ({ name: `${g.name} ${g.surname}`, birth: g.birth_date, death: g.death_date, cemetery: g.cemetery, note: g.note }))
+        });
+      };
+
+      let gedMeta = null;
+      if (evRow?.meta_json) {
+        try { gedMeta = JSON.parse(evRow.meta_json); } catch (_) {}
+      }
+      const baseScore = Number(gedMeta?.score || (dupD ? 75 : 80));
+
+      const systemPrompt = `Ти — досвідчений архівний генеалог Галичини (парафія Кам'янка Волоська, греко-католицькі та римо-католицькі метричні книги XVIII–XX ст. латиною, польською та українською).
+Твоє завдання — провести ГЛИБОКУ перевірку карток та УВАЖНО ПРОЧИТАТИ ВСІ ПРИКРІПЛЕНІ СКАНИ МЕТРИК.
+КРИТИЧНІ ПРАВИЛА:
+1. НІКОЛИ не називай записи технічними номерами (#1150748, #4952, #34576 тощо)! Завжди пиши людською мовою за типом події і датою: "метрика шлюбу 16.11.1856", "метрика народження 07.01.1832", "картка зі шлюбом 1807 р.", "основна картка (нар. 1789 р.)".
+2. На кожному скані знайди потрібний рядок за датою/ПІБ/будинком/сторінкою й перевір, чи індексатор НЕ ПРОПУСТИВ важливі дані: батьків (особливо матір і дівоче прізвище), дідів/бабів, статус (вдівець/вдова, позашлюбний), свідків/хресних, номер будинку або пізніші приписки на полях (наприклад, "cop. 1856").
+3. Якщо на скані текст нерозбірливий або потрібного запису не видно — чесно напиши про це, НІЧОГО НЕ ВИГАДУЙ!
+4. Поверни СТРОГО JSON українською мовою без markdown-обгорток:
+{
+  "verdict": "merge" | "approve" | "review" | "reject",
+  "verdict_title": "короткий чіткий заголовок людською мовою",
+  "verdict_sub": "1 речення пояснення головного висновку",
+  "score_after": число 0..100,
+  "findings": [
+    {
+      "tag": "Скан шлюбу 16.11.1856",
+      "tagCls": "tag-dup" | "tag-main",
+      "text": "що саме знайдено на скані (або підтверджено), чого не було в індексі",
+      "impact": "як це впливає на впевненість (+20% / пряма суперечність / без змін)",
+      "impactCls": "imp-up" | "imp-down" | "imp-neutral"
+    }
+  ],
+  "pros": ["короткий аргумент ЗА 1", "..."],
+  "cons": ["короткий аргумент ПРОТИ або ризик 1", "..."],
+  "recommended_action": "чітка порада модератору, яку дію виконати"
+}`;
+
+      const userPrompt = `Перевір ${dupD ? 'чи є ці дві картки однією і тією самою людиною (і чи варто їх зливати)' : 'чи коректно додавати подію з GEDCOM до цієї особи'}.
+ОСНОВНА КАРТКА (${mainD.cardTag}):
+${fmtDossierForPrompt(mainD)}
+${dupD ? `
+КАРТКА-ДУБЛЬ (${dupD.cardTag}):
+${fmtDossierForPrompt(dupD)}` : ''}
+${evRow ? `
+ЗАПРОПОНОВАНА ПОДІЯ З GEDCOM:
+${JSON.stringify({ type: evRow.event_type, date: evRow.event_date || evRow.event_year, place: evRow.place, house: evRow.house, description: evRow.description, gedContext: gedMeta })}` : ''}
+Прикріплено сканів для візуального читання: ${geminiImages.length}. Початкова оцінка збігу до читання сканів: ${baseScore}%.`;
+
+      try {
+        const aiRes = await callGeminiApi(env, {
+          systemPrompt,
+          userPrompt,
+          images: geminiImages,
+          jsonMode: true,
+          temperature: 0.15,
+          maxTokens: 2600,
+          lang: 'ua'
+        });
+        const parsed = parseGeminiJson(aiRes.text || '');
+        return jsonNoCache({
+          verdict: parsed.verdict || 'review',
+          verdict_title: parsed.verdict_title || 'Потрібне рішення модератора',
+          verdict_sub: parsed.verdict_sub || '',
+          score_before: baseScore,
+          score_after: Number.isFinite(Number(parsed.score_after)) ? Math.max(0, Math.min(100, Number(parsed.score_after))) : baseScore,
+          scans: scanResults,
+          findings: Array.isArray(parsed.findings) ? parsed.findings.slice(0, 8) : [],
+          pros: Array.isArray(parsed.pros) ? parsed.pros.slice(0, 6) : [],
+          cons: Array.isArray(parsed.cons) ? parsed.cons.slice(0, 6) : [],
+          recommended_action: parsed.recommended_action || '',
+          has_locked_scans: hasLockedScans,
+          main_tag: mainD.cardTag,
+          dup_tag: dupD ? dupD.cardTag : null
+        });
+      } catch (err) {
+        return jsonNoCache({ error: err?.message || 'Помилка ШІ-перевірки' }, err?.status || 500);
+      }
     }
 
     if (path === 'admin/person-events/ai-check' && request.method === 'POST') {
