@@ -18398,7 +18398,7 @@ function renderAdminPage() {
                 <p class="text-xs text-muted mt-1 leading-relaxed">${gedText('Завантажте файл <code>.ged</code> із MyHeritage, FamilySearch чи Gramps. Портал автоматично звірить ваших предків із архівом Кам’янки Волоської (1784–1938), прив’яже знайдених до вашого Кабінету, підкаже нових родичів і дозволить зберегти всі знахідки назад у ваш файл.', 'Upload a <code>.ged</code> file from MyHeritage, FamilySearch, or Gramps. The portal matches your ancestors with the Kamianka Voloska archive (1784–1938), links them to your Cabinet, finds missing relatives, and lets you save findings back into your file.', 'Prześlij plik <code>.ged</code> z MyHeritage, FamilySearch lub Gramps. Portal porówna przodków z archiwum Kamionki Wołoskiej (1784–1938), powiąże ich w Gabinecie, wskaże krewnych i pozwoli zapisać wyniki z powrotem do pliku.')}</p>
               </div>
               <div class="flex items-center gap-2 shrink-0">
-                <span class="px-2 py-1 rounded-lg bg-parchment border border-borderwarm text-[11px] font-semibold text-muted">v25.73.3</span>
+                <span class="px-2 py-1 rounded-lg bg-parchment border border-borderwarm text-[11px] font-semibold text-muted">v25.73.4</span>
                 <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sageLight text-sage text-xs font-semibold">
                   <i data-lucide="shield-check" class="w-4 h-4"></i>${gedText('Живі особи не надсилаються', 'Living persons are never sent', 'Osoby żyjące nie są wysyłane')}
                 </span>
@@ -19704,7 +19704,7 @@ function renderAdminPage() {
         supRecipLbl: 'Odbiorca',
         supTaxLbl: 'NIP / IPN',
         supPurpLbl: 'Tytuł przelewu',
-        supMonoBtn: 'Otwórz w banku (link QR NBU)',
+        supMonoBtn: 'Wpłać przez monobank (link QR)',
         supPrivatBtn: 'Wpłać przez Privat24',
         supQrHint: 'Zeskanuj w aplikacji bankowej',
         supCopied: 'Skopiowano do schowka',
@@ -19792,7 +19792,7 @@ function renderAdminPage() {
         supRecipLbl: 'Отримувач',
         supTaxLbl: 'ІПН / РНОКПП',
         supPurpLbl: 'Призначення платежу',
-        supMonoBtn: 'Відкрити у банку (QR-посилання)',
+        supMonoBtn: 'Поповнити через monobank (QR-посилання)',
         supPrivatBtn: 'Поповнити через Приват24',
         supQrHint: 'Скануйте застосунком банку',
         supCopied: 'Скопійовано в буфер обміну', 
@@ -19914,10 +19914,10 @@ function renderAdminPage() {
                     <i data-lucide="arrow-up-right" class="w-3.5 h-3.5 text-muted shrink-0"></i>
                   </a>
 
-                  <a href="https://bank.gov.ua/qr/QkNECjAwMgoxClVDVAoK0KHQvtC70YLQuNGBINCf0LDQstC70L4g0J_QtdGC0YDQvtCy0LjRhwpVQTA2MzIyMDAxMDAwMDAyNjIwNzM2MTI0NTY4MQoKMzAxMDAxMDQ5NQoKCtCf0L7Qv9C-0LLQvdC10L3QvdGPINGA0LDRhdGD0L3QutGDCgo=" target="_blank" rel="noopener noreferrer" class="flex items-center gap-3.5 p-2.5 rounded-xl bg-white/80 border border-borderwarm/70 hover:border-burgundy/50 transition-colors group">
-                    <img src="/assets/qr-mono.png" alt="Monobank QR" class="w-20 h-20 sm:w-24 sm:h-24 rounded-lg border border-borderwarm/70 bg-white p-1 shrink-0" loading="lazy" />
-                    <div class="min-w-0 space-y-0.5">
-                      <p class="text-xs font-semibold text-ink group-hover:text-burgundy transition-colors">QR-код НБУ</p>
+                  <a href="https://bank.gov.ua/qr/QkNECjAwMgoxClVDVAoK0KHQvtC70YLQuNGBINCf0LDQstC70L4g0J_QtdGC0YDQvtCy0LjRhwpVQTA2MzIyMDAxMDAwMDAyNjIwNzM2MTI0NTY4MQoKMzAxMDAxMDQ5NQoKCtCf0L7Qv9C-0LLQvdC10L3QvdGPINGA0LDRhdGD0L3QutGDCgo=" target="_blank" rel="noopener noreferrer" class="flex flex-col items-center text-center gap-2.5 p-4 rounded-xl bg-white border border-borderwarm/80 hover:border-burgundy/50 transition-colors group">
+                    <img src="/assets/qr-mono.svg" alt="QR-код monobank" class="w-48 h-48 sm:w-52 sm:h-52 rounded-xl border border-borderwarm/60 bg-white p-1.5" loading="lazy" />
+                    <div class="space-y-0.5">
+                      <p class="text-xs font-semibold text-ink group-hover:text-burgundy transition-colors">QR-код monobank</p>
                       <p class="text-[11px] text-muted leading-snug">${a.supQrHint}</p>
                     </div>
                   </a>
@@ -19968,9 +19968,9 @@ function renderAdminPage() {
                     <i data-lucide="arrow-up-right" class="w-3.5 h-3.5 text-muted shrink-0"></i>
                   </a>
 
-                  <a href="https://www.privat24.ua/send/lav58" target="_blank" rel="noopener noreferrer" class="flex items-center gap-3.5 p-2.5 rounded-xl bg-white/80 border border-borderwarm/70 hover:border-sage/50 transition-colors group">
-                    <img src="/assets/qr-privat.png" alt="Privat24 QR" class="w-20 h-20 sm:w-24 sm:h-24 rounded-lg border border-borderwarm/70 bg-white p-1 shrink-0" loading="lazy" />
-                    <div class="min-w-0 space-y-0.5">
+                  <a href="https://www.privat24.ua/send/lav58" target="_blank" rel="noopener noreferrer" class="flex flex-col items-center text-center gap-2.5 p-4 rounded-xl bg-white border border-borderwarm/80 hover:border-sage/50 transition-colors group">
+                    <img src="/assets/qr-privat.svg" alt="QR-код Приват24" class="w-48 h-48 sm:w-52 sm:h-52 rounded-xl border border-borderwarm/60 bg-white p-1.5" loading="lazy" />
+                    <div class="space-y-0.5">
                       <p class="text-xs font-semibold text-ink group-hover:text-sage transition-colors">QR-код Приват24</p>
                       <p class="text-[11px] text-muted leading-snug">${a.supQrHint}</p>
                     </div>
