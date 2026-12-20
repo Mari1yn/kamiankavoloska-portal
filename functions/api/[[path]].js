@@ -4318,6 +4318,73 @@ function normVillage1850(v) {
   return null;
 }
 
+// Married-surname & gender-form helpers for women (v25.66.0)
+const FEMALE_FIRST_NAMES_SET = new Set([
+  'олена','марія','анна','ганна','катерина','параскевія','параска','тетяна','єва','євдокія',
+  'пелагія','анастасія','настя','юстина','юлія','софія','ксенія','оксана','варвара','ірина',
+  'ольга','наталія','розалія','агафія','текля','агапія','меланія','єфросинія','аполонія',
+  'уляна','зофія','францішка','антоніна','павлина','вікторія','кароліна','магдалина',
+  'стефанія','ядвіга','гелена','домініка','броніслава','йосифа','христина','марта','зіновія',
+  'февронія','агрипина','лукія','людмила','надія','віра','любов','єлизавета','маланка',
+  'палагна','ярина','докія','фенна','аксинія','теодозія','теодора','йоанна','людвіка','емілія',
+  'клара','цецилія','анеля','саломея','береніка','маріанна','марися','ганя','кася','зося'
+]);
+
+function isFemalePerson(gender, name) {
+  const g = String(gender || '').trim().toUpperCase();
+  if (g === 'F' || g === 'Ж') return true;
+  if (g === 'M' || g === 'Ч') return false;
+  const first = String(name || '').trim().toLowerCase().split(/[\s,/()]+/)[0] || '';
+  return FEMALE_FIRST_NAMES_SET.has(first);
+}
+
+function expandSurnameGenderForms(raw) {
+  const s = String(raw || '').trim();
+  if (!s || s.length < 2) return [];
+  const out = [s];
+  const low = s.toLowerCase();
+  const add = (v) => {
+    if (v && v.length >= 2 && !out.some(x => x.toLowerCase() === v.toLowerCase())) out.push(v);
+  };
+  const cap = (v) => v ? (v.charAt(0).toUpperCase() + v.slice(1)) : '';
+  if (s.length >= 5 && /(ський|цький|зький)$/i.test(low)) {
+    add(s.slice(0, -2) + 'а');
+  } else if (s.length >= 5 && /(ська|цька|зька)$/i.test(low)) {
+    add(s.slice(0, -1) + 'ий');
+  } else if (s.length >= 5 && /(ний|рий|вий|лий|тий)$/i.test(low)) {
+    add(s.slice(0, -2) + 'а');
+  } else if (s.length >= 5 && /(на)$/i.test(low) && !/(ина|іна|їна|ова|єва)$/i.test(low)) {
+    add(s.slice(0, -1) + 'ий');
+  } else if (s.length >= 4 && /(ов|єв|ін|їн)$/i.test(low)) {
+    add(s + 'а');
+  } else if (s.length >= 5 && /(ова|єва|іна|їна)$/i.test(low)) {
+    add(s.slice(0, -1));
+  }
+  const snapshot = [...out];
+  for (const v of snapshot) {
+    const tc = cap(v.toLowerCase());
+    if (tc && !out.includes(tc)) out.push(tc);
+  }
+  return out;
+}
+
+function extractSpouseSurnameFromText(raw) {
+  if (!raw) return '';
+  let s = String(raw).trim();
+  const parenM = s.match(/^\s*[\d.~\-\/\s]+\(([^)]+)\)/);
+  if (parenM) s = parenM[1].trim();
+  s = s.replace(/\([^)]*\)/g, ' ').replace(/[;,]/g, ' ').trim();
+  const stop = new Set(['шлюб','р','рр','року','чоловік','дружина','подружжя','м','с','буд','marriage','spouse','husband','wife','ślub','mąż','żona','та','і','з','у','в']);
+  const tokens = s.split(/\s+/).map(t => t.replace(/^[^а-яіїєґa-z'-]+|[^а-яіїєґa-z'-]+$/gi, '')).filter(t => {
+    if (t.length < 2) return false;
+    if (/^\d+$/.test(t)) return false;
+    if (stop.has(t.toLowerCase())) return false;
+    return /^[а-яіїєґa-z'-]+$/i.test(t);
+  });
+  if (tokens.length < 2) return '';
+  return tokens[tokens.length - 1];
+}
+
 function estimateHouse1850Equivalent(village, house, year) {
   const num = parseHouseNum1850(house);
   if (!num) return null;
@@ -6264,6 +6331,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
 
       // 1. Collect all unique surname query variants in this batch (avoids SQLite Cyrillic LOWER()/LIKE bug!)
       const querySurnamesSet = new Set();
+      const postMarrSurnamesSet = new Set();
       const normalizedPersons = persons.map(gp => {
         const rawList = [gp.surname, ...(Array.isArray(gp.surnameVariants) ? gp.surnameVariants : [])];
         const variants = [];
@@ -6277,13 +6345,34 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         }
         const clipped = variants.slice(0, 4);
         for (const v of clipped) {
-          querySurnamesSet.add(v);
-          querySurnamesSet.add(capWord(v));
+          for (const gv of expandSurnameGenderForms(v)) {
+            querySurnamesSet.add(gv);
+            querySurnamesSet.add(capWord(gv));
+            postMarrSurnamesSet.add(gv);
+            postMarrSurnamesSet.add(capWord(gv));
+          }
         }
-        return { gp, variants: clipped };
+        // Married-surname logic for women (v25.66.0): for deaths & remarriages, search husband's surname + maiden
+        const marriedSurnames = [];
+        if (isFemalePerson(gp.sex, gp.name) && gp.spouseName) {
+          const spList = String(gp.spouseName).split(/[,;]+/);
+          for (const spItem of spList) {
+            const spSur = extractSpouseSurnameFromText(cleanHomoglyphs(spItem));
+            if (spSur && spSur.length >= 2) {
+              for (const gv of expandSurnameGenderForms(spSur)) {
+                if (!marriedSurnames.some(x => x.toLowerCase() === gv.toLowerCase())) marriedSurnames.push(gv);
+                postMarrSurnamesSet.add(gv);
+                postMarrSurnamesSet.add(capWord(gv));
+              }
+            }
+          }
+        }
+        const postMarrVariants = [...marriedSurnames, ...clipped.flatMap(v => expandSurnameGenderForms(v))].filter((v, idx, arr) => arr.findIndex(x => x.toLowerCase() === v.toLowerCase()) === idx);
+        return { gp, variants: clipped, postMarrVariants, marriedSurnames };
       });
 
       const querySurnames = [...querySurnamesSet];
+      const postMarrQuerySurnames = [...postMarrSurnamesSet];
       const birthsBySur = new Map();
       const deathsBySur = new Map();
       const marriagesBySur = new Map();
@@ -6309,33 +6398,38 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
           `).bind(...chunk).all();
           for (const r of (br.results || [])) addToMap(birthsBySur, norm(r.surname), r);
         } catch (_) {}
+      }
 
-        if (needsDeaths) {
-          try {
-            const dr = await db.prepare(`
-              SELECT id, name, surname, death_date, year, village, house, age, birth_ids, marriage_ids, grave_ids
-              FROM deaths
-              WHERE surname IN (${ph})
-            `).bind(...chunk).all();
-            for (const r of (dr.results || [])) addToMap(deathsBySur, norm(r.surname), r);
-          } catch (_) {}
-        }
-
-        if (needsMarriages) {
-          try {
-            const mrG = await db.prepare(`
-              SELECT id, marriage_date, year, groom_name, groom_surname, groom_village, groom_house, groom_father_name, groom_birth_id, bride_name, bride_surname
-              FROM marriages
-              WHERE groom_surname IN (${ph})
-            `).bind(...chunk).all();
-            for (const r of (mrG.results || [])) addToMap(marriagesBySur, norm(r.groom_surname), { ...r, _role: 'groom' });
-            const mrB = await db.prepare(`
-              SELECT id, marriage_date, year, bride_name, bride_surname, bride_village, bride_house, bride_father_name, bride_birth_id, groom_name, groom_surname
-              FROM marriages
-              WHERE bride_surname IN (${ph})
-            `).bind(...chunk).all();
-            for (const r of (mrB.results || [])) addToMap(marriagesBySur, norm(r.bride_surname), { ...r, _role: 'bride' });
-          } catch (_) {}
+      if (needsDeaths || needsMarriages) {
+        for (let i = 0; i < postMarrQuerySurnames.length; i += 60) {
+          const chunk = postMarrQuerySurnames.slice(i, i + 60);
+          const ph = chunk.map(() => '?').join(',');
+          if (needsDeaths) {
+            try {
+              const dr = await db.prepare(`
+                SELECT id, name, surname, death_date, year, village, house, age, birth_ids, marriage_ids, grave_ids
+                FROM deaths
+                WHERE surname IN (${ph})
+              `).bind(...chunk).all();
+              for (const r of (dr.results || [])) addToMap(deathsBySur, norm(r.surname), r);
+            } catch (_) {}
+          }
+          if (needsMarriages) {
+            try {
+              const mrG = await db.prepare(`
+                SELECT id, marriage_date, year, groom_name, groom_surname, groom_village, groom_house, groom_father_name, groom_birth_id, bride_name, bride_surname
+                FROM marriages
+                WHERE groom_surname IN (${ph})
+              `).bind(...chunk).all();
+              for (const r of (mrG.results || [])) addToMap(marriagesBySur, norm(r.groom_surname), { ...r, _role: 'groom' });
+              const mrB = await db.prepare(`
+                SELECT id, marriage_date, year, bride_name, bride_surname, bride_village, bride_house, bride_father_name, bride_birth_id, groom_name, groom_surname
+                FROM marriages
+                WHERE bride_surname IN (${ph})
+              `).bind(...chunk).all();
+              for (const r of (mrB.results || [])) addToMap(marriagesBySur, norm(r.bride_surname), { ...r, _role: 'bride' });
+            } catch (_) {}
+          }
         }
       }
 
@@ -6349,7 +6443,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       };
 
       // 3. Score each GEDCOM person against in-memory candidate buckets
-      for (const { gp, variants } of normalizedPersons) {
+      for (const { gp, variants, postMarrVariants } of normalizedPersons) {
         if (!variants.length) continue;
         const bYear = Number(gp.birthYear || 0) || extractAnyYr(gp.birthDate);
         const bMonth = Number(gp.birthMonth || 0) || 0;
@@ -6461,7 +6555,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
             return m ? parseFloat(m[1].replace(',', '.')) : null;
           };
           const seenDeathIds = new Set();
-          for (const v of variants) {
+          for (const v of (postMarrVariants || variants)) {
             const bucket = deathsBySur.get(norm(v)) || [];
             for (const row of bucket) {
               if (seenDeathIds.has(row.id)) continue;
@@ -6507,7 +6601,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
           const gSpouseRaw = String(gp.spouseName || '').trim();
           const gSpouseWords = gSpouseRaw ? norm(gSpouseRaw).split(/\s+/).filter(w => w.length >= 2) : [];
           const seenMarrIds = new Set();
-          for (const v of variants) {
+          for (const v of (postMarrVariants || variants)) {
             const bucket = marriagesBySur.get(norm(v)) || [];
             for (const row of bucket) {
               const mk = `${row.id}:${row._role}`;
@@ -8052,6 +8146,8 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       const personName = String(url.searchParams.get('person_name') || '').trim().slice(0, 60);
       const personSurname = String(url.searchParams.get('person_surname') || '').trim().slice(0, 60);
       const personMaiden = String(url.searchParams.get('person_maiden') || '').trim().slice(0, 60);
+      const personAltSurnames = String(url.searchParams.get('person_alt_surnames') || '')
+        .split(/[,;]+/).map(x => x.trim().slice(0, 60)).filter(Boolean).slice(0, 6);
       const personGender = String(url.searchParams.get('person_gender') || 'U').trim().toUpperCase();
       const parentRole = String(url.searchParams.get('parent_role') || 'father').trim().toLowerCase();
 
@@ -8090,23 +8186,27 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         return `(${parts.join(' OR ')})`;
       };
       const buildSurnameCond = (col, surnamesList, binds) => {
-        const clean = [...new Set((surnamesList || []).map(x => String(x || '').trim()).filter(Boolean))];
+        const expandedRaw = (surnamesList || []).flatMap(x => expandSurnameGenderForms(x));
+        const clean = [...new Set(expandedRaw.map(x => String(x || '').trim()).filter(Boolean))];
         if (!clean.length) return null;
         const parts = [];
+        const seenV = new Set();
         for (const sr of clean) {
           const st = surnameStem(sr);
           const variants = [...new Set([sr, toTitleCyr(sr), st, toTitleCyr(st)].filter(Boolean))];
           for (const v of variants) {
+            if (seenV.has(v)) continue;
+            seenV.add(v);
             parts.push(`TRIM(${col}) LIKE ?`);
             binds.push(`${v}%`);
           }
         }
-        return `(${parts.join(' OR ')})`;
+        return parts.length ? `(${parts.join(' OR ')})` : null;
       };
 
       const useStrict = strict && !isDirectId && (personName || personSurname);
       const coveredSet = new Set(
-        [personName, personSurname, personMaiden]
+        [personName, personSurname, personMaiden, ...personAltSurnames]
           .flatMap(x => String(x || '').trim().toLowerCase().split(/\s+/))
           .filter(Boolean)
       );
@@ -8251,7 +8351,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
               const bBinds = [];
               const bParts = [];
               const bn = buildExactFirstNameCond('bride_name', personName, bBinds);
-              const bs = buildSurnameCond('bride_surname', [personMaiden, personSurname], bBinds);
+              const bs = buildSurnameCond('bride_surname', [personMaiden, personSurname, ...personAltSurnames], bBinds);
               if (bn) bParts.push(bn);
               if (bs) bParts.push(bs);
               if (bParts.length) {
@@ -8325,7 +8425,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
           if (useStrict) {
             const nCond = buildExactFirstNameCond('name', personName, binds);
             if (nCond) conds.push(nCond);
-            const sCond = buildSurnameCond('surname', [personSurname, personMaiden], binds);
+            const sCond = buildSurnameCond('surname', [...personAltSurnames, personSurname, personMaiden], binds);
             if (sCond) conds.push(sCond);
           }
           for (const tok of tokens) {
@@ -8377,7 +8477,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
           if (useStrict) {
             const nCond = buildExactFirstNameCond('name', personName, binds);
             if (nCond) conds.push(nCond);
-            const sCond = buildSurnameCond('surname', [personSurname, personMaiden], binds);
+            const sCond = buildSurnameCond('surname', [...personAltSurnames, personSurname, personMaiden], binds);
             if (sCond) conds.push(sCond);
           }
           for (const tok of tokens) {
@@ -14992,7 +15092,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       for (let i = 0; i < uniquePids.length; i += 80) {
         const chunk = uniquePids.slice(i, i + 80);
         const ph = chunk.map(() => '?').join(',');
-        const [bRes, mRes, cRes] = await Promise.all([
+        const [bRes, mRes, cRes, manMRes] = await Promise.all([
           db.prepare(`
             SELECT ps.person_id, b.father_name, b.mother_name, b.mother_maiden, b.surname
             FROM person_sources ps
@@ -15012,6 +15112,11 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
             JOIN births cb ON cb.id = pr.to_entry_id
             WHERE ps.status = 'approved' AND pr.status = 'approved' AND pr.relation_type IN ('father_of', 'mother_of') AND pr.to_entry_type = 'birth' AND ps.person_id IN (${ph})
             GROUP BY ps.person_id
+          `).bind(...chunk).all().catch(() => ({ results: [] })),
+          db.prepare(`
+            SELECT person_id, description, meta_json
+            FROM person_events
+            WHERE status = 'approved' AND event_type = 'marriage' AND person_id IN (${ph})
           `).bind(...chunk).all().catch(() => ({ results: [] }))
         ]);
         for (const br of (bRes.results || [])) {
@@ -15028,8 +15133,20 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
           const sp = mr.entry_role === 'groom'
             ? `${mr.bride_name || ''} ${mr.bride_surname || ''}`.trim()
             : `${mr.groom_name || ''} ${mr.groom_surname || ''}`.trim();
-          arr.push({ year: mr.year ? Number(mr.year) : null, text: `${mr.marriage_date || mr.year || ''}${sp ? ' (' + sp + ')' : ''}`.trim() });
+          const husbSur = mr.entry_role === 'bride' ? String(mr.groom_surname || '').trim() : '';
+          arr.push({ year: mr.year ? Number(mr.year) : null, text: `${mr.marriage_date || mr.year || ''}${sp ? ' (' + sp + ')' : ''}`.trim(), husbSur });
           marrByPid.set(pid, arr);
+        }
+        for (const mm of (manMRes.results || [])) {
+          const pid = Number(mm.person_id);
+          let spTxt = '';
+          try { const mObj = mm.meta_json ? JSON.parse(mm.meta_json) : null; spTxt = mObj?.gedSpouse || mObj?.spouse_name || ''; } catch (_) {}
+          const hs = extractSpouseSurnameFromText(spTxt || mm.description || '');
+          if (hs) {
+            const arr = marrByPid.get(pid) || [];
+            arr.push({ year: null, text: '', husbSur: hs, manualOnly: true });
+            marrByPid.set(pid, arr);
+          }
         }
         for (const cr of (cRes.results || [])) {
           childrenByPid.set(Number(cr.pid), { cnt: Number(cr.cnt || 0), minY: cr.min_y ? Number(cr.min_y) : null, maxY: cr.max_y ? Number(cr.max_y) : null });
@@ -15043,12 +15160,31 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         const marrTxt = mArr.length ? mArr.map(x => x.text).filter(Boolean).join('; ') : '';
         const childTxt = cInfo && cInfo.cnt ? `${cInfo.cnt}${cInfo.minY ? ` (${cInfo.minY}${cInfo.maxY && cInfo.maxY !== cInfo.minY ? '–' + cInfo.maxY : ''})` : ''}` : '';
         const pObj = parentsByPid.get(pid);
+        // Collect married surnames for female persons (v25.66.0)
+        const marriedSurnames = [];
+        if (isFemalePerson(ev.person_gender, ev.person_name)) {
+          const addMs = (s) => {
+            const t = String(s || '').trim();
+            if (t.length >= 2 && !marriedSurnames.some(x => x.toLowerCase() === t.toLowerCase())) marriedSurnames.push(t);
+          };
+          for (const m of mArr) { if (m.husbSur) addMs(m.husbSur); }
+          try {
+            const metaObj = ev.meta_json ? JSON.parse(ev.meta_json) : null;
+            if (metaObj?.gedSpouse) {
+              for (const spPart of String(metaObj.gedSpouse).split(/[,;]+/)) {
+                const hs = extractSpouseSurnameFromText(spPart);
+                if (hs) addMs(hs);
+              }
+            }
+          } catch (_) {}
+        }
         return {
           ...ev,
           portal_parents: pObj ? pObj.full : '',
           portal_father: pObj ? pObj.father : '',
           portal_mother: pObj ? pObj.mother : '',
           portal_marriages_text: marrTxt,
+          married_surnames: marriedSurnames,
           latest_marriage_year: maxMarrYr,
           portal_children_text: childTxt,
           portal_children_max_year: cInfo?.maxY || null
@@ -15125,14 +15261,21 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         const hints = await Promise.all(yellowItems.map(async (ev) => {
           const sur = String(ev.person_surname || '').trim();
           const yr = Number(ev.event_year);
+          const isFem = isFemalePerson(ev.person_gender, ev.person_name);
+          const marriedSurs = isFem && Array.isArray(ev.married_surnames) ? ev.married_surnames : [];
+          const baseSurs = [...marriedSurs, sur, ev.person_maiden_surname].filter(Boolean);
+          const allSurs = [...new Set(baseSurs.flatMap(s => expandSurnameGenderForms(s)))].slice(0, 12);
+          const allSursLow = new Set(allSurs.map(s => s.toLowerCase()));
+          const marriedLow = new Set(marriedSurs.flatMap(s => expandSurnameGenderForms(s)).map(s => s.toLowerCase()));
+          const surPh = allSurs.map(() => '?').join(',');
           try {
-            if (ev.event_type === 'death') {
+            if (ev.event_type === 'death' && allSurs.length) {
               const r = await db.prepare(`
                 SELECT id, year, village, house, name, surname, age
                 FROM deaths
-                WHERE LOWER(surname) = LOWER(?) AND year BETWEEN ? AND ?
-                LIMIT 15
-              `).bind(sur, yr - 1, yr + 1).all();
+                WHERE surname IN (${surPh}) AND year BETWEEN ? AND ?
+                LIMIT 20
+              `).bind(...allSurs, yr - 1, yr + 1).all();
               const hits = (r.results || []).filter(x => {
                 if (!firstNamesMatch(ev.person_name, x.name)) return false;
                 const dAge = parseInt(String(x.age || ''), 10);
@@ -15142,7 +15285,10 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
                 return true;
               });
               if (hits.length) {
-                const best = hits.find(x => Number(x.year) === yr) || hits[0];
+                const best = hits.find(x => Number(x.year) === yr && marriedLow.has(String(x.surname || '').toLowerCase()))
+                  || hits.find(x => Number(x.year) === yr)
+                  || hits.find(x => marriedLow.has(String(x.surname || '').toLowerCase()))
+                  || hits[0];
                 const psRow = await db.prepare(`
                   SELECT COALESCE(p.merged_into_id, ps.person_id) AS pid
                   FROM person_sources ps LEFT JOIN persons p ON p.id = ps.person_id
@@ -15152,21 +15298,21 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
                 const hintPid = (psRow && Number(psRow.pid) && Number(psRow.pid) !== Number(ev.person_id)) ? Number(psRow.pid) : null;
                 return [ev.id, { entry_type: 'death', entry_id: String(best.id), entry_role: 'subject', hint_person_id: hintPid, year: best.year, village: best.village || '', label: `${best.name || ''} ${best.surname || ''} (${best.year || ''}${best.age ? ', ' + (/р\.?$/i.test(String(best.age).trim()) ? String(best.age).trim() : String(best.age).trim() + ' р.') : ''}${best.village ? ', ' + best.village : ''})`.trim(), hash: `#/profile/death/${encodeURIComponent(best.id)}` }];
               }
-            } else if (ev.event_type === 'marriage') {
+            } else if (ev.event_type === 'marriage' && allSurs.length) {
               const r = await db.prepare(`
                 SELECT id, year, groom_village, bride_village, groom_name, groom_surname, bride_name, bride_surname
                 FROM marriages
-                WHERE (LOWER(groom_surname) = LOWER(?) OR LOWER(bride_surname) = LOWER(?)) AND year BETWEEN ? AND ?
-                LIMIT 15
-              `).bind(sur, sur, yr - 1, yr + 1).all();
+                WHERE (groom_surname IN (${surPh}) OR bride_surname IN (${surPh})) AND year BETWEEN ? AND ?
+                LIMIT 20
+              `).bind(...allSurs, ...allSurs, yr - 1, yr + 1).all();
               const hits = (r.results || []).filter(x => {
-                const gMatch = String(x.groom_surname || '').toLowerCase() === sur.toLowerCase() && firstNamesMatch(ev.person_name, x.groom_name);
-                const bMatch = String(x.bride_surname || '').toLowerCase() === sur.toLowerCase() && firstNamesMatch(ev.person_name, x.bride_name);
+                const gMatch = !isFem && allSursLow.has(String(x.groom_surname || '').toLowerCase()) && firstNamesMatch(ev.person_name, x.groom_name);
+                const bMatch = allSursLow.has(String(x.bride_surname || '').toLowerCase()) && firstNamesMatch(ev.person_name, x.bride_name);
                 return gMatch || bMatch;
               });
               if (hits.length) {
                 const best = hits.find(x => Number(x.year) === yr) || hits[0];
-                const isGroom = String(best.groom_surname || '').toLowerCase() === sur.toLowerCase() && firstNamesMatch(ev.person_name, best.groom_name);
+                const isGroom = !isFem && allSursLow.has(String(best.groom_surname || '').toLowerCase()) && firstNamesMatch(ev.person_name, best.groom_name);
                 const role = isGroom ? 'groom' : 'bride';
                 const psRow = await db.prepare(`
                   SELECT COALESCE(p.merged_into_id, ps.person_id) AS pid
@@ -15250,7 +15396,8 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       const evType = String(url.searchParams.get('type') || 'death').trim().toLowerCase();
       const surnameRaw = String(url.searchParams.get('surname') || '').trim();
       const nameRaw = String(url.searchParams.get('name') || '').trim();
-      const surTokens = surnameRaw.split(/[,;]+/).map(s => s.trim()).filter(Boolean).slice(0, 10);
+      const rawSurTokens = surnameRaw.split(/[,;]+/).map(s => s.trim()).filter(Boolean).slice(0, 10);
+      const surTokens = [...new Set(rawSurTokens.flatMap(s => expandSurnameGenderForms(s)))].slice(0, 18);
       const nameTokens = nameRaw.split(/[,;]+/).map(s => s.trim()).filter(Boolean).slice(0, 10);
       const yFrom = parseInt(String(url.searchParams.get('year_from') || ''), 10) || 0;
       const yTo = parseInt(String(url.searchParams.get('year_to') || ''), 10) || 0;
@@ -15778,7 +15925,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         if (!D) return 'Немає';
         return JSON.stringify({
           cardLabel: D.cardTag,
-          person: { name: D.p.name, surname: D.p.surname, maiden: D.p.maiden_surname, gender: D.p.gender, birth: D.p.birth_date || D.p.birth_year, death: D.p.death_date || D.p.death_year, village: D.p.village, house: D.p.house },
+          person: { name: D.p.name, surname: D.p.surname, maiden: D.p.maiden_surname, marriedSurnames: isFemalePerson(D.p.gender, D.p.name) ? [...new Set((D.marriages || []).map(m => String(m.groom_surname || '').trim()).filter(Boolean))] : [], gender: D.p.gender, birth: D.p.birth_date || D.p.birth_year, death: D.p.death_date || D.p.death_year, village: D.p.village, house: D.p.house },
           births: D.births.map(b => ({ date: b.birth_date || b.year, name: `${b.name} ${b.surname}`, village: b.village, house: b.house, father: b.father_name, mother: `${b.mother_name || ''} ${b.mother_maiden ? '(' + b.mother_maiden + ')' : ''}`.trim(), grandparents_paternal: [b.ff_name, b.fm_name, b.fm_maiden].filter(Boolean).join(' '), grandparents_maternal: [b.mf_name, b.mm_name, b.mm_maiden].filter(Boolean).join(' '), page: b.page, note: b.note })),
           marriages: D.marriages.map(m => ({ date: m.marriage_date || m.year, groom: `${m.groom_name} ${m.groom_surname} (${m.groom_age || '?'} р., ${m.groom_village || ''} №${m.groom_house || ''})`, groom_parents: [m.groom_father_name, m.groom_mother_name, m.groom_mother_maiden].filter(Boolean).join(' / '), bride: `${m.bride_name} ${m.bride_surname} (${m.bride_age || '?'} р., ${m.bride_village || ''} №${m.bride_house || ''})`, bride_parents: [m.bride_father_name, m.bride_mother_name, m.bride_mother_maiden].filter(Boolean).join(' / '), witnesses: m.witnesses, page: m.page, note: m.note })),
           deaths: D.deaths.map(d => ({ date: d.death_date || d.year, name: `${d.name} ${d.surname}`, age: d.age, village: d.village, house: d.house, page: d.page, note: d.note })),
@@ -15843,7 +15990,8 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
 2. На кожному скані знайди потрібний рядок за датою/ПІБ/будинком/сторінкою й перевір, чи індексатор НЕ ПРОПУСТИВ важливі дані: батьків (особливо матір і дівоче прізвище), дідів/бабів, статус (вдівець/вдова, позашлюбний), свідків/хресних, номер будинку або пізніші приписки на полях (наприклад, "cop. 1856").
 3. Якщо на скані текст нерозбірливий або потрібного запису не видно — чесно напиши про це, НІЧОГО НЕ ВИГАДУЙ!
 4. ІСТОРИЧНА СПАДКОВІСТЬ НУМЕРАЦІЇ БУДИНКІВ (~1850–1855 рр.): До ~1850 р. вся парафія мала єдину наскрізну нумерацію як "Кам'янка Волоська" (№1–950+), а після ~1850–1855 рр. кожен присілок (Старе Село, Липник, Голе, Крушина, Буди, Криве, Милява, Пирятин, Бишків, Боброїди, Помлинів) отримав власну нумерацію з №1. Якщо у блоці АНАЛІЗ СПАДКОВОСТІ БУДИНКІВ (~1850) нижче підтверджено, що будинок у "Кам'янці Волоській" до 1850 р. відповідає тому самому або сусідньому будинку (±1–2) у присілку після 1850 р. — це НЕ переїзд і НЕ конфлікт адреси, а сильне підтвердження тієї самої родини/господарства! Обов'язково врахуй це в аргументах ЗА/ПРОТИ та оцінці score_after.
-5. КРИТИЧНО ПРО ШКАЛУ ОЦІНКИ ТА КОЛЬОРИ:
+5. ПРІЗВИЩЕ ОДРУЖЕНИХ ЖІНОК ЗА ЧОЛОВІКОМ: У галицьких метричних книгах про смерть та на цвинтарних пам'ятниках одружені жінки та вдови зазвичай записані під прізвищем чоловіка (наприклад, народжена Олена Серафин у шлюбі з Іваном Чаусом помирає як Олена Чаус). Якщо у картці жінки (або в GEDCOM) є шлюб із цим чоловіком, збіг прізвища померлої з прізвищем чоловіка — це НЕ конфлікт прізвищ, а сильне підтвердження тієї самої особи!
+6. КРИТИЧНО ПРО ШКАЛУ ОЦІНКИ ТА КОЛЬОРИ:
    - "score_after" (0..100) — це ВИКЛЮЧНО ймовірність того, що ці дві картки є ОДНІЄЮ Й ТІЄЮ САМОЮ ОСОБОЮ (або що подію можна додати до цієї особи). НЕ впевненість у твоєму аналізі!
    - Якщо ти довів, що це ДВІ РІЗНІ ЛЮДИНИ (наприклад, два брати-тезки, де старший помер дитиною за припискою "mort:", або різні батьки, або конфлікт віку/дат) — "verdict" ОБОВ'ЯЗКОВО має бути "reject", а "score_after" — НИЗЬКИМ (від 0 до 15)!
    - "impactCls": став "imp-up" (зелений) ТІЛЬКИ якщо знахідка підтверджує тотожність (що це одна й та сама людина для злиття). Став "imp-down" (червоний), якщо знахідка СПРОСТОВУЄ злиття або доводить, що це різні люди (наприклад, приписка "mort:" про дитячу смерть першої дитини, інший вік, інша родина)!
