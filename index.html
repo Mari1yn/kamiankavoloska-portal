@@ -315,7 +315,7 @@
     .ft-spouse-link { display: flex; align-items: center; padding: 0 6px; position: relative; }
     .ft-spouse-link::before { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 2px; background: #C59F59; z-index: 0; }
     .ft-spouse-pill { position: relative; z-index: 1; background: #FBF5E8; border: 1px solid #D9BE87; color: #7A561B; font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 999px; white-space: nowrap; }
-    /* v25.65.3: Portal <-> GEDCOM event moderation comparison table */
+    /* v25.66.0: Portal <-> GEDCOM event moderation comparison table */
     table.kv-ev-cmp { width: 100%; border-collapse: collapse; font-size: 11.5px; }
     table.kv-ev-cmp th { text-align: left; padding: 6px 10px; background: #F3EDE2; color: #76685D; font-size: 10px; text-transform: uppercase; letter-spacing: .04em; border-bottom: 1px solid #E5DDD0; }
     table.kv-ev-cmp td { padding: 6px 10px; border-bottom: 1px solid #F1ECE3; vertical-align: top; }
@@ -4597,7 +4597,7 @@
         return `<span class="inline-flex items-center px-1.5 py-0.5 rounded-md bg-ivory border border-borderwarm/80 text-muted text-[10.5px] font-semibold">${tlTr('вік', 'age', 'wiek')} ${approxMark}${age}${unit}</span>`;
       };
 
-      // Ручні події та доповнення полів з канонічної картки (v25.65.3: дата + GEDCOM + актуальне ім'я автора з профілю)
+      // Ручні події та доповнення полів з канонічної картки (v25.66.0: дата + GEDCOM + актуальне ім'я автора з профілю)
       const parseEvMeta = (raw) => {
         if (!raw) return {};
         if (typeof raw === 'object') return raw;
@@ -12681,14 +12681,23 @@ function renderAdminPage() {
           const flags = [];
           const rowState = {};
 
-          // 1) Ім'я та прізвище
+          // 1) Ім'я та прізвище (з урахуванням прізвища за чоловіком для жінок, v25.66.0)
           const fnRes = namesRoughMatch(L.p.name, R.p.name);
           const snRes = namesRoughMatch(L.p.surname, R.p.surname);
           const maidenCross = (namesRoughMatch(L.p.surname, R.p.maiden_surname || R.p.maiden_name) === 'exact' || namesRoughMatch(R.p.surname, L.p.maiden_surname || L.p.maiden_name) === 'exact');
-          if (fnRes === 'exact' && (snRes === 'exact' || maidenCross)) {
+          const lSpSurs = (L.spouses || []).map(sp => extractSpouseSurnameClient(sp.name)).filter(Boolean);
+          const rSpSurs = (R.spouses || []).map(sp => extractSpouseSurnameClient(sp.name)).filter(Boolean);
+          let marriedCrossSur = '';
+          if (snRes !== 'exact' && !maidenCross && (isFemalePersonClient(L.p.gender, L.p.name) || isFemalePersonClient(R.p.gender, R.p.name))) {
+            const hitR = rSpSurs.find(s => namesRoughMatch(L.p.surname, s) === 'exact');
+            const hitL = lSpSurs.find(s => namesRoughMatch(R.p.surname, s) === 'exact');
+            marriedCrossSur = hitR || hitL || '';
+          }
+          const marriedCross = Boolean(marriedCrossSur);
+          if (fnRes === 'exact' && (snRes === 'exact' || maidenCross || marriedCross)) {
             score += 14; rowState.fullname = 'match';
-            pros.push(maidenCross ? 'Збіг імені та дівочого прізвища' : 'Ім’я та прізвище збігаються');
-          } else if (fnRes === 'conflict' || (snRes === 'conflict' && !maidenCross)) {
+            pros.push(marriedCross ? `Збіг прізвища за чоловіком (${marriedCrossSur})` : (maidenCross ? 'Збіг імені та дівочого прізвища' : 'Ім’я та прізвище збігаються'));
+          } else if (fnRes === 'conflict' || (snRes === 'conflict' && !maidenCross && !marriedCross)) {
             score -= 22; rowState.fullname = 'conflict';
             cons.push('Відрізняються ім’я або прізвище');
           } else {
@@ -13824,6 +13833,26 @@ function renderAdminPage() {
         const mc = ev.match_context || {};
         const pName = [ev.person_name, ev.person_surname].filter(Boolean).join(' ').trim() || `Особа #${ev.person_id}`;
         const pBirth = [ev.person_birth_date || (ev.person_birth_year ? String(ev.person_birth_year) : ''), ev.person_village, ev.person_house ? `буд. №${ev.person_house}` : ''].filter(Boolean).join(' · ');
+        const amsIsFem = isFemalePersonClient(ev.person_gender, ev.person_name);
+        const amsMarriedSurs = [];
+        if (amsIsFem) {
+          const addMs = (s) => {
+            const t = String(s || '').trim();
+            if (t.length >= 2 && !amsMarriedSurs.some(x => x.toLowerCase() === t.toLowerCase())) amsMarriedSurs.push(t);
+          };
+          if (Array.isArray(ev.married_surnames)) ev.married_surnames.forEach(addMs);
+          if (ev.portal_marriages_text) {
+            String(ev.portal_marriages_text).split(';').forEach(seg => { const hs = extractSpouseSurnameClient(seg); if (hs) addMs(hs); });
+          }
+          if (mc.gedSpouse) {
+            String(mc.gedSpouse).split(/[,;]+/).forEach(seg => { const hs = extractSpouseSurnameClient(seg); if (hs) addMs(hs); });
+          }
+        }
+        const defSurnamesList = [...amsMarriedSurs, ev.person_surname, ev.person_maiden_surname]
+          .map(x => String(x || '').trim()).filter(Boolean)
+          .filter((v, i, a) => a.findIndex(x => x.toLowerCase() === v.toLowerCase()) === i);
+        const defSurnamesStr = defSurnamesList.join(', ');
+        const amsMarriedOnly = amsMarriedSurs.filter(s => s.toLowerCase() !== String(ev.person_surname || '').trim().toLowerCase());
         const gedEvStr = [ev.event_date || (ev.event_year ? String(ev.event_year) : ''), ev.place, ev.house ? `буд. №${ev.house}` : ''].filter(Boolean).join(' · ');
         const inferredSpYrM = isMarr && mc.gedSpouse ? String(mc.gedSpouse).match(/(1[6-9]\d{2}|20[0-2]\d)/) : null;
         const defY = ev.event_year ? Number(ev.event_year) : (ev.inferred_marriage_year ? Number(ev.inferred_marriage_year) : (inferredSpYrM ? Number(inferredSpYrM[1]) : 0));
@@ -13854,7 +13883,7 @@ function renderAdminPage() {
             </div>
             <div class="px-4 py-2.5 bg-parchment/60 border-b border-borderwarm space-y-2 text-xs">
               <div class="grid grid-cols-2 sm:grid-cols-6 gap-2 items-end">
-                <label class="block sm:col-span-2"><span class="text-[10px] font-bold uppercase text-muted">Прізвище (можна через кому)</span><input id="ams-surname" type="text" value="${esc(ev.person_surname || '')}" class="mt-0.5 w-full rounded-lg border border-borderwarm bg-white px-2.5 py-1.5 text-xs" /></label>
+                <label class="block sm:col-span-2"><span class="text-[10px] font-bold uppercase text-muted">Прізвище (можна через кому)${amsMarriedOnly.length ? ` <span class="text-burgundy normal-case font-semibold">· + за чоловіком</span>` : ''}</span><input id="ams-surname" type="text" value="${esc(defSurnamesStr)}" class="mt-0.5 w-full rounded-lg border border-borderwarm bg-white px-2.5 py-1.5 text-xs" /></label>
                 <label class="block sm:col-span-1"><span class="text-[10px] font-bold uppercase text-muted">Ім’я (через кому)</span><input id="ams-name" type="text" value="${esc(ev.person_name || '')}" placeholder="Будь-яке" class="mt-0.5 w-full rounded-lg border border-borderwarm bg-white px-2.5 py-1.5 text-xs" /></label>
                 <label class="block"><span class="text-[10px] font-bold uppercase text-muted">Рік</span><input id="ams-year" type="number" value="${defY || ''}" placeholder="Рік" class="mt-0.5 w-full rounded-lg border border-borderwarm bg-white px-2 py-1.5 text-xs" /></label>
                 <label class="block"><span class="text-[10px] font-bold uppercase text-muted">Точність</span>
@@ -14080,7 +14109,7 @@ function renderAdminPage() {
         });
         document.getElementById('ams-reset')?.addEventListener('click', () => {
           widenStage = 0;
-          const sEl = document.getElementById('ams-surname'); if (sEl) sEl.value = ev.person_surname || '';
+          const sEl = document.getElementById('ams-surname'); if (sEl) sEl.value = defSurnamesStr;
           const nEl = document.getElementById('ams-name'); if (nEl) nEl.value = ev.person_name || '';
           const yEl = document.getElementById('ams-year'); if (yEl) yEl.value = defY || '';
           const tolEl = document.getElementById('ams-tol'); if (tolEl) tolEl.value = '2';
@@ -16946,7 +16975,7 @@ function renderAdminPage() {
 
     function decodeGedcomBytes(buf) {
       let bytes = new Uint8Array(buf);
-      // v25.65.3: support UTF-16 LE/BE BOM (Ancestry/Windows) and Windows-1251/ANSI (Drevo Zhizni)
+      // v25.66.0: support UTF-16 LE/BE BOM (Ancestry/Windows) and Windows-1251/ANSI (Drevo Zhizni)
       if (bytes.length >= 2 && bytes[0] === 0xFF && bytes[1] === 0xFE) {
         return new TextDecoder('utf-16le', { fatal: false }).decode(bytes.subarray(2)).replace(/\r?\n\s*\d+\s+CONC\s+/g, '');
       }
@@ -17631,7 +17660,7 @@ function renderAdminPage() {
           const sur = String(d.surname || '').trim();
           if (isInvalidExpGiven(given)) continue;
 
-          // Locate parent FAM — v25.65.3: NEVER add unattached floating relatives without a real parent FAM
+          // Locate parent FAM — v25.66.0: NEVER add unattached floating relatives without a real parent FAM
           let targetFamId = d.sibling_ged_id ? (childGedToFamId.get(d.sibling_ged_id) || '') : '';
           const faMatch = String(d.relationHint || '').match(/(?:батько|father|ojciec):?\s+([^\s,)]+)/i);
           const faName = d.father_name || (faMatch ? faMatch[1] : '');
@@ -17836,7 +17865,7 @@ function renderAdminPage() {
                 <p class="text-xs text-muted mt-1 leading-relaxed">${gedText('Завантажте файл <code>.ged</code> із MyHeritage, FamilySearch чи Gramps. Портал автоматично звірить ваших предків із архівом Кам’янки Волоської (1784–1938), прив’яже знайдених до вашого Кабінету, підкаже нових родичів і дозволить зберегти всі знахідки назад у ваш файл.', 'Upload a <code>.ged</code> file from MyHeritage, FamilySearch, or Gramps. The portal matches your ancestors with the Kamianka Voloska archive (1784–1938), links them to your Cabinet, finds missing relatives, and lets you save findings back into your file.', 'Prześlij plik <code>.ged</code> z MyHeritage, FamilySearch lub Gramps. Portal porówna przodków z archiwum Kamionki Wołoskiej (1784–1938), powiąże ich w Gabinecie, wskaże krewnych i pozwoli zapisać wyniki z powrotem do pliku.')}</p>
               </div>
               <div class="flex items-center gap-2 shrink-0">
-                <span class="px-2 py-1 rounded-lg bg-parchment border border-borderwarm text-[10.5px] font-semibold text-muted">v25.65.3</span>
+                <span class="px-2 py-1 rounded-lg bg-parchment border border-borderwarm text-[10.5px] font-semibold text-muted">v25.66.0</span>
                 <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sageLight text-sage text-xs font-semibold">
                   <i data-lucide="shield-check" class="w-4 h-4"></i>${gedText('Живі особи не надсилаються', 'Living persons are never sent', 'Osoby żyjące nie są wysyłane')}
                 </span>
@@ -18318,7 +18347,7 @@ function renderAdminPage() {
     function bindCabinetEvents() {
       document.getElementById('cab-login-btn')?.addEventListener('click', openAuthModal);
       document.getElementById('prof-open-notifs-btn')?.addEventListener('click', () => openUserNotificationsModal());
-      // GEDCOM v25.65.3 bindings (plain-language UX, built-in 4-step guide, enriched .ged export, unmatched diagnostics, delta re-import, UA/EN/PL)
+      // GEDCOM v25.66.0 bindings (plain-language UX, built-in 4-step guide, enriched .ged export, unmatched diagnostics, delta re-import, UA/EN/PL)
       document.querySelectorAll('.ged-sub-btn').forEach(btn => btn.addEventListener('click', () => {
         if (!state.gedcom) return;
         state.gedcom.subTab = btn.dataset.gsub || 'matches';
@@ -21416,7 +21445,41 @@ function renderAdminPage() {
       }
     }
 
-    function renderHouse1850Hint(village, house, year) {
+    // Married-surname helpers for women (v25.66.0)
+const FEMALE_NAMES_CLIENT = new Set([
+  'олена','марія','анна','ганна','катерина','параскевія','параска','тетяна','єва','євдокія',
+  'пелагія','анастасія','настя','юстина','юлія','софія','ксенія','оксана','варвара','ірина',
+  'ольга','наталія','розалія','агафія','текля','агапія','меланія','єфросинія','аполонія',
+  'уляна','зофія','францішка','антоніна','павлина','вікторія','кароліна','магдалина',
+  'стефанія','ядвіга','гелена','домініка','броніслава','йосифа','христина','марта','зіновія',
+  'февронія','агрипина','лукія','людмила','надія','віра','любов','єлизавета','маланка',
+  'палагна','ярина','докія','фенна','аксинія','теодозія','теодора','йоанна','людвіка','емілія'
+]);
+function isFemalePersonClient(gender, name) {
+  const g = String(gender || '').trim().toUpperCase();
+  if (g === 'F' || g === 'Ж') return true;
+  if (g === 'M' || g === 'Ч') return false;
+  const first = String(name || '').trim().toLowerCase().split(/[\s,/()]+/)[0] || '';
+  return FEMALE_NAMES_CLIENT.has(first);
+}
+function extractSpouseSurnameClient(raw) {
+  if (!raw) return '';
+  let s = String(raw).trim();
+  const parenM = s.match(/^\s*[\d.~\-\/\s]+\(([^)]+)\)/);
+  if (parenM) s = parenM[1].trim();
+  s = s.replace(/\([^)]*\)/g, ' ').replace(/[;,]/g, ' ').trim();
+  const stop = new Set(['шлюб','р','рр','року','чоловік','дружина','подружжя','м','с','буд','marriage','spouse','husband','wife','ślub','mąż','żona','та','і','з','у','в']);
+  const tokens = s.split(/\s+/).map(t => t.replace(/^[^а-яіїєґa-z'-]+|[^а-яіїєґa-z'-]+$/gi, '')).filter(t => {
+    if (t.length < 2) return false;
+    if (/^\d+$/.test(t)) return false;
+    if (stop.has(t.toLowerCase())) return false;
+    return /^[а-яіїєґa-z'-]+$/i.test(t);
+  });
+  if (tokens.length < 2) return '';
+  return tokens[tokens.length - 1];
+}
+
+function renderHouse1850Hint(village, house, year) {
       const txt = formatHouse1850HintText(village, house, year);
       if (!txt) return '';
       const lang = state.lang || 'ua';
@@ -22479,6 +22542,23 @@ function renderAdminPage() {
           const sp = inferredGender === 'F' ? [m.groom_name, m.groom_surname] : [m.bride_name, m.bride_surname];
           return sp.filter(Boolean).join(' ').trim();
         }).filter(Boolean);
+        // Married surnames for women (v25.66.0): used for death, grave & remarriage searches (never birth)
+        const refMarriedSurnames = [];
+        if (inferredGender === 'F') {
+          const addMsPev = (s) => {
+            const t = String(s || '').trim();
+            if (t.length >= 2 && t.toLowerCase() !== String(cp.surname || '').trim().toLowerCase() && !refMarriedSurnames.some(x => x.toLowerCase() === t.toLowerCase())) {
+              refMarriedSurnames.push(t);
+            }
+          };
+          refMarriages.forEach(m => { if (m.groom_surname) addMsPev(m.groom_surname); });
+          (cp.events || []).filter(e => e.event_type === 'marriage' && e.status === 'approved').forEach(e => {
+            let spTxt = '';
+            try { const mo = e.meta_json ? JSON.parse(e.meta_json) : null; spTxt = mo?.gedSpouse || mo?.spouse_name || ''; } catch (_) {}
+            const hs = extractSpouseSurnameClient(spTxt || e.description || '');
+            if (hs) addMsPev(hs);
+          });
+        }
         let smartYearFilter = true;
         let sameVillageOnly = false;
 
@@ -22886,10 +22966,14 @@ function renderAdminPage() {
             );
             if (qEl) qEl.placeholder = tr('Ім’я дитини, село або #ID (необов’язково)...', 'Child name, village or #ID (optional)...', 'Imię dziecka, wieś lub #ID (opcjonalnie)...');
           } else {
+            const useMarried = inferredGender === 'F' && refMarriedSurnames.length && ['death', 'grave', 'marriage'].includes(activeCfg.id);
+            const dispWithMarried = useMarried
+              ? `${cpDispName} / ${refMarriedSurnames.map(s => trPickTxt(s)).join(' / ')}`
+              : cpDispName;
             lbl.textContent = tr(
-              `Точний збіг: ${cpDispName}`,
-              `Exact match: ${cpDispName}`,
-              `Dokładne dopasowanie: ${cpDispName}`
+              `Точний збіг: ${dispWithMarried}`,
+              `Exact match: ${dispWithMarried}`,
+              `Dokładne dopasowanie: ${dispWithMarried}`
             );
             if (qEl) qEl.placeholder = tr('Прізвище, ім’я, село або #ID...', 'Surname, name, village or #ID...', 'Nazwisko, imię, wieś lub #ID...');
           }
@@ -23048,6 +23132,9 @@ function renderAdminPage() {
             if (cp.name) qs.set('person_name', cp.name);
             if (cp.surname) qs.set('person_surname', cp.surname);
             if (cp.maiden_surname) qs.set('person_maiden', cp.maiden_surname);
+            if (inferredGender === 'F' && refMarriedSurnames.length && ['death', 'grave', 'marriage'].includes(activeCfg.id)) {
+              qs.set('person_alt_surnames', refMarriedSurnames.join(','));
+            }
             if (inferredGender) qs.set('person_gender', inferredGender);
             if (activeCfg.id === 'child_birth') {
               qs.set('parent_role', childParentRole);
