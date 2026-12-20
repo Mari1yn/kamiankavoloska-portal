@@ -16781,6 +16781,25 @@ function extractMarriageSide(m, role) {
   };
 }
 
+function dedupAddressMatch(vA, hA, yA, vB, hB, yB) {
+  const nhA = normDedupHouse(hA);
+  const nhB = normDedupHouse(hB);
+  if (!vA || !vB || !nhA || !nhB) return null;
+  if (dedupVillagesMatch(vA, vB) && nhA === nhB) {
+    return { kind: 'exact', label: `${vB}, буд. №${nhB}` };
+  }
+  const hc = evaluateHouseContinuity(vA, nhA, yA, vB, nhB, yB);
+  if (hc && hc.level === 'exact_or_adjacent') {
+    const tag = hc.diff === 0 ? 'точний якір' : `±${hc.diff}`;
+    return {
+      kind: 'cont1850',
+      diff: hc.diff,
+      label: `спадковість ~1850: Кам'янка Волоська №${hc.kvHouse} ≈ ${hc.hamlet} №${hc.hamletHouse} (${tag})`,
+    };
+  }
+  return null;
+}
+
 function matchMarriagePairRule(a, b) {
   if (!a || !b || a.role !== b.role) return null;
   if (!namesMatch(a.name, b.name) || !surnamesMatch(a.surname, b.surname)) return null;
@@ -16802,23 +16821,25 @@ function matchMarriagePairRule(a, b) {
   const vA = normDedupVillage(a.village);
   const vB = normDedupVillage(b.village);
   const sameVillage = !!(vA && vB && dedupVillagesMatch(vA, vB));
+  const addrHit = dedupAddressMatch(a.village, hA, a.year, b.village, hB, b.year);
+  const hc1850 = (!sameVillage && a.village && b.village) ? evaluateHouseContinuity(a.village, hA, a.year, b.village, hB, b.year) : null;
   const estDiff = (a.estBy !== null && b.estBy !== null) ? Math.abs(a.estBy - b.estBy) : null;
 
   // Правило М1-А: збіг обох батьків (батько + дівоче матері) + est_by ±5 р. + без конфлікту села
   if (a.father && b.father && a.motherMaiden && b.motherMaiden) {
     if (estDiff !== null && estDiff > 5) return null;
-    if (vA && vB && !sameVillage && !sameHouse) return null;
+    if (vA && vB && !sameVillage && !sameHouse && !addrHit && !hc1850?.match) return null;
     return {
       rule: 'm1a',
       reason: `Збіг обох батьків (${a.father} і ${a.motherName ? a.motherName + ' ' : ''}${a.motherMaiden})` + (estDiff !== null ? `, нар. ±${estDiff} р.` : ''),
     };
   }
 
-  // Правило М1-Б: те саме село + точний № будинку + est_by ±3 р. + без конфлікту батьків
-  if (sameVillage && sameHouse && estDiff !== null && estDiff <= 3) {
+  // Правило М1-Б: те саме село + точний № будинку (або якір ~1850) + est_by ±3 р. + без конфлікту батьків
+  if (addrHit && estDiff !== null && estDiff <= 3) {
     return {
       rule: 'm1b',
-      reason: `${a.village}, буд. №${a.house}, нар. ±${estDiff} р. (без конфлікту батьків)`,
+      reason: `${addrHit.label}, нар. ±${estDiff} р. (без конфлікту батьків)`,
     };
   }
 
@@ -17231,13 +17252,15 @@ async function planMarriageDeathDedup(db, {
           const estDiff = side.estBy !== null ? Math.abs(side.estBy - b.year) : null;
           const sameVill = !!(side.village && b.village && dedupVillagesMatch(side.village, b.village));
           const sameHouse = !!(sHouse && b.house && sHouse === b.house);
+          const addrHit = dedupAddressMatch(side.village, sHouse, side.year, b.village, b.house, b.year);
+          const hc1850 = (!sameVill && side.village && b.village) ? evaluateHouseContinuity(side.village, sHouse, side.year, b.village, b.house, b.year) : null;
           const bothParents = !!(side.father && b.father && side.motherMaiden && b.motherMaiden);
 
           let reason = '';
-          if (bothParents && (estDiff === null || estDiff <= 5) && (!side.village || !b.village || sameVill || sameHouse)) {
+          if (bothParents && (estDiff === null || estDiff <= 5) && (!side.village || !b.village || sameVill || sameHouse || !!addrHit || !!hc1850?.match)) {
             reason = `Збіг обох батьків (${b.father} і ${b.motherName ? b.motherName + ' ' : ''}${b.motherMaiden})` + (estDiff !== null ? `, нар. ±${estDiff} р.` : '');
-          } else if (sameVill && sameHouse && estDiff !== null && estDiff <= 2) {
-            reason = `${b.village}, буд. №${b.house}, нар. ±${estDiff} р. (без конфлікту батьків)`;
+          } else if (addrHit && estDiff !== null && estDiff <= 2) {
+            reason = `${addrHit.label}, нар. ±${estDiff} р. (без конфлікту батьків)`;
           } else continue;
           if (!hits.has(b.pid)) hits.set(b.pid, { b, reason });
         }
@@ -17295,18 +17318,20 @@ async function planMarriageDeathDedup(db, {
         for (const b of cands) {
           if (b.hasDeath || b.pid === srcPid || dYear < b.year || Math.abs(dEstBy - b.year) > maxDiff) continue;
           if (!namesMatch(dName, b.name) || !surnamesMatch(dSur, b.surname)) continue;
-          if (!b.house || b.house !== dHouse || !dedupVillagesMatch(dVill, b.village)) continue;
-          if (!hits.has(b.pid)) hits.set(b.pid, b);
+          const addrHit = dedupAddressMatch(dVill, dHouse, dYear, b.village, b.house, b.year);
+          if (!addrHit) continue;
+          if (!hits.has(b.pid)) hits.set(b.pid, { b, addrHit });
         }
         if (hits.size !== 1) continue;
-        const [[tgtPid, b]] = hits.entries();
+        const [[tgtPid, hitInfo]] = hits.entries();
+        const { b, addrHit } = hitInfo;
         if (usedBirthForDeath.has(tgtPid)) continue;
         usedBirthForDeath.add(tgtPid);
         scheduleMerge(isChild ? b1 : b2, {
           rule: isChild ? 'b1' : 'b2',
           source_id: srcPid,
           target_id: tgtPid,
-          reason: `${b.village}, буд. №${b.house}, ${isChild ? 'дитина' : 'дорослий'}, нар. ±${Math.abs(dEstBy - b.year)} р. (унікальний збіг)`,
+          reason: `${addrHit.label}, ${isChild ? 'дитина' : 'дорослий'}, нар. ±${Math.abs(dEstBy - b.year)} р. (унікальний збіг)`,
           label: `${b.name} ${b.surname} (#${srcPid} см. ${d.death_date || dYear} → #${tgtPid} нар. ${b.birthDate || b.year})`,
           source_info: `см. ${d.death_date || dYear} (вік ${d.d_age || '?'})`,
           target_info: `нар. ${b.birthDate || b.year}, ${b.village} №${b.house}`,
@@ -17406,13 +17431,14 @@ async function planMarriageDeathDedup(db, {
         const cHouse = normDedupHouse(c.house);
         const sameHouse = !!(dHouse && cHouse && dHouse === cHouse);
         const sameVillage = !!(dVillage && c.village && dedupVillagesMatch(dVillage, c.village));
+        const addrHit = dedupAddressMatch(dVillage, dHouse, dYear, c.village, cHouse, c.mYear);
         const villageCore = stripVillagePrefix(c.village);
         const villageInNote = !!(villageCore && villageCore.length >= 4 && noteLower.includes(villageCore.slice(0, Math.min(villageCore.length, 6))));
-        if (!sameHouse && !sameVillage && !villageInNote) continue;
-        if (!sameHouse && c.role === 'groom' && c.spouseSurname && !noteContainsSurname(noteLower, notePhon, c.spouseSurname)) continue;
+        if (!sameHouse && !sameVillage && !villageInNote && !addrHit) continue;
+        if (!sameHouse && !addrHit && c.role === 'groom' && c.spouseSurname && !noteContainsSurname(noteLower, notePhon, c.spouseSurname)) continue;
 
         const cPid = resolveRedirect(c.pid);
-        if (!matchedTargetMap.has(cPid)) matchedTargetMap.set(cPid, { c, sameHouse });
+        if (!matchedTargetMap.has(cPid)) matchedTargetMap.set(cPid, { c, sameHouse, addrHit });
       }
       if (matchedTargetMap.size !== 1) continue;
       const [[tgtPid, info]] = matchedTargetMap.entries();
@@ -17422,7 +17448,7 @@ async function planMarriageDeathDedup(db, {
         rule: 'm2',
         source_id: srcPid,
         target_id: tgtPid,
-        reason: `Примітка смерті підтверджує подружжя (${info.c.spouseName} ${info.c.spouseSurname})` + (info.sameHouse ? `, буд. №${dHouse}` : ''),
+        reason: `Примітка смерті підтверджує подружжя (${info.c.spouseName} ${info.c.spouseSurname})` + (info.addrHit?.kind === 'cont1850' ? `, ${info.addrHit.label}` : (info.sameHouse ? `, буд. №${dHouse}` : '')),
         label: `${dName} ${dSurname} (#${srcPid} см. ${dYear || '?'} → #${tgtPid} шл. ${info.c.mYear || '?'})`,
         source_info: `см. ${d.death_date || dYear || '?'} — «${note.slice(0, 75)}${note.length > 75 ? '…' : ''}»`,
         target_info: `шл. ${info.c.mYear || '?'} (${info.c.spouseName} ${info.c.spouseSurname})`.trim(),
@@ -17539,7 +17565,8 @@ async function planMarriageDeathDedup(db, {
         if (tgtPid === srcPid) continue;
         if (!namesMatch(dName, c.name)) continue;
         if (!c.groomForms.some(f => surnamesMatch(dSur, f))) continue;
-        if (dHouse !== c.groomHouse || !dedupVillagesMatch(dVill, c.groomVillage)) continue;
+        const addrHit = dedupAddressMatch(dVill, dHouse, dYear, c.groomVillage, c.groomHouse, c.mYear);
+        if (!addrHit) continue;
         if (c.mYear && dYear < c.mYear) continue;
         const lifeSpan = dYear - c.estBy;
         if (lifeSpan < 15 || lifeSpan > 100) continue;
@@ -17549,7 +17576,7 @@ async function planMarriageDeathDedup(db, {
         if (!srcToTgts.has(srcPid)) srcToTgts.set(srcPid, new Map());
         const tMap = srcToTgts.get(srcPid);
         if (!tMap.has(tgtPid)) {
-          tMap.set(tgtPid, { d, c, dName, dSur, dYear, dVill, dHouse, ageDiff });
+          tMap.set(tgtPid, { d, c, dName, dSur, dYear, dVill, dHouse, ageDiff, addrHit });
         }
         if (!tgtToSrcs.has(tgtPid)) tgtToSrcs.set(tgtPid, new Set());
         tgtToSrcs.get(tgtPid).add(srcPid);
@@ -17560,12 +17587,12 @@ async function planMarriageDeathDedup(db, {
       if (tMap.size !== 1) continue;
       const [[tgtPid, info]] = tMap.entries();
       if ((tgtToSrcs.get(tgtPid)?.size || 0) !== 1) continue;
-      const { d, c, dName, dSur, dYear, dVill, dHouse, ageDiff } = info;
+      const { d, c, dName, dSur, dYear, dVill, dHouse, ageDiff, addrHit } = info;
       scheduleMerge(d2, {
         rule: 'd2',
         source_id: srcPid,
         target_id: tgtPid,
-        reason: `Смерть за прізвищем чоловіка (${c.groomFull} · ${c.groomVillage}, буд. №${c.groomHouse}, нар. ±${ageDiff} р.)`,
+        reason: `Смерть за прізвищем чоловіка (${c.groomFull} · ${addrHit.label}, нар. ±${ageDiff} р.)`,
         label: `${dName} ${dSur} (#${srcPid} см. ${d.death_date || dYear} → #${tgtPid} ${c.maidenLabel})`,
         source_info: `см. ${d.death_date || dYear} (вік ${d.d_age}, ${dVill} №${dHouse})`,
         target_info: `шл. ${c.mYear || '?'} (${c.groomFull}, ${c.groomVillage} №${c.groomHouse})`,
