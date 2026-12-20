@@ -8601,7 +8601,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       await ensureRelationsTable(db);
       const body = await request.json().catch(() => ({}));
       const mode = body?.mode === 'apply' ? 'apply' : 'dry_run';
-      const ALLOWED_RULES = ['b0', 'd1', 'm1a', 'm1b', 'm3', 'b1', 'b2', 'm2', 'g2', 'g1'];
+      const ALLOWED_RULES = ['b0', 'd1', 'd2', 'm1a', 'm1b', 'm3', 'b1', 'b2', 'm2', 'g2', 'g1'];
       const rawRules = Array.isArray(body?.rules) ? body.rules.map(r => String(r).toLowerCase().trim()) : ALLOWED_RULES;
       const ruleSet = new Set(rawRules.filter(r => ALLOWED_RULES.includes(r)));
       if (!ruleSet.size) return jsonNoCache({ error: 'Оберіть хоча б одне правило дедуплікації' }, 400);
@@ -8610,6 +8610,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       const dedupPlan = await planMarriageDeathDedup(db, {
         enableB0: ruleSet.has('b0'),
         enableD1: ruleSet.has('d1'),
+        enableD2: ruleSet.has('d2'),
         enableM1A: ruleSet.has('m1a'),
         enableM1B: ruleSet.has('m1b'),
         enableM3: ruleSet.has('m3'),
@@ -8629,12 +8630,14 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         ...dedupPlan.b1,
         ...dedupPlan.b2,
         ...dedupPlan.m2,
+        ...dedupPlan.d2,
         ...dedupPlan.g2,
         ...dedupPlan.g1,
       ];
       const counts = {
         b0: dedupPlan.b0.length,
         d1: dedupPlan.d1.length,
+        d2: dedupPlan.d2.length,
         m1a: dedupPlan.m1a.length,
         m1b: dedupPlan.m1b.length,
         m3: dedupPlan.m3.length,
@@ -16890,6 +16893,7 @@ function isFullDateStr(d) {
 async function planMarriageDeathDedup(db, {
   enableB0 = false,
   enableD1 = false,
+  enableD2 = false,
   enableM1A = true,
   enableM1B = true,
   enableM3 = false,
@@ -16901,6 +16905,7 @@ async function planMarriageDeathDedup(db, {
 } = {}) {
   const b0 = [];
   const d1 = [];
+  const d2 = [];
   const m1a = [];
   const m1b = [];
   const m3 = [];
@@ -17425,6 +17430,149 @@ async function planMarriageDeathDedup(db, {
     }
   }
 
+  // --- D2: Смерті заміжніх жінок за прізвищем чоловіка (село + буд. № чоловіка, вік ±3 р., строго 1-до-1) ---
+  if (enableD2) {
+    const [pendingEvRows, brideRows, deathRows] = await Promise.all([
+      db.prepare(`SELECT DISTINCT person_id FROM person_events WHERE status = 'pending'`).all().then(r => r.results || []),
+      db.prepare(`
+        SELECT p.id AS person_id, p.name AS p_name, p.surname AS p_surname, p.birth_year AS p_birth_year,
+               m.year AS m_year, m.groom_name, m.groom_surname, m.groom_village, m.groom_house,
+               m.bride_name, m.bride_surname, m.bride_age
+        FROM person_sources ps
+        JOIN persons p ON p.id = ps.person_id
+        JOIN marriages m ON m.id = ps.entry_id
+        WHERE ps.entry_type = 'marriage' AND ps.entry_role = 'bride' AND ps.status = 'approved'
+          AND p.status != 'merged'
+          AND m.groom_surname IS NOT NULL AND TRIM(m.groom_surname) != ''
+          AND m.groom_village IS NOT NULL AND TRIM(m.groom_village) != ''
+          AND m.groom_house IS NOT NULL AND TRIM(m.groom_house) != ''
+      `).all().then(r => r.results || []),
+      db.prepare(`
+        SELECT p.id AS person_id, p.name AS p_name, p.surname AS p_surname,
+               d.year AS death_year, d.death_date, d.name AS d_name, d.surname AS d_surname,
+               d.age AS d_age, d.village AS d_village, d.house AS d_house
+        FROM person_sources ps
+        JOIN persons p ON p.id = ps.person_id
+        JOIN deaths d ON d.id = ps.entry_id
+        WHERE ps.entry_type = 'death' AND ps.status = 'approved'
+          AND p.status != 'merged'
+          AND d.year IS NOT NULL
+          AND d.village IS NOT NULL AND TRIM(d.village) != ''
+          AND d.house IS NOT NULL AND TRIM(d.house) != ''
+          AND d.age IS NOT NULL AND TRIM(d.age) != ''
+      `).all().then(r => r.results || []),
+    ]);
+
+    const pendingPids = new Set(pendingEvRows.map(r => Number(r.person_id)));
+    const bridesByKey = new Map();
+    const seenBrideEntry = new Set();
+
+    for (const r of brideRows) {
+      const rawPid = Number(r.person_id);
+      if (hasType(rawPid, 'death') || pendingPids.has(rawPid)) continue;
+      const pid = resolveRedirect(rawPid);
+      const bName = String(r.bride_name || r.p_name || '').trim();
+      const bSur = String(r.p_surname || r.bride_surname || '').trim();
+      const gName = String(r.groom_name || '').trim();
+      const gSur = String(r.groom_surname || '').trim();
+      const gVill = String(r.groom_village || '').trim();
+      const gHouse = normDedupHouse(r.groom_house);
+      const mYear = Number(r.m_year) || null;
+      if (isPlaceholderPersonName(bName) || !gSur || !gVill || !gHouse) continue;
+      if (bSur && surnamesMatch(bSur, gSur)) continue;
+
+      const brideAge = parseAgeYears(r.bride_age);
+      const estBy = r.p_birth_year
+        ? Number(r.p_birth_year)
+        : ((mYear && brideAge !== null && brideAge >= 14 && brideAge <= 75) ? (mYear - brideAge) : null);
+      if (estBy === null || estBy < 1750 || estBy > 1940) continue;
+
+      const groomForms = expandSurnameGenderForms(gSur);
+      if (!groomForms.length) groomForms.push(gSur);
+      const dedupEntryKey = `${pid}|${normPhonetic(surnameStem(gSur))}|${stripVillagePrefix(gVill)}|${gHouse}|${mYear || ''}`;
+      if (seenBrideEntry.has(dedupEntryKey)) continue;
+      seenBrideEntry.add(dedupEntryKey);
+
+      const item = {
+        pid,
+        name: bName,
+        maidenSurname: bSur,
+        maidenLabel: bSur ? `${bName} ${bSur}` : bName,
+        groomFull: `${gName} ${gSur}`.trim(),
+        groomSurname: gSur,
+        groomForms,
+        groomVillage: gVill,
+        groomHouse: gHouse,
+        mYear,
+        estBy,
+      };
+      const addedBuckets = new Set();
+      for (const f of groomForms) {
+        const k = normPhonetic(surnameStem(f)).slice(0, 3);
+        if (!k || addedBuckets.has(k)) continue;
+        addedBuckets.add(k);
+        if (!bridesByKey.has(k)) bridesByKey.set(k, []);
+        bridesByKey.get(k).push(item);
+      }
+    }
+
+    const srcToTgts = new Map();
+    const tgtToSrcs = new Map();
+    for (const d of deathRows) {
+      const rawPid = Number(d.person_id);
+      if (hasType(rawPid, 'birth') || hasType(rawPid, 'marriage')) continue;
+      if (pendingPids.has(rawPid) || redirectMap.has(rawPid)) continue;
+      const srcPid = resolveRedirect(rawPid);
+      const dName = String(d.d_name || d.p_name || '').trim();
+      const dSur = String(d.d_surname || d.p_surname || '').trim();
+      const dYear = Number(d.death_year) || null;
+      const dVill = String(d.d_village || '').trim();
+      const dHouse = normDedupHouse(d.d_house);
+      const dAge = parseAgeYears(d.d_age);
+      if (isPlaceholderPersonName(dName) || !dSur || !dYear || !dVill || !dHouse) continue;
+      if (dAge === null || dAge < 15 || dAge > 105) continue;
+      const dEstBy = dYear - dAge;
+
+      const cands = bridesByKey.get(normPhonetic(surnameStem(dSur)).slice(0, 3)) || [];
+      for (const c of cands) {
+        const tgtPid = resolveRedirect(c.pid);
+        if (tgtPid === srcPid) continue;
+        if (!namesMatch(dName, c.name)) continue;
+        if (!c.groomForms.some(f => surnamesMatch(dSur, f))) continue;
+        if (dHouse !== c.groomHouse || !dedupVillagesMatch(dVill, c.groomVillage)) continue;
+        if (c.mYear && dYear < c.mYear) continue;
+        const lifeSpan = dYear - c.estBy;
+        if (lifeSpan < 15 || lifeSpan > 100) continue;
+        const ageDiff = Math.abs(dEstBy - c.estBy);
+        if (ageDiff > 3) continue;
+
+        if (!srcToTgts.has(srcPid)) srcToTgts.set(srcPid, new Map());
+        const tMap = srcToTgts.get(srcPid);
+        if (!tMap.has(tgtPid)) {
+          tMap.set(tgtPid, { d, c, dName, dSur, dYear, dVill, dHouse, ageDiff });
+        }
+        if (!tgtToSrcs.has(tgtPid)) tgtToSrcs.set(tgtPid, new Set());
+        tgtToSrcs.get(tgtPid).add(srcPid);
+      }
+    }
+
+    for (const [srcPid, tMap] of srcToTgts.entries()) {
+      if (tMap.size !== 1) continue;
+      const [[tgtPid, info]] = tMap.entries();
+      if ((tgtToSrcs.get(tgtPid)?.size || 0) !== 1) continue;
+      const { d, c, dName, dSur, dYear, dVill, dHouse, ageDiff } = info;
+      scheduleMerge(d2, {
+        rule: 'd2',
+        source_id: srcPid,
+        target_id: tgtPid,
+        reason: `Смерть за прізвищем чоловіка (${c.groomFull} · ${c.groomVillage}, буд. №${c.groomHouse}, нар. ±${ageDiff} р.)`,
+        label: `${dName} ${dSur} (#${srcPid} см. ${d.death_date || dYear} → #${tgtPid} ${c.maidenLabel})`,
+        source_info: `см. ${d.death_date || dYear} (вік ${d.d_age}, ${dVill} №${dHouse})`,
+        target_info: `шл. ${c.mYear || '?'} (${c.groomFull}, ${c.groomVillage} №${c.groomHouse})`,
+      });
+    }
+  }
+
   // --- G2 та G1 ---
   if (enableG2 || enableG1) {
     const graveRows = await db.prepare(`
@@ -17556,5 +17704,5 @@ async function planMarriageDeathDedup(db, {
     }
   }
 
-  return { b0, d1, m1a, m1b, m3, b1, b2, m2, g2, g1 };
+  return { b0, d1, d2, m1a, m1b, m3, b1, b2, m2, g2, g1 };
 }
