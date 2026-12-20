@@ -315,7 +315,7 @@
     .ft-spouse-link { display: flex; align-items: center; padding: 0 6px; position: relative; }
     .ft-spouse-link::before { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 2px; background: #C59F59; z-index: 0; }
     .ft-spouse-pill { position: relative; z-index: 1; background: #FBF5E8; border: 1px solid #D9BE87; color: #7A561B; font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 999px; white-space: nowrap; }
-    /* v25.67.0: Portal <-> GEDCOM event moderation comparison table */
+    /* v25.68.0: Portal <-> GEDCOM event moderation comparison table */
     table.kv-ev-cmp { width: 100%; border-collapse: collapse; font-size: 11.5px; }
     table.kv-ev-cmp th { text-align: left; padding: 6px 10px; background: #F3EDE2; color: #76685D; font-size: 10px; text-transform: uppercase; letter-spacing: .04em; border-bottom: 1px solid #E5DDD0; }
     table.kv-ev-cmp td { padding: 6px 10px; border-bottom: 1px solid #F1ECE3; vertical-align: top; }
@@ -937,6 +937,57 @@
       box.classList.toggle('max-w-[1400px]', !!isWide);
     }
 
+    function kvConfirm(message, opts = {}) {
+      return new Promise((resolve) => {
+        document.getElementById('kv-confirm-modal')?.remove();
+        const L = state.lang || 'ua';
+        const msgStr = String(message || '');
+        const isDanger = opts.danger !== undefined ? !!opts.danger : /^(Видалити|Скинути|Відхилити|Delete|Remove|Reset|Reject|Usuń|Resetuj|Odrzuć)/i.test(msgStr.trim());
+        const title = opts.title || (L === 'en' ? 'Confirm action' : (L === 'pl' ? 'Potwierdzenie' : 'Підтвердження дії'));
+        const okTxt = opts.okText || (isDanger
+          ? (L === 'en' ? 'Confirm' : (L === 'pl' ? 'Potwierdź' : 'Підтвердити'))
+          : (L === 'en' ? 'Continue' : (L === 'pl' ? 'Kontynuuj' : 'Підтвердити')));
+        const cancelTxt = opts.cancelText || (L === 'en' ? 'Cancel' : (L === 'pl' ? 'Anuluj' : 'Скасувати'));
+        const wrap = document.createElement('div');
+        wrap.id = 'kv-confirm-modal';
+        wrap.className = 'fixed inset-0 z-[210] flex items-center justify-center bg-ink/55 backdrop-blur-[2px] p-4';
+        wrap.innerHTML = `
+          <div class="bg-white rounded-2xl border border-borderwarm shadow-2xl w-full max-w-md overflow-hidden" role="dialog" aria-modal="true">
+            <div class="px-5 py-3.5 bg-parchment border-b border-borderwarm flex items-center justify-between gap-2">
+              <h3 class="font-serif text-base font-bold text-ink flex items-center gap-2">
+                <span class="inline-flex items-center justify-center w-6 h-6 rounded-full ${isDanger ? 'bg-[#FDF3F3] text-burgundy border border-[#ECC6CA]' : 'bg-white text-burgundy border border-borderwarm'} text-xs font-bold">${isDanger ? '!' : '?'}</span>
+                <span>${esc(title)}</span>
+              </h3>
+              <button type="button" aria-label="${esc(cancelTxt)}" id="kv-cfm-close" class="w-8 h-8 rounded-lg border border-borderwarm bg-white text-muted hover:text-ink hover:bg-ivory text-lg leading-none">&times;</button>
+            </div>
+            <div class="px-5 py-4 text-sm text-ink leading-relaxed">${esc(msgStr)}</div>
+            <div class="px-5 py-3 bg-parchment/60 border-t border-borderwarm flex items-center justify-end gap-2">
+              <button type="button" id="kv-cfm-cancel" class="px-4 py-2 rounded-xl border border-borderwarm bg-white text-xs font-semibold text-ink hover:bg-ivory transition-colors">${esc(cancelTxt)}</button>
+              <button type="button" id="kv-cfm-ok" class="px-4 py-2 rounded-xl ${isDanger ? 'bg-[#B42318] hover:bg-[#912018]' : 'bg-burgundy hover:opacity-90'} text-white text-xs font-semibold transition-colors">${esc(okTxt)}</button>
+            </div>
+          </div>
+        `;
+        let done = false;
+        const finish = (val) => {
+          if (done) return;
+          done = true;
+          document.removeEventListener('keydown', onKey, true);
+          wrap.remove();
+          resolve(val);
+        };
+        const onKey = (ev) => {
+          if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); finish(false); }
+        };
+        document.addEventListener('keydown', onKey, true);
+        wrap.addEventListener('click', (e) => { if (e.target === wrap) finish(false); });
+        document.body.appendChild(wrap);
+        document.getElementById('kv-cfm-close')?.addEventListener('click', () => finish(false));
+        document.getElementById('kv-cfm-cancel')?.addEventListener('click', () => finish(false));
+        document.getElementById('kv-cfm-ok')?.addEventListener('click', () => finish(true));
+        setTimeout(() => document.getElementById('kv-cfm-ok')?.focus(), 20);
+      });
+    }
+
     function openModal(kicker, title, html, opts = {}) {
       modalLockBackdrop = !!opts.lockBackdrop;
       modalDirtyGuard = typeof opts.isDirty === 'function' ? opts.isDirty : null;
@@ -951,7 +1002,14 @@
     }
     function closeModal(force = false) {
       if (!force && modalDirtyGuard && modalDirtyGuard()) {
-        if (!confirm('Закрити редактор? Незбережені зміни залишаться в чернетці лише для нових матеріалів.')) return;
+        const _cl = state.lang || 'ua';
+        const _cMsg = _cl === 'en'
+          ? 'Close the editor? Unsaved changes remain in draft only for new articles.'
+          : (_cl === 'pl'
+            ? 'Zamknąć edytor? Niezapisane zmiany pozostaną w wersji roboczej tylko dla nowych materiałów.'
+            : 'Закрити редактор? Незбережені зміни залишаться в чернетці лише для нових матеріалів.');
+        kvConfirm(_cMsg, { danger: true }).then((ok) => { if (ok) closeModal(true); });
+        return;
       }
       modalLockBackdrop = false;
       modalDirtyGuard = null;
@@ -3045,45 +3103,90 @@
 
     function openTreeHowModal() {
       closeTreeDynamicModal('ft-how-modal');
+      const _hl = state.lang || 'ua';
+      const H = _hl === 'en' ? {
+        title: 'How the Family Tree is Built on the Portal',
+        close: 'Close',
+        intro: 'The tree is generated automatically from indexed parish registers of Kamianka Voloska and its hamlets, combining <strong>three levels of certainty</strong>:',
+        l1t: '1. Direct facts from a single record',
+        l1p: 'Names of parents, grandparents, and grandmothers’ maiden surnames come directly from the person’s birth record, while spouses come from marriage records.',
+        l2t: '2. Verified links (moderated)',
+        l2p: 'Researcher refinements approved by a moderator have the highest priority and override automatic estimates.',
+        l3t: '3. Algorithmic matching (needs verification)',
+        l3p: 'To link an ancestor or spouse to their own birth card, the algorithm scores candidates within a 14–58 year age window:',
+        s1: 'Father’s name', s2: 'Mother’s surname', s3: 'Mother’s name', s4: 'Village / hamlet', s5: 'Typical age', s6: 'Match threshold',
+        l3p2: 'If confidence is low or two namesakes exist, the system does not guess and shows a dashed card with a “Find” button. A dashed line between spouses means no marriage record exists yet and the partner was inferred from shared children.',
+        warn: '<strong>What to watch for:</strong> full namesakes in the same village, remarriages of widowers/widows, and missing archive years. For final verification, open the <em>“Timeline & Full Records”</em> tab and compare the original scan and house number.',
+        foot: 'Spotted an inaccuracy? Click the flag icon on any card to report an error.',
+        ok: 'Got it'
+      } : (_hl === 'pl' ? {
+        title: 'Jak budowane jest drzewo rodzinne na portalu',
+        close: 'Zamknij',
+        intro: 'Drzewo powstaje automatycznie na podstawie zindeksowanych ksiąg metrykalnych Kamionki Wołoskiej i przysiółków, łącząc <strong>trzy poziomy pewności</strong>:',
+        l1t: '1. Bezpośrednie fakty z jednego aktu',
+        l1p: 'Imiona rodziców, dziadków oraz nazwiska panieńskie babć pochodzą wprost z aktu urodzenia danej osoby, a para małżeńska — z aktu ślubu.',
+        l2t: '2. Potwierdzone powiązania (moderacja)',
+        l2p: 'Uzupełnienia badaczy zatwierdzone przez moderatora mają najwyższy priorytet i zastępują automatyczne dopasowania.',
+        l3t: '3. Dopasowanie algorytmiczne (wymaga weryfikacji)',
+        l3p: 'Aby powiązać przodka lub małżonka z jego kartą urodzenia, algorytm ocenia kandydatów w przedziale wieku 14–58 lat:',
+        s1: 'Imię ojca', s2: 'Nazwisko matki', s3: 'Imię matki', s4: 'Wieś / przysiółek', s5: 'Typowy wiek', s6: 'Próg zgodności',
+        l3p2: 'Gdy brakuje pewności lub istnieje dwóch imienników, system nie zgaduje, lecz pokazuje przerywaną kartę z przyciskiem „Znajdź”. Przerywana linia między małżonkami oznacza brak aktu ślubu w bazie (partner wywnioskowany ze wspólnych dzieci).',
+        warn: '<strong>Na co zwracać uwagę:</strong> pełnych imienników w tej samej wsi, powtórne śluby wdowców/wdów oraz brakujące roczniki w archiwum. Dla ostatecznej pewności otwórz zakładkę <em>„Chronologia i pełne dokumenty”</em> i porównaj skan metryki oraz numer domu.',
+        foot: 'Zauważyłeś błąd? Kliknij ikonę flagi na karcie, aby zgłosić poprawkę.',
+        ok: 'Rozumiem'
+      } : {
+        title: 'Як будується родинне дерево на порталі',
+        close: 'Закрити',
+        intro: 'Дерево формується автоматично з проіндексованих метричних книг Кам’янки Волоської та присілків і поєднує <strong>три рівні достовірності</strong>:',
+        l1t: '1. Прямі факти з одного запису',
+        l1p: 'Імена батьків, дідів та дівочі прізвища бабів беруться безпосередньо з акта народження поточної особи, а шлюбна пара — з акта шлюбу.',
+        l2t: '2. Підтверджені зв’язки (модерація)',
+        l2p: 'Уточнення дослідників, що пройшли перевірку модератора, мають найвищий пріоритет і замінюють автоматичні припущення.',
+        l3t: '3. Алгоритмічне зіставлення (потрібна перевірка)',
+        l3p: 'Щоб прив’язати предка чи партнера до його власної картки народження, алгоритм оцінює кандидатів у віковому вікні 14–58 років за балами:',
+        s1: 'Ім’я батька', s2: 'Прізв. матері', s3: 'Ім’я матері', s4: 'Село / присілок', s5: 'Типовий вік', s6: 'Поріг збігу',
+        l3p2: 'Якщо впевненості бракує або є два схожі тезки, система не вгадує, а залишає пунктирну картку з кнопкою «Знайти». Пунктирна лінія між подружжям означає, що запису про шлюб у базі немає і партнера виведено за спільними дітьми.',
+        warn: '<strong>На що звертати увагу:</strong> повні тезки в одному селі, повторні шлюби вдівців та пропущені роки в архіві. Для остаточної перевірки відкривайте вкладку <em>«Хронологія та повні документи»</em> та звіряйте скан метрики й номер будинку.',
+        foot: 'Помітили неточність? Натисніть кнопку з прапорцем на картці, щоб повідомити про помилку.',
+        ok: 'Зрозуміло'
+      });
       const div = document.createElement('div');
       div.id = 'ft-how-modal';
       div.className = 'ft-modal-bg';
       div.innerHTML = `
         <div class="ft-modal-box">
           <div class="flex items-center justify-between px-5 py-3.5 border-b border-borderwarm sticky top-0 bg-white z-10">
-            <h3 class="font-serif text-base font-bold text-ink">Як будується родинне дерево на порталі</h3>
-            <button type="button" aria-label="Закрити" id="ft-how-close" class="w-8 h-8 rounded-lg border border-borderwarm bg-white text-muted hover:text-ink hover:bg-parchment text-lg leading-none">&times;</button>
+            <h3 class="font-serif text-base font-bold text-ink">${H.title}</h3>
+            <button type="button" aria-label="${H.close}" id="ft-how-close" class="w-8 h-8 rounded-lg border border-borderwarm bg-white text-muted hover:text-ink hover:bg-parchment text-lg leading-none">&times;</button>
           </div>
           <div class="p-5 space-y-3 text-sm text-ink">
-            <p class="text-muted text-[13px] leading-relaxed">Дерево формується автоматично з проіндексованих метричних книг Кам’янки Волоської та присілків і поєднує <strong>три рівні достовірності</strong>:</p>
+            <p class="text-muted text-[13px] leading-relaxed">${H.intro}</p>
             <div class="rounded-xl border border-borderwarm bg-parchment/50 p-3 space-y-1">
-              <div class="text-xs font-bold text-sage">1. Прямі факти з одного запису</div>
-              <p class="text-xs text-muted leading-relaxed">Імена батьків, дідів та дівочі прізвища бабів беруться безпосередньо з акта народження поточної особи, а шлюбна пара — з акта шлюбу.</p>
+              <div class="text-xs font-bold text-sage">${H.l1t}</div>
+              <p class="text-xs text-muted leading-relaxed">${H.l1p}</p>
             </div>
             <div class="rounded-xl border border-borderwarm bg-parchment/50 p-3 space-y-1">
-              <div class="text-xs font-bold text-sage">2. Підтверджені зв’язки (модерація)</div>
-              <p class="text-xs text-muted leading-relaxed">Уточнення дослідників, що пройшли перевірку модератора, мають найвищий пріоритет і замінюють автоматичні припущення.</p>
+              <div class="text-xs font-bold text-sage">${H.l2t}</div>
+              <p class="text-xs text-muted leading-relaxed">${H.l2p}</p>
             </div>
             <div class="rounded-xl border border-borderwarm bg-parchment/50 p-3 space-y-2">
-              <div class="text-xs font-bold text-ochre">3. Алгоритмічне зіставлення (потрібна перевірка)</div>
-              <p class="text-xs text-muted leading-relaxed">Щоб прив’язати предка чи партнера до його власної картки народження, алгоритм оцінює кандидатів у віковому вікні 14–58 років за балами:</p>
+              <div class="text-xs font-bold text-ochre">${H.l3t}</div>
+              <p class="text-xs text-muted leading-relaxed">${H.l3p}</p>
               <div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5 text-[11.5px]">
-                <div class="bg-white border border-borderwarm rounded-lg px-2.5 py-1.5 flex justify-between"><span>Ім’я батька</span><strong class="text-sage">+50</strong></div>
-                <div class="bg-white border border-borderwarm rounded-lg px-2.5 py-1.5 flex justify-between"><span>Прізв. матері</span><strong class="text-sage">+45</strong></div>
-                <div class="bg-white border border-borderwarm rounded-lg px-2.5 py-1.5 flex justify-between"><span>Ім’я матері</span><strong class="text-sage">+25</strong></div>
-                <div class="bg-white border border-borderwarm rounded-lg px-2.5 py-1.5 flex justify-between"><span>Село / присілок</span><strong class="text-sage">+12</strong></div>
-                <div class="bg-white border border-borderwarm rounded-lg px-2.5 py-1.5 flex justify-between"><span>Типовий вік</span><strong class="text-sage">+10</strong></div>
-                <div class="bg-white border border-borderwarm rounded-lg px-2.5 py-1.5 flex justify-between"><span>Поріг збігу</span><strong class="text-burgundy">&ge; 70</strong></div>
+                <div class="bg-white border border-borderwarm rounded-lg px-2.5 py-1.5 flex justify-between"><span>${H.s1}</span><strong class="text-sage">+50</strong></div>
+                <div class="bg-white border border-borderwarm rounded-lg px-2.5 py-1.5 flex justify-between"><span>${H.s2}</span><strong class="text-sage">+45</strong></div>
+                <div class="bg-white border border-borderwarm rounded-lg px-2.5 py-1.5 flex justify-between"><span>${H.s3}</span><strong class="text-sage">+25</strong></div>
+                <div class="bg-white border border-borderwarm rounded-lg px-2.5 py-1.5 flex justify-between"><span>${H.s4}</span><strong class="text-sage">+12</strong></div>
+                <div class="bg-white border border-borderwarm rounded-lg px-2.5 py-1.5 flex justify-between"><span>${H.s5}</span><strong class="text-sage">+10</strong></div>
+                <div class="bg-white border border-borderwarm rounded-lg px-2.5 py-1.5 flex justify-between"><span>${H.s6}</span><strong class="text-burgundy">&ge; 70</strong></div>
               </div>
-              <p class="text-xs text-muted leading-relaxed">Якщо впевненості бракує або є два схожі тезки, система не вгадує, а залишає пунктирну картку з кнопкою «Знайти». Пунктирна лінія між подружжям означає, що запису про шлюб у базі немає і партнера виведено за спільними дітьми.</p>
+              <p class="text-xs text-muted leading-relaxed">${H.l3p2}</p>
             </div>
-            <div class="rounded-xl border border-[#ECC6CA] bg-[#FDF3F3] p-3 text-xs text-burgundy leading-relaxed">
-              <strong>На що звертати увагу:</strong> повні тезки в одному селі, повторні шлюби вдівців та пропущені роки в архіві. Для остаточної перевірки відкривайте вкладку <em>«Хронологія та повні документи»</em> та звіряйте скан метрики й номер будинку.
-            </div>
+            <div class="rounded-xl border border-[#ECC6CA] bg-[#FDF3F3] p-3 text-xs text-burgundy leading-relaxed">${H.warn}</div>
           </div>
           <div class="flex items-center justify-between gap-2 px-5 py-3 border-t border-borderwarm bg-parchment/60 rounded-b-2xl">
-            <span class="text-[11.5px] text-muted">Помітили неточність? Натисніть кнопку з прапорцем на картці, щоб повідомити про помилку.</span>
-            <button type="button" id="ft-how-ok" class="px-4 py-1.5 rounded-lg bg-burgundy text-white text-xs font-semibold hover:opacity-90">Зрозуміло</button>
+            <span class="text-[11.5px] text-muted">${H.foot}</span>
+            <button type="button" id="ft-how-ok" class="px-4 py-1.5 rounded-lg bg-burgundy text-white text-xs font-semibold hover:opacity-90">${H.ok}</button>
           </div>
         </div>
       `;
@@ -4597,7 +4700,7 @@
         return `<span class="inline-flex items-center px-1.5 py-0.5 rounded-md bg-ivory border border-borderwarm/80 text-muted text-[10.5px] font-semibold">${tlTr('вік', 'age', 'wiek')} ${approxMark}${age}${unit}</span>`;
       };
 
-      // Ручні події та доповнення полів з канонічної картки (v25.67.0: дата + GEDCOM + актуальне ім'я автора з профілю)
+      // Ручні події та доповнення полів з канонічної картки (v25.68.0: дата + GEDCOM + актуальне ім'я автора з профілю)
       const parseEvMeta = (raw) => {
         if (!raw) return {};
         if (typeof raw === 'object') return raw;
@@ -9833,7 +9936,7 @@ ${_shareCtx.url}`;
       document.querySelectorAll('.lib-edit-btn').forEach(btn => btn.addEventListener('click', () => openLibraryEditorModal(Number(btn.dataset.libEdit))));
       document.querySelectorAll('.lib-del-btn').forEach(btn => btn.addEventListener('click', async () => {
         const id = Number(btn.dataset.libDel);
-        if (!confirm('Видалити цей матеріал із Бібліотеки?')) return;
+        if (!await kvConfirm('Видалити цей матеріал із Бібліотеки?')) return;
         try {
           await apiPost('library/delete', { id }, { 'X-Admin-Key': state.admin.key });
           showToast('Матеріал видалено');
@@ -12394,7 +12497,7 @@ function renderAdminPage() {
       }));
       document.getElementById('admin-rel-bulk-approve-btn')?.addEventListener('click', async (ev) => {
         const cleanCnt = state.admin.relCounts?.clean_pending || 0;
-        if (!confirm(`Схвалити пакетно до 250 чистих зв’язків без жодного конфлікту (у черзі чистих: ${cleanCnt})?`)) return;
+        if (!await kvConfirm(`Схвалити пакетно до 250 чистих зв’язків без жодного конфлікту (у черзі чистих: ${cleanCnt})?`)) return;
         const btn = ev.currentTarget;
         btn.disabled = true; btn.classList.add('opacity-60');
         try {
@@ -12409,7 +12512,7 @@ function renderAdminPage() {
       document.querySelectorAll('.admin-rel-act-btn').forEach(btn => btn.addEventListener('click', async () => {
         const id = Number(btn.dataset.relId);
         const action = btn.dataset.relAct;
-        if (action === 'delete' && !confirm('Видалити цей родинний зв’язок назавжди?')) return;
+        if (action === 'delete' && !await kvConfirm('Видалити цей родинний зв’язок назавжди?')) return;
         const relation_status = document.querySelector(`[data-rel-status="${id}"]`)?.value;
         const event_year = document.querySelector(`[data-rel-year="${id}"]`)?.value;
         const note = document.querySelector(`[data-rel-note="${id}"]`)?.value;
@@ -12433,7 +12536,7 @@ function renderAdminPage() {
       document.querySelectorAll('.admin-pe-act-btn').forEach(btn => btn.addEventListener('click', async () => {
         const id = Number(btn.dataset.peId);
         const action = btn.dataset.peAct;
-        if (action === 'delete' && !confirm('Видалити цю заявку на правку?')) return;
+        if (action === 'delete' && !await kvConfirm('Видалити цю заявку на правку?')) return;
         btn.disabled = true; btn.classList.add('opacity-60');
         try {
           await apiPost('admin/person-edits/moderate', { id, action }, adminHeaders());
@@ -12681,7 +12784,7 @@ function renderAdminPage() {
           const flags = [];
           const rowState = {};
 
-          // 1) Ім'я та прізвище (з урахуванням прізвища за чоловіком для жінок, v25.67.0)
+          // 1) Ім'я та прізвище (з урахуванням прізвища за чоловіком для жінок, v25.68.0)
           const fnRes = namesRoughMatch(L.p.name, R.p.name);
           const snRes = namesRoughMatch(L.p.surname, R.p.surname);
           const maidenCross = (namesRoughMatch(L.p.surname, R.p.maiden_surname || R.p.maiden_name) === 'exact' || namesRoughMatch(R.p.surname, L.p.maiden_surname || L.p.maiden_name) === 'exact');
@@ -13468,7 +13571,7 @@ function renderAdminPage() {
         const src = Number(document.getElementById('admin-merge-src')?.value || 0);
         const tgt = Number(document.getElementById('admin-merge-tgt')?.value || 0);
         if (!src || !tgt || src === tgt) { showToast('Вкажіть два різні ID осіб для об’єднання'); return; }
-        if (!confirm(`Об’єднати особу #${src} в особу #${tgt}? Усі джерела, події та зв’язки перейдуть у #${tgt}.`)) return;
+        if (!await kvConfirm(`Об’єднати особу #${src} в особу #${tgt}? Усі джерела, події та зв’язки перейдуть у #${tgt}.`)) return;
         try {
           await apiPost('admin/persons/merge', { source_person_id: src, target_person_id: tgt }, adminHeaders());
           showToast(`Особу #${src} об’єднано в #${tgt}!`);
@@ -13594,7 +13697,7 @@ function renderAdminPage() {
         // Оптимальний порядок виконання: спочатку точні дублі й М1-А/М1-Б, потім прив'язки й М2
         const EXEC_ORDER = ['b0', 'd1', 'm1a', 'm1b', 'm3', 'b1', 'b2', 'm2', 'g2', 'g1'];
         const orderedRules = EXEC_ORDER.filter(r => selected.includes(r));
-        if (!confirm(tr(
+        if (!await kvConfirm(tr(
           'Запустити автоматичне пакетне злиття за обраними правилами (' + orderedRules.join(', ').toUpperCase() + ')? Усі джерела та зв’язки будуть безпечно перенесені.',
           'Run automatic batched deduplication for selected rules (' + orderedRules.join(', ').toUpperCase() + ')? All sources and links will be safely preserved.',
           'Uruchomić automatyczne scalanie pakietowe dla wybranych reguł (' + orderedRules.join(', ').toUpperCase() + ')? Wszystkie źródła i powiązania zostaną bezpiecznie zachowane.'
@@ -13804,7 +13907,7 @@ function renderAdminPage() {
         const cnt = state.admin.peEvTierCounts?.green || 0;
         const curTp = state.admin.peEvType || 'all';
         if (!cnt) return;
-        if (!confirm(`Схвалити всі 🟢 надійні події (${cnt})? Вони одразу з’являться у Хронології відповідних осіб.`)) return;
+        if (!await kvConfirm(`Схвалити всі 🟢 надійні події (${cnt})? Вони одразу з’являться у Хронології відповідних осіб.`)) return;
         try {
           const res = await apiPost('admin/person-events/moderate', { action: 'approve', all_pending: true, tier: 'green', ...(curTp !== 'all' ? { event_type: curTp } : {}) }, adminHeaders());
           showToast(`Схвалено надійних подій: ${res?.affected || cnt}!`);
@@ -13817,7 +13920,7 @@ function renderAdminPage() {
         const cnt = state.admin.peEvTierCounts?.dup_metric || 0;
         const curTp = state.admin.peEvType || 'all';
         if (!cnt) return;
-        if (!confirm(`Відхилити всі 🔴 дублікати (${cnt}), де в особи вже є офіційна метрика смерті?`)) return;
+        if (!await kvConfirm(`Відхилити всі 🔴 дублікати (${cnt}), де в особи вже є офіційна метрика смерті?`)) return;
         try {
           const res = await apiPost('admin/person-events/moderate', { action: 'reject', all_pending: true, tier: 'dup_metric', ...(curTp !== 'all' ? { event_type: curTp } : {}) }, adminHeaders());
           showToast(`Відхилено дублікатів із метриками: ${res?.affected || cnt}`);
@@ -14229,7 +14332,7 @@ function renderAdminPage() {
         const msg = willMerge
           ? `Приєднати архівну метрику (${entryType} #${entryId}) до Особи #${personId}, об’єднати дубль і закрити цю GEDCOM-подію?`
           : `Приєднати архівну метрику (${entryType} #${entryId}) до Особи #${personId} і закрити цю GEDCOM-подію?`;
-        if (!confirm(msg)) return;
+        if (!await kvConfirm(msg)) return;
         btn.disabled = true;
         try {
           const res = await apiPost('admin/person-events/link-metric', { event_id: eventId, person_id: personId, entry_type: entryType, entry_id: entryId, entry_role: entryRole }, adminHeaders());
@@ -14384,7 +14487,7 @@ function renderAdminPage() {
       document.querySelectorAll('.admin-peev-act-btn').forEach(btn => btn.addEventListener('click', async () => {
         const id = Number(btn.dataset.peevId);
         const action = btn.dataset.peevAct;
-        if (action === 'delete' && !confirm('Видалити цю подію з бази?')) return;
+        if (action === 'delete' && !await kvConfirm('Видалити цю подію з бази?')) return;
         btn.disabled = true;
         try {
           const payload = { id, action };
@@ -14415,7 +14518,7 @@ function renderAdminPage() {
               ? `Схвалити ВСІ очікувані події життя (${curTpCnt})? Вони одразу з’являться у Хронології відповідних осіб.`
               : `Схвалити всі очікувані події типу «${tpLabelMap[curTp] || curTp}» (${curTpCnt})? Вони одразу з’являться у Хронології відповідних осіб.`)
           : (action === 'approve' ? `Схвалити обрані події (${ids.length})?` : `Відхилити обрані події (${ids.length})?`);
-        if (!confirm(msg)) return;
+        if (!await kvConfirm(msg)) return;
         try {
           const payload = allPending ? { action, all_pending: true, ...(curTp !== 'all' ? { event_type: curTp } : {}) } : { action, ids };
           const res = await apiPost('admin/person-events/moderate', payload, adminHeaders());
@@ -14503,7 +14606,7 @@ function renderAdminPage() {
         const id = Number(btn.dataset.memId);
         const action = btn.dataset.memAct;
         const isSaveEdit = Boolean(btn.dataset.memSave);
-        if (action === 'delete' && !confirm('Видалити цей спогад назавжди?')) return;
+        if (action === 'delete' && !await kvConfirm('Видалити цей спогад назавжди?')) return;
         const story = document.querySelector(`[data-mem-story="${id}"]`)?.value;
         const photo_year = document.querySelector(`[data-mem-year="${id}"]`)?.value;
         const admin_note = document.querySelector(`[data-mem-note="${id}"]`)?.value;
@@ -14561,7 +14664,7 @@ function renderAdminPage() {
       document.querySelectorAll('.lib-edit-btn').forEach(btn => btn.addEventListener('click', () => openLibraryEditorModal(Number(btn.dataset.libEdit))));
       document.querySelectorAll('.lib-del-btn').forEach(btn => btn.addEventListener('click', async () => {
         const id = Number(btn.dataset.libDel);
-        if (!confirm('Видалити цей матеріал із Бібліотеки?')) return;
+        if (!await kvConfirm('Видалити цей матеріал із Бібліотеки?')) return;
         try {
           await apiPost('library/delete', { id }, { 'X-Admin-Key': state.admin.key });
           showToast('Матеріал видалено');
@@ -14615,7 +14718,7 @@ function renderAdminPage() {
         const message = (document.getElementById('bc-body')?.value || '').trim();
         const link_hash = (document.getElementById('bc-link')?.value || '#/library').trim();
         if (!title || !message) return;
-        if (!confirm(`Надіслати оголошення «${title}» усім підписникам новин сайту?`)) return;
+        if (!await kvConfirm(`Надіслати оголошення «${title}» усім підписникам новин сайту?`)) return;
         const btn = document.getElementById('bc-send-btn');
         if (btn) { btn.disabled = true; btn.classList.add('opacity-60'); }
         try {
@@ -14786,7 +14889,7 @@ function renderAdminPage() {
       }));
       document.querySelectorAll('.fb-del-btn').forEach(b => b.addEventListener('click', async () => {
         const id = Number(b.dataset.fbDel || 0);
-        if (!id || !confirm('Видалити цю тему Facebook?')) return;
+        if (!id || !await kvConfirm('Видалити цю тему Facebook?')) return;
         try {
           const res = await apiPost('admin/fb-topics/delete', { id }, { 'X-Admin-Key': state.admin.key });
           state.admin.fbTopics = res.items || [];
@@ -14834,7 +14937,7 @@ function renderAdminPage() {
         }
       });
       document.getElementById('cf-clear-token-btn')?.addEventListener('click', async () => {
-        if (!confirm('Скинути збережений Cloudflare API токен?')) return;
+        if (!await kvConfirm('Скинути збережений Cloudflare API токен?')) return;
         try {
           await apiPost('admin/cloudflare-config', {
             beaconToken: document.getElementById('cf-beacon-input')?.value.trim() || '',
@@ -16431,12 +16534,12 @@ function renderAdminPage() {
         document.getElementById('ai-ocr-run-btn')?.addEventListener('click', async () => {
           const o = state.ai.ocr;
           if (!state.auth.user) {
-            o.error = 'Увійдіть через Google, щоб розшифровувати скани через ШІ.';
+            o.error = (state.lang === 'en' ? 'Sign in with Google to transcribe scans with AI.' : (state.lang === 'pl' ? 'Zaloguj się przez Google, aby odczytywać skany przez AI.' : 'Увійдіть через Google, щоб розшифровувати скани через ШІ.'));
             renderAiOcrStatusAndResult();
             return;
           }
           if (!o.base64) {
-            o.error = 'Спочатку додайте зображення фрагмента метрики (файл або Ctrl+V).';
+            o.error = (state.lang === 'en' ? 'Please add an image of the register snippet first (file or Ctrl+V).' : (state.lang === 'pl' ? 'Najpierw dodaj obraz fragmentu metryki (plik lub Ctrl+V).' : 'Спочатку додайте зображення фрагмента метрики (файл або Ctrl+V).'));
             renderAiOcrStatusAndResult();
             return;
           }
@@ -16448,7 +16551,7 @@ function renderAdminPage() {
             o.result = res.data || null;
             if (res.quota) state.ai.status = res.quota;
           } catch (err) {
-            o.error = err.message || 'Не вдалося розшифрувати зображення.';
+            o.error = err.message || (state.lang === 'en' ? 'Failed to transcribe the image.' : (state.lang === 'pl' ? 'Nie udało się odczytać obrazu.' : 'Не вдалося розшифрувати зображення.'));
           } finally {
             o.loading = false;
             renderAiOcrStatusAndResult();
@@ -16975,7 +17078,7 @@ function renderAdminPage() {
 
     function decodeGedcomBytes(buf) {
       let bytes = new Uint8Array(buf);
-      // v25.67.0: support UTF-16 LE/BE BOM (Ancestry/Windows) and Windows-1251/ANSI (Drevo Zhizni)
+      // v25.68.0: support UTF-16 LE/BE BOM (Ancestry/Windows) and Windows-1251/ANSI (Drevo Zhizni)
       if (bytes.length >= 2 && bytes[0] === 0xFF && bytes[1] === 0xFE) {
         return new TextDecoder('utf-16le', { fatal: false }).decode(bytes.subarray(2)).replace(/\r?\n\s*\d+\s+CONC\s+/g, '');
       }
@@ -17660,7 +17763,7 @@ function renderAdminPage() {
           const sur = String(d.surname || '').trim();
           if (isInvalidExpGiven(given)) continue;
 
-          // Locate parent FAM — v25.67.0: NEVER add unattached floating relatives without a real parent FAM
+          // Locate parent FAM — v25.68.0: NEVER add unattached floating relatives without a real parent FAM
           let targetFamId = d.sibling_ged_id ? (childGedToFamId.get(d.sibling_ged_id) || '') : '';
           const faMatch = String(d.relationHint || '').match(/(?:батько|father|ojciec):?\s+([^\s,)]+)/i);
           const faName = d.father_name || (faMatch ? faMatch[1] : '');
@@ -17865,7 +17968,7 @@ function renderAdminPage() {
                 <p class="text-xs text-muted mt-1 leading-relaxed">${gedText('Завантажте файл <code>.ged</code> із MyHeritage, FamilySearch чи Gramps. Портал автоматично звірить ваших предків із архівом Кам’янки Волоської (1784–1938), прив’яже знайдених до вашого Кабінету, підкаже нових родичів і дозволить зберегти всі знахідки назад у ваш файл.', 'Upload a <code>.ged</code> file from MyHeritage, FamilySearch, or Gramps. The portal matches your ancestors with the Kamianka Voloska archive (1784–1938), links them to your Cabinet, finds missing relatives, and lets you save findings back into your file.', 'Prześlij plik <code>.ged</code> z MyHeritage, FamilySearch lub Gramps. Portal porówna przodków z archiwum Kamionki Wołoskiej (1784–1938), powiąże ich w Gabinecie, wskaże krewnych i pozwoli zapisać wyniki z powrotem do pliku.')}</p>
               </div>
               <div class="flex items-center gap-2 shrink-0">
-                <span class="px-2 py-1 rounded-lg bg-parchment border border-borderwarm text-[10.5px] font-semibold text-muted">v25.67.0</span>
+                <span class="px-2 py-1 rounded-lg bg-parchment border border-borderwarm text-[10.5px] font-semibold text-muted">v25.68.0</span>
                 <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sageLight text-sage text-xs font-semibold">
                   <i data-lucide="shield-check" class="w-4 h-4"></i>${gedText('Живі особи не надсилаються', 'Living persons are never sent', 'Osoby żyjące nie są wysyłane')}
                 </span>
@@ -18347,7 +18450,7 @@ function renderAdminPage() {
     function bindCabinetEvents() {
       document.getElementById('cab-login-btn')?.addEventListener('click', openAuthModal);
       document.getElementById('prof-open-notifs-btn')?.addEventListener('click', () => openUserNotificationsModal());
-      // GEDCOM v25.67.0 bindings (plain-language UX, built-in 4-step guide, enriched .ged export, unmatched diagnostics, delta re-import, UA/EN/PL)
+      // GEDCOM v25.68.0 bindings (plain-language UX, built-in 4-step guide, enriched .ged export, unmatched diagnostics, delta re-import, UA/EN/PL)
       document.querySelectorAll('.ged-sub-btn').forEach(btn => btn.addEventListener('click', () => {
         if (!state.gedcom) return;
         state.gedcom.subTab = btn.dataset.gsub || 'matches';
@@ -18537,7 +18640,7 @@ function renderAdminPage() {
             event_year: rl.event_year, note: rl.note
           }));
         if (!items.length) return showToast(gedText('Оберіть хоча б один зв’язок', 'Select at least one relation', 'Wybierz przynajmniej jedno powiązanie'));
-        if (!confirm(gedText(`Надіслати ${items.length} родинних зв’язків на перевірку адміністратору для дерева села?`, `Submit ${items.length} family relations for admin moderation?`, `Wysłać ${items.length} powiązań rodzinnych do moderacji?`))) return;
+        if (!await kvConfirm(gedText(`Надіслати ${items.length} родинних зв’язків на перевірку адміністратору для дерева села?`, `Submit ${items.length} family relations for admin moderation?`, `Wysłać ${items.length} powiązań rodzinnych do moderacji?`))) return;
         const btn = ev.currentTarget; btn.disabled = true; btn.classList.add('opacity-60');
         try {
           let totalSub = 0, totalConf = 0;
@@ -18779,7 +18882,7 @@ function renderAdminPage() {
             matchContext: r.matchContext || null
           }));
         if (!items.length) return showToast(gedText('Оберіть хоча б одне доповнення', 'Select at least one fact', 'Wybierz przynajmniej jedno uzupełnienie'));
-        if (!confirm(gedText(`Надіслати ${items.length} доповнень із вашого GEDCOM на перевірку адміністратору порталу?`, `Submit ${items.length} facts from your GEDCOM for admin review?`, `Wysłać ${items.length} uzupełnień z Twojego GEDCOM do moderacji?`))) return;
+        if (!await kvConfirm(gedText(`Надіслати ${items.length} доповнень із вашого GEDCOM на перевірку адміністратору порталу?`, `Submit ${items.length} facts from your GEDCOM for admin review?`, `Wysłać ${items.length} uzupełnień z Twojego GEDCOM do moderacji?`))) return;
         const btn = ev.currentTarget; btn.disabled = true; btn.classList.add('opacity-60');
         try {
           let totalEv = 0, totalMem = 0, totalSkip = 0;
@@ -21445,7 +21548,7 @@ function renderAdminPage() {
       }
     }
 
-    // Married-surname helpers for women (v25.67.0)
+    // Married-surname helpers for women (v25.68.0)
 const FEMALE_NAMES_CLIENT = new Set([
   'олена','марія','анна','ганна','катерина','параскевія','параска','тетяна','єва','євдокія',
   'пелагія','анастасія','настя','юстина','юлія','софія','ксенія','оксана','варвара','ірина',
@@ -22542,7 +22645,7 @@ function renderHouse1850Hint(village, house, year) {
           const sp = inferredGender === 'F' ? [m.groom_name, m.groom_surname] : [m.bride_name, m.bride_surname];
           return sp.filter(Boolean).join(' ').trim();
         }).filter(Boolean);
-        // Married surnames for women (v25.67.0): used for death, grave & remarriage searches (never birth)
+        // Married surnames for women (v25.68.0): used for death, grave & remarriage searches (never birth)
         const refMarriedSurnames = [];
         if (inferredGender === 'F') {
           const addMsPev = (s) => {
@@ -24144,7 +24247,7 @@ function renderHouse1850Hint(village, house, year) {
 
   </script>
 <script>
-    // v25.67.0: global Escape handler to close topmost visible modal cleanly
+    // v25.68.0: global Escape handler to close topmost visible modal cleanly
     if (!window.__kvGlobalEscBound) {
       window.__kvGlobalEscBound = true;
       document.addEventListener('keydown', (ev) => {
