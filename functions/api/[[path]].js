@@ -11349,9 +11349,11 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       let grave0 = null;
 
       let canonicalPerson = null;
+      let canonicalBundle = null;
       if (entryType === 'person') {
         const bundle = await loadCanonicalPersonBundle(db, entryId);
         if (!bundle) return jsonResp({ error: 'Особу не знайдено' }, 404);
+        canonicalBundle = bundle;
         canonicalPerson = bundle.person;
         for (const src of (bundle.sources || [])) {
           if (src.entry_type === 'birth' && !birth) {
@@ -12867,6 +12869,83 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
             : null
         });
       }
+
+      // v25.64.2: Додаємо схвалені ручні шлюби (прямі та зворотні) у spouses дерева
+      try {
+        if (!canonicalBundle) {
+          const resPid = await resolveCanonicalPersonId(db, entryType, entryId, role || '').catch(() => null);
+          if (resPid) canonicalBundle = await loadCanonicalPersonBundle(db, resPid).catch(() => null);
+        }
+        const manualMarrEvs = (canonicalBundle?.events || []).filter(ev => ev.event_type === 'marriage');
+        const rootGender = String(canonicalPerson?.gender || '').toUpperCase();
+        const rootIsFem = rootGender === 'F' ? true : (rootGender === 'M' ? false : Boolean(rootLooksFemale));
+        for (const ev of manualMarrEvs) {
+          let metaObj = {};
+          if (ev.meta_json) { try { metaObj = JSON.parse(ev.meta_json) || {}; } catch (_) {} }
+          if (metaObj.isEnrichment && marriages.length) continue;
+          const spObj = ev.spouse_person || null;
+          const descSpM = String(ev.description || '').match(/(?:Подружжя|Spouse|Małżonek):\s*([^(;]+)/i);
+          const spFullRaw = String(ev.spouse_name_resolved || (spObj ? `${spObj.name || ''} ${spObj.surname || ''}`.trim() : '') || metaObj.spouse_name || (descSpM ? descSpM[1].trim() : '')).trim();
+          if (!spFullRaw && !spObj) continue;
+          let spFirst = spObj?.name || '';
+          let spLast = spObj?.surname || '';
+          if (!spFirst && spFullRaw) {
+            const parts = spFullRaw.split(/\s+/).filter(Boolean);
+            spFirst = parts[0] || '';
+            spLast = parts.slice(1).join(' ');
+          }
+          const mYr = ev.event_year ? Number(ev.event_year) : null;
+          const dupExists = spouses.some(s => {
+            if (spObj?.id && s.personId && Number(s.personId) === Number(spObj.id)) return true;
+            if (spFirst && spLast && namesMatch(s.name, spFirst) && surnamesMatch(s.surname, spLast)) {
+              if (!mYr || !s.marriageYear || Math.abs(Number(s.marriageYear) - mYr) <= 3) return true;
+            }
+            return false;
+          });
+          if (dupExists) continue;
+          // If linked to a canonical person in DB, also resolve their primary birthId so tree loads their ancestors!
+          let spBirthId = null;
+          let spBirthDate = '';
+          let spBirthYear = spObj?.birth_year || null;
+          let spVillage = spObj?.village || ev.place || '';
+          if (spObj?.id) {
+            const spSrc = await db.prepare(`SELECT entry_id FROM person_sources WHERE person_id = ? AND entry_type = 'birth' AND status = 'approved' LIMIT 1`).bind(spObj.id).first().catch(() => null);
+            if (spSrc?.entry_id) {
+              spBirthId = String(spSrc.entry_id);
+              const spBRow = await db.prepare('SELECT birth_date, year, village FROM births WHERE id = ?').bind(spBirthId).first().catch(() => null);
+              if (spBRow) {
+                spBirthDate = spBRow.birth_date || (spBRow.year ? String(spBRow.year) : '');
+                if (spBRow.year) spBirthYear = Number(spBRow.year);
+                if (spBRow.village) spVillage = spBRow.village;
+              }
+            }
+          }
+          const spRole = rootIsFem ? 'groom' : 'bride';
+          spouses.push({
+            personId: spObj?.id ? Number(spObj.id) : null,
+            birthId: spBirthId,
+            marriageId: null,
+            role: spRole,
+            name: spFirst || spFullRaw,
+            surname: spLast || '',
+            birthDate: spBirthDate,
+            year: spBirthYear,
+            village: spVillage,
+            marriageYear: mYr,
+            marriageDate: ev.event_date || (mYr ? String(mYr) : ''),
+            eventYear: mYr ? String(mYr) : '',
+            isManualMarriage: true,
+            manualSpouseLinked: Boolean(spObj?.id),
+            relationType: 'spouse_of',
+            relationStatus: 'manual_marriage',
+            confirmedRelation: false,
+            note: 'Внесено вручну (ручний шлюб)',
+            _marriage: null,
+            _isBride: spRole === 'bride',
+            _sortYear: mYr || 9998
+          });
+        }
+      } catch (_) {}
 
       // Сортуємо подружжів хронологічно (перший шлюб / найраніші діти — першими)
       if (spouses.length > 1) {
