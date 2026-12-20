@@ -315,7 +315,7 @@
     .ft-spouse-link { display: flex; align-items: center; padding: 0 6px; position: relative; }
     .ft-spouse-link::before { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 2px; background: #C59F59; z-index: 0; }
     .ft-spouse-pill { position: relative; z-index: 1; background: #FBF5E8; border: 1px solid #D9BE87; color: #7A561B; font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 999px; white-space: nowrap; }
-    /* v25.58.3: Portal <-> GEDCOM event moderation comparison table */
+    /* v25.59.0: Portal <-> GEDCOM event moderation comparison table */
     table.kv-ev-cmp { width: 100%; border-collapse: collapse; font-size: 11.5px; }
     table.kv-ev-cmp th { text-align: left; padding: 6px 10px; background: #F3EDE2; color: #76685D; font-size: 10px; text-transform: uppercase; letter-spacing: .04em; border-bottom: 1px solid #E5DDD0; }
     table.kv-ev-cmp td { padding: 6px 10px; border-bottom: 1px solid #F1ECE3; vertical-align: top; }
@@ -11031,6 +11031,8 @@ ${_shareCtx.url}`;
                     const trM = triageMeta[ev.triage] || triageMeta.yellow;
                     const pName = [ev.person_name, ev.person_surname].filter(Boolean).join(' ').trim() || `Особа #${ev.person_id}`;
                     const isGed = String(ev.source_entry_type || '').toLowerCase() === 'gedcom';
+                    const activeHint = (state.admin.manualMetricHints && state.admin.manualMetricHints[ev.id]) || ev.metric_hint || null;
+                    const isManualHint = Boolean(state.admin.manualMetricHints && state.admin.manualMetricHints[ev.id]);
                     const existingArr = Array.isArray(ev.diff_existing) ? ev.diff_existing : [];
                     const addsArr = Array.isArray(ev.diff_adds) ? ev.diff_adds : [];
                     const ai = aiMap[ev.id];
@@ -11060,7 +11062,7 @@ ${_shareCtx.url}`;
                           </div>
                           <div class="flex items-center gap-1.5 shrink-0">
                             ${ev.status !== 'approved'
-                              ? (ev.metric_hint
+                              ? (activeHint
                                 ? `<span class="px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-300 text-amber-900 font-semibold text-[11px]">↓ Оберіть варіант нижче</span>`
                                 : `<button type="button" data-peev-id="${ev.id}" data-peev-act="approve" class="admin-peev-act-btn px-3 py-1.5 rounded-lg bg-sage text-white font-semibold hover:opacity-90">Схвалити</button>`)
                               : ''}
@@ -11246,30 +11248,33 @@ ${_shareCtx.url}`;
                         </div>
                         `}
 
-                        <!-- Вибір однієї дії: архівна метрика АБО лише дані з GEDCOM -->
-                        ${ev.metric_hint ? `
+                        <!-- Вибір однієї дії: архівна метрика АБО лише дані з GEDCOM (+ ручний пошук) -->
+                        ${activeHint ? `
                           <div class="rounded-xl border border-amber-300 bg-amber-50/75 overflow-hidden text-[11.5px]">
                             <div class="px-3 py-1.5 bg-amber-100/80 border-b border-amber-200/90 flex flex-wrap items-center justify-between gap-2">
-                              <span class="font-bold text-amber-950">Оберіть ОДНУ дію — в архіві знайдено схожу метрику</span>
-                              <span class="text-[10.5px] text-amber-900/80">Обидва варіанти завершують модерацію цієї заявки</span>
+                              <span class="font-bold text-amber-950">Оберіть ОДНУ дію — ${isManualHint ? 'обрано метрику з архіву (ручний пошук)' : 'в архіві знайдено схожу метрику'}</span>
+                              <div class="flex items-center gap-2">
+                                <span class="text-[10.5px] text-amber-900/80 hidden sm:inline">Обидва варіанти завершують модерацію</span>
+                                ${ev.status === 'pending' && (ev.event_type === 'death' || ev.event_type === 'marriage') ? `<button type="button" data-search-ev="${ev.id}" class="admin-peev-search-metric-btn inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white border border-amber-300 text-[10.5px] font-semibold text-burgundy hover:border-burgundy"><i data-lucide="search" class="w-3 h-3"></i>Шукати іншу</button>` : ''}
+                              </div>
                             </div>
                             <!-- Варіант 1: Приєднати офіційну метрику (і злити дубль) -->
                             <div class="px-3 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-amber-950">
                               <div class="space-y-0.5 min-w-0">
                                 <div class="flex flex-wrap items-center gap-1.5">
                                   <span class="px-1.5 py-0.5 rounded bg-burgundy text-white text-[10px] font-bold uppercase tracking-wide">Варіант 1 · Рекомендовано</span>
-                                  <strong>${esc(ev.metric_hint.label)}</strong>
+                                  <strong>${esc(activeHint.label)}</strong>
                                 </div>
                                 <div class="text-[11px] text-amber-900/90">
-                                  ${ev.metric_hint.hint_person_id
-                                    ? `⚡ Об’єднає Особу #${esc(ev.metric_hint.hint_person_id)} → #${esc(ev.person_id)}, приєднає офіційну метрику та автоматично закриє цю GEDCOM-заявку.`
+                                  ${activeHint.hint_person_id
+                                    ? `⚡ Об’єднає Особу #${esc(activeHint.hint_person_id)} → #${esc(ev.person_id)}, приєднає офіційну метрику та автоматично закриє цю GEDCOM-заявку.`
                                     : `⚡ Приєднає офіційну архівну метрику до Особи #${esc(ev.person_id)} та автоматично закриє цю GEDCOM-заявку.`}
                                 </div>
                               </div>
                               <div class="flex flex-wrap items-center gap-1.5 shrink-0">
-                                <a href="${esc(ev.metric_hint.hint_person_id ? `#/profile/person/${ev.metric_hint.hint_person_id}` : ev.metric_hint.hash)}" target="_blank" rel="noopener" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-amber-300 font-semibold text-burgundy hover:border-burgundy">${ev.metric_hint.hint_person_id ? `Особа #${esc(ev.metric_hint.hint_person_id)}` : `Картка #${esc(ev.metric_hint.entry_id)}`}<i data-lucide="external-link" class="w-3 h-3"></i></a>
-                                ${ev.metric_hint.hint_person_id ? `<button type="button" data-cmp-src="${esc(ev.metric_hint.hint_person_id)}" data-cmp-tgt="${esc(ev.person_id)}" data-cmp-ev-id="${ev.id}" class="admin-cmp-persons-btn inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-burgundy/40 font-semibold text-burgundy hover:bg-burgundyLight"><i data-lucide="columns-2" class="w-3.5 h-3.5"></i>Порівняти</button>` : ''}
-                                <button type="button" data-lm-ev="${ev.id}" data-lm-pid="${ev.person_id}" data-lm-type="${esc(ev.metric_hint.entry_type)}" data-lm-eid="${esc(ev.metric_hint.entry_id)}" data-lm-role="${esc(ev.metric_hint.entry_role || 'subject')}" data-lm-merge="${ev.metric_hint.hint_person_id ? '1' : '0'}" class="admin-peev-link-metric-btn inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-burgundy text-white font-semibold hover:bg-burgundyHover"><i data-lucide="link-2" class="w-3.5 h-3.5"></i>Приєднати метрику${ev.metric_hint.hint_person_id ? ' і злити' : ''}</button>
+                                <a href="${esc(activeHint.hint_person_id ? `#/profile/person/${activeHint.hint_person_id}` : activeHint.hash)}" target="_blank" rel="noopener" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-amber-300 font-semibold text-burgundy hover:border-burgundy">${activeHint.hint_person_id ? `Особа #${esc(activeHint.hint_person_id)}` : `Картка #${esc(activeHint.entry_id)}`}<i data-lucide="external-link" class="w-3 h-3"></i></a>
+                                ${activeHint.hint_person_id ? `<button type="button" data-cmp-src="${esc(activeHint.hint_person_id)}" data-cmp-tgt="${esc(ev.person_id)}" data-cmp-ev-id="${ev.id}" class="admin-cmp-persons-btn inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-burgundy/40 font-semibold text-burgundy hover:bg-burgundyLight"><i data-lucide="columns-2" class="w-3.5 h-3.5"></i>Порівняти</button>` : ''}
+                                <button type="button" data-lm-ev="${ev.id}" data-lm-pid="${ev.person_id}" data-lm-type="${esc(activeHint.entry_type)}" data-lm-eid="${esc(activeHint.entry_id)}" data-lm-role="${esc(activeHint.entry_role || 'subject')}" data-lm-merge="${activeHint.hint_person_id ? '1' : '0'}" class="admin-peev-link-metric-btn inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-burgundy text-white font-semibold hover:bg-burgundyHover"><i data-lucide="link-2" class="w-3.5 h-3.5"></i>Приєднати метрику${activeHint.hint_person_id ? ' і злити' : ''}</button>
                               </div>
                             </div>
                             ${ev.status !== 'approved' ? `
@@ -11281,7 +11286,7 @@ ${_shareCtx.url}`;
                                     <span class="font-semibold text-ink">Якщо метрика в архіві — інша людина</span>
                                   </div>
                                   <div class="text-[11px] text-muted">
-                                    Додасть лише дату/місце з GEDCOM-файлу у Хронологію #${esc(ev.person_id)}${ev.metric_hint.hint_person_id ? ` — без об’єднання з Особою #${esc(ev.metric_hint.hint_person_id)}` : ''}.
+                                    Додасть лише дату/місце з GEDCOM-файлу у Хронологію #${esc(ev.person_id)}${activeHint.hint_person_id ? ` — без об’єднання з Особою #${esc(activeHint.hint_person_id)}` : ''}.
                                   </div>
                                 </div>
                                 <div class="flex flex-wrap items-center gap-1.5 shrink-0">
@@ -11290,7 +11295,12 @@ ${_shareCtx.url}`;
                               </div>
                             ` : ''}
                           </div>
-                        ` : ''}
+                        ` : (ev.status === 'pending' && (ev.event_type === 'death' || ev.event_type === 'marriage') ? `
+                          <div class="rounded-lg border border-dashed border-borderwarm bg-parchment/50 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[11.5px]">
+                            <span class="text-muted"><strong class="text-ink/85">Автоматично метрику не знайдено</strong> — спробуйте знайти вручну (інше написання імені, села чи будинку).</span>
+                            <button type="button" data-search-ev="${ev.id}" class="admin-peev-search-metric-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-burgundy/40 text-burgundy font-semibold hover:bg-burgundy hover:text-white transition-colors"><i data-lucide="search" class="w-3.5 h-3.5"></i>Знайти метрику в архіві</button>
+                          </div>
+                        ` : '')}
 
                         <!-- Вердикт ШІ (якщо запускали перевірку) -->
                         ${ai ? `
@@ -12192,15 +12202,17 @@ ${_shareCtx.url}`;
         let curTgtData = null;
         const fieldChoice = {}; // fieldKey -> 'src' | 'tgt'
 
+        const gedEv = evId ? (state.admin.peEvents || []).find(x => Number(x.id) === Number(evId)) : null;
+        const hasGedCol = Boolean(gedEv && (gedEv.match_context || String(gedEv.source_entry_type || '').toLowerCase() === 'gedcom'));
         const modal = document.createElement('div');
         modal.id = 'admin-compare-persons-modal';
         modal.className = 'fixed inset-0 z-[110] flex items-center justify-center bg-ink/50 backdrop-blur-xs p-2.5 sm:p-5';
         modal.innerHTML = `
-          <div class="bg-white rounded-2xl border border-borderwarm shadow-2xl w-full max-w-6xl max-h-[94vh] flex flex-col overflow-hidden">
+          <div class="bg-white rounded-2xl border border-borderwarm shadow-2xl w-full ${hasGedCol ? 'max-w-[96vw] xl:max-w-[1440px]' : 'max-w-6xl'} max-h-[94vh] flex flex-col overflow-hidden">
             <div class="px-5 py-3.5 border-b border-borderwarm bg-parchment/70 flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h3 id="acmp-title" class="font-serif text-lg font-bold text-ink flex items-center gap-2"><i data-lucide="columns-2" class="w-4.5 h-4.5 text-burgundy"></i>Порівняння осіб #${esc(curSrcId)} та #${esc(curTgtId)}</h3>
-                <p class="text-[11px] text-muted">Зліва — дубль, який буде злито; справа — основна картка, у яку перейдуть усі джерела й події.</p>
+                <h3 id="acmp-title" class="font-serif text-lg font-bold text-ink flex items-center gap-2"><i data-lucide="${hasGedCol ? 'columns-3' : 'columns-2'}" class="w-4.5 h-4.5 text-burgundy"></i>Порівняння осіб #${esc(curSrcId)} та #${esc(curTgtId)}${hasGedCol ? ' + GEDCOM' : ''}</h3>
+                <p class="text-[11px] text-muted">${hasGedCol ? 'Зліва — дубль, який буде злито; посередині — основна картка; справа — дані з GEDCOM-файлу для звірки.' : 'Зліва — дубль, який буде злито; справа — основна картка, у яку перейдуть усі джерела й події.'}</p>
               </div>
               <div class="flex items-center gap-2">
                 ${!psId ? `<button type="button" id="acmp-swap-btn" disabled class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-borderwarm bg-white text-[11.5px] font-semibold text-ink hover:border-burgundy hover:text-burgundy opacity-50 transition"><i data-lucide="arrow-left-right" class="w-3.5 h-3.5"></i>Поміняти місцями</button>` : ''}
@@ -12812,12 +12824,75 @@ ${_shareCtx.url}`;
             `;
           };
 
+          const renderGedCompareCol = () => {
+            if (!hasGedCol) return '';
+            const mc = gedEv.match_context || {};
+            const evTypeLab = gedEv.event_type === 'death' ? 'Смерть' : (gedEv.event_type === 'marriage' ? 'Шлюб' : (gedEv.event_type || 'Подія'));
+            const evVal = [gedEv.event_date || (gedEv.event_year ? String(gedEv.event_year) : ''), gedEv.place, gedEv.house ? `буд. №${gedEv.house}` : ''].filter(Boolean).join(' · ');
+            const gChildren = Array.isArray(mc.gedChildren) ? mc.gedChildren.filter(Boolean) : [];
+            const gSiblings = Array.isArray(mc.gedSiblings) ? mc.gedSiblings.filter(Boolean) : [];
+            const gReasons = Array.isArray(mc.reasons) ? mc.reasons.filter(Boolean) : [];
+            return `
+              <div class="rounded-2xl border border-burgundy/30 bg-[#FDF9F8] p-4 space-y-3 flex flex-col">
+                <div class="flex items-start justify-between gap-2">
+                  <div>
+                    <div class="flex flex-wrap items-center gap-1.5 mb-1">
+                      <span class="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide bg-burgundyLight text-burgundy border border-burgundy/25">Дані з GEDCOM</span>
+                      ${mc.score ? `<span class="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">Збіг ${esc(mc.score)}%</span>` : ''}
+                    </div>
+                    <div class="font-serif text-base font-bold text-ink">${esc(mc.gedName || [gedEv.person_name, gedEv.person_surname].filter(Boolean).join(' '))}</div>
+                    <div class="text-[11px] text-muted">${esc(mc.gedFile ? `Файл: ${mc.gedFile}` : 'Із родинного дерева (GEDCOM)')}</div>
+                  </div>
+                </div>
+
+                <div class="rounded-xl border border-burgundy/20 bg-white divide-y divide-borderwarm/50 text-[11.5px]">
+                  <div class="px-3 py-2 flex justify-between gap-2"><span class="text-muted">Народження</span><span class="font-semibold text-ink text-right">${esc([mc.gedBirthDate, mc.gedBirthPlace].filter(Boolean).join(' · ') || '—')}</span></div>
+                  <div class="px-3 py-2 flex justify-between gap-2 bg-amber-50/70"><span class="text-amber-900 font-semibold">${esc(evTypeLab)} (з GEDCOM)</span><span class="font-bold text-burgundy text-right">${esc(evVal || '—')}</span></div>
+                  ${gedEv.age_at_event !== null && gedEv.age_at_event !== undefined ? `<div class="px-3 py-2 flex justify-between gap-2"><span class="text-muted">Вік на момент події</span><span class="font-semibold text-ink text-right">${esc(gedEv.age_at_event)} р.</span></div>` : ''}
+                </div>
+
+                <div class="rounded-xl border border-burgundy/20 bg-white p-3 space-y-2.5 text-[11.5px]">
+                  <div class="text-[10.5px] font-bold uppercase tracking-wide text-burgundy flex items-center gap-1.5"><i data-lucide="users" class="w-3.5 h-3.5"></i>Найближчі родичі в GEDCOM</div>
+                  <div>
+                    <div class="text-[10px] font-bold uppercase text-muted mb-1">Батьки</div>
+                    ${mc.gedFather || mc.gedMother ? `
+                      <div class="rounded-lg bg-parchment/50 border border-borderwarm/60 px-2.5 py-1.5 space-y-0.5">
+                        ${mc.gedFather ? `<div class="flex justify-between gap-2"><span class="text-muted">Батько:</span><span class="font-semibold text-ink text-right">${esc(mc.gedFather)}</span></div>` : ''}
+                        ${mc.gedMother ? `<div class="flex justify-between gap-2"><span class="text-muted">Мати:</span><span class="font-semibold text-ink text-right">${esc(mc.gedMother)}</span></div>` : ''}
+                      </div>
+                    ` : `<p class="italic text-muted">Батьків у GEDCOM не вказано.</p>`}
+                  </div>
+                  <div>
+                    <div class="text-[10px] font-bold uppercase text-muted mb-1">Чоловік / Дружина</div>
+                    ${mc.gedSpouse ? `<div class="rounded-lg bg-parchment/50 border border-borderwarm/60 px-2.5 py-1.5 font-semibold text-ink">${esc(mc.gedSpouse)}</div>` : `<p class="italic text-muted">Подружжя не вказано.</p>`}
+                  </div>
+                  <div>
+                    <div class="text-[10px] font-bold uppercase text-muted mb-1">Діти (${gChildren.length})</div>
+                    ${gChildren.length ? `<div class="flex flex-wrap gap-1">${gChildren.map(ch => `<span class="px-2 py-0.5 rounded-md bg-parchment border border-borderwarm text-[11px] font-medium text-ink">${esc(ch)}</span>`).join('')}</div>` : `<p class="italic text-muted">Дітей не вказано.</p>`}
+                  </div>
+                  <div>
+                    <div class="text-[10px] font-bold uppercase text-muted mb-1">Брати та сестри (${gSiblings.length})</div>
+                    ${gSiblings.length ? `<div class="flex flex-wrap gap-1">${gSiblings.map(sb => `<span class="px-2 py-0.5 rounded-md bg-parchment border border-borderwarm text-[11px] font-medium text-ink">${esc(sb)}</span>`).join('')}</div>` : `<p class="italic text-muted">Братів/сестер не вказано.</p>`}
+                  </div>
+                </div>
+
+                ${gReasons.length ? `
+                  <div class="space-y-1">
+                    <div class="text-[10px] font-bold uppercase tracking-wide text-muted">Збіги з основною карткою</div>
+                    <div class="flex flex-wrap gap-1">${gReasons.map(rs => `<span class="px-2 py-0.5 rounded-full bg-white border border-sage/30 text-sage text-[10.5px] font-semibold">✓ ${esc(rs)}</span>`).join('')}</div>
+                  </div>
+                ` : ''}
+              </div>
+            `;
+          };
+
           bodyEl.innerHTML = `
             ${verdictHtml}
             ${renderTimeline(L, R)}
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div class="grid grid-cols-1 ${hasGedCol ? 'lg:grid-cols-3' : 'md:grid-cols-2'} gap-4">
               ${renderCol(L, R, 'src', 'Дубль (зливається)', 'bg-ochreLight text-ochre border border-ochre/40', 'Усі записи цієї картки перейдуть в основну')}
               ${renderCol(R, L, 'tgt', 'Основна картка', 'bg-sageLight text-sage border border-sage/40', 'Ця картка залишиться головною')}
+              ${renderGedCompareCol()}
             </div>
           `;
           lucide.createIcons();
@@ -13284,6 +13359,154 @@ ${_shareCtx.url}`;
           showToast(cabText('Помилка: ', 'Error: ', 'Błąd: ') + err.message);
         }
       });
+      const openAdminMetricSearchModal = (ev) => {
+        if (!ev) return;
+        document.getElementById('admin-metric-search-modal')?.remove();
+        const isMarr = ev.event_type === 'marriage';
+        const mc = ev.match_context || {};
+        const pName = [ev.person_name, ev.person_surname].filter(Boolean).join(' ').trim() || `Особа #${ev.person_id}`;
+        const pBirth = [ev.person_birth_date || (ev.person_birth_year ? String(ev.person_birth_year) : ''), ev.person_village, ev.person_house ? `буд. №${ev.person_house}` : ''].filter(Boolean).join(' · ');
+        const gedEvStr = [ev.event_date || (ev.event_year ? String(ev.event_year) : ''), ev.place, ev.house ? `буд. №${ev.house}` : ''].filter(Boolean).join(' · ');
+        const defY = ev.event_year ? Number(ev.event_year) : 0;
+        const vills = (isMarr ? (state.filters?.marriages || []) : (state.filters?.deaths || []))
+          .filter(Boolean);
+        const villageOpts = vills.length ? vills : ["Кам'янка Волоська", "Голе", "Старе Село", "Липник", "Боброїди", "Бишків", "Буди", "Пирятин", "Помлинів", "Криве", "Крушина", "Милява", "Мощана", "Березина", "Пільце"];
+
+        const modal = document.createElement('div');
+        modal.id = 'admin-metric-search-modal';
+        modal.className = 'fixed inset-0 z-[110] flex items-center justify-center bg-ink/55 backdrop-blur-xs p-2.5 sm:p-4';
+        modal.innerHTML = `
+          <div class="bg-white rounded-2xl border border-borderwarm shadow-2xl w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden">
+            <div class="px-4 py-3 bg-parchment border-b border-borderwarm flex items-center justify-between gap-2">
+              <h3 class="font-serif text-base font-bold text-ink flex items-center gap-2"><i data-lucide="search" class="w-4 h-4 text-burgundy"></i>${isMarr ? 'Пошук метрики шлюбу в архіві' : 'Пошук метрики смерті в архіві'}</h3>
+              <button type="button" id="ams-close" class="p-1.5 rounded-lg text-muted hover:text-ink hover:bg-ivory"><i data-lucide="x" class="w-4 h-4"></i></button>
+            </div>
+            <div class="px-4 py-2.5 bg-[#FDF8F8] border-b border-burgundy/15 grid grid-cols-1 md:grid-cols-2 gap-2.5 text-[11.5px]">
+              <div class="rounded-lg bg-white border border-burgundy/15 px-3 py-2">
+                <div class="text-[10px] font-bold uppercase tracking-wide text-burgundy">Кого шукаємо (портал)</div>
+                <div class="text-ink"><strong>${esc(pName)}</strong> <span class="text-muted font-mono">#${esc(ev.person_id)}</span>${pBirth ? ` · нар. ${esc(pBirth)}` : ''}</div>
+                ${ev.portal_parents ? `<div class="text-[11px] text-muted">Батьки: ${esc(ev.portal_parents)}</div>` : ''}
+              </div>
+              <div class="rounded-lg bg-white border border-burgundy/15 px-3 py-2">
+                <div class="text-[10px] font-bold uppercase tracking-wide text-burgundy">Що вказано у GEDCOM</div>
+                <div class="text-ink"><strong>${isMarr ? 'Шлюб' : 'Смерть'}:</strong> ${esc(gedEvStr || '—')}</div>
+                <div class="text-[11px] text-muted">${ev.age_at_event !== null && ev.age_at_event !== undefined ? `Вік на момент події: ${esc(ev.age_at_event)} р.` : ''}${mc.gedSpouse ? `${ev.age_at_event !== null && ev.age_at_event !== undefined ? ' · ' : ''}Подружжя: ${esc(mc.gedSpouse)}` : ''}</div>
+              </div>
+            </div>
+            <div class="px-4 py-2.5 bg-parchment/60 border-b border-borderwarm grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2 items-end text-xs">
+              <label class="block"><span class="text-[10px] font-bold uppercase text-muted">Прізвище</span><input id="ams-surname" type="text" value="${esc(ev.person_surname || '')}" class="mt-0.5 w-full rounded-lg border border-borderwarm bg-white px-2.5 py-1.5 text-xs" /></label>
+              <label class="block"><span class="text-[10px] font-bold uppercase text-muted">Ім’я</span><input id="ams-name" type="text" value="${esc(ev.person_name || '')}" placeholder="Будь-яке" class="mt-0.5 w-full rounded-lg border border-borderwarm bg-white px-2.5 py-1.5 text-xs" /></label>
+              <label class="block"><span class="text-[10px] font-bold uppercase text-muted">Рік від</span><input id="ams-yfrom" type="number" value="${defY ? defY - 2 : ''}" class="mt-0.5 w-full rounded-lg border border-borderwarm bg-white px-2 py-1.5 text-xs" /></label>
+              <label class="block"><span class="text-[10px] font-bold uppercase text-muted">Рік до</span><input id="ams-yto" type="number" value="${defY ? defY + 2 : ''}" class="mt-0.5 w-full rounded-lg border border-borderwarm bg-white px-2 py-1.5 text-xs" /></label>
+              <label class="block"><span class="text-[10px] font-bold uppercase text-muted">Село</span>
+                <select id="ams-village" class="mt-0.5 w-full rounded-lg border border-borderwarm bg-white px-2 py-1.5 text-xs">
+                  <option value="">Усі села</option>
+                  ${villageOpts.map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join('')}
+                </select>
+              </label>
+              <label class="block"><span class="text-[10px] font-bold uppercase text-muted">Буд. №</span><input id="ams-house" type="text" value="" placeholder="№" class="mt-0.5 w-full rounded-lg border border-borderwarm bg-white px-2 py-1.5 text-xs" /></label>
+              <button type="button" id="ams-widen" class="px-2.5 py-1.5 rounded-lg border border-borderwarm bg-white text-muted hover:border-burgundy hover:text-burgundy font-semibold text-xs" title="Очистити ім'я, село і будинок для ширшого пошуку">Ширше</button>
+            </div>
+            <div class="p-4 overflow-y-auto flex-1 space-y-2 text-xs">
+              <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted">
+                <span id="ams-count">Шукаю в архіві…</span>
+                <span>Підказка: якщо не знаходить — натисніть <strong>«Ширше»</strong> або розширте роки</span>
+              </div>
+              <div id="ams-results" class="space-y-2"></div>
+            </div>
+          </div>
+        `;
+        document.body.appendChild(modal);
+        lucide.createIcons();
+
+        const closeModal = () => modal.remove();
+        modal.addEventListener('click', (e) => { if (e.target === modal) closeModal(); });
+        document.getElementById('ams-close')?.addEventListener('click', closeModal);
+
+        let searchTimer = null;
+        let lastItems = [];
+        const doSearch = async () => {
+          const qs = new URLSearchParams({
+            type: isMarr ? 'marriage' : 'death',
+            surname: (document.getElementById('ams-surname')?.value || '').trim(),
+            name: (document.getElementById('ams-name')?.value || '').trim(),
+            year_from: (document.getElementById('ams-yfrom')?.value || '').trim(),
+            year_to: (document.getElementById('ams-yto')?.value || '').trim(),
+            village: (document.getElementById('ams-village')?.value || '').trim(),
+            house: (document.getElementById('ams-house')?.value || '').trim(),
+            person_id: String(ev.person_id || '')
+          });
+          const cntEl = document.getElementById('ams-count');
+          const resEl = document.getElementById('ams-results');
+          if (cntEl) cntEl.textContent = 'Шукаю в архіві…';
+          try {
+            const data = await apiGetAdmin(`admin/person-events/search-metrics?${qs.toString()}`, state.admin.key);
+            lastItems = data?.items || [];
+            if (cntEl) cntEl.textContent = `Знайдено записів в архіві: ${lastItems.length}`;
+            if (!lastItems.length) {
+              if (resEl) resEl.innerHTML = `<div class="py-8 text-center text-muted">За цими фільтрами нічого не знайдено. Спробуйте натиснути <strong>«Ширше»</strong> або змінити роки / прізвище.</div>`;
+              return;
+            }
+            if (resEl) {
+              resEl.innerHTML = lastItems.map((r, idx) => `
+                <div class="rounded-xl border border-borderwarm hover:border-burgundy/60 bg-white p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                  <div class="space-y-0.5 min-w-0">
+                    <div class="flex flex-wrap items-center gap-1.5 text-[12.5px] font-bold text-ink">
+                      <span>${esc(r.title)}</span>
+                      <span class="text-burgundy">· ${esc(r.date || r.year || '—')}</span>
+                      ${r.age ? `<span class="px-1.5 py-0.5 rounded bg-parchment text-[10.5px] font-semibold text-ink">${esc(r.age)}</span>` : ''}
+                      ${r.has_scan ? `<span class="px-1.5 py-0.5 rounded bg-ivory text-burgundy text-[10px] font-bold">📄 Є скан</span>` : ''}
+                      ${r.hint_person_id ? `<span class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-bold">Особа #${esc(r.hint_person_id)}</span>` : `<span class="px-1.5 py-0.5 rounded bg-parchment text-muted text-[10px] font-semibold">Без картки особи</span>`}
+                    </div>
+                    <div class="text-[11px] text-muted">${esc([r.village, r.house ? `буд. №${r.house}` : '', r.note].filter(Boolean).join(' · '))}</div>
+                  </div>
+                  <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+                    <a href="${esc(r.hash)}" target="_blank" rel="noopener" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-borderwarm bg-white text-muted hover:text-burgundy hover:border-burgundy font-semibold">Картка ↗</a>
+                    <button type="button" data-pick-idx="${idx}" class="ams-pick-btn inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-burgundy text-white font-semibold hover:bg-burgundyHover"><i data-lucide="check" class="w-3.5 h-3.5"></i>Обрати цю метрику</button>
+                  </div>
+                </div>
+              `).join('');
+              lucide.createIcons();
+              resEl.querySelectorAll('.ams-pick-btn').forEach(pBtn => pBtn.addEventListener('click', () => {
+                const picked = lastItems[Number(pBtn.dataset.pickIdx)];
+                if (!picked) return;
+                if (!state.admin.manualMetricHints) state.admin.manualMetricHints = {};
+                state.admin.manualMetricHints[ev.id] = picked;
+                closeModal();
+                document.getElementById('app-root').innerHTML = renderAdminPage();
+                bindAdminEvents();
+                lucide.createIcons();
+                showToast('Метрику обрано! Тепер оберіть «Варіант 1» або «Варіант 2» на картці.');
+              }));
+            }
+          } catch (err) {
+            if (cntEl) cntEl.textContent = 'Помилка пошуку: ' + err.message;
+          }
+        };
+
+        const scheduleSearch = () => {
+          clearTimeout(searchTimer);
+          searchTimer = setTimeout(doSearch, 250);
+        };
+        ['ams-surname', 'ams-name', 'ams-yfrom', 'ams-yto', 'ams-house'].forEach(id => {
+          document.getElementById(id)?.addEventListener('input', scheduleSearch);
+        });
+        document.getElementById('ams-village')?.addEventListener('change', doSearch);
+        document.getElementById('ams-widen')?.addEventListener('click', () => {
+          const n = document.getElementById('ams-name'); if (n) n.value = '';
+          const v = document.getElementById('ams-village'); if (v) v.value = '';
+          const h = document.getElementById('ams-house'); if (h) h.value = '';
+          doSearch();
+        });
+        doSearch();
+      };
+
+      document.querySelectorAll('.admin-peev-search-metric-btn').forEach(btn => btn.addEventListener('click', () => {
+        const evId = Number(btn.dataset.searchEv || 0);
+        const ev = (state.admin.peEvents || []).find(x => Number(x.id) === evId);
+        if (ev) openAdminMetricSearchModal(ev);
+      }));
+
       document.querySelectorAll('.admin-peev-link-metric-btn').forEach(btn => btn.addEventListener('click', async () => {
         const eventId = Number(btn.dataset.lmEv);
         const personId = Number(btn.dataset.lmPid);
@@ -15946,7 +16169,7 @@ ${_shareCtx.url}`;
 
     function decodeGedcomBytes(buf) {
       let bytes = new Uint8Array(buf);
-      // v25.58.3: support UTF-16 LE/BE BOM (Ancestry/Windows) and Windows-1251/ANSI (Drevo Zhizni)
+      // v25.59.0: support UTF-16 LE/BE BOM (Ancestry/Windows) and Windows-1251/ANSI (Drevo Zhizni)
       if (bytes.length >= 2 && bytes[0] === 0xFF && bytes[1] === 0xFE) {
         return new TextDecoder('utf-16le', { fatal: false }).decode(bytes.subarray(2)).replace(/\r?\n\s*\d+\s+CONC\s+/g, '');
       }
@@ -16630,7 +16853,7 @@ ${_shareCtx.url}`;
           const sur = String(d.surname || '').trim();
           if (isInvalidExpGiven(given)) continue;
 
-          // Locate parent FAM — v25.58.3: NEVER add unattached floating relatives without a real parent FAM
+          // Locate parent FAM — v25.59.0: NEVER add unattached floating relatives without a real parent FAM
           let targetFamId = d.sibling_ged_id ? (childGedToFamId.get(d.sibling_ged_id) || '') : '';
           const faMatch = String(d.relationHint || '').match(/(?:батько|father|ojciec):?\s+([^\s,)]+)/i);
           const faName = d.father_name || (faMatch ? faMatch[1] : '');
@@ -16835,7 +17058,7 @@ ${_shareCtx.url}`;
                 <p class="text-xs text-muted mt-1 leading-relaxed">${gedText('Завантажте файл <code>.ged</code> із MyHeritage, FamilySearch чи Gramps. Портал автоматично звірить ваших предків із архівом Кам’янки Волоської (1784–1938), прив’яже знайдених до вашого Кабінету, підкаже нових родичів і дозволить зберегти всі знахідки назад у ваш файл.', 'Upload a <code>.ged</code> file from MyHeritage, FamilySearch, or Gramps. The portal matches your ancestors with the Kamianka Voloska archive (1784–1938), links them to your Cabinet, finds missing relatives, and lets you save findings back into your file.', 'Prześlij plik <code>.ged</code> z MyHeritage, FamilySearch lub Gramps. Portal porówna przodków z archiwum Kamionki Wołoskiej (1784–1938), powiąże ich w Gabinecie, wskaże krewnych i pozwoli zapisać wyniki z powrotem do pliku.')}</p>
               </div>
               <div class="flex items-center gap-2 shrink-0">
-                <span class="px-2 py-1 rounded-lg bg-parchment border border-borderwarm text-[10.5px] font-semibold text-muted">v25.58.3</span>
+                <span class="px-2 py-1 rounded-lg bg-parchment border border-borderwarm text-[10.5px] font-semibold text-muted">v25.59.0</span>
                 <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sageLight text-sage text-xs font-semibold">
                   <i data-lucide="shield-check" class="w-4 h-4"></i>${gedText('Живі особи не надсилаються', 'Living persons are never sent', 'Osoby żyjące nie są wysyłane')}
                 </span>
@@ -17317,7 +17540,7 @@ ${_shareCtx.url}`;
     function bindCabinetEvents() {
       document.getElementById('cab-login-btn')?.addEventListener('click', openAuthModal);
       document.getElementById('prof-open-notifs-btn')?.addEventListener('click', () => openUserNotificationsModal());
-      // GEDCOM v25.58.3 bindings (plain-language UX, built-in 4-step guide, enriched .ged export, unmatched diagnostics, delta re-import, UA/EN/PL)
+      // GEDCOM v25.59.0 bindings (plain-language UX, built-in 4-step guide, enriched .ged export, unmatched diagnostics, delta re-import, UA/EN/PL)
       document.querySelectorAll('.ged-sub-btn').forEach(btn => btn.addEventListener('click', () => {
         if (!state.gedcom) return;
         state.gedcom.subTab = btn.dataset.gsub || 'matches';
