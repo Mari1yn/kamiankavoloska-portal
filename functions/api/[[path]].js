@@ -15399,8 +15399,33 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       }
       const newSt = action === 'approve' ? 'approved' : 'rejected';
       const r = await db.prepare(`UPDATE person_events SET status = ? WHERE id IN (${ph})`).bind(newSt, ...ids).run();
-      if (action === 'approve') await backfillDeathYears(ids);
-      return jsonNoCache({ ok: true, status: newSt, affected: Number(r.meta?.changes || ids.length) });
+      let closedMirrors = 0;
+      if (action === 'approve') {
+        await backfillDeathYears(ids);
+        // Auto-close mirror pending manual marriage event on linked spouse so moderator never approves the same manual marriage twice
+        try {
+          const apprRows = await db.prepare(`SELECT id, person_id, event_type, event_year, meta_json FROM person_events WHERE id IN (${ph}) AND event_type = 'marriage'`).bind(...ids).all();
+          for (const ar of (apprRows.results || [])) {
+            let mObj = {};
+            if (ar.meta_json) { try { mObj = JSON.parse(ar.meta_json) || {}; } catch (_) {} }
+            const spPid = Number(mObj.spouse_person_id || 0);
+            if (spPid > 0 && spPid !== Number(ar.person_id)) {
+              const candMirrors = await db.prepare(`SELECT id, event_year, meta_json FROM person_events WHERE person_id = ? AND event_type = 'marriage' AND status = 'pending' AND id != ?`).bind(spPid, ar.id).all();
+              for (const cm of (candMirrors.results || [])) {
+                const yrOk = !ar.event_year || !cm.event_year || Math.abs(Number(ar.event_year) - Number(cm.event_year)) <= 2;
+                let cmMeta = {};
+                if (cm.meta_json) { try { cmMeta = JSON.parse(cm.meta_json) || {}; } catch (_) {} }
+                const spBackOk = !cmMeta.spouse_person_id || Number(cmMeta.spouse_person_id) === Number(ar.person_id);
+                if (yrOk && spBackOk) {
+                  await db.prepare(`UPDATE person_events SET status = 'rejected' WHERE id = ?`).bind(cm.id).run();
+                  closedMirrors++;
+                }
+              }
+            }
+          }
+        } catch (_) {}
+      }
+      return jsonNoCache({ ok: true, status: newSt, affected: Number(r.meta?.changes || ids.length), closedMirrors });
     }
 
     if (path === 'admin/person-events/deep-ai-check' && request.method === 'POST') {
