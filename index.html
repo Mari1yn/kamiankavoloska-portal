@@ -315,7 +315,7 @@
     .ft-spouse-link { display: flex; align-items: center; padding: 0 6px; position: relative; }
     .ft-spouse-link::before { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 2px; background: #C59F59; z-index: 0; }
     .ft-spouse-pill { position: relative; z-index: 1; background: #FBF5E8; border: 1px solid #D9BE87; color: #7A561B; font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 999px; white-space: nowrap; }
-    /* v25.62.0: Portal <-> GEDCOM event moderation comparison table */
+    /* v25.62.1: Portal <-> GEDCOM event moderation comparison table */
     table.kv-ev-cmp { width: 100%; border-collapse: collapse; font-size: 11.5px; }
     table.kv-ev-cmp th { text-align: left; padding: 6px 10px; background: #F3EDE2; color: #76685D; font-size: 10px; text-transform: uppercase; letter-spacing: .04em; border-bottom: 1px solid #E5DDD0; }
     table.kv-ev-cmp td { padding: 6px 10px; border-bottom: 1px solid #F1ECE3; vertical-align: top; }
@@ -4592,7 +4592,7 @@
         return `<span class="inline-flex items-center px-1.5 py-0.5 rounded-md bg-ivory border border-borderwarm/80 text-muted text-[10.5px] font-semibold">${tlTr('вік', 'age', 'wiek')} ${approxMark}${age}${unit}</span>`;
       };
 
-      // Ручні події та доповнення полів з канонічної картки (v25.62.0: дата + GEDCOM + актуальне ім'я автора з профілю)
+      // Ручні події та доповнення полів з канонічної картки (v25.62.1: дата + GEDCOM + актуальне ім'я автора з профілю)
       const parseEvMeta = (raw) => {
         if (!raw) return {};
         if (typeof raw === 'object') return raw;
@@ -12864,11 +12864,16 @@ ${_shareCtx.url}`;
                   ${C.srcs.length ? C.srcs.map(s => {
                     const meta = C.srcMetaMap.get(`${s.entry_type}:${s.entry_id}`) || {};
                     const subText = meta.detail || s.label || s.summary || (s.is_primary ? 'основне' : '');
+                    const srcTypeMap = { birth: 'Народження', marriage: 'Шлюб', death: 'Смерть', grave: "Пам'ятник" };
+                    const srcRoleMap = { groom: 'наречений', bride: 'наречена', father: 'батько', mother: 'мати' };
+                    const typeLbl = srcTypeMap[s.entry_type] || s.entry_type || 'Запис';
+                    const roleLbl = (s.entry_role && s.entry_role !== 'subject') ? (srcRoleMap[s.entry_role] || s.entry_role) : '';
                     return `
                       <div class="rounded-lg border border-borderwarm/70 bg-white px-2.5 py-1.5 text-[11px] flex items-center justify-between gap-2">
                         <div class="min-w-0">
-                          <span class="font-mono text-burgundy font-semibold">${esc(s.entry_type)} #${esc(s.entry_id)}${s.entry_role && s.entry_role !== 'subject' ? ` (${esc(s.entry_role)})` : ''}</span>
-                          ${subText ? `<span class="text-muted ml-1.5">${esc(subText)}</span>` : ''}
+                          <span class="font-semibold text-burgundy">${esc(typeLbl)}${roleLbl ? ` (${esc(roleLbl)})` : ''}</span>
+                          <span class="font-mono text-[10.5px] text-muted ml-1">#${esc(s.entry_id)}</span>
+                          ${subText ? `<span class="text-ink/80 ml-1.5">· ${esc(subText)}</span>` : ''}
                         </div>
                         ${meta.scanUrl ? `<a href="${esc(meta.scanUrl)}" target="_blank" rel="noopener" class="px-2 py-0.5 rounded-md bg-ochreLight text-ochre text-[10px] font-bold hover:underline shrink-0">Скан ↗</a>` : ''}
                       </div>
@@ -12877,12 +12882,15 @@ ${_shareCtx.url}`;
                 </div>
                 <div class="space-y-1.5">
                   <p class="text-[11px] font-bold text-ink uppercase tracking-wide">Події (${C.evs.length})</p>
-                  ${C.evs.length ? C.evs.map(e => `
+                  ${C.evs.length ? C.evs.map(e => {
+                    const evTypeMap = { birth: 'Народження', baptism: 'Хрещення', marriage: 'Шлюб', death: 'Смерть', burial: 'Поховання', migration: 'Переїзд', other: 'Подія' };
+                    const eLbl = evTypeMap[e.event_type] || e.event_type || 'Подія';
+                    return `
                     <div class="rounded-lg border border-borderwarm/70 bg-white px-2.5 py-1.5 text-[11px]">
-                      <span class="font-semibold text-ink">${esc(e.event_type || 'подія')}${e.event_year ? ` (${esc(e.event_year)})` : ''}</span>
+                      <span class="font-semibold text-ink">${esc(eLbl)}${e.event_year ? ` (${esc(e.event_year)})` : ''}</span>
                       ${e.place || e.description ? `<span class="text-muted"> — ${esc([e.place, e.description].filter(Boolean).join(', '))}</span>` : ''}
                     </div>
-                  `).join('') : '<p class="text-[11px] text-muted italic">Подій поки немає.</p>'}
+                  `; }).join('') : '<p class="text-[11px] text-muted italic">Подій поки немає.</p>'}
                 </div>
               </div>
             `;
@@ -12905,7 +12913,7 @@ ${_shareCtx.url}`;
                       ${mc.score ? `<span class="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">Збіг ${esc(mc.score)}%</span>` : ''}
                     </div>
                     <div class="font-serif text-base font-bold text-ink">${esc(mc.gedName || [gedEv.person_name, gedEv.person_surname].filter(Boolean).join(' '))}</div>
-                    <div class="text-[11px] text-muted">${esc(mc.gedFile ? `Файл: ${mc.gedFile}` : 'Із родинного дерева (GEDCOM)')}</div>
+                    <div class="text-[11px] text-muted">Із родинного дерева (GEDCOM)</div>
                   </div>
                 </div>
 
@@ -16357,7 +16365,7 @@ ${_shareCtx.url}`;
 
     function decodeGedcomBytes(buf) {
       let bytes = new Uint8Array(buf);
-      // v25.62.0: support UTF-16 LE/BE BOM (Ancestry/Windows) and Windows-1251/ANSI (Drevo Zhizni)
+      // v25.62.1: support UTF-16 LE/BE BOM (Ancestry/Windows) and Windows-1251/ANSI (Drevo Zhizni)
       if (bytes.length >= 2 && bytes[0] === 0xFF && bytes[1] === 0xFE) {
         return new TextDecoder('utf-16le', { fatal: false }).decode(bytes.subarray(2)).replace(/\r?\n\s*\d+\s+CONC\s+/g, '');
       }
@@ -17041,7 +17049,7 @@ ${_shareCtx.url}`;
           const sur = String(d.surname || '').trim();
           if (isInvalidExpGiven(given)) continue;
 
-          // Locate parent FAM — v25.62.0: NEVER add unattached floating relatives without a real parent FAM
+          // Locate parent FAM — v25.62.1: NEVER add unattached floating relatives without a real parent FAM
           let targetFamId = d.sibling_ged_id ? (childGedToFamId.get(d.sibling_ged_id) || '') : '';
           const faMatch = String(d.relationHint || '').match(/(?:батько|father|ojciec):?\s+([^\s,)]+)/i);
           const faName = d.father_name || (faMatch ? faMatch[1] : '');
@@ -17246,7 +17254,7 @@ ${_shareCtx.url}`;
                 <p class="text-xs text-muted mt-1 leading-relaxed">${gedText('Завантажте файл <code>.ged</code> із MyHeritage, FamilySearch чи Gramps. Портал автоматично звірить ваших предків із архівом Кам’янки Волоської (1784–1938), прив’яже знайдених до вашого Кабінету, підкаже нових родичів і дозволить зберегти всі знахідки назад у ваш файл.', 'Upload a <code>.ged</code> file from MyHeritage, FamilySearch, or Gramps. The portal matches your ancestors with the Kamianka Voloska archive (1784–1938), links them to your Cabinet, finds missing relatives, and lets you save findings back into your file.', 'Prześlij plik <code>.ged</code> z MyHeritage, FamilySearch lub Gramps. Portal porówna przodków z archiwum Kamionki Wołoskiej (1784–1938), powiąże ich w Gabinecie, wskaże krewnych i pozwoli zapisać wyniki z powrotem do pliku.')}</p>
               </div>
               <div class="flex items-center gap-2 shrink-0">
-                <span class="px-2 py-1 rounded-lg bg-parchment border border-borderwarm text-[10.5px] font-semibold text-muted">v25.62.0</span>
+                <span class="px-2 py-1 rounded-lg bg-parchment border border-borderwarm text-[10.5px] font-semibold text-muted">v25.62.1</span>
                 <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sageLight text-sage text-xs font-semibold">
                   <i data-lucide="shield-check" class="w-4 h-4"></i>${gedText('Живі особи не надсилаються', 'Living persons are never sent', 'Osoby żyjące nie są wysyłane')}
                 </span>
@@ -17728,7 +17736,7 @@ ${_shareCtx.url}`;
     function bindCabinetEvents() {
       document.getElementById('cab-login-btn')?.addEventListener('click', openAuthModal);
       document.getElementById('prof-open-notifs-btn')?.addEventListener('click', () => openUserNotificationsModal());
-      // GEDCOM v25.62.0 bindings (plain-language UX, built-in 4-step guide, enriched .ged export, unmatched diagnostics, delta re-import, UA/EN/PL)
+      // GEDCOM v25.62.1 bindings (plain-language UX, built-in 4-step guide, enriched .ged export, unmatched diagnostics, delta re-import, UA/EN/PL)
       document.querySelectorAll('.ged-sub-btn').forEach(btn => btn.addEventListener('click', () => {
         if (!state.gedcom) return;
         state.gedcom.subTab = btn.dataset.gsub || 'matches';
