@@ -14315,8 +14315,14 @@ function renderAdminPage() {
         const defSurnamesStr = defSurnamesList.join(', ');
         const amsMarriedOnly = amsMarriedSurs.filter(s => s.toLowerCase() !== String(ev.person_surname || '').trim().toLowerCase());
         const gedEvStr = [ev.event_date || (ev.event_year ? String(ev.event_year) : ''), ev.place, ev.house ? `буд. №${ev.house}` : ''].filter(Boolean).join(' · ');
-        const inferredSpYrM = isMarr && mc.gedSpouse ? String(mc.gedSpouse).match(/(1[6-9]\d{2}|20[0-2]\d)/) : null;
-        const defY = ev.event_year ? Number(ev.event_year) : (ev.inferred_marriage_year ? Number(ev.inferred_marriage_year) : (inferredSpYrM ? Number(inferredSpYrM[1]) : 0));
+        const defY = ev.event_year ? Number(ev.event_year) : (ev.inferred_marriage_year ? Number(ev.inferred_marriage_year) : 0);
+        const defTol = defY ? '2' : 'all';
+        const targetSpouseStr = isMarr ? String(ev.spouse_name || '').trim() : String(mc.gedSpouse || '').trim();
+        const spPartsDef = isMarr && targetSpouseStr ? targetSpouseStr.split(/\s+/).filter(Boolean) : [];
+        const defSpName = spPartsDef.length >= 1 ? spPartsDef[0] : '';
+        const defSpSurname = spPartsDef.length >= 2 ? spPartsDef.slice(1).join(' ') : '';
+        const mainRoleLbl = isMarr ? (amsIsFem ? 'Наречена' : 'Наречений') : '';
+        const spRoleLbl = isMarr ? (amsIsFem ? 'Наречений (подружжя)' : 'Наречена (подружжя)') : '';
         const rawVills = isMarr ? state.vocab?.filters?.marriages : state.vocab?.filters?.deaths;
         const vills = Array.isArray(rawVills) ? rawVills.filter(Boolean) : [];
         const villageOpts = vills.length ? vills : ["Кам'янка Волоська", "Голе", "Старе Село", "Липник", "Боброїди", "Бишків", "Буди", "Пирятин", "Помлинів", "Криве", "Крушина", "Милява", "Мощана", "Березина", "Пільце"];
@@ -14339,22 +14345,22 @@ function renderAdminPage() {
               <div class="rounded-lg bg-white border border-burgundy/15 px-3 py-2">
                 <div class="text-[11px] font-bold uppercase tracking-wide text-burgundy">Що вказано у GEDCOM</div>
                 <div class="text-ink"><strong>${isMarr ? 'Шлюб' : 'Смерть'}:</strong> ${esc(gedEvStr || '—')}</div>
-                <div class="text-[11px] text-muted">${ev.age_at_event !== null && ev.age_at_event !== undefined ? `Вік на момент події: ${esc(ev.age_at_event)} р.` : ''}${mc.gedSpouse ? `${ev.age_at_event !== null && ev.age_at_event !== undefined ? ' · ' : ''}Подружжя: ${esc(mc.gedSpouse)}` : ''}</div>
+                <div class="text-[11px] text-muted">${ev.age_at_event !== null && ev.age_at_event !== undefined ? `Вік на момент події: ${esc(ev.age_at_event)} р.` : ''}${targetSpouseStr ? `${ev.age_at_event !== null && ev.age_at_event !== undefined ? ' · ' : ''}Подружжя: <strong>${esc(targetSpouseStr)}</strong>` : ''}</div>
               </div>
             </div>
             <div class="px-4 py-2.5 bg-parchment/60 border-b border-borderwarm space-y-2 text-xs">
               <div class="grid grid-cols-2 sm:grid-cols-6 gap-2 items-end">
-                <label class="block sm:col-span-2"><span class="text-[11px] font-bold uppercase text-muted">Прізвище (можна через кому)${amsMarriedOnly.length ? ` <span class="text-burgundy normal-case font-semibold">· + за чоловіком: ${esc(amsMarriedOnly.join(', '))}</span>` : ''}</span><input id="ams-surname" type="text" value="${esc(defSurnamesStr)}" class="mt-0.5 w-full rounded-lg border border-borderwarm bg-white px-2.5 py-1.5 text-xs" /></label>
-                <label class="block sm:col-span-1"><span class="text-[11px] font-bold uppercase text-muted">Ім’я (через кому)</span><input id="ams-name" type="text" value="${esc(ev.person_name || '')}" placeholder="Будь-яке" class="mt-0.5 w-full rounded-lg border border-borderwarm bg-white px-2.5 py-1.5 text-xs" /></label>
-                <label class="block"><span class="text-[11px] font-bold uppercase text-muted">Рік</span><input id="ams-year" type="number" value="${defY || ''}" placeholder="Рік" class="mt-0.5 w-full rounded-lg border border-borderwarm bg-white px-2 py-1.5 text-xs" /></label>
+                <label class="block sm:col-span-2"><span class="text-[11px] font-bold uppercase text-muted">${mainRoleLbl ? `${mainRoleLbl}: прізвище` : 'Прізвище (можна через кому)'}${amsMarriedOnly.length ? ` <span class="text-burgundy normal-case font-semibold">· + за чоловіком: ${esc(amsMarriedOnly.join(', '))}</span>` : ''}</span><input id="ams-surname" type="text" value="${esc(defSurnamesStr)}" class="mt-0.5 w-full rounded-lg border border-borderwarm bg-white px-2.5 py-1.5 text-xs" /></label>
+                <label class="block sm:col-span-1"><span class="text-[11px] font-bold uppercase text-muted">${mainRoleLbl ? `${mainRoleLbl}: ім’я` : 'Ім’я (через кому)'}</span><input id="ams-name" type="text" value="${esc(ev.person_name || '')}" placeholder="Будь-яке" class="mt-0.5 w-full rounded-lg border border-borderwarm bg-white px-2.5 py-1.5 text-xs" /></label>
+                <label class="block"><span class="text-[11px] font-bold uppercase text-muted">Рік</span><input id="ams-year" type="number" value="${defY || ''}" placeholder="Будь-який" class="mt-0.5 w-full rounded-lg border border-borderwarm bg-white px-2.5 py-1.5 text-xs" /></label>
                 <label class="block"><span class="text-[11px] font-bold uppercase text-muted">Точність</span>
                   <select id="ams-tol" class="mt-0.5 w-full rounded-lg border border-borderwarm bg-white px-2 py-1.5 text-xs">
-                    <option value="0">Точно (±0)</option>
-                    <option value="1">±1 р.</option>
-                    <option value="2" selected>±2 р.</option>
-                    <option value="5">±5 р.</option>
-                    <option value="10">±10 р.</option>
-                    <option value="all">Усі роки</option>
+                    <option value="0" ${defTol === '0' ? 'selected' : ''}>Точно (±0)</option>
+                    <option value="1" ${defTol === '1' ? 'selected' : ''}>±1 р.</option>
+                    <option value="2" ${defTol === '2' ? 'selected' : ''}>±2 р.</option>
+                    <option value="5" ${defTol === '5' ? 'selected' : ''}>±5 р.</option>
+                    <option value="10" ${defTol === '10' ? 'selected' : ''}>±10 р.</option>
+                    <option value="all" ${defTol === 'all' ? 'selected' : ''}>Усі роки</option>
                   </select>
                 </label>
                 <div class="grid grid-cols-3 gap-1.5">
@@ -14367,6 +14373,14 @@ function renderAdminPage() {
                   <label class="block col-span-1"><span class="text-[11px] font-bold uppercase text-muted">Буд.</span><input id="ams-house" type="text" value="" placeholder="№" class="mt-0.5 w-full rounded-lg border border-borderwarm bg-white px-1.5 py-1.5 text-xs" /></label>
                 </div>
               </div>
+              ${isMarr ? `
+              <div class="grid grid-cols-2 sm:grid-cols-6 gap-2 items-end pt-1 border-t border-borderwarm/60">
+                <label class="block sm:col-span-2"><span class="text-[11px] font-bold uppercase text-burgundy">${spRoleLbl}: прізвище</span><input id="ams-sp-surname" type="text" value="${esc(defSpSurname)}" placeholder="Будь-яке (через кому)" class="mt-0.5 w-full rounded-lg border border-burgundy/30 bg-white px-2.5 py-1.5 text-xs" /></label>
+                <label class="block sm:col-span-2"><span class="text-[11px] font-bold uppercase text-burgundy">${spRoleLbl}: ім’я</span><input id="ams-sp-name" type="text" value="${esc(defSpName)}" placeholder="Будь-яке (через кому)" class="mt-0.5 w-full rounded-lg border border-burgundy/30 bg-white px-2.5 py-1.5 text-xs" /></label>
+                <div class="col-span-2 flex items-center justify-end gap-1.5 pb-0.5">
+                  <button type="button" id="ams-clear-spouse" class="px-2.5 py-1.5 rounded-lg border border-borderwarm bg-white text-muted hover:text-burgundy hover:border-burgundy font-semibold text-[11px] transition-colors" title="Очистити фільтр подружжя, щоб побачити всі шлюби цієї особи">✕ Без фільтра подружжя</button>
+                </div>
+              </div>` : ''}
               <div class="flex flex-wrap items-center justify-between gap-2 pt-0.5">
                 <div class="flex flex-wrap items-center gap-3">
                   <label class="inline-flex items-center gap-1.5 cursor-pointer select-none text-[11.5px] font-medium text-ink">
@@ -14434,6 +14448,10 @@ function renderAdminPage() {
             type: isMarr ? 'marriage' : 'death',
             surname: (document.getElementById('ams-surname')?.value || '').trim(),
             name: (document.getElementById('ams-name')?.value || '').trim(),
+            ...(isMarr ? {
+              spouse_surname: (document.getElementById('ams-sp-surname')?.value || '').trim(),
+              spouse_name: (document.getElementById('ams-sp-name')?.value || '').trim()
+            } : {}),
             year_from: yFrom,
             year_to: yTo,
             village: (document.getElementById('ams-village')?.value || '').trim(),
@@ -14455,20 +14473,24 @@ function renderAdminPage() {
             }
             if (resEl) {
               resEl.innerHTML = lastItems.map((r, idx) => `
-                <div class="rounded-xl border border-borderwarm hover:border-burgundy/60 bg-white p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <div class="rounded-xl border ${r.already_linked ? 'border-emerald-200 bg-parchment/50 opacity-70' : 'border-borderwarm hover:border-burgundy/60 bg-white'} p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                   <div class="space-y-0.5 min-w-0">
                     <div class="flex flex-wrap items-center gap-1.5 text-[12.5px] font-bold text-ink">
                       <span>${esc(r.title)}</span>
                       <span class="text-burgundy">· ${esc(r.date || r.year || '—')}</span>
                       ${r.age ? `<span class="px-1.5 py-0.5 rounded bg-parchment text-[10.5px] font-semibold text-ink">${esc(r.age)}</span>` : ''}
                       ${r.has_scan ? `<span class="px-1.5 py-0.5 rounded bg-ivory text-burgundy text-[11px] font-bold">📄 Є скан</span>` : ''}
-                      ${r.hint_person_id ? `<span class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] font-bold">Особа #${esc(r.hint_person_id)}</span>` : `<span class="px-1.5 py-0.5 rounded bg-parchment text-muted text-[11px] font-semibold">Без картки особи</span>`}
+                      ${r.already_linked
+                        ? `<span class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] font-bold">✓ Вже в цій картці</span>`
+                        : (r.hint_person_id
+                          ? `<span class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] font-bold">Особа #${esc(r.hint_person_id)}</span>`
+                          : `<span class="px-1.5 py-0.5 rounded bg-parchment text-muted text-[11px] font-semibold">Без картки особи</span>`)}
                     </div>
                     <div class="text-[11px] text-muted">${esc([r.village, r.house ? `буд. №${r.house}` : '', r.note].filter(Boolean).join(' · '))}</div>
                   </div>
                   <div class="flex flex-wrap items-center gap-1.5 shrink-0">
                     <a href="${esc(r.hash)}" target="_blank" rel="noopener" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-borderwarm bg-white text-muted hover:text-burgundy hover:border-burgundy font-semibold">Картка ↗</a>
-                    <button type="button" data-pick-idx="${idx}" class="ams-pick-btn inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-burgundy text-white font-semibold hover:bg-burgundyHover"><i data-lucide="check" class="w-3.5 h-3.5"></i>Обрати цю метрику</button>
+                    ${r.already_linked ? '' : `<button type="button" data-pick-idx="${idx}" class="ams-pick-btn inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-burgundy text-white font-semibold hover:bg-burgundyHover"><i data-lucide="check" class="w-3.5 h-3.5"></i>Обрати цю метрику</button>`}
                   </div>
                 </div>
               `).join('');
@@ -14494,8 +14516,13 @@ function renderAdminPage() {
           clearTimeout(searchTimer);
           searchTimer = setTimeout(doSearch, 250);
         };
-        ['ams-surname', 'ams-name', 'ams-year', 'ams-house'].forEach(id => {
+        ['ams-surname', 'ams-name', 'ams-sp-surname', 'ams-sp-name', 'ams-year', 'ams-house'].forEach(id => {
           document.getElementById(id)?.addEventListener('input', scheduleSearch);
+        });
+        document.getElementById('ams-clear-spouse')?.addEventListener('click', () => {
+          const spS = document.getElementById('ams-sp-surname'); if (spS) spS.value = '';
+          const spN = document.getElementById('ams-sp-name'); if (spN) spN.value = '';
+          doSearch();
         });
         document.getElementById('ams-village')?.addEventListener('change', doSearch);
         document.getElementById('ams-tol')?.addEventListener('change', () => {
@@ -14561,6 +14588,23 @@ function renderAdminPage() {
           } else if (widenStage >= 2 && nEl) {
             nEl.value = '';
           }
+          const spSEl = document.getElementById('ams-sp-surname');
+          const spNEl = document.getElementById('ams-sp-name');
+          if (widenStage === 1) {
+            if (spSEl && lastExpanded.spouse_surnames && lastExpanded.spouse_surnames.length > 1) {
+              const curParts = spSEl.value.split(/[,;]+/).map(x => x.trim()).filter(Boolean);
+              spSEl.value = [...new Set([...curParts, ...lastExpanded.spouse_surnames])].join(', ');
+            }
+            if (spNEl && lastExpanded.spouse_names && lastExpanded.spouse_names.length > 1) {
+              const curParts = spNEl.value.split(/[,;]+/).map(x => x.trim()).filter(Boolean);
+              spNEl.value = [...new Set([...curParts, ...lastExpanded.spouse_names])].join(', ');
+            }
+          } else if (widenStage === 2) {
+            if (spSEl) spSEl.value = '';
+          } else if (widenStage >= 3) {
+            if (spSEl) spSEl.value = '';
+            if (spNEl) spNEl.value = '';
+          }
           if (widenStage >= 2) {
             if (ehEl) ehEl.checked = false;
             if (vEl) vEl.value = '';
@@ -14572,8 +14616,10 @@ function renderAdminPage() {
           widenStage = 0;
           const sEl = document.getElementById('ams-surname'); if (sEl) sEl.value = defSurnamesStr;
           const nEl = document.getElementById('ams-name'); if (nEl) nEl.value = ev.person_name || '';
+          const spSEl = document.getElementById('ams-sp-surname'); if (spSEl) spSEl.value = defSpSurname;
+          const spNEl = document.getElementById('ams-sp-name'); if (spNEl) spNEl.value = defSpName;
           const yEl = document.getElementById('ams-year'); if (yEl) yEl.value = defY || '';
-          const tolEl = document.getElementById('ams-tol'); if (tolEl) tolEl.value = '2';
+          const tolEl = document.getElementById('ams-tol'); if (tolEl) tolEl.value = defTol;
           const eyEl = document.getElementById('ams-exact-year'); if (eyEl) eyEl.checked = false;
           const ehEl = document.getElementById('ams-exact-house'); if (ehEl) ehEl.checked = false;
           const vEl = document.getElementById('ams-village'); if (vEl) vEl.value = '';
@@ -14701,7 +14747,7 @@ function renderAdminPage() {
           showToast(cabText('Помилка: ', 'Error: ', 'Błąd: ') + err.message);
         }
       }));
-      // v25.74.4: Toggle «Інші варіанти», «Редагувати», «✂️ Відділити подію», та «План дій»
+      // v25.74.5: Toggle «Інші варіанти», «Редагувати», «✂️ Відділити подію», та «План дій»
       document.querySelectorAll('.admin-queue-extra-marr-btn').forEach(btn => btn.addEventListener('click', async () => {
         btn.disabled = true;
         try {
@@ -18672,7 +18718,7 @@ function renderAdminPage() {
                 <p class="text-xs text-muted mt-1 leading-relaxed">${gedText('Завантажте файл <code>.ged</code> із MyHeritage, FamilySearch чи Gramps. Портал автоматично звірить ваших предків із архівом Кам’янки Волоської (1784–1938), прив’яже знайдених до вашого Кабінету, підкаже нових родичів і дозволить зберегти всі знахідки назад у ваш файл.', 'Upload a <code>.ged</code> file from MyHeritage, FamilySearch, or Gramps. The portal matches your ancestors with the Kamianka Voloska archive (1784–1938), links them to your Cabinet, finds missing relatives, and lets you save findings back into your file.', 'Prześlij plik <code>.ged</code> z MyHeritage, FamilySearch lub Gramps. Portal porówna przodków z archiwum Kamionki Wołoskiej (1784–1938), powiąże ich w Gabinecie, wskaże krewnych i pozwoli zapisać wyniki z powrotem do pliku.')}</p>
               </div>
               <div class="flex items-center gap-2 shrink-0">
-                <span class="px-2 py-1 rounded-lg bg-parchment border border-borderwarm text-[11px] font-semibold text-muted">v25.74.4</span>
+                <span class="px-2 py-1 rounded-lg bg-parchment border border-borderwarm text-[11px] font-semibold text-muted">v25.74.5</span>
                 <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sageLight text-sage text-xs font-semibold">
                   <i data-lucide="shield-check" class="w-4 h-4"></i>${gedText('Живі особи не надсилаються', 'Living persons are never sent', 'Osoby żyjące nie są wysyłane')}
                 </span>
