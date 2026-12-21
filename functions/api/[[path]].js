@@ -7130,12 +7130,25 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       const pids = [...pidSet];
       const existingEvKeys = new Set();
       const pidsWithDeathMetric = new Set();
+      const marriageYearsByPid = new Map();
       const existingPendingMetaMap = new Map();
       for (let i = 0; i < pids.length; i += 80) {
         const sl = pids.slice(i, i + 80);
         const ph = sl.map(() => '?').join(',');
         const dmRows = await db.prepare(`SELECT DISTINCT person_id FROM person_sources WHERE status = 'approved' AND entry_type = 'death' AND person_id IN (${ph})`).bind(...sl).all();
         for (const dr of (dmRows.results || [])) pidsWithDeathMetric.add(Number(dr.person_id));
+        const mmRows = await db.prepare(`
+          SELECT ps.person_id, m.year
+          FROM person_sources ps
+          JOIN marriages m ON CAST(m.id AS TEXT) = ps.entry_id
+          WHERE ps.status = 'approved' AND ps.entry_type = 'marriage' AND ps.person_id IN (${ph})
+        `).bind(...sl).all();
+        for (const mr of (mmRows.results || [])) {
+          const mp = Number(mr.person_id);
+          const my = Number(mr.year || 0);
+          if (!marriageYearsByPid.has(mp)) marriageYearsByPid.set(mp, new Set());
+          if (my > 0) marriageYearsByPid.get(mp).add(my);
+        }
         const evRows = await db.prepare(`
           SELECT id, person_id, event_type, event_date, description, status, meta_json FROM person_events
           WHERE status != 'rejected' AND person_id IN (${ph})
@@ -7188,6 +7201,10 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
               if (['marriage', 'death', 'birth'].includes(evType) && !evDate && !place) continue;
               const isEnrichment = Boolean(ev.is_enrichment);
               if (evType === 'death' && !isEnrichment && pidsWithDeathMetric.has(pid)) { skippedDuplicates++; continue; }
+              if (evType === 'marriage' && !isEnrichment && marriageYearsByPid.has(pid)) {
+                const mYrs = marriageYearsByPid.get(pid);
+                if (evYear && [...mYrs].some(y => Math.abs(y - evYear) <= 1)) { skippedDuplicates++; continue; }
+              }
               const evSpName = String(ev.spouse_name || '').trim().slice(0, 120);
               const evSpPid = Number.isFinite(Number(ev.spouse_person_id)) && Number(ev.spouse_person_id) > 0 ? Number(ev.spouse_person_id) : null;
               const evSpScore = Number.isFinite(Number(ev.spouse_match_score)) && Number(ev.spouse_match_score) > 0 ? Number(ev.spouse_match_score) : null;
@@ -7353,11 +7370,24 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       const pids = [...new Set([...pidByKey.values()].filter(Boolean))];
       const existingEvShort = new Set();
       const pidsWithDeathMetric = new Set();
+      const marriageYearsByPid = new Map();
       for (let i = 0; i < pids.length; i += 80) {
         const sl = pids.slice(i, i + 80);
         const ph = sl.map(() => '?').join(',');
         const dmRows = await db.prepare(`SELECT DISTINCT person_id FROM person_sources WHERE status = 'approved' AND entry_type = 'death' AND person_id IN (${ph})`).bind(...sl).all();
         for (const dr of (dmRows.results || [])) pidsWithDeathMetric.add(Number(dr.person_id));
+        const mmRows = await db.prepare(`
+          SELECT ps.person_id, m.year
+          FROM person_sources ps
+          JOIN marriages m ON CAST(m.id AS TEXT) = ps.entry_id
+          WHERE ps.status = 'approved' AND ps.entry_type = 'marriage' AND ps.person_id IN (${ph})
+        `).bind(...sl).all();
+        for (const mr of (mmRows.results || [])) {
+          const mp = Number(mr.person_id);
+          const my = Number(mr.year || 0);
+          if (!marriageYearsByPid.has(mp)) marriageYearsByPid.set(mp, new Set());
+          if (my > 0) marriageYearsByPid.get(mp).add(my);
+        }
         const evRows = await db.prepare(`SELECT person_id, event_type, event_date FROM person_events WHERE status != 'rejected' AND person_id IN (${ph})`).bind(...sl).all();
         for (const er of (evRows.results || [])) {
           existingEvShort.add(`${er.person_id}|${er.event_type}|${String(er.event_date || '').trim().toLowerCase()}`);
@@ -7391,6 +7421,10 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
             const evType = String(ev.event_type || 'other');
             const evDate = String(ev.event_date || '').trim().toLowerCase();
             if (evType === 'death' && !ev.is_enrichment && pidsWithDeathMetric.has(pid)) continue;
+            if (evType === 'marriage' && !ev.is_enrichment && marriageYearsByPid.has(pid)) {
+              const evYrM = Number(ev.event_year || 0) || Number((evDate.match(/(17|18|19|20)\d{2}/) || [])[0] || 0);
+              if (evYrM && [...marriageYearsByPid.get(pid)].some(y => Math.abs(y - evYrM) <= 1)) continue;
+            }
             if (!existingEvShort.has(`${pid}|${evType}|${evDate}`)) { hasAnyNew = true; break; }
           }
         }
