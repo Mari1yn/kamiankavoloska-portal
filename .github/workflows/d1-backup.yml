@@ -1,0 +1,31 @@
+name: Daily Cloudflare D1 Backup
+
+on:
+  schedule:
+    - cron: '0 3 * * *' # Щодня о 03:00 UTC (05:00 за Києвом)
+  workflow_dispatch:
+
+jobs:
+  backup:
+    name: Export & Archive D1 Database
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Export D1 to gzipped SQL
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          D1_DATABASE_ID: '114d3fa4-9cf2-4e37-aaa7-66e1a7178223'
+        run: node scripts/ci/backup_d1.mjs
+
+      - name: Upload 30-day backup artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: kamianka-d1-backup-${{ github.run_id }}
+          path: backups/*.sql.gz
+          retention-days: 30
