@@ -13,6 +13,7 @@ import subprocess
 import sys
 import urllib.request
 from collections import Counter
+from datetime import date
 import openpyxl
 
 SHEETS = {
@@ -75,6 +76,54 @@ def extract_year(s):
         return None
     m = re.search(r"(1[789]\d{2}|20[012]\d)", str(s))
     return int(m.group(1)) if m else None
+
+_EXCEL_EPOCH = date(1899, 12, 30)
+_SERIAL_MIN = date(1904, 12, 4)   # 1800
+_SERIAL_MAX = date(1905, 7, 18)   # 2026
+
+
+def _parse_excel_serial_year(val: str):
+    if not val:
+        return None
+    m = re.match(r"^\s*(\d{1,2})\.(\d{1,2})\.(190[45])\s*$", str(val))
+    if not m:
+        return None
+    dd, mm, yy = int(m.group(1)), int(m.group(2)), int(m.group(3))
+    try:
+        d = date(yy, mm, dd)
+    except ValueError:
+        return None
+    if _SERIAL_MIN <= d <= _SERIAL_MAX:
+        return (d - _EXCEL_EPOCH).days
+    return None
+
+
+def fix_excel_serial_grave_dates(bd: str, dd: str, cem: str = "", linked_birth_yr: int = 0):
+    """Безпечно декодує серійні дати Excel/Google Sheets (04.12.1904..18.07.1905 -> 4-значний рік),
+    не чіпаючи справжні народження 1904-1905 рр."""
+    b_ser = _parse_excel_serial_year(bd)
+    d_ser = _parse_excel_serial_year(dd)
+    if not b_ser and not d_ser:
+        return bd, dd
+    by_raw = extract_year(bd) or 0
+    dy_raw = extract_year(dd) or 0
+    fix_b, fix_d = None, None
+    if b_ser and d_ser and 0 <= (d_ser - b_ser) <= 115:
+        fix_b, fix_d = str(b_ser), str(d_ser)
+    else:
+        if d_ser and (
+            not (bd or "").strip()
+            or by_raw > 1905
+            or (cem == "Старе Село" and d_ser >= 1910 and 0 <= (d_ser - by_raw) <= 115)
+        ):
+            fix_d = str(d_ser)
+        if b_ser and (
+            (linked_birth_yr and abs(linked_birth_yr - b_ser) <= 2 and abs(linked_birth_yr - 1905) >= 3)
+            or (not dy_raw and cem == "Старе Село")
+            or (dy_raw > 0 and (dy_raw - 1905) > 105 and 0 <= (dy_raw - b_ser) <= 105)
+        ):
+            fix_b = str(b_ser)
+    return (fix_b or bd), (fix_d or dd)
 
 
 def sql_val(v) -> str:
@@ -190,6 +239,7 @@ def main():
     # 1. BIRTHS
     wb, rows, idx = read_sheet(paths["births"], SHEETS["births"]["tab"])
     b_tuples = []
+    b_year_by_id = {}
     for row in rows:
         cid = get_col(row, idx, "Код")
         if not cid and all(x is None for x in row):
@@ -221,7 +271,9 @@ def main():
 
         if vill: b_villages[vill] += 1
         if sur: b_surnames[sur] += 1
-        if yr: b_years[yr] += 1
+        if yr:
+            b_years[yr] += 1
+            if cid: b_year_by_id[cid] = yr
         if bk: all_books.add(bk)
         if m_ids: cross_count += 1
         if d_ids: cross_count += 1
@@ -385,6 +437,13 @@ def main():
         b_ids = get_col(row, idx, "Номер запису в таблиці народження")
         d_ids = get_col(row, idx, "Номер запису в таблиці смертей")
         m_ids = get_col(row, idx, "Код шлюбу")
+        linked_by = 0
+        if b_ids:
+            for bid in re.split(r"[,;\s]+", b_ids):
+                if bid and bid in b_year_by_id:
+                    linked_by = b_year_by_id[bid]
+                    break
+        bd, dd = fix_excel_serial_grave_dates(bd, dd, cem, linked_by)
 
         if cem: g_cemeteries[cem] += 1
         add_vocab_sur(sur)
