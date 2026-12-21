@@ -15060,7 +15060,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       return jsonNoCache({ ok: true, id: ins.meta?.last_row_id || null, status: 'pending' });
     }
 
-    const normalizePortalPlace = (raw) => {
+    function normalizePortalPlace(raw) {
       let s = String(raw || '').trim();
       if (!s) return { place: '', house: '' };
       // Clean postal codes / country / oblast / raion prefixes
@@ -15104,7 +15104,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
            .replace(/,\s*Україна(?:\s*\/\s*Ukraine)?$/i, '')
            .trim();
       return { place: s.slice(0, 140), house };
-    };
+    }
 
     const NAME_GROUPS = [
       ['яків', 'яков', 'якуб', 'jakub', 'jakób', 'jacob'],
