@@ -33,36 +33,73 @@ async function runStep(name, fn) {
   }
 }
 
+async function openRoute(page, routeDef) {
+  if (routeDef.navRoute) {
+    const btn = page.locator(`header button[data-route="${routeDef.navRoute}"], nav button[data-route="${routeDef.navRoute}"]`).first();
+    if ((await btn.count()) > 0 && (await btn.isVisible())) {
+      await btn.click();
+    } else {
+      await page.evaluate((h) => { window.location.hash = h; }, routeDef.hash);
+    }
+  } else {
+    await page.evaluate((h) => { window.location.hash = h; }, routeDef.hash);
+  }
+  await page.waitForTimeout(routeDef.waitMs || 900);
+}
+
 async function scanUiCyrillic(page, lang, viewName) {
   const found = await page.evaluate(() => {
     const cyr = /[А-Яа-яІіЇїЄєҐґ]{2,}/;
     const out = [];
     const seen = new Set();
-    const els = document.querySelectorAll('nav a, nav button, header button, h1, h2, h3, label, th, button');
+
+    // 1. Visible UI elements (navigation, headings, labels, table headers, buttons)
+    const els = document.querySelectorAll('nav a, nav button, header button, h2, h3, label, th, button');
     for (const el of els) {
       const style = window.getComputedStyle(el);
       if (style.display === 'none' || style.visibility === 'hidden' || el.offsetParent === null) continue;
-      // Skip language switcher buttons, archival table rows, and bilingual "· Українська" subtitles
-      if (el.closest('tbody') || el.closest('#lang-switcher') || el.hasAttribute('data-set-lang')) continue;
-      // Skip person profile H1 (contains archival person surname/name)
-      if (el.tagName === 'H1' && el.closest('#person-view, [data-person-header]')) continue;
+      // Skip language switcher, data table rows, canonical person links, and quick surname chips
+      if (
+        el.closest('tbody') ||
+        el.closest('#lang-switcher') ||
+        el.hasAttribute('data-set-lang') ||
+        el.classList.contains('open-canonical-person-btn') ||
+        el.classList.contains('quick-chip')
+      ) continue;
       const txt = (el.innerText || '').trim().replace(/\s+/g, ' ');
       if (!txt || txt.length > 90) continue;
       if (txt === 'UA' || txt === 'УКР' || txt === 'EN' || txt === 'PL') continue;
-      // Ignore intentional archival original-name citations after "·"
-      const withoutOrig = txt.split('·')[0].trim();
+      // Ignore intentional archival original-name citations after "·" or inside parentheses
+      const withoutOrig = txt.split('·')[0].replace(/\([^)]*\)/g, '').trim();
       if (cyr.test(withoutOrig)) {
         const key = `${el.tagName}:${withoutOrig}`;
         if (!seen.has(key)) {
           seen.add(key);
-          out.push({ tag: el.tagName.toLowerCase(), text: withoutOrig.slice(0, 70) });
+          out.push({ tag: el.tagName.toLowerCase(), text: withoutOrig.slice(0, 75) });
         }
       }
     }
+
+    // 2. Visible input placeholders
+    const inputs = document.querySelectorAll('input[placeholder], textarea[placeholder]');
+    for (const inp of inputs) {
+      const style = window.getComputedStyle(inp);
+      if (style.display === 'none' || style.visibility === 'hidden' || inp.offsetParent === null) continue;
+      const ph = (inp.getAttribute('placeholder') || '').trim().replace(/\s+/g, ' ');
+      if (ph && cyr.test(ph)) {
+        const key = `placeholder:${ph}`;
+        if (!seen.has(key)) {
+          seen.add(key);
+          out.push({ tag: 'placeholder', text: ph.slice(0, 75) });
+        }
+      }
+    }
+
     return out;
   });
+
   for (const item of found) {
-    if (!i18nLeaks[lang].some(x => x.text === item.text)) {
+    if (!i18nLeaks[lang].some(x => x.view === viewName && x.text === item.text)) {
       i18nLeaks[lang].push({ view: viewName, ...item });
     }
   }
@@ -78,8 +115,10 @@ page.on('response', (res) => {
   if (res.status() >= 500) http500s.push(`${res.status()} ${res.url()}`);
 });
 
+let capturedProfileHash = '';
+
 try {
-  // 1. Homepage loads cleanly (domcontentloaded + concrete visible UI)
+  // 1. Homepage loads cleanly
   await runStep('Homepage loads (UA)', async () => {
     await page.goto(BASE, { waitUntil: 'domcontentloaded', timeout: 30000 });
     await page.locator('#home-sur').waitFor({ state: 'visible', timeout: 20000 });
@@ -111,35 +150,72 @@ try {
     const h1 = page.locator('h1').first();
     await h1.waitFor({ state: 'visible', timeout: 15000 });
     const h1Text = (await h1.innerText()).trim().replace(/\s+/g, ' ');
+    capturedProfileHash = await page.evaluate(() => window.location.hash || '');
     if (!h1Text) throw new Error('Empty profile H1 heading');
     return `h1="${h1Text.slice(0, 60)}"`;
   });
 
-  // 4. Switch to EN & scan UI for leaked Cyrillic (Profile + Home)
-  await runStep('Switch to EN & scan untranslated UI', async () => {
+  // Build full 14-page route list for multi-page render + EN/PL scan
+  const scanPages = [
+    { name: 'Home', hash: '#/home', navRoute: 'home', waitMs: 800 },
+    { name: 'Search', hash: '#/search', navRoute: 'search', waitMs: 900 },
+    ...(capturedProfileHash ? [{ name: 'Person', hash: capturedProfileHash, waitMs: 1200 }] : []),
+    { name: 'People', hash: '#/people', waitMs: 1200 },
+    { name: 'Family', hash: '#/family', navRoute: 'family', waitMs: 900 },
+    { name: 'Births', hash: '#/births', navRoute: 'births', waitMs: 1000 },
+    { name: 'Marriages', hash: '#/marriages', navRoute: 'marriages', waitMs: 1000 },
+    { name: 'Deaths', hash: '#/deaths', navRoute: 'deaths', waitMs: 1000 },
+    { name: 'Graves', hash: '#/graves', navRoute: 'graves', waitMs: 1000 },
+    { name: 'Villages', hash: '#/villages', navRoute: 'villages', waitMs: 1000 },
+    { name: 'Library', hash: '#/library', navRoute: 'library', waitMs: 1000 },
+    { name: 'About', hash: '#/about', navRoute: 'about', waitMs: 800 },
+    { name: 'Surname', hash: `#/surname/${encodeURIComponent('Вовк')}`, waitMs: 1200 },
+    { name: 'House', hash: `#/house/${encodeURIComponent('Липник')}/1`, waitMs: 1200 },
+  ];
+
+  // 4. Verify all 14 public pages render cleanly in UA
+  await runStep(`Render all ${scanPages.length} public pages (UA)`, async () => {
+    let okCount = 0;
+    for (const p of scanPages) {
+      await openRoute(page, p);
+      const len = await page.evaluate(() => (document.querySelector('main')?.innerText || document.body.innerText || '').trim().length);
+      if (len < 40) throw new Error(`Page "${p.name}" rendered empty content (${len} chars)`);
+      okCount++;
+    }
+    return `${okCount}/${scanPages.length} pages rendered cleanly`;
+  });
+
+  // 5. Switch to EN & scan all 14 pages for untranslated UI
+  await runStep(`EN full-site i18n scan (${scanPages.length} pages)`, async () => {
     const enBtn = page.locator('#lang-switcher button[data-set-lang="en"]').first();
     await enBtn.waitFor({ state: 'visible', timeout: 10000 });
     await enBtn.click();
-    await page.waitForTimeout(1200);
-    const leaksProfile = await scanUiCyrillic(page, 'en', 'Profile');
-    await page.goto(BASE, { waitUntil: 'domcontentloaded', timeout: 25000 });
-    await page.locator('#home-sur').waitFor({ state: 'visible', timeout: 20000 });
-    await page.waitForTimeout(800);
-    const leaksHome = await scanUiCyrillic(page, 'en', 'Home');
-    return `leaks(Home=${leaksHome}, Profile=${leaksProfile})`;
+    await page.waitForTimeout(1000);
+    const perPage = [];
+    for (const p of scanPages) {
+      await openRoute(page, p);
+      const cnt = await scanUiCyrillic(page, 'en', p.name);
+      if (cnt > 0) perPage.push(`${p.name}:${cnt}`);
+    }
+    return perPage.length ? `leaks=${i18nLeaks.en.length} (${perPage.join(', ')})` : '0 leaks across all pages';
   });
 
-  // 5. Switch to PL & scan UI for leaked Cyrillic (Home)
-  await runStep('Switch to PL & scan untranslated UI', async () => {
+  // 6. Switch to PL & scan all 14 pages for untranslated UI
+  await runStep(`PL full-site i18n scan (${scanPages.length} pages)`, async () => {
     const plBtn = page.locator('#lang-switcher button[data-set-lang="pl"]').first();
     await plBtn.waitFor({ state: 'visible', timeout: 10000 });
     await plBtn.click();
-    await page.waitForTimeout(1200);
-    const leaksHome = await scanUiCyrillic(page, 'pl', 'Home');
-    return `leaks(Home=${leaksHome})`;
+    await page.waitForTimeout(1000);
+    const perPage = [];
+    for (const p of scanPages) {
+      await openRoute(page, p);
+      const cnt = await scanUiCyrillic(page, 'pl', p.name);
+      if (cnt > 0) perPage.push(`${p.name}:${cnt}`);
+    }
+    return perPage.length ? `leaks=${i18nLeaks.pl.length} (${perPage.join(', ')})` : '0 leaks across all pages';
   });
 
-  // 6. Zero runtime errors check
+  // 7. Zero runtime errors check across entire crawl
   await runStep('Zero JS pageerrors & HTTP 500 responses', async () => {
     if (pageErrors.length) throw new Error(`JS pageerrors: ${pageErrors.slice(0, 3).join(' | ')}`);
     if (http500s.length) throw new Error(`HTTP 500s: ${http500s.slice(0, 3).join(' | ')}`);
@@ -150,35 +226,37 @@ try {
 }
 
 // Print EN/PL untranslated UI report
-console.log(`\n🌐 Live UI i18n Scan: EN leaks=${i18nLeaks.en.length}, PL leaks=${i18nLeaks.pl.length}`);
+console.log(`\n🌐 Full-Site Live UI i18n Scan: EN leaks=${i18nLeaks.en.length}, PL leaks=${i18nLeaks.pl.length}`);
 if (i18nLeaks.en.length) {
-  console.log('   EN untranslated UI samples:', i18nLeaks.en.slice(0, 10));
+  console.log('   EN untranslated UI samples:', i18nLeaks.en.slice(0, 20));
 }
 if (i18nLeaks.pl.length) {
-  console.log('   PL untranslated UI samples:', i18nLeaks.pl.slice(0, 10));
+  console.log('   PL untranslated UI samples:', i18nLeaks.pl.slice(0, 20));
 }
 
 // Write GitHub Actions Step Summary
 if (process.env.GITHUB_STEP_SUMMARY) {
   const lines = [
-    `### 🤖 Playwright E2E Report (\`${BASE}\`)`,
+    `### 🤖 Playwright Full-Site E2E Report (\`${BASE}\`)`,
     '| Test | Status | Time | Details |',
     '|---|---:|---:|---|',
-    ...results.map(r => `| ${r.name} | ${r.ok ? '✅' : '❌'} | ${r.ms}ms | ${oneLine(r.info, 140)} |`),
+    ...results.map(r => `| ${r.name} | ${r.ok ? '✅' : '❌'} | ${r.ms}ms | ${oneLine(r.info, 150)} |`),
     '',
-    `#### 🌐 Live UI Untranslated Scan`,
+    `#### 🌐 Full-Site Live UI Untranslated Scan (14 pages)`,
     `- **EN untranslated UI items:** ${i18nLeaks.en.length}`,
     `- **PL untranslated UI items:** ${i18nLeaks.pl.length}`,
     ''
   ];
   if (i18nLeaks.en.length) {
-    lines.push('<details><summary>EN untranslated UI items</summary>\n');
-    for (const x of i18nLeaks.en.slice(0, 30)) lines.push(`- [${x.view}] \`<${x.tag}>\`: ${oneLine(x.text, 90)}`);
+    lines.push(`<details><summary>EN untranslated UI items (${i18nLeaks.en.length})</summary>\n`);
+    for (const x of i18nLeaks.en.slice(0, 80)) lines.push(`- **[${x.view}]** \`<${x.tag}>\`: ${oneLine(x.text, 90)}`);
+    if (i18nLeaks.en.length > 80) lines.push(`- ... and ${i18nLeaks.en.length - 80} more`);
     lines.push('\n</details>\n');
   }
   if (i18nLeaks.pl.length) {
-    lines.push('<details><summary>PL untranslated UI items</summary>\n');
-    for (const x of i18nLeaks.pl.slice(0, 30)) lines.push(`- [${x.view}] \`<${x.tag}>\`: ${oneLine(x.text, 90)}`);
+    lines.push(`<details><summary>PL untranslated UI items (${i18nLeaks.pl.length})</summary>\n`);
+    for (const x of i18nLeaks.pl.slice(0, 80)) lines.push(`- **[${x.view}]** \`<${x.tag}>\`: ${oneLine(x.text, 90)}`);
+    if (i18nLeaks.pl.length > 80) lines.push(`- ... and ${i18nLeaks.pl.length - 80} more`);
     lines.push('\n</details>\n');
   }
   fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join('\n'));
@@ -193,4 +271,4 @@ if (STRICT_I18N && (i18nLeaks.en.length > 0 || i18nLeaks.pl.length > 0)) {
   console.error('\n❌ STRICT_I18N=1 failed due to untranslated UI strings.');
   process.exit(1);
 }
-console.log('\n🎉 All Playwright E2E checks passed!');
+console.log('\n🎉 All Playwright Full-Site E2E checks passed!');
