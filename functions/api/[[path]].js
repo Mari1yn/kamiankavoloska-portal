@@ -15727,7 +15727,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
             ORDER BY cb.year ASC
           `).bind(...pagePids).all().catch(() => ({ results: [] })),
           db.prepare(`
-            SELECT ps.person_id AS pid, sb.name, sb.year, sb.id AS sib_bid, b.id AS own_bid
+            SELECT ps.person_id AS pid, sb.name, sb.surname, sb.year, sb.village, sb.house, sb.id AS sib_bid, b.id AS own_bid
             FROM person_sources ps
             JOIN births b ON b.id = ps.entry_id
             JOIN births sb ON sb.village = b.village
@@ -15758,8 +15758,9 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
           if (lbl && !arr.includes(lbl) && arr.length < 8) arr.push(lbl);
           sibMap.set(pid, arr);
         }
-        // Fetch linked deaths/graves with scan/photo URLs + sibling person IDs for Split modal
-        const [dSrcRes, gSrcRes, sibPidRes] = await Promise.all([
+        // Fetch linked deaths/graves with scan/photo URLs + fast indexed sibling person_id lookup (no duplicate self-join!)
+        const sibBidSet = [...new Set((sibListRes.results || []).map(r => String(r.sib_bid || '')).filter(Boolean))];
+        const [dSrcRes, gSrcRes] = await Promise.all([
           db.prepare(`
             SELECT ps.person_id AS pid, d.id, d.year, d.death_date, d.scan_url
             FROM person_sources ps JOIN deaths d ON d.id = ps.entry_id
@@ -15769,20 +15770,19 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
             SELECT ps.person_id AS pid, g.id, g.surname, g.name, g.patronymic, g.birth_date, g.death_date, g.cemetery, g.photo_url
             FROM person_sources ps JOIN graves g ON g.id = ps.entry_id
             WHERE ps.status = 'approved' AND ps.entry_type = 'grave' AND ps.person_id IN (${phP})
-          `).bind(...pagePids).all().catch(() => ({ results: [] })),
-          db.prepare(`
-            SELECT ps.person_id AS pid, sps.person_id AS sib_pid, sb.name, sb.surname, sb.year, sb.village, sb.house
-            FROM person_sources ps
-            JOIN births b ON b.id = ps.entry_id
-            JOIN births sb ON sb.village = b.village AND sb.surname = b.surname AND sb.father_name = b.father_name
-              AND sb.id != b.id AND ABS(COALESCE(sb.year, 0) - COALESCE(b.year, 0)) <= 22
-            JOIN person_sources sps ON sps.entry_type = 'birth' AND sps.entry_id = sb.id AND sps.status = 'approved'
-            WHERE ps.status = 'approved' AND ps.entry_type = 'birth'
-              AND b.father_name IS NOT NULL AND b.father_name != '' AND b.village IS NOT NULL AND b.village != ''
-              AND ps.person_id IN (${phP})
-            ORDER BY sb.year ASC
           `).bind(...pagePids).all().catch(() => ({ results: [] }))
         ]);
+        const sibBidToPid = new Map();
+        for (let si = 0; si < sibBidSet.length; si += 80) {
+          const sl = sibBidSet.slice(si, si + 80);
+          const sph = sl.map(() => '?').join(',');
+          const spsR = await db.prepare(
+            `SELECT entry_id, person_id FROM person_sources WHERE entry_type = 'birth' AND status = 'approved' AND entry_id IN (${sph})`
+          ).bind(...sl).all().catch(() => ({ results: [] }));
+          for (const sr of (spsR.results || [])) {
+            sibBidToPid.set(String(sr.entry_id), Number(sr.person_id));
+          }
+        }
         const dSrcMap = new Map();
         for (const r of (dSrcRes.results || [])) {
           const arr = dSrcMap.get(Number(r.pid)) || [];
@@ -15798,8 +15798,9 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
           gSrcMap.set(Number(r.pid), arr);
         }
         const sibItemsMap = new Map();
-        for (const r of (sibPidRes.results || [])) {
-          const pid = Number(r.pid), spid = Number(r.sib_pid);
+        for (const r of (sibListRes.results || [])) {
+          const pid = Number(r.pid);
+          const spid = sibBidToPid.get(String(r.sib_bid || '')) || 0;
           if (!spid || spid === pid) continue;
           const arr = sibItemsMap.get(pid) || [];
           if (!arr.some(x => x.id === spid) && arr.length < 10) {
