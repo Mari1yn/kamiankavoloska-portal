@@ -4618,7 +4618,7 @@
 
       // === Хронологія v25.29: якірні події (Народження → Середина за датами → Смерть → Пам'ятники) ===
       const tlTr = (ua, en, pl) => pLang === 'en' ? (en ?? ua) : (pLang === 'pl' ? (pl ?? en ?? ua) : ua);
-      const isStaffTl = state.auth?.user?.role === 'admin' || state.auth?.user?.role === 'moderator';
+      const isStaffTl = isStaff();
       const parseTlDate = (dateStr, yearNum) => {
         const s = String(dateStr || '').trim();
         let m = s.match(/(\d{1,2})\.(\d{1,2})\.(\d{4})/);
@@ -4938,8 +4938,8 @@
           ].filter(Boolean),
           actions: [
             `<button type="button" data-ev-type="marriage" data-ev-id="${esc(m.id)}" class="open-event-btn px-2.5 py-1 rounded-lg bg-burgundyLight text-burgundy text-xs font-semibold hover:bg-burgundy hover:text-white transition-colors">Картка події шлюбу →</button>`,
-            m.groom_birth_id && (!b || String(m.groom_birth_id) !== String(b.id)) ? `<button type="button" data-open-person="${esc(m.groom_birth_id)}" class="open-person-btn px-2.5 py-1 rounded-lg bg-sageLight text-sage text-xs font-semibold hover:bg-sage hover:text-white transition-colors">Картка нареченого →</button>` : '',
-            m.bride_birth_id && (!b || String(m.bride_birth_id) !== String(b.id)) ? `<button type="button" data-open-person="${esc(m.bride_birth_id)}" class="open-person-btn px-2.5 py-1 rounded-lg bg-burgundyLight text-burgundy text-xs font-semibold hover:bg-burgundy hover:text-white transition-colors">Картка нареченої →</button>` : '',
+            m.groom_birth_id && mm.myRole !== 'groom' && (!b || String(m.groom_birth_id) !== String(b.id)) ? `<button type="button" data-open-person="${esc(m.groom_birth_id)}" class="open-person-btn px-2.5 py-1 rounded-lg bg-sageLight text-sage text-xs font-semibold hover:bg-sage hover:text-white transition-colors">Картка нареченого →</button>` : '',
+            m.bride_birth_id && mm.myRole !== 'bride' && (!b || String(m.bride_birth_id) !== String(b.id)) ? `<button type="button" data-open-person="${esc(m.bride_birth_id)}" class="open-person-btn px-2.5 py-1 rounded-lg bg-burgundyLight text-burgundy text-xs font-semibold hover:bg-burgundy hover:text-white transition-colors">Картка нареченої →</button>` : '',
             makeTlDetachBtn('marriage', m.id, `${tlTr('Шлюб', 'Marriage', 'Ślub')} ${m.marriage_date || m.year || ''}`.trim()),
             makeTlReportBtn('marriage', m.id, `${tlTr('Шлюб', 'Marriage', 'Ślub')} ${m.marriage_date || m.year || ''}`.trim(), "Неправильна прив'язка події")
           ].filter(Boolean),
@@ -5421,7 +5421,7 @@
               <div class="self-stretch sm:self-start grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
                 <button id="toggle-bookmark-btn" type="button" class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-semibold transition-colors ${state.cardCabinet.bookmark ? 'bg-ochreLight border-ochre/50 text-ochre' : 'bg-parchment border-borderwarm text-ink hover:border-ochre hover:text-ochre'}"><i data-lucide="star" class="w-3.5 h-3.5 shrink-0 ${state.cardCabinet.bookmark ? 'fill-current' : ''}"></i><span>${state.cardCabinet.bookmark ? 'В обраному' : 'В обране'}</span></button>
                 <button id="open-myheritage-btn" type="button" class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-parchment border border-borderwarm text-ink text-xs font-semibold hover:border-sage hover:text-sage transition-colors"><i data-lucide="git-branch" class="w-3.5 h-3.5 text-sage shrink-0"></i><span class="truncate">В MyHeritage</span></button>
-                <button id="open-edit-person-btn" type="button" class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-parchment border border-borderwarm text-ink text-xs font-semibold hover:border-burgundy hover:text-burgundy transition-colors"><i data-lucide="pencil" class="w-3.5 h-3.5 text-burgundy shrink-0"></i><span>${(state.auth?.user?.role === 'admin' || state.auth?.user?.role === 'moderator') ? (state.lang === 'en' ? 'Edit person' : (state.lang === 'pl' ? 'Edytuj osobę' : 'Редагувати особу')) : (state.lang === 'en' ? 'Suggest edit' : (state.lang === 'pl' ? 'Zaproponuj poprawkę' : 'Запропонувати правку'))}</span></button>
+                <button id="open-edit-person-btn" type="button" class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-parchment border border-borderwarm text-ink text-xs font-semibold hover:border-burgundy hover:text-burgundy transition-colors"><i data-lucide="pencil" class="w-3.5 h-3.5 text-burgundy shrink-0"></i><span>${isStaff() ? (state.lang === 'en' ? 'Edit person' : (state.lang === 'pl' ? 'Edytuj osobę' : 'Редагувати особу')) : (state.lang === 'en' ? 'Suggest edit' : (state.lang === 'pl' ? 'Zaproponuj poprawkę' : 'Запропонувати правку'))}</span></button>
                 <button id="open-report-error-btn" type="button" class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-parchment border border-borderwarm text-ink text-xs font-semibold hover:border-burgundy hover:text-burgundy transition-colors"><i data-lucide="flag" class="w-3.5 h-3.5 text-burgundy shrink-0"></i><span>Помилка?</span></button>
                 <button id="copy-person-cite" type="button" class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy/90 transition-colors"><i data-lucide="share-2" class="w-3.5 h-3.5 shrink-0"></i><span>Поділитися</span></button>
               </div>
@@ -6451,7 +6451,7 @@ function renderPersonEventsAndSourcesBlock() {
         const cp = state.personData?.canonicalPerson;
         const events = cp?.events || [];
         const sources = cp?.sources || [];
-        const isStaff = state.auth?.user?.role === 'admin' || state.auth?.user?.role === 'moderator';
+        const isStaff = (typeof window.isStaff === 'function' ? window.isStaff() : (typeof getStaffRole === 'function' ? !!getStaffRole() : false));
         const evTypeLabel = (t) => ({
           birth: tr('Народження', 'Birth', 'Urodzenie'),
           baptism: tr('Хрещення', 'Baptism', 'Chrzest'),
@@ -14791,7 +14791,7 @@ function renderAdminPage() {
           showToast(cabText('Помилка: ', 'Error: ', 'Błąd: ') + err.message);
         }
       }));
-      // v25.74.6: Toggle «Інші варіанти», «Редагувати», «✂️ Відділити подію», та «План дій»
+      // v25.74.7: Toggle «Інші варіанти», «Редагувати», «✂️ Відділити подію», та «План дій»
       document.querySelectorAll('.admin-queue-extra-marr-btn').forEach(btn => btn.addEventListener('click', async () => {
         btn.disabled = true;
         try {
@@ -18762,7 +18762,7 @@ function renderAdminPage() {
                 <p class="text-xs text-muted mt-1 leading-relaxed">${gedText('Завантажте файл <code>.ged</code> із MyHeritage, FamilySearch чи Gramps. Портал автоматично звірить ваших предків із архівом Кам’янки Волоської (1784–1938), прив’яже знайдених до вашого Кабінету, підкаже нових родичів і дозволить зберегти всі знахідки назад у ваш файл.', 'Upload a <code>.ged</code> file from MyHeritage, FamilySearch, or Gramps. The portal matches your ancestors with the Kamianka Voloska archive (1784–1938), links them to your Cabinet, finds missing relatives, and lets you save findings back into your file.', 'Prześlij plik <code>.ged</code> z MyHeritage, FamilySearch lub Gramps. Portal porówna przodków z archiwum Kamionki Wołoskiej (1784–1938), powiąże ich w Gabinecie, wskaże krewnych i pozwoli zapisać wyniki z powrotem do pliku.')}</p>
               </div>
               <div class="flex items-center gap-2 shrink-0">
-                <span class="px-2 py-1 rounded-lg bg-parchment border border-borderwarm text-[11px] font-semibold text-muted">v25.74.6</span>
+                <span class="px-2 py-1 rounded-lg bg-parchment border border-borderwarm text-[11px] font-semibold text-muted">v25.74.7</span>
                 <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sageLight text-sage text-xs font-semibold">
                   <i data-lucide="shield-check" class="w-4 h-4"></i>${gedText('Живі особи не надсилаються', 'Living persons are never sent', 'Osoby żyjące nie są wysyłane')}
                 </span>
@@ -22779,7 +22779,7 @@ function renderHouse1850Hint(village, house, year) {
         }
         const old = document.getElementById('create-person-modal');
         if (old) old.remove();
-        const isStaff = state.auth?.user?.role === 'admin' || state.auth?.user?.role === 'moderator';
+        const isStaff = (typeof window.isStaff === 'function' ? window.isStaff() : (typeof getStaffRole === 'function' ? !!getStaffRole() : false));
         const modal = document.createElement('div');
         modal.id = 'create-person-modal';
         modal.className = 'fixed inset-0 z-[120] bg-ink/50 backdrop-blur-[2px] flex items-center justify-center p-2.5 sm:p-4';
@@ -23490,7 +23490,7 @@ function renderHouse1850Hint(village, house, year) {
         if (old) old.remove();
         const L = state.lang === 'en' ? 'en' : (state.lang === 'pl' ? 'pl' : 'ua');
         const tr = (ua, en, pl) => L === 'en' ? (en ?? ua) : (L === 'pl' ? (pl ?? en ?? ua) : ua);
-        const isStaff = state.auth?.user?.role === 'admin' || state.auth?.user?.role === 'moderator';
+        const isStaff = (typeof window.isStaff === 'function' ? window.isStaff() : (typeof getStaffRole === 'function' ? !!getStaffRole() : false));
         const cpDispName = [L !== 'ua' ? translitCyr(cp.name || '', L, 'name') : (cp.name || ''), L !== 'ua' ? translitCyr(cp.surname || '', L, 'surname') : (cp.surname || '')].filter(Boolean).join(' ');
         const cpDispVillage = cp.village ? (L !== 'ua' ? translitCyr(cp.village, L, 'village') : cp.village) : '';
         const trPickTxt = (s) => {
@@ -23640,7 +23640,7 @@ function renderHouse1850Hint(village, house, year) {
         const refParentsStr = [refFather ? trPickTxt(refFather) : '', [refMother ? trPickTxt(refMother) : '', refMotherMaiden ? `(${trPickTxt(refMotherMaiden)})` : ''].filter(Boolean).join(' ')].filter(Boolean).join(' + ');
         const refGenderLab = inferredGender === 'M' ? tr('Чоловік', 'Male', 'Mężczyzna') : (inferredGender === 'F' ? tr('Жінка', 'Female', 'Kobieta') : '');
         const refYearsStr = [
-          refBirthYr ? `${cp.is_birth_approx ? '~' : ''}${cp.birth_date || refBirthYr}` : (refEstBirthYr ? `~${refEstBirthYr}` : '?'),
+          refBirthYr ? `${(cp.is_birth_approx && !String(cp.birth_date || '').startsWith('~')) ? '~' : ''}${cp.birth_date || refBirthYr}` : (refEstBirthYr ? `~${refEstBirthYr}` : '?'),
           refDeathYr ? (cp.death_date || refDeathYr) : '?'
         ].join(' — ');
         const refLocStr = [refVillage ? trPickTxt(refVillage) : '', refHouse ? `${tr('буд. №', 'house #', 'dom nr ')}${refHouse}` : ''].filter(Boolean).join(', ');
@@ -24733,7 +24733,7 @@ function renderHouse1850Hint(village, house, year) {
           const cpId = state.personData?.canonicalPerson?.id || state.personData?.canonicalPerson?.person?.id;
           if (!cpId) return;
           const resp = await fetch(`/api/persons/${cpId}/events/delete`, {
-            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            method: 'POST', headers: { 'Content-Type': 'application/json', ...adminHeaders() },
             body: JSON.stringify({ id: btn.dataset.delEv })
           });
           if (resp.ok && typeof loadPersonPage === 'function') loadPersonPage(state.personData.entryType, state.personData.entryId, state.personData.role || '');
@@ -24892,7 +24892,7 @@ function renderHouse1850Hint(village, house, year) {
         if (existing) existing.remove();
         const L = state.lang === 'en' ? 'en' : (state.lang === 'pl' ? 'pl' : 'ua');
         const tr = (ua, en, pl) => L === 'en' ? (en ?? ua) : (L === 'pl' ? (pl ?? en ?? ua) : ua);
-        const isStaff = state.auth?.user?.role === 'admin' || state.auth?.user?.role === 'moderator';
+        const isStaff = (typeof window.isStaff === 'function' ? window.isStaff() : (typeof getStaffRole === 'function' ? !!getStaffRole() : false));
 
         const modal = document.createElement('div');
         modal.id = 'person-edit-modal';

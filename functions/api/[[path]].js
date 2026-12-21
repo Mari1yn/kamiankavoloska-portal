@@ -8215,15 +8215,16 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
     const personEventsDelMatch = path.match(/^persons\/(\d+)\/events\/delete$/);
     if (personEventsDelMatch && request.method === 'POST') {
       const user = await getAuthUser(request, env, db);
-      if (!user) return jsonNoCache({ error: 'Потрібна авторизація' }, 401);
+      const { user: staffByKey } = await requireStaff(request, env, db, 'moderator');
+      if (!user && !staffByKey) return jsonNoCache({ error: 'Потрібна авторизація' }, 401);
       await ensurePersonsSchema(db);
       const body = await request.json().catch(() => ({}));
       const evId = parseInt(String(body.id || ''), 10) || 0;
       if (!evId) return jsonNoCache({ error: 'Не вказано ID події' }, 400);
       const row = await db.prepare('SELECT id, person_id, status, created_by_user_id FROM person_events WHERE id = ?').bind(evId).first();
       if (!row) return jsonNoCache({ error: 'Подію не знайдено' }, 404);
-      const isStaff = user.role === 'admin' || user.role === 'moderator';
-      if (!isStaff && !(row.status === 'pending' && Number(row.created_by_user_id) === Number(user.id))) {
+      const isStaff = Boolean(staffByKey) || (user && (user.is_owner || user.role === 'owner' || user.role === 'admin' || user.role === 'moderator'));
+      if (!isStaff && !(user && row.status === 'pending' && Number(row.created_by_user_id) === Number(user.id))) {
         return jsonNoCache({ error: 'Недостатньо прав' }, 403);
       }
       await db.prepare('DELETE FROM person_events WHERE id = ?').bind(evId).run();
