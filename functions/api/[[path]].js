@@ -6474,6 +6474,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
             if (!nSc) continue;
             let sc = 40 + nSc;
             let exactDateHit = false;
+            let exactDateConflict = false;
             let fatherMatched = false;
             let motherMatched = false;
             let maidenMatched = false;
@@ -6488,8 +6489,16 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
               if (diff === 0) {
                 sc += 20; reasons.push(`${L.yr} ${ry}`);
                 const dbD = parseDbDate(row.birth_date);
-                if (bMonth && bDay && dbD && dbD.m === bMonth && dbD.d === bDay) {
-                  sc += 15; exactDateHit = true; reasons.push(L.exactDate);
+                if (bMonth && bDay && dbD) {
+                  if (dbD.m === bMonth && dbD.d === bDay) {
+                    sc += 15; exactDateHit = true; reasons.push(L.exactDate);
+                  } else {
+                    const dayDiff = Math.abs(Date.UTC(ry, dbD.m - 1, dbD.d) - Date.UTC(bYear, bMonth - 1, bDay)) / 86400000;
+                    if (dayDiff > 14) {
+                      sc -= 25; // Direct exact birth date conflict (>14 days, outside Julian/Gregorian shift)
+                      exactDateConflict = true;
+                    }
+                  }
                 }
               } else if (diff === 1) { sc += 16; reasons.push(`${L.yr} ±1 (${ry})`); }
               else if (diff === 2) { sc += 12; reasons.push(`${L.yr} ±2 (${ry})`); }
@@ -6506,6 +6515,8 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
               } else {
                 sc -= 28; // Direct father name conflict penalty
               }
+            } else if (gFather && !row.father_name && row.mother_maiden && surnameMatches([row.surname], row.mother_maiden) >= 30) {
+              sc -= 15; // GEDCOM has explicit father, but portal record is illegitimate (mother's maiden surname)
             }
             if (gMother && row.mother_name) {
               if (nameMatches(gMother, row.mother_name) >= 22) {
@@ -6514,8 +6525,12 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
                 sc -= 20; // Direct mother name conflict penalty
               }
             }
-            if (gMotherMaiden && row.mother_maiden && surnameMatches([gMotherMaiden], row.mother_maiden) >= 30) {
-              sc += 10; maidenMatched = true; reasons.push(`${L.maidenM} ${row.mother_maiden}`);
+            if (gMotherMaiden && row.mother_maiden) {
+              if (surnameMatches([gMotherMaiden], row.mother_maiden) >= 30) {
+                sc += 10; maidenMatched = true; reasons.push(`${L.maidenM} ${row.mother_maiden}`);
+              } else {
+                sc -= 25; // Direct mother's maiden surname conflict penalty
+              }
             }
             const directVilMatchB = Boolean(gVillage && row.village && norm(row.village).includes(norm(gVillage).slice(0, 4)));
             if (directVilMatchB) {
@@ -6528,12 +6543,18 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
               if (hcB?.level === 'exact_or_adjacent') { sc += 14; reasons.push(`${L.houseCont} ${row.village} ${L.house}${row.house}`); }
               else if (hcB?.level === 'same_hamlet') { sc += 8; reasons.push(`${L.houseCont} ${row.village}`); }
               else if (hcB?.level === 'parish_split_no_house') { sc += 5; reasons.push(row.village); }
+              else if (!norm(gVillage).includes('кам') && !norm(row.village).includes('кам')) {
+                sc -= 10; // Distinct specific villages with no historical parish-split continuity
+              }
             } else if (gHouse && row.house && gHouse === String(row.house).trim()) {
               sc += 8; reasons.push(`${L.house}${row.house}`);
             }
             // Outside-parish village cap without exact DD.MM.YYYY date
             if (gp.isKamianka === false && gVillage && !exactDateHit) {
               sc = Math.min(sc, 78);
+            }
+            if (exactDateConflict) {
+              sc = Math.min(sc, 75);
             }
             sc = Math.min(100, sc);
             const minReq = (!bYear && !estYear && !gVillage && !gHouse && !gMotherMaiden) ? 82 : 72;
