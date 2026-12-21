@@ -15976,7 +15976,19 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         ev.spouse_match_score = Number.isFinite(Number(metaObj.spouse_match_score)) && Number(metaObj.spouse_match_score) > 0 ? Number(metaObj.spouse_match_score) : null;
         if (ev.spouse_person_id) linkedSpIds.add(ev.spouse_person_id);
         if (!ev.event_date && !ev.event_year && mcSpRaw) {
-          const ym = mcSpRaw.match(/(1[6-9]\d{2}|20[0-2]\d)/);
+          const spParts = mcSpRaw.split(/;\s*/).filter(Boolean);
+          let targetPart = '';
+          if (spParts.length === 1) {
+            targetPart = spParts[0];
+          } else if (ev.spouse_name) {
+            const normSp = (s) => String(s || '').toLowerCase().replace(/[`'’ʼ]/g, '').replace(/\s+/g, ' ').trim();
+            const want = normSp(ev.spouse_name);
+            targetPart = spParts.find(pt => {
+              const cleaned = normSp(pt.replace(/\s*\([^)]*\)\s*$/g, ''));
+              return cleaned && (cleaned === want || cleaned.includes(want) || want.includes(cleaned));
+            }) || '';
+          }
+          const ym = targetPart ? targetPart.match(/(1[6-9]\d{2}|20[0-2]\d)/) : null;
           if (ym) ev.inferred_marriage_year = Number(ym[1]);
         }
       }

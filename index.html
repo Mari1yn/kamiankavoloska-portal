@@ -11782,13 +11782,32 @@ function renderAdminPage() {
                                       if (!gSpouse) return emptyHtml;
                                       const parts = String(gSpouse).split(/;\s*/).filter(Boolean);
                                       if (parts.length <= 1 || ev.status !== 'pending') return esc(gSpouse);
+                                      const pMarrItems = Array.isArray(ev.portal_marriages_items) ? ev.portal_marriages_items : [];
+                                      const pMarrTxtNorm = normCmp(ev.portal_marriages_text || '');
                                       return parts.map(part => {
                                         const ym = part.match(/(1[7-9]\d{2}|20[0-2]\d)/);
                                         const yrP = ym ? Number(ym[1]) : 0;
                                         const cleanSp = part.replace(/\s*\([^)]*\)\s*$/g, '').trim();
-                                        const isCurrent = (yrP && ev.event_year && Math.abs(yrP - Number(ev.event_year)) <= 1)
-                                          || (cleanSp && ev.spouse_name && normCmp(cleanSp) === normCmp(ev.spouse_name));
-                                        const qBtn = !isCurrent
+                                        const cleanNorm = normCmp(cleanSp);
+                                        const isCurrent = ev.event_type === 'marriage' && (
+                                          (yrP && ev.event_year && Math.abs(yrP - Number(ev.event_year)) <= 1)
+                                          || (cleanNorm && ev.spouse_name && cleanNorm === normCmp(ev.spouse_name))
+                                        );
+                                        const alreadyOnPortal = Boolean(
+                                          (cleanNorm && pMarrTxtNorm && pMarrTxtNorm.includes(cleanNorm))
+                                          || pMarrItems.some(pm => {
+                                            const pmSp = normCmp(pm.spouse || '');
+                                            const pmYr = Number(pm.year || 0);
+                                            if (cleanNorm && pmSp && (pmSp.includes(cleanNorm) || cleanNorm.includes(pmSp))) return true;
+                                            if (yrP && pmYr && Math.abs(yrP - pmYr) <= 1 && cleanNorm && pmSp) {
+                                              const t1 = cleanNorm.split(' ')[0];
+                                              const t2 = pmSp.split(' ')[0];
+                                              if (t1 && t2 && t1.slice(0, 3) === t2.slice(0, 3)) return true;
+                                            }
+                                            return false;
+                                          })
+                                        );
+                                        const qBtn = (!isCurrent && !alreadyOnPortal)
                                           ? ` <button type="button" data-qem-ev="${ev.id}" data-qem-sp="${esc(cleanSp)}" data-qem-yr="${yrP || ''}" class="admin-queue-extra-marr-btn inline-flex items-center px-1.5 py-0.5 rounded border border-burgundy/40 bg-white hover:bg-burgundy hover:text-white text-[10px] font-semibold text-burgundy transition-colors">+ В чергу</button>`
                                           : '';
                                         return `<div class="flex flex-wrap items-center gap-1">${esc(part)}${qBtn}</div>`;
@@ -14682,7 +14701,7 @@ function renderAdminPage() {
           showToast(cabText('Помилка: ', 'Error: ', 'Błąd: ') + err.message);
         }
       }));
-      // v25.74.3: Toggle «Інші варіанти», «Редагувати», «✂️ Відділити подію», та «План дій»
+      // v25.74.4: Toggle «Інші варіанти», «Редагувати», «✂️ Відділити подію», та «План дій»
       document.querySelectorAll('.admin-queue-extra-marr-btn').forEach(btn => btn.addEventListener('click', async () => {
         btn.disabled = true;
         try {
@@ -18653,7 +18672,7 @@ function renderAdminPage() {
                 <p class="text-xs text-muted mt-1 leading-relaxed">${gedText('Завантажте файл <code>.ged</code> із MyHeritage, FamilySearch чи Gramps. Портал автоматично звірить ваших предків із архівом Кам’янки Волоської (1784–1938), прив’яже знайдених до вашого Кабінету, підкаже нових родичів і дозволить зберегти всі знахідки назад у ваш файл.', 'Upload a <code>.ged</code> file from MyHeritage, FamilySearch, or Gramps. The portal matches your ancestors with the Kamianka Voloska archive (1784–1938), links them to your Cabinet, finds missing relatives, and lets you save findings back into your file.', 'Prześlij plik <code>.ged</code> z MyHeritage, FamilySearch lub Gramps. Portal porówna przodków z archiwum Kamionki Wołoskiej (1784–1938), powiąże ich w Gabinecie, wskaże krewnych i pozwoli zapisać wyniki z powrotem do pliku.')}</p>
               </div>
               <div class="flex items-center gap-2 shrink-0">
-                <span class="px-2 py-1 rounded-lg bg-parchment border border-borderwarm text-[11px] font-semibold text-muted">v25.74.3</span>
+                <span class="px-2 py-1 rounded-lg bg-parchment border border-borderwarm text-[11px] font-semibold text-muted">v25.74.4</span>
                 <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sageLight text-sage text-xs font-semibold">
                   <i data-lucide="shield-check" class="w-4 h-4"></i>${gedText('Живі особи не надсилаються', 'Living persons are never sent', 'Osoby żyjące nie są wysyłane')}
                 </span>
