@@ -14791,21 +14791,32 @@ function renderAdminPage() {
         const entryId = btn.dataset.lmEid;
         const entryRole = btn.dataset.lmRole || 'subject';
         const willMerge = btn.dataset.lmMerge === '1';
+        const evObj = (state.admin.personEvents || []).find(x => Number(x.id) === eventId);
+        const hintObj = (state.admin.manualMetricHints && state.admin.manualMetricHints[eventId]) || evObj?.metric_hint || null;
+        const typeUk = entryType === 'marriage' ? 'архівний шлюб' : (entryType === 'death' ? 'архівну смерть' : (entryType === 'birth' ? 'архівне народження' : 'архівну метрику'));
+        const metricDesc = hintObj?.label ? `${typeUk} «${hintObj.label}»` : `${typeUk} #${entryId}`;
+        const pFull = evObj ? [evObj.person_name, evObj.person_surname].filter(Boolean).join(' ').trim() : '';
+        const pMeta = evObj ? [
+          evObj.person_birth_date || (evObj.person_birth_year ? String(evObj.person_birth_year) : '') ? `нар. ${evObj.person_birth_date || evObj.person_birth_year}` : '',
+          evObj.person_village || '',
+          evObj.person_house ? `буд. №${evObj.person_house}` : ''
+        ].filter(Boolean).join(', ') : '';
+        const personDesc = pFull ? `${pFull}${pMeta ? ` (${pMeta})` : ''}` : `Особи #${personId}`;
         const msg = willMerge
-          ? `Приєднати архівну метрику (${entryType} #${entryId}) до Особи #${personId}, об’єднати дубль і закрити цю GEDCOM-подію?`
-          : `Приєднати архівну метрику (${entryType} #${entryId}) до Особи #${personId} і закрити цю GEDCOM-подію?`;
+          ? `Приєднати ${metricDesc} до картки ${personDesc}, об’єднати картку-дубль і закрити цю GEDCOM-подію?`
+          : `Приєднати ${metricDesc} до картки ${personDesc} і закрити цю GEDCOM-подію?`;
         if (!await kvConfirm(msg)) return;
         btn.disabled = true;
         try {
           const res = await apiPost('admin/person-events/link-metric', { event_id: eventId, person_id: personId, entry_type: entryType, entry_id: entryId, entry_role: entryRole }, adminHeaders());
-          showToast(res?.mergedFromPersonId ? `Метрику приєднано і злито Особу #${res.mergedFromPersonId} → #${res.intoPersonId}!` : `Архівну метрику #${entryId} приєднано до Особи #${personId}!`);
+          showToast(res?.mergedFromPersonId ? `${metricDesc} приєднано до ${pFull || `Особи #${personId}`} і дубль об’єднано!` : `${metricDesc} приєднано до ${pFull || `Особи #${personId}`}!`);
           await refreshAdminPersonEventsOnly(state.admin.peEvPage || 1);
         } catch (err) {
           btn.disabled = false;
           showToast(cabText('Помилка: ', 'Error: ', 'Błąd: ') + err.message);
         }
       }));
-      // v25.74.10: Toggle «Інші варіанти», «Редагувати», «✂️ Відділити подію», та «План дій»
+      // v25.74.11: Toggle «Інші варіанти», «Редагувати», «✂️ Відділити подію», та «План дій»
       document.querySelectorAll('.admin-queue-extra-marr-btn').forEach(btn => btn.addEventListener('click', async () => {
         btn.disabled = true;
         try {
@@ -18813,7 +18824,7 @@ function renderAdminPage() {
                 <p class="text-xs text-muted mt-1 leading-relaxed">${gedText('Завантажте файл <code>.ged</code> із MyHeritage, FamilySearch чи Gramps. Портал автоматично звірить ваших предків із архівом Кам’янки Волоської (1784–1938), прив’яже знайдених до вашого Кабінету, підкаже нових родичів і дозволить зберегти всі знахідки назад у ваш файл.', 'Upload a <code>.ged</code> file from MyHeritage, FamilySearch, or Gramps. The portal matches your ancestors with the Kamianka Voloska archive (1784–1938), links them to your Cabinet, finds missing relatives, and lets you save findings back into your file.', 'Prześlij plik <code>.ged</code> z MyHeritage, FamilySearch lub Gramps. Portal porówna przodków z archiwum Kamionki Wołoskiej (1784–1938), powiąże ich w Gabinecie, wskaże krewnych i pozwoli zapisać wyniki z powrotem do pliku.')}</p>
               </div>
               <div class="flex items-center gap-2 shrink-0">
-                <span class="px-2 py-1 rounded-lg bg-parchment border border-borderwarm text-[11px] font-semibold text-muted">v25.74.10</span>
+                <span class="px-2 py-1 rounded-lg bg-parchment border border-borderwarm text-[11px] font-semibold text-muted">v25.74.11</span>
                 <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sageLight text-sage text-xs font-semibold">
                   <i data-lucide="shield-check" class="w-4 h-4"></i>${gedText('Живі особи не надсилаються', 'Living persons are never sent', 'Osoby żyjące nie są wysyłane')}
                 </span>
