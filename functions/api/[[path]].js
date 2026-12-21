@@ -5103,6 +5103,77 @@ function normSurnameStem(s) {
   return t;
 }
 
+// ==================== ЛОГУВАННЯ ПОМИЛОК (Client & API Telemetry) ====================
+let _errorLogsSchemaReady = false;
+async function ensureErrorLogsSchema(db) {
+  if (_errorLogsSchemaReady) return;
+  try {
+    await db.prepare(`
+      CREATE TABLE IF NOT EXISTS error_logs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        source TEXT NOT NULL DEFAULT 'client',
+        level TEXT NOT NULL DEFAULT 'error',
+        message TEXT NOT NULL DEFAULT '',
+        stack TEXT NOT NULL DEFAULT '',
+        route TEXT NOT NULL DEFAULT '',
+        method TEXT NOT NULL DEFAULT '',
+        status_code INTEGER NOT NULL DEFAULT 0,
+        lang TEXT NOT NULL DEFAULT '',
+        user_agent TEXT NOT NULL DEFAULT '',
+        user_email TEXT NOT NULL DEFAULT '',
+        fingerprint TEXT NOT NULL DEFAULT '',
+        occurrences INTEGER NOT NULL DEFAULT 1,
+        resolved INTEGER NOT NULL DEFAULT 0,
+        first_seen_at TEXT NOT NULL DEFAULT (datetime('now')),
+        last_seen_at TEXT NOT NULL DEFAULT (datetime('now'))
+      )
+    `).run();
+    await db.prepare(`CREATE INDEX IF NOT EXISTS idx_error_logs_resolved_last ON error_logs(resolved, last_seen_at DESC)`).run();
+    await db.prepare(`CREATE INDEX IF NOT EXISTS idx_error_logs_fingerprint ON error_logs(fingerprint, resolved)`).run();
+    _errorLogsSchemaReady = true;
+  } catch (_) {}
+}
+
+async function recordErrorLog(db, payload = {}) {
+  try {
+    await ensureErrorLogsSchema(db);
+    const source = payload.source === 'api' ? 'api' : 'client';
+    const level = payload.level === 'warn' ? 'warn' : 'error';
+    const message = String(payload.message || '').trim().slice(0, 400);
+    if (!message) return;
+    // Filter noisy browser-extension / non-actionable messages
+    if (source === 'client' && (/^Script error\.?$/i.test(message) || /ResizeObserver loop/i.test(message))) return;
+    const stack = String(payload.stack || '').trim().slice(0, 2000);
+    const route = String(payload.route || '').trim().slice(0, 200);
+    const method = String(payload.method || '').trim().slice(0, 16);
+    const statusCode = Number(payload.status_code || 0) || 0;
+    const lang = String(payload.lang || '').trim().slice(0, 8);
+    const ua = String(payload.user_agent || '').trim().slice(0, 220);
+    const email = String(payload.user_email || '').trim().slice(0, 120);
+    const fp = `${source}:${route.split('?')[0].slice(0, 80)}:${message.slice(0, 120)}`.toLowerCase();
+
+    const existing = await db.prepare(
+      `SELECT id FROM error_logs WHERE fingerprint = ? AND resolved = 0 LIMIT 1`
+    ).bind(fp).first();
+
+    if (existing && existing.id) {
+      await db.prepare(
+        `UPDATE error_logs
+         SET occurrences = occurrences + 1,
+             last_seen_at = datetime('now'),
+             user_agent = CASE WHEN ? != '' THEN ? ELSE user_agent END,
+             user_email = CASE WHEN ? != '' THEN ? ELSE user_email END
+         WHERE id = ?`
+      ).bind(ua, ua, email, email, existing.id).run();
+    } else {
+      await db.prepare(
+        `INSERT INTO error_logs (source, level, message, stack, route, method, status_code, lang, user_agent, user_email, fingerprint)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).bind(source, level, message, stack, route, method, statusCode, lang, ua, email, fp).run();
+    }
+  } catch (_) {}
+}
+
 export async function onRequest(context) {
   const { request, env } = context;
   const db = env.DB;
@@ -17971,8 +18042,111 @@ ${(() => {
       return row ? jsonResp(row) : jsonResp({ error: 'Not found' }, 404);
     }
 
+    // ==================== ЛОГ ПОМИЛОК (Client Telemetry + Admin Errors) ====================
+    // POST /api/client-error — публічний прийом клієнтських JS-помилок (з дедуплікацією)
+    if (path === 'client-error' && request.method === 'POST') {
+      const body = await request.json().catch(() => null);
+      if (!body || !body.message) return jsonNoCache({ ok: false }, 400);
+      const authUser = await getAuthUser(request, env, db).catch(() => null);
+      await recordErrorLog(db, {
+        source: 'client',
+        level: body.level === 'warn' ? 'warn' : 'error',
+        message: body.message,
+        stack: body.stack || '',
+        route: body.route || '',
+        method: 'UI',
+        status_code: 0,
+        lang: body.lang || '',
+        user_agent: request.headers.get('User-Agent') || '',
+        user_email: authUser?.email || '',
+      });
+      return jsonNoCache({ ok: true });
+    }
+
+    // GET /api/admin/errors — список згрупованих помилок для адмінки
+    if (path === 'admin/errors' && request.method === 'GET') {
+      const { error: _staffErr } = await requireStaff(request, env, db, 'admin');
+      if (_staffErr) return _staffErr;
+      await ensureErrorLogsSchema(db);
+
+      const status = url.searchParams.get('status') || 'open';
+      const source = url.searchParams.get('source') || 'all';
+      const conds = [];
+      const binds = [];
+      if (status === 'open') conds.push('resolved = 0');
+      else if (status === 'resolved') conds.push('resolved = 1');
+      if (source === 'api' || source === 'client') {
+        conds.push('source = ?');
+        binds.push(source);
+      }
+      const whereSql = conds.length ? `WHERE ${conds.join(' AND ')}` : '';
+      const [listRes, countsRow] = await Promise.all([
+        db.prepare(`SELECT * FROM error_logs ${whereSql} ORDER BY last_seen_at DESC, id DESC LIMIT 100`).bind(...binds).all(),
+        db.prepare(`
+          SELECT
+            COUNT(*) AS total,
+            SUM(CASE WHEN resolved = 0 THEN 1 ELSE 0 END) AS open_cnt,
+            SUM(CASE WHEN resolved = 0 AND source = 'api' THEN 1 ELSE 0 END) AS api_open,
+            SUM(CASE WHEN resolved = 0 AND source = 'client' THEN 1 ELSE 0 END) AS client_open,
+            SUM(CASE WHEN resolved = 1 THEN 1 ELSE 0 END) AS resolved_cnt
+          FROM error_logs
+        `).first(),
+      ]);
+      return jsonNoCache({
+        items: listRes.results || [],
+        counts: {
+          all: Number(countsRow?.total || 0),
+          open: Number(countsRow?.open_cnt || 0),
+          apiOpen: Number(countsRow?.api_open || 0),
+          clientOpen: Number(countsRow?.client_open || 0),
+          resolved: Number(countsRow?.resolved_cnt || 0),
+        },
+      });
+    }
+
+    // POST /api/admin/errors/:id/resolve — позначити вирішеною / повернути у відкриті
+    const errResolveMatch = path.match(/^admin\/errors\/(\d+)\/resolve$/);
+    if (errResolveMatch && request.method === 'POST') {
+      const { error: _staffErr } = await requireStaff(request, env, db, 'admin');
+      if (_staffErr) return _staffErr;
+      await ensureErrorLogsSchema(db);
+      const id = Number(errResolveMatch[1]);
+      const body = await request.json().catch(() => ({}));
+      const resolved = body.resolved === 0 || body.resolved === false ? 0 : 1;
+      await db.prepare(`UPDATE error_logs SET resolved = ? WHERE id = ?`).bind(resolved, id).run();
+      return jsonNoCache({ ok: true, id, resolved });
+    }
+
+    // POST /api/admin/errors/bulk — масові дії (resolve_all / clear_resolved)
+    if (path === 'admin/errors/bulk' && request.method === 'POST') {
+      const { error: _staffErr } = await requireStaff(request, env, db, 'admin');
+      if (_staffErr) return _staffErr;
+      await ensureErrorLogsSchema(db);
+      const body = await request.json().catch(() => ({}));
+      if (body.action === 'resolve_all') {
+        await db.prepare(`UPDATE error_logs SET resolved = 1 WHERE resolved = 0`).run();
+      } else if (body.action === 'clear_resolved') {
+        await db.prepare(`DELETE FROM error_logs WHERE resolved = 1`).run();
+      } else {
+        return jsonNoCache({ error: 'Unknown action' }, 400);
+      }
+      return jsonNoCache({ ok: true });
+    }
+
     return jsonResp({ error: 'Unknown API route' }, 404);
   } catch (err) {
+    const logPromise = recordErrorLog(db, {
+      source: 'api',
+      level: 'error',
+      message: err?.message || String(err),
+      stack: err?.stack || '',
+      route: '/' + path + (url.search || ''),
+      method: request.method,
+      status_code: 500,
+      user_agent: request.headers.get('User-Agent') || '',
+    });
+    if (typeof context.waitUntil === 'function') context.waitUntil(logPromise);
+    else await logPromise;
     return jsonResp({ error: err.message || String(err) }, 500);
   }
 }
