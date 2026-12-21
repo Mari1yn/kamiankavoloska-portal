@@ -6825,47 +6825,56 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
               });
             }
           }
-          if (best.entry_type === 'birth' && !r.marriage_ids && (gp.marriageDate || gp.marriagePlace)) {
-            const fd = fmtGedDate(gp.marriageDate);
-            const place = String(gp.marriagePlace || '').trim().slice(0, 140);
-            const spClean = String(gp.spouseName || '').trim().slice(0, 120);
-            let archiveMarrExistsElsewhere = false;
-            if (!best.hasBridge && fd.year && fd.year <= 1938) {
-              const spNormWords = spClean ? norm(spClean).split(/\s+/).filter(w => w.length >= 2) : [];
-              for (const v of variants) {
-                const mBucket = marriagesBySur.get(norm(v)) || [];
-                if (mBucket.some(mr => {
-                  const mName = mr._role === 'groom' ? mr.groom_name : mr.bride_name;
-                  if (!nameMatches(gName, mName)) return false;
-                  if (Math.abs(Number(mr.year || 0) - fd.year) > 1) return false;
-                  if (spNormWords.length) {
-                    const oName = mr._role === 'groom' ? mr.bride_name : mr.groom_name;
-                    const oSur = mr._role === 'groom' ? mr.bride_surname : mr.groom_surname;
-                    const hitN = oName && spNormWords.some(w => nameMatches(w, oName) >= 22);
-                    const hitS = oSur && spNormWords.some(w => surnameMatches([w], oSur) >= 30);
-                    if (oName ? !hitN : !hitS) return false;
+          const gedMarrList = Array.isArray(gp.marriages) && gp.marriages.length
+            ? gp.marriages.filter(m => m && (m.date || m.place || m.spouseName))
+            : ((gp.marriageDate || gp.marriagePlace) ? [{ date: gp.marriageDate, place: gp.marriagePlace, spouseName: gp.spouseName, spouseGedId: gp.spouseGedId }] : []);
+          if (best.entry_type === 'birth' && gedMarrList.length && (!r.marriage_ids || gedMarrList.length > 1)) {
+            const seenMarrKeys = new Set();
+            for (const gm of gedMarrList) {
+              const fd = fmtGedDate(gm.date);
+              const place = String(gm.place || '').trim().slice(0, 140);
+              const spClean = String(gm.spouseName || '').trim().slice(0, 120);
+              const mKey = `${fd.year || fd.text || ''}|${norm(spClean).slice(0, 16)}`;
+              if (seenMarrKeys.has(mKey)) continue;
+              seenMarrKeys.add(mKey);
+              let archiveMarrExistsElsewhere = false;
+              if (!best.hasBridge && fd.year && fd.year <= 1938) {
+                const spNormWords = spClean ? norm(spClean).split(/\s+/).filter(w => w.length >= 2) : [];
+                for (const v of variants) {
+                  const mBucket = marriagesBySur.get(norm(v)) || [];
+                  if (mBucket.some(mr => {
+                    const mName = mr._role === 'groom' ? mr.groom_name : mr.bride_name;
+                    if (!nameMatches(gName, mName)) return false;
+                    if (Math.abs(Number(mr.year || 0) - fd.year) > 1) return false;
+                    if (spNormWords.length) {
+                      const oName = mr._role === 'groom' ? mr.bride_name : mr.groom_name;
+                      const oSur = mr._role === 'groom' ? mr.bride_surname : mr.groom_surname;
+                      const hitN = oName && spNormWords.some(w => nameMatches(w, oName) >= 22);
+                      const hitS = oSur && spNormWords.some(w => surnameMatches([w], oSur) >= 30);
+                      if (oName ? !hitN : !hitS) return false;
+                    }
+                    return true;
+                  })) {
+                    archiveMarrExistsElsewhere = true;
+                    break;
                   }
-                  return true;
-                })) {
-                  archiveMarrExistsElsewhere = true;
-                  break;
                 }
               }
-            }
-            if ((fd.text || place) && !archiveMarrExistsElsewhere) {
-              missingFacts.push(`${L.fMarr} ${[spClean ? L.fSpouse + ' ' + spClean : '', fd.text, place].filter(Boolean).join(', ')}`);
-              structuredEvents.push({
-                event_type: 'marriage',
-                event_date: fd.text,
-                event_year: fd.year,
-                is_approx: fd.isApprox,
-                place,
-                spouse_name: spClean || '',
-                spouse_ged_id: String(gp.spouseGedId || '').trim(),
-                description: spClean
-                  ? (lang === 'en' ? `Spouse: ${spClean} (from GEDCOM)` : (lang === 'pl' ? `Małżonek: ${spClean} (z GEDCOM)` : `Подружжя: ${spClean} (із родинного дерева GEDCOM)`))
-                  : (lang === 'en' ? 'From family tree (GEDCOM)' : (lang === 'pl' ? 'Z drzewa rodzinnego (GEDCOM)' : 'Із родинного дерева (GEDCOM)'))
-              });
+              if ((fd.text || place) && !archiveMarrExistsElsewhere) {
+                missingFacts.push(`${L.fMarr} ${[spClean ? L.fSpouse + ' ' + spClean : '', fd.text, place].filter(Boolean).join(', ')}`);
+                structuredEvents.push({
+                  event_type: 'marriage',
+                  event_date: fd.text,
+                  event_year: fd.year,
+                  is_approx: fd.isApprox,
+                  place,
+                  spouse_name: spClean || '',
+                  spouse_ged_id: String(gm.spouseGedId || '').trim(),
+                  description: spClean
+                    ? (lang === 'en' ? `Spouse: ${spClean} (from GEDCOM)` : (lang === 'pl' ? `Małżonek: ${spClean} (z GEDCOM)` : `Подружжя: ${spClean} (із родинного дерева GEDCOM)`))
+                    : (lang === 'en' ? 'From family tree (GEDCOM)' : (lang === 'pl' ? 'Z drzewa rodzinnego (GEDCOM)' : 'Із родинного дерева (GEDCOM)'))
+                });
+              }
             }
           }
           if (best.entry_type === 'birth') {
@@ -15899,7 +15908,28 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
                 return gMatch || bMatch;
               });
               if (hits.length) {
-                const best = hits.find(x => Number(x.year) === yr) || hits[0];
+                let evSpName = '';
+                try {
+                  const mo = ev.meta_json ? JSON.parse(ev.meta_json) : null;
+                  evSpName = String(mo?.spouse_name || '').trim();
+                } catch (_) {}
+                if (!evSpName) {
+                  const dm = String(ev.description || '').match(/(?:Подружжя|Spouse|Małżonek):\s*([^(;]+)/i);
+                  if (dm) evSpName = dm[1].trim();
+                }
+                const spToks = evSpName.toLowerCase().replace(/[’'`"()]/g, '').split(/\s+/).filter(w => w.length >= 2);
+                const scoreHit = (x) => {
+                  let s = Number(x.year) === yr ? 20 : 0;
+                  if (spToks.length) {
+                    const xIsGroom = !isFem && allSursLow.has(String(x.groom_surname || '').toLowerCase()) && firstNamesMatch(ev.person_name, x.groom_name);
+                    const oName = String(xIsGroom ? x.bride_name : x.groom_name || '').toLowerCase();
+                    const oSur = String(xIsGroom ? x.bride_surname : x.groom_surname || '').toLowerCase();
+                    if (oName && spToks.some(t => firstNamesMatch(t, oName))) s += 40;
+                    if (oSur && spToks.some(t => oSur.startsWith(t.slice(0, 4)) || t.startsWith(oSur.slice(0, 4)))) s += 35;
+                  }
+                  return s;
+                };
+                const best = [...hits].sort((a, b) => scoreHit(b) - scoreHit(a))[0];
                 const isGroom = !isFem && allSursLow.has(String(best.groom_surname || '').toLowerCase()) && firstNamesMatch(ev.person_name, best.groom_name);
                 const role = isGroom ? 'groom' : 'bride';
                 const psRow = await db.prepare(`
@@ -16358,6 +16388,36 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         } catch (_) {}
       }
       return jsonNoCache({ ok: true, status: newSt, affected: Number(r.meta?.changes || ids.length), closedMirrors });
+    }
+
+    if (path === 'admin/person-events/queue-extra-marriage' && request.method === 'POST') {
+      const { user: staffUser, error: staffErr } = await requireStaff(request, env, db, 'moderator');
+      if (staffErr) return staffErr;
+      await ensurePersonsSchema(db);
+      const body = await request.json().catch(() => ({}));
+      const srcEvId = parseInt(String(body.source_event_id || ''), 10) || 0;
+      const spName = String(body.spouse_name || '').trim().slice(0, 120);
+      const evYr = parseInt(String(body.event_year || ''), 10) || null;
+      if (!srcEvId || (!spName && !evYr)) return jsonNoCache({ error: 'Не вказано дані шлюбу' }, 400);
+      const srcEv = await db.prepare('SELECT * FROM person_events WHERE id = ?').bind(srcEvId).first();
+      if (!srcEv) return jsonNoCache({ error: 'Вихідну подію не знайдено' }, 404);
+
+      const dup = await db.prepare(
+        `SELECT id FROM person_events WHERE person_id = ? AND event_type = 'marriage' AND status != 'rejected' AND (event_year = ? OR (? != '' AND description LIKE ?)) LIMIT 1`
+      ).bind(srcEv.person_id, evYr || -1, spName, `%${spName}%`).first();
+      if (dup) return jsonNoCache({ ok: true, alreadyExists: true, id: dup.id });
+
+      let meta = {};
+      try { meta = srcEv.meta_json ? JSON.parse(srcEv.meta_json) : {}; } catch (_) {}
+      meta.spouse_name = spName;
+      delete meta.spouse_person_id;
+      delete meta.spouse_match_score;
+      const desc = spName ? `Подружжя: ${spName} (із родинного дерева GEDCOM)` : 'Із родинного дерева (GEDCOM)';
+      const ins = await db.prepare(
+        `INSERT INTO person_events (person_id, event_type, event_date, event_year, is_approx, place, house, description, source_entry_type, source_entry_id, status, meta_json, created_by_user_id)
+         VALUES (?, 'marriage', ?, ?, 0, '', '', ?, 'gedcom', '', 'pending', ?, ?)`
+      ).bind(srcEv.person_id, evYr ? String(evYr) : '', evYr, desc, JSON.stringify(meta), staffUser?.id || 1).run();
+      return jsonNoCache({ ok: true, id: Number(ins.meta?.last_row_id || 0) });
     }
 
     if (path === 'admin/person-events/move-to-new-person' && request.method === 'POST') {
