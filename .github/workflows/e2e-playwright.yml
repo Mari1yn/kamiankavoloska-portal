@@ -1,0 +1,37 @@
+name: Playwright E2E & Live EN/PL Audit
+
+on:
+  push:
+    branches: [staging, main]
+  workflow_dispatch:
+    inputs:
+      target_url:
+        description: 'Target URL to test'
+        required: false
+        default: 'https://kamiankavoloska.org'
+      strict_i18n:
+        description: 'Fail on untranslated EN/PL UI strings (1 or 0)'
+        required: false
+        default: '0'
+
+jobs:
+  e2e-browser:
+    name: Browser E2E + i18n Scanner
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Install Playwright & Chromium
+        run: |
+          npm install --no-save playwright@1.49.0
+          npx playwright install chromium
+      - name: Wait for Cloudflare Pages deploy (push only)
+        if: github.event_name == 'push'
+        run: sleep 45
+      - name: Run Playwright E2E & Live EN/PL Scanner
+        env:
+          TARGET_URL: ${{ github.event.inputs.target_url || 'https://kamiankavoloska.org' }}
+          STRICT_I18N: ${{ github.event.inputs.strict_i18n || '0' }}
+        run: node scripts/ci/e2e_playwright.mjs
