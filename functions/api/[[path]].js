@@ -7104,37 +7104,42 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       const allowedEvTypes = new Set(['birth', 'baptism', 'marriage', 'death', 'burial', 'migration', 'other']);
       const targetIds = [...new Set(items.map(it => String(it.entry_id || '').trim().slice(0, 120)).filter(Boolean))];
 
-      // Preload person_id for target birth/marriage/death records
+      // Preload person_id for target birth/marriage/death records (chunked <= 80 for D1 SQLite variable limit)
       const pidByKey = new Map();
-      if (targetIds.length) {
-        const ph = targetIds.map(() => '?').join(',');
+      for (let i = 0; i < targetIds.length; i += 80) {
+        const sl = targetIds.slice(i, i + 80);
+        const ph = sl.map(() => '?').join(',');
         const psRows = await db.prepare(`
           SELECT ps.entry_type, ps.entry_id, COALESCE(p.merged_into_id, ps.person_id) AS pid
           FROM person_sources ps
           LEFT JOIN persons p ON p.id = ps.person_id
           WHERE ps.status = 'approved' AND ps.entry_id IN (${ph})
-        `).bind(...targetIds).all();
+        `).bind(...sl).all();
         for (const pr of (psRows.results || [])) {
           pidByKey.set(`${pr.entry_type}:${pr.entry_id}`, Number(pr.pid));
         }
       }
 
-      // Preload existing person_events & linked death metrics for dedup
-      const pids = [...new Set([...pidByKey.values()].filter(Boolean))];
+      // Preload existing person_events & linked death metrics for dedup (chunked <= 80; 60 entry_ids can resolve to >100 pids across entry types)
+      const pidSet = new Set([...pidByKey.values()].filter(Boolean));
+      for (const it of items) {
+        const et = String(it.entry_type || '').trim().toLowerCase();
+        const tid = String(it.entry_id || '').trim();
+        if (et === 'person' && /^\d+$/.test(tid)) pidSet.add(Number(tid));
+      }
+      const pids = [...pidSet];
       const existingEvKeys = new Set();
       const pidsWithDeathMetric = new Set();
-      if (pids.length) {
-        const phD = pids.map(() => '?').join(',');
-        const dmRows = await db.prepare(`SELECT DISTINCT person_id FROM person_sources WHERE status = 'approved' AND entry_type = 'death' AND person_id IN (${phD})`).bind(...pids).all();
-        for (const dr of (dmRows.results || [])) pidsWithDeathMetric.add(Number(dr.person_id));
-      }
       const existingPendingMetaMap = new Map();
-      if (pids.length) {
-        const ph = pids.map(() => '?').join(',');
+      for (let i = 0; i < pids.length; i += 80) {
+        const sl = pids.slice(i, i + 80);
+        const ph = sl.map(() => '?').join(',');
+        const dmRows = await db.prepare(`SELECT DISTINCT person_id FROM person_sources WHERE status = 'approved' AND entry_type = 'death' AND person_id IN (${ph})`).bind(...sl).all();
+        for (const dr of (dmRows.results || [])) pidsWithDeathMetric.add(Number(dr.person_id));
         const evRows = await db.prepare(`
           SELECT id, person_id, event_type, event_date, description, status, meta_json FROM person_events
           WHERE status != 'rejected' AND person_id IN (${ph})
-        `).bind(...pids).all();
+        `).bind(...sl).all();
         for (const er of (evRows.results || [])) {
           const dk = `${er.person_id}|${er.event_type}|${String(er.event_date || '').trim().toLowerCase()}|${String(er.description || '').trim().toLowerCase()}`;
           existingEvKeys.add(dk);
@@ -7146,11 +7151,12 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         }
       }
 
-      // Preload existing descendant_memories for dedup
+      // Preload existing descendant_memories for dedup (chunked <= 80)
       const existingStoryKeys = new Set();
-      if (targetIds.length) {
-        const ph = targetIds.map(() => '?').join(',');
-        const exRows = await db.prepare(`SELECT target_id, story FROM descendant_memories WHERE target_type = 'person' AND status != 'rejected' AND target_id IN (${ph})`).bind(...targetIds).all();
+      for (let i = 0; i < targetIds.length; i += 80) {
+        const sl = targetIds.slice(i, i + 80);
+        const ph = sl.map(() => '?').join(',');
+        const exRows = await db.prepare(`SELECT target_id, story FROM descendant_memories WHERE target_type = 'person' AND status != 'rejected' AND target_id IN (${ph})`).bind(...sl).all();
         for (const er of (exRows.results || [])) {
           existingStoryKeys.add(`${er.target_id}|${String(er.story || '').trim().toLowerCase()}`);
         }
@@ -7254,8 +7260,12 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
           }
         }
       }
-      if (evStmts.length) await db.batch(evStmts);
-      if (memStmts.length) await db.batch(memStmts);
+      for (let i = 0; i < evStmts.length; i += 40) {
+        await db.batch(evStmts.slice(i, i + 40));
+      }
+      for (let i = 0; i < memStmts.length; i += 40) {
+        await db.batch(memStmts.slice(i, i + 40));
+      }
       return jsonNoCache({
         ok: true,
         submittedEvents: evStmts.length,
