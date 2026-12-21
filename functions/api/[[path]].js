@@ -16360,6 +16360,54 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       return jsonNoCache({ ok: true, status: newSt, affected: Number(r.meta?.changes || ids.length), closedMirrors });
     }
 
+    if (path === 'admin/person-events/move-to-new-person' && request.method === 'POST') {
+      const { user: staffUser, error: staffErr } = await requireStaff(request, env, db, 'moderator');
+      if (staffErr) return staffErr;
+      await ensurePersonsSchema(db);
+      const body = await request.json().catch(() => ({}));
+      const evId = parseInt(String(body.event_id || body.id || ''), 10) || 0;
+      if (!evId) return jsonNoCache({ error: 'Не вказано event_id' }, 400);
+      const ev = await db.prepare('SELECT * FROM person_events WHERE id = ?').bind(evId).first();
+      if (!ev) return jsonNoCache({ error: 'Подію не знайдено' }, 404);
+      const oldP = await db.prepare('SELECT * FROM persons WHERE id = ?').bind(ev.person_id).first();
+      let meta = {};
+      try { meta = ev.meta_json ? JSON.parse(ev.meta_json) : {}; } catch (_) {}
+
+      const gedFull = String(meta.gedName || '').trim();
+      const parts = gedFull.split(/\s+/).filter(Boolean);
+      const newName = parts.length >= 2 ? parts[0] : (oldP?.name || parts[0] || '');
+      const newSurname = parts.length >= 2 ? parts.slice(1).join(' ') : (oldP?.surname || '');
+      const newBd = String(meta.gedBirthDate || '').trim();
+      const ym = newBd.match(/(1[7-9]\d{2}|20[0-2]\d)/);
+      const newBy = ym ? Number(ym[1]) : null;
+      const gPlaceRaw = String(meta.gedBirthPlace || ev.place || oldP?.village || '').trim();
+      const newVil = gPlaceRaw.split(',')[0].replace(/^с\.\s*/i, '').trim() || (oldP?.village || '');
+      const houseM = gPlaceRaw.match(/(?:буд\.?\s*№?|№|\b)(\d+[а-яА-Яa-zA-Z]?)\s*$/);
+      const newHouse = String(ev.house || (houseM ? houseM[1] : '') || '').trim();
+      const newDd = ev.event_type === 'death' ? String(ev.event_date || ev.event_year || '') : '';
+      const newDy = ev.event_type === 'death' && ev.event_year ? Number(ev.event_year) : null;
+      const bioParts = [];
+      if (meta.gedFather) bioParts.push(`Батько (GEDCOM): ${meta.gedFather}`);
+      if (meta.gedMother) bioParts.push(`Мати (GEDCOM): ${meta.gedMother}`);
+      const bioNote = bioParts.join('; ');
+
+      const ins = await db.prepare(
+        `INSERT INTO persons (name, surname, gender, village, house, birth_date, birth_year, death_date, death_year, is_birth_approx, bio_note, origin, status, created_by_user_id, updated_by_user_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'gedcom_split', 'active', ?, ?)`
+      ).bind(
+        newName, newSurname, oldP?.gender || '', newVil, newHouse,
+        newBd, newBy, newDd, newDy, newBd && !/^\d{2}\.\d{2}\.\d{4}$/.test(newBd) ? 1 : 0,
+        bioNote, staffUser?.id || 0, staffUser?.id || 0
+      ).run();
+      const newPid = Number(ins.meta?.last_row_id || 0);
+      if (!newPid) return jsonNoCache({ error: 'Не вдалося створити картку особи' }, 500);
+
+      await db.prepare(`UPDATE person_events SET person_id = ?, status = 'approved' WHERE id = ?`).bind(newPid, evId).run();
+      const newFullName = `${newName} ${newSurname}`.trim() || `Особа #${newPid}`;
+      await logAudit(db, staffUser, 'person_create_from_gedcom', `#${newPid}`, `Створено окрему картку #${newPid} (${newFullName}, нар. ${newBd || '?'}) та перенесено подію #${evId} із #${ev.person_id}`);
+      return jsonNoCache({ ok: true, newPersonId: newPid, newPersonName: newFullName, movedEventId: evId, oldPersonId: ev.person_id });
+    }
+
     if (path === 'admin/person-events/deep-ai-check' && request.method === 'POST') {
       const { error: _staffErr } = await requireStaff(request, env, db, 'moderator');
       if (_staffErr) return _staffErr;
@@ -16641,6 +16689,61 @@ ${continuityNotes.length ? `\nАНАЛІЗ СПАДКОВОСТІ БУДИНКІ
           }
           return item;
         });
+        // Build executable safe action_plan for the UI from AI verdict + dossier context (v25.74.2)
+        const aiActionPlan = [];
+        if (evRow && evRow.status === 'pending') {
+          const evPid = Number(evRow.person_id);
+          const evYear = evRow.event_year ? Number(evRow.event_year) : null;
+          // Check if death precedes a linked marriage on mainD -> split marriage + approve death
+          const linkedMarrs = Array.isArray(mainD?.marriages) ? mainD.marriages : [];
+          const laterMarrs = (evRow.event_type === 'death' && evYear)
+            ? linkedMarrs.filter(m => m.year && Number(m.year) > evYear && m.id)
+            : [];
+          if (laterMarrs.length && /відділ|розділ|брат|тезк|дитяч|помер у дитинстві|помер дитиною|шлюб/i.test(combinedText)) {
+            for (const m of laterMarrs) {
+              aiActionPlan.push({
+                id: `ai_detach_m_${m.id}`,
+                type: 'detach_to_new',
+                entry_type: 'marriage',
+                entry_id: String(m.id),
+                person_id: evPid,
+                label: `Відділити шлюб ${m.marriage_date || m.year} від #${evPid} у нову особу (молодший брат/сестра)`
+              });
+            }
+            aiActionPlan.push({
+              id: `ai_approve_ev_${evRow.id}`,
+              type: 'approve_event',
+              event_id: evRow.id,
+              label: `Додати смерть ${evRow.event_date || evRow.event_year} (GEDCOM) до картки #${evPid}`
+            });
+          } else if (finalVerdict === 'reject') {
+            const wantsSeparateCard = /створ\w*\s+(?:окрем\w*\s+)?картк|окрем\w*\s+картк|молодш\w*\s+(?:брат|сестр)|брат\w*-тезк|сестр\w*-тезк/i.test(combinedText);
+            if (wantsSeparateCard) {
+              const gLbl = [gedMeta?.gedName, gedMeta?.gedBirthDate ? `нар. ${gedMeta.gedBirthDate}` : ''].filter(Boolean).join(', ');
+              aiActionPlan.push({
+                id: `ai_move_new_${evRow.id}`,
+                type: 'move_event_to_new_person',
+                event_id: evRow.id,
+                label: `Створити окрему картку (${gLbl || 'молодший родич із GEDCOM'}) та перенести туди подію #${evRow.id} (прибрати з #${evPid})`
+              });
+            }
+            aiActionPlan.push({
+              id: `ai_reject_ev_${evRow.id}`,
+              type: 'reject_event',
+              event_id: evRow.id,
+              label: wantsSeparateCard
+                ? `Або просто відхилити заявку #${evRow.id} (без створення нової картки)`
+                : `Відхилити заявку #${evRow.id} (інша особа)`
+            });
+          } else if (finalVerdict === 'approve') {
+            aiActionPlan.push({
+              id: `ai_approve_ev_${evRow.id}`,
+              type: 'approve_event',
+              event_id: evRow.id,
+              label: `Схвалити подію #${evRow.id} (${evRow.event_date || evRow.event_year || evRow.event_type}) для картки #${evPid}`
+            });
+          }
+        }
         return jsonNoCache({
           verdict: finalVerdict,
           verdict_title: parsed.verdict_title || 'Потрібне рішення модератора',
@@ -16652,6 +16755,7 @@ ${continuityNotes.length ? `\nАНАЛІЗ СПАДКОВОСТІ БУДИНКІ
           pros: Array.isArray(parsed.pros) ? parsed.pros.slice(0, 6) : [],
           cons: Array.isArray(parsed.cons) ? parsed.cons.slice(0, 6) : [],
           recommended_action: parsed.recommended_action || '',
+          action_plan: aiActionPlan,
           has_locked_scans: hasLockedScans,
           main_tag: mainD.cardTag,
           dup_tag: dupD ? dupD.cardTag : null

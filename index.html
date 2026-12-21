@@ -11833,7 +11833,9 @@ function renderAdminPage() {
                           const moreMap = state.admin.peEvMoreOpen || (state.admin.peEvMoreOpen = {});
                           const editMap = state.admin.peEvEditOpen || (state.admin.peEvEditOpen = {});
                           const doneSteps = state.admin.peEvDoneSteps || (state.admin.peEvDoneSteps = {});
-                          const plan = Array.isArray(ev.action_plan) && ev.action_plan.length ? ev.action_plan : null;
+                          const aiPlan = state.admin.deepAiResults && state.admin.deepAiResults[ev.id] && Array.isArray(state.admin.deepAiResults[ev.id].action_plan) && state.admin.deepAiResults[ev.id].action_plan.length
+                            ? state.admin.deepAiResults[ev.id].action_plan : null;
+                          const plan = aiPlan || (Array.isArray(ev.action_plan) && ev.action_plan.length ? ev.action_plan : null);
 
                           // On-demand manual marriage edit drawer (collapsed by default!)
                           let marrDrawerHtml = '';
@@ -11886,7 +11888,7 @@ function renderAdminPage() {
                               <div class="rounded-xl border border-amber-200 bg-ochreLight/55 p-3 space-y-2">
                                 <div class="flex flex-wrap items-center justify-between gap-2">
                                   <span class="font-bold text-ink text-xs">Рекомендований план дій</span>
-                                  ${remSteps.length > 1 ? `<button type="button" data-plan-all-ev="${ev.id}" class="admin-plan-all-btn px-3 py-1.5 rounded-lg bg-burgundy text-white font-semibold hover:opacity-90">⚡ Виконати весь план (${remSteps.length})</button>` : ''}
+                                  ${remSteps.length > 1 && !plan.some(s => s.type === 'move_event_to_new_person') ? `<button type="button" data-plan-all-ev="${ev.id}" class="admin-plan-all-btn px-3 py-1.5 rounded-lg bg-burgundy text-white font-semibold hover:opacity-90">⚡ Виконати весь план (${remSteps.length})</button>` : ''}
                                 </div>
                                 <div class="space-y-1.5">
                                   ${plan.map((s, idx) => {
@@ -14665,7 +14667,7 @@ function renderAdminPage() {
           showToast(cabText('Помилка: ', 'Error: ', 'Błąd: ') + err.message);
         }
       }));
-      // v25.74.1: Toggle «Інші варіанти», «Редагувати», «✂️ Відділити подію», та «План дій»
+      // v25.74.2: Toggle «Інші варіанти», «Редагувати», «✂️ Відділити подію», та «План дій»
       document.querySelectorAll('.admin-peev-more-toggle').forEach(btn => btn.addEventListener('click', () => {
         const id = Number(btn.dataset.moreEv);
         if (!state.admin.peEvMoreOpen) state.admin.peEvMoreOpen = {};
@@ -14787,6 +14789,10 @@ function renderAdminPage() {
           const res = await apiPost(`persons/${step.person_id}/detach-source`, { entry_type: step.entry_type, entry_id: step.entry_id, mode: 'new_person' }, adminHeaders());
           state.admin.peEvDoneSteps[step.id] = true;
           showToast(`Відділено у нову особу #${res.newPersonId}!`);
+        } else if (step.type === 'move_event_to_new_person') {
+          const res = await apiPost('admin/person-events/move-to-new-person', { event_id: step.event_id || evObj.id }, adminHeaders());
+          state.admin.peEvDoneSteps[step.id] = true;
+          showToast(`Створено особу #${res.newPersonId} (${res.newPersonName || ''}) і перенесено подію!`);
         } else if (step.type === 'approve_event') {
           await apiPost('admin/person-events/moderate', { id: step.event_id || evObj.id, action: 'approve' }, adminHeaders());
           state.admin.peEvDoneSteps[step.id] = true;
@@ -14801,7 +14807,8 @@ function renderAdminPage() {
         const evId = Number(btn.dataset.planEv);
         const stepId = btn.dataset.planStep;
         const evObj = (state.admin.personEvents || []).find(x => Number(x.id) === evId);
-        const step = evObj?.action_plan?.find(s => s.id === stepId);
+        const curPlan = (state.admin.deepAiResults?.[evId]?.action_plan?.length ? state.admin.deepAiResults[evId].action_plan : evObj?.action_plan) || [];
+        const step = curPlan.find(s => s.id === stepId);
         if (!step) return;
         btn.disabled = true;
         try {
@@ -14815,10 +14822,11 @@ function renderAdminPage() {
       document.querySelectorAll('.admin-plan-all-btn').forEach(btn => btn.addEventListener('click', async () => {
         const evId = Number(btn.dataset.planAllEv);
         const evObj = (state.admin.personEvents || []).find(x => Number(x.id) === evId);
-        if (!evObj?.action_plan?.length) return;
+        const curPlan = (state.admin.deepAiResults?.[evId]?.action_plan?.length ? state.admin.deepAiResults[evId].action_plan : evObj?.action_plan) || [];
+        if (!curPlan.length) return;
         btn.disabled = true;
         try {
-          for (const step of evObj.action_plan) {
+          for (const step of curPlan) {
             await execPlanStep(evObj, step);
           }
           await refreshAdminPersonEventsOnly(state.admin.peEvPage || 1);
@@ -18608,7 +18616,7 @@ function renderAdminPage() {
                 <p class="text-xs text-muted mt-1 leading-relaxed">${gedText('Завантажте файл <code>.ged</code> із MyHeritage, FamilySearch чи Gramps. Портал автоматично звірить ваших предків із архівом Кам’янки Волоської (1784–1938), прив’яже знайдених до вашого Кабінету, підкаже нових родичів і дозволить зберегти всі знахідки назад у ваш файл.', 'Upload a <code>.ged</code> file from MyHeritage, FamilySearch, or Gramps. The portal matches your ancestors with the Kamianka Voloska archive (1784–1938), links them to your Cabinet, finds missing relatives, and lets you save findings back into your file.', 'Prześlij plik <code>.ged</code> z MyHeritage, FamilySearch lub Gramps. Portal porówna przodków z archiwum Kamionki Wołoskiej (1784–1938), powiąże ich w Gabinecie, wskaże krewnych i pozwoli zapisać wyniki z powrotem do pliku.')}</p>
               </div>
               <div class="flex items-center gap-2 shrink-0">
-                <span class="px-2 py-1 rounded-lg bg-parchment border border-borderwarm text-[11px] font-semibold text-muted">v25.74.1</span>
+                <span class="px-2 py-1 rounded-lg bg-parchment border border-borderwarm text-[11px] font-semibold text-muted">v25.74.2</span>
                 <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sageLight text-sage text-xs font-semibold">
                   <i data-lucide="shield-check" class="w-4 h-4"></i>${gedText('Живі особи не надсилаються', 'Living persons are never sent', 'Osoby żyjące nie są wysyłane')}
                 </span>
