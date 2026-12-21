@@ -1,0 +1,45 @@
+name: CI Quality Gate (Syntax, i18n & Smoke Tests)
+
+on:
+  push:
+    branches: [staging, main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      target_url:
+        description: 'Target URL for smoke tests'
+        required: false
+        default: 'https://kamiankavoloska.org'
+
+jobs:
+  syntax-and-i18n:
+    name: Syntax & i18n Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Check JS / ESM / HTML Syntax
+        run: node scripts/ci/check_syntax.mjs
+      - name: Audit UK / EN / PL Translations (i18n)
+        run: node scripts/ci/check_i18n.mjs
+
+  api-smoke:
+    name: Live API Smoke Tests
+    runs-on: ubuntu-latest
+    needs: syntax-and-i18n
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Wait for Cloudflare Pages deploy
+        if: github.event_name == 'push'
+        run: sleep 45
+      - name: Run API Smoke Tests
+        env:
+          TARGET_URL: ${{ github.event.inputs.target_url || 'https://kamiankavoloska.org' }}
+        run: node scripts/ci/smoke_api.mjs
