@@ -11597,6 +11597,7 @@ function renderAdminPage() {
                   ${evTierC.green > 0 ? `<button type="button" id="admin-peev-approve-green" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-700 text-white font-semibold hover:bg-emerald-800 transition-colors">🟢 Схвалити всі ${evTierC.green} надійних подій</button>` : ''}
                   ${evTierC.dup_metric > 0 ? `<button type="button" id="admin-peev-reject-dups" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-red-700 text-white font-semibold hover:bg-red-800 transition-colors">🔴 Відхилити ${evTierC.dup_metric} чистих дублів метрик${conflictsCnt > 0 ? ` (${conflictsCnt} конфліктів лишаться)` : ''}</button>` : ''}
                   ${aiUnchecked.length > 0 ? `<button type="button" id="admin-peev-ai-check" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-burgundy/40 bg-white text-burgundy font-semibold hover:bg-burgundyLight transition-colors disabled:opacity-50" ${a.peEvAiLoading ? 'disabled' : ''}><i data-lucide="sparkles" class="w-3.5 h-3.5"></i>${a.peEvAiLoading ? 'ШІ перевіряє...' : `ШІ-перевірка: ${aiCheckedCnt > 0 ? 'наступні' : 'перші'} ${Math.min(15, aiUnchecked.length)} із ${aiUnchecked.length} на сторінці${aiCheckedCnt > 0 ? ` (перевірено ${aiCheckedCnt})` : ''}`}</button>` : (aiCandidatesCount > 0 ? `<span class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 font-semibold">✓ Усі ${aiCandidatesCount} 🟡/🔴 карток на сторінці перевірено ШІ</span>` : '')}
+                  <button type="button" id="admin-export-corrections-btn" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-borderwarm bg-white text-ink hover:border-burgundy hover:text-burgundy font-semibold transition-colors ml-auto" title="Завантажити CSV з усіма виправленнями індексації для перенесення в Google Sheets">📥 Виправлення для Sheets (CSV)</button>
                 </div>
               ` : ''}
 
@@ -14791,7 +14792,7 @@ function renderAdminPage() {
           showToast(cabText('Помилка: ', 'Error: ', 'Błąd: ') + err.message);
         }
       }));
-      // v25.74.7: Toggle «Інші варіанти», «Редагувати», «✂️ Відділити подію», та «План дій»
+      // v25.74.8: Toggle «Інші варіанти», «Редагувати», «✂️ Відділити подію», та «План дій»
       document.querySelectorAll('.admin-queue-extra-marr-btn').forEach(btn => btn.addEventListener('click', async () => {
         btn.disabled = true;
         try {
@@ -14936,12 +14937,49 @@ function renderAdminPage() {
           await apiPost('admin/person-events/moderate', { id: step.event_id || evObj.id, action: 'approve' }, adminHeaders());
           state.admin.peEvDoneSteps[step.id] = true;
           showToast('Подію схвалено!');
+        } else if (step.type === 'fix_record_fields') {
+          await apiPost('admin/records/fix-fields', {
+            table_name: step.table_name,
+            record_id: step.record_id,
+            updates: step.updates || {},
+            reason: step.reason || '',
+            source_event_id: step.source_event_id || evObj?.id || null
+          }, adminHeaders());
+          state.admin.peEvDoneSteps[step.id] = true;
+          showToast(`Індексацію #${step.record_id} виправлено і збережено для Google Sheets!`);
+        } else if (step.type === 'link_metric') {
+          const res = await apiPost('admin/person-events/link-metric', {
+            event_id: step.event_id || evObj.id,
+            person_id: step.person_id || evObj.person_id,
+            entry_type: step.entry_type,
+            entry_id: step.entry_id,
+            entry_role: step.entry_role || 'subject'
+          }, adminHeaders());
+          state.admin.peEvDoneSteps[step.id] = true;
+          showToast(res?.mergedFromPersonId ? `Метрику приєднано і злито Особу #${res.mergedFromPersonId} → #${res.intoPersonId}!` : `Метрику #${step.entry_id} приєднано!`);
         } else if (step.type === 'reject_event') {
           await apiPost('admin/person-events/moderate', { id: step.event_id || evObj.id, action: 'reject' }, adminHeaders());
           state.admin.peEvDoneSteps[step.id] = true;
           showToast('Заявку відхилено');
         }
       };
+      document.getElementById('admin-export-corrections-btn')?.addEventListener('click', async () => {
+        try {
+          const hdrs = adminHeaders();
+          const resp = await fetch('/api/admin/record-corrections?format=csv', { headers: hdrs });
+          if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+          const blob = await resp.blob();
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(blob);
+          a.download = `kamianka_index_corrections_${new Date().toISOString().slice(0, 10)}.csv`;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          showToast('CSV із виправленнями індексації завантажено!');
+        } catch (err) {
+          showToast('Помилка експорту: ' + err.message, true);
+        }
+      });
       document.querySelectorAll('.admin-plan-step-btn').forEach(btn => btn.addEventListener('click', async () => {
         const evId = Number(btn.dataset.planEv);
         const stepId = btn.dataset.planStep;
@@ -18762,7 +18800,7 @@ function renderAdminPage() {
                 <p class="text-xs text-muted mt-1 leading-relaxed">${gedText('Завантажте файл <code>.ged</code> із MyHeritage, FamilySearch чи Gramps. Портал автоматично звірить ваших предків із архівом Кам’янки Волоської (1784–1938), прив’яже знайдених до вашого Кабінету, підкаже нових родичів і дозволить зберегти всі знахідки назад у ваш файл.', 'Upload a <code>.ged</code> file from MyHeritage, FamilySearch, or Gramps. The portal matches your ancestors with the Kamianka Voloska archive (1784–1938), links them to your Cabinet, finds missing relatives, and lets you save findings back into your file.', 'Prześlij plik <code>.ged</code> z MyHeritage, FamilySearch lub Gramps. Portal porówna przodków z archiwum Kamionki Wołoskiej (1784–1938), powiąże ich w Gabinecie, wskaże krewnych i pozwoli zapisać wyniki z powrotem do pliku.')}</p>
               </div>
               <div class="flex items-center gap-2 shrink-0">
-                <span class="px-2 py-1 rounded-lg bg-parchment border border-borderwarm text-[11px] font-semibold text-muted">v25.74.7</span>
+                <span class="px-2 py-1 rounded-lg bg-parchment border border-borderwarm text-[11px] font-semibold text-muted">v25.74.8</span>
                 <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sageLight text-sage text-xs font-semibold">
                   <i data-lucide="shield-check" class="w-4 h-4"></i>${gedText('Живі особи не надсилаються', 'Living persons are never sent', 'Osoby żyjące nie są wysyłane')}
                 </span>

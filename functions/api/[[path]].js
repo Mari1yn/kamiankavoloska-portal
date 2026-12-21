@@ -1990,6 +1990,21 @@ async function ensurePersonsSchema(db) {
       created_by_user_id INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       UNIQUE(person_id, entry_type, entry_id)
+    )`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS record_corrections (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      table_name TEXT NOT NULL,
+      record_id TEXT NOT NULL,
+      book TEXT NOT NULL DEFAULT '',
+      page TEXT NOT NULL DEFAULT '',
+      field_name TEXT NOT NULL,
+      old_value TEXT NOT NULL DEFAULT '',
+      new_value TEXT NOT NULL DEFAULT '',
+      reason TEXT NOT NULL DEFAULT '',
+      source_event_id INTEGER,
+      applied_by_user_id INTEGER NOT NULL DEFAULT 0,
+      exported_to_sheets INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
     )`)
   ]);
   _personsSchemaReady = true;
@@ -16542,6 +16557,100 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       return jsonNoCache({ ok: true, id: Number(ins.meta?.last_row_id || 0) });
     }
 
+    if (path === 'admin/records/fix-fields' && request.method === 'POST') {
+      const { user: staffUser, error: staffErr } = await requireStaff(request, env, db, 'moderator');
+      if (staffErr) return staffErr;
+      await ensurePersonsSchema(db);
+      const body = await request.json().catch(() => ({}));
+      const tbl = String(body.table_name || '').trim().toLowerCase();
+      const recId = String(body.record_id || '').trim();
+      const updates = body.updates && typeof body.updates === 'object' ? body.updates : {};
+      const reason = String(body.reason || '').trim().slice(0, 300);
+      const srcEvId = parseInt(String(body.source_event_id || ''), 10) || null;
+      const ALLOW = {
+        births: new Set(['mother_name', 'mother_maiden', 'mf_name', 'mm_name', 'mm_maiden', 'father_name', 'ff_name', 'fm_name', 'fm_maiden', 'name', 'surname', 'birth_date', 'house', 'village', 'note']),
+        marriages: new Set(['groom_name', 'groom_surname', 'groom_father_name', 'groom_mother_name', 'groom_mother_maiden', 'bride_name', 'bride_surname', 'bride_father_name', 'bride_mother_name', 'bride_mother_maiden', 'marriage_date', 'groom_house', 'bride_house', 'note']),
+        deaths: new Set(['name', 'surname', 'father_name', 'mother_name', 'death_date', 'age', 'house', 'village', 'note']),
+        graves: new Set(['name', 'surname', 'birth_date', 'death_date', 'cemetery', 'note'])
+      };
+      if (!ALLOW[tbl] || !recId) return jsonNoCache({ error: 'Некоректна таблиця або ID запису' }, 400);
+      const curRow = await db.prepare(`SELECT * FROM ${tbl} WHERE id = ?`).bind(recId).first();
+      if (!curRow) return jsonNoCache({ error: `Запис ${tbl} #${recId} не знайдено` }, 404);
+      const setClauses = [];
+      const setBinds = [];
+      const changed = [];
+      for (const [k, rawV] of Object.entries(updates)) {
+        if (!ALLOW[tbl].has(k)) continue;
+        const newVal = String(rawV ?? '').trim().slice(0, 300);
+        const oldVal = String(curRow[k] ?? '').trim();
+        if (newVal === oldVal) continue;
+        setClauses.push(`${k} = ?`);
+        setBinds.push(newVal);
+        changed.push({ field: k, oldVal, newVal });
+      }
+      if (!changed.length) return jsonNoCache({ ok: true, changed: [], message: 'Поля вже актуальні' });
+      await db.prepare(`UPDATE ${tbl} SET ${setClauses.join(', ')} WHERE id = ?`).bind(...setBinds, recId).run();
+      const bookVal = String(curRow.book || '');
+      const pageVal = String(curRow.page || '');
+      for (const ch of changed) {
+        await db.prepare(
+          `INSERT INTO record_corrections (table_name, record_id, book, page, field_name, old_value, new_value, reason, source_event_id, applied_by_user_id)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        ).bind(tbl, recId, bookVal, pageVal, ch.field, ch.oldVal, ch.newVal, reason, srcEvId, staffUser?.id || 0).run();
+      }
+      // If mother fields changed on a birth record, drop stale auto mother_of links in person_relations
+      if (tbl === 'births' && changed.some(c => c.field === 'mother_name' || c.field === 'mother_maiden')) {
+        await db.prepare(`DELETE FROM person_relations WHERE relation_type = 'mother_of' AND to_entry_type = 'birth' AND to_entry_id = ?`).bind(recId).run().catch(() => {});
+      }
+      const summary = changed.map(c => `${c.field}: "${c.oldVal}" → "${c.newVal}"`).join('; ');
+      await logAudit(db, staffUser, 'record_index_fix', `${tbl} #${recId}`, `Виправлено індексацію ${tbl} #${recId}: ${summary}${reason ? ` (${reason})` : ''}`);
+      return jsonNoCache({ ok: true, changed });
+    }
+
+    if (path === 'admin/record-corrections' && request.method === 'GET') {
+      const { error: staffErr } = await requireStaff(request, env, db, 'moderator');
+      if (staffErr) return staffErr;
+      await ensurePersonsSchema(db);
+      const fmt = String(url.searchParams.get('format') || 'json').toLowerCase();
+      const onlyUnexp = url.searchParams.get('only_unexported') === '1';
+      const rowsRes = await db.prepare(
+        `SELECT * FROM record_corrections ${onlyUnexp ? 'WHERE exported_to_sheets = 0' : ''} ORDER BY id DESC LIMIT 1000`
+      ).all();
+      const items = rowsRes.results || [];
+      if (fmt === 'csv') {
+        const csvEsc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+        const header = ['ID', 'Таблиця', 'ID запису', 'Книга', 'Стор.', 'Поле', 'Було', 'Стало', 'Причина', 'Дата', 'В Sheets'];
+        const lines = [header.map(csvEsc).join(',')];
+        for (const r of items) {
+          lines.push([r.id, r.table_name, r.record_id, r.book, r.page, r.field_name, r.old_value, r.new_value, r.reason, r.created_at, r.exported_to_sheets ? 'Так' : 'Ні'].map(csvEsc).join(','));
+        }
+        return new Response('﻿' + lines.join('
+'), {
+          headers: {
+            'Content-Type': 'text/csv; charset=utf-8',
+            'Content-Disposition': 'attachment; filename="kamianka_index_corrections.csv"',
+            'Cache-Control': 'no-store'
+          }
+        });
+      }
+      return jsonNoCache({ items, unexportedCount: items.filter(x => !x.exported_to_sheets).length });
+    }
+
+    if (path === 'admin/record-corrections/mark-exported' && request.method === 'POST') {
+      const { error: staffErr } = await requireStaff(request, env, db, 'moderator');
+      if (staffErr) return staffErr;
+      await ensurePersonsSchema(db);
+      const body = await request.json().catch(() => ({}));
+      const ids = Array.isArray(body.ids) ? body.ids.map(x => parseInt(String(x), 10)).filter(n => n > 0) : [];
+      if (ids.length) {
+        const ph = ids.map(() => '?').join(',');
+        await db.prepare(`UPDATE record_corrections SET exported_to_sheets = 1 WHERE id IN (${ph})`).bind(...ids).run();
+      } else {
+        await db.prepare(`UPDATE record_corrections SET exported_to_sheets = 1 WHERE exported_to_sheets = 0`).run();
+      }
+      return jsonNoCache({ ok: true });
+    }
+
     if (path === 'admin/person-events/move-to-new-person' && request.method === 'POST') {
       const { user: staffUser, error: staffErr } = await requireStaff(request, env, db, 'moderator');
       if (staffErr) return staffErr;
@@ -16744,8 +16853,8 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         return JSON.stringify({
           cardLabel: D.cardTag,
           person: { name: D.p.name, surname: D.p.surname, maiden: D.p.maiden_surname, marriedSurnames: isFemalePerson(D.p.gender, D.p.name) ? [...new Set((D.marriages || []).map(m => String(m.groom_surname || '').trim()).filter(Boolean))] : [], gender: D.p.gender, birth: D.p.birth_date || D.p.birth_year, death: D.p.death_date || D.p.death_year, village: D.p.village, house: D.p.house },
-          births: D.births.map(b => ({ date: b.birth_date || b.year, name: `${b.name} ${b.surname}`, village: b.village, house: b.house, father: b.father_name, mother: `${b.mother_name || ''} ${b.mother_maiden ? '(' + b.mother_maiden + ')' : ''}`.trim(), grandparents_paternal: [b.ff_name, b.fm_name, b.fm_maiden].filter(Boolean).join(' '), grandparents_maternal: [b.mf_name, b.mm_name, b.mm_maiden].filter(Boolean).join(' '), page: b.page, note: b.note })),
-          marriages: D.marriages.map(m => ({ date: m.marriage_date || m.year, groom: `${m.groom_name} ${m.groom_surname} (${m.groom_age || '?'} р., ${m.groom_village || ''} №${m.groom_house || ''})`, groom_parents: [m.groom_father_name, m.groom_mother_name, m.groom_mother_maiden].filter(Boolean).join(' / '), bride: `${m.bride_name} ${m.bride_surname} (${m.bride_age || '?'} р., ${m.bride_village || ''} №${m.bride_house || ''})`, bride_parents: [m.bride_father_name, m.bride_mother_name, m.bride_mother_maiden].filter(Boolean).join(' / '), witnesses: m.witnesses, page: m.page, note: m.note })),
+          births: D.births.map(b => ({ id: String(b.id), date: b.birth_date || b.year, name: `${b.name} ${b.surname}`, village: b.village, house: b.house, father: b.father_name, mother: `${b.mother_name || ''} ${b.mother_maiden ? '(' + b.mother_maiden + ')' : ''}`.trim(), grandparents_paternal: [b.ff_name, b.fm_name, b.fm_maiden].filter(Boolean).join(' '), grandparents_maternal: [b.mf_name, b.mm_name, b.mm_maiden].filter(Boolean).join(' '), page: b.page, note: b.note })),
+          marriages: D.marriages.map(m => ({ id: String(m.id), date: m.marriage_date || m.year, groom: `${m.groom_name} ${m.groom_surname} (${m.groom_age || '?'} р., ${m.groom_village || ''} №${m.groom_house || ''})`, groom_parents: [m.groom_father_name, m.groom_mother_name, m.groom_mother_maiden].filter(Boolean).join(' / '), bride: `${m.bride_name} ${m.bride_surname} (${m.bride_age || '?'} р., ${m.bride_village || ''} №${m.bride_house || ''})`, bride_parents: [m.bride_father_name, m.bride_mother_name, m.bride_mother_maiden].filter(Boolean).join(' / '), witnesses: m.witnesses, page: m.page, note: m.note })),
           deaths: D.deaths.map(d => ({ date: d.death_date || d.year, name: `${d.name} ${d.surname}`, age: d.age, village: d.village, house: d.house, page: d.page, note: d.note })),
           graves: D.graves.map(g => ({ name: `${g.name} ${g.surname}`, birth: g.birth_date, death: g.death_date, cemetery: g.cemetery, note: g.note }))
         });
@@ -16830,8 +16939,18 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
   ],
   "pros": ["короткий аргумент ЗА 1", "..."],
   "cons": ["короткий аргумент ПРОТИ або ризик 1", "..."],
-  "recommended_action": "чітка порада модератору, яку дію виконати"
-}`;
+  "recommended_action": "чітка порада модератору, яку дію виконати",
+  "index_corrections": [
+    {
+      "table": "births",
+      "record_id": "ID запису з масиву births (наприклад, 12384)",
+      "updates": { "mother_name": "ім'я матері українською", "mother_maiden": "дівоче прізвище матері українською", "mf_name": "ім'я діда по матері", "mm_name": "ім'я баби по матері", "mm_maiden": "дівоче прізвище баби по матері" },
+      "scan_quote": "дослівна цитата зі скану латиницею або кирилицею (наприклад, mater: Anna filia Basilii Banach...)",
+      "reason": "помилка індексації в базі: на скані вказано іншу матір/батька"
+    }
+  ]
+}
+8. ПЕРЕВІРКА ПОМИЛОК ІНДЕКСАЦІЇ (КРИТИЧНО): Якщо між індексом бази і GEDCOM є розбіжність по БАТЬКАХ (наприклад, інша мати чи інше дівоче прізвище матері) — КАТЕГОРИЧНО ЗАБОРОНЕНО сліпо довіряти індексу бази! Перечитай графу "Родители / Parentes / mater" на скані народження ЛІТЕРА ЗА ЛІТЕРОЮ, зацитуй точний рядок зі скану у findings, і якщо на скані написана інша мати/батько, ніж у полі mother/father бази — ОБОВ'ЯЗКОВО заповни масив "index_corrections" точними виправленнями для бази! Якщо помилок індексації немає, поверни "index_corrections": [].`;
 
       const userPrompt = `Перевір ${dupD ? 'чи є ці дві картки однією і тією самою людиною (і чи варто їх зливати)' : 'чи коректно додавати подію з GEDCOM до цієї особи'}.
 ОСНОВНА КАРТКА (${mainD.cardTag}):
@@ -16842,7 +16961,21 @@ ${fmtDossierForPrompt(dupD)}` : ''}
 ${evRow ? `
 ЗАПРОПОНОВАНА ПОДІЯ З GEDCOM:
 ${JSON.stringify({ type: evRow.event_type, date: evRow.event_date || evRow.event_year, place: evRow.place, house: evRow.house, description: evRow.description, gedContext: gedMeta })}` : ''}
-${continuityNotes.length ? `\nАНАЛІЗ СПАДКОВОСТІ БУДИНКІВ (~1850, за 357 сімейними якорями бази):\n- ${continuityNotes.join('\n- ')}` : ''}\nПрикріплено сканів для візуального читання: ${geminiImages.length}. Початкова оцінка збігу до читання сканів: ${baseScore}%.`;
+${(() => {
+  const b0 = (mainD.births || [])[0];
+  const pMot = b0 ? `${b0.mother_name || ''} ${b0.mother_maiden ? '(' + b0.mother_maiden + ')' : ''}`.trim() : '';
+  const gMot = String(gedMeta?.gedMother || '').trim();
+  const pFat = b0 ? String(b0.father_name || '').trim() : '';
+  const gFat = String(gedMeta?.gedFather || '').trim();
+  const warns = [];
+  if (pMot && gMot && pMot.toLowerCase().slice(0, 3) !== gMot.toLowerCase().slice(0, 3)) {
+    warns.push(`КОНФЛІКТ МАТЕРІ: в індексі бази (births #${b0.id}) записано "${pMot}", а у GEDCOM — "${gMot}". НЕ вір індексу бази! Обов'язково прочитай на скані народження графу "mater / Родители" літера за літерою, зацитуй її дослівно і заповни index_corrections, якщо індексатор помилився!`);
+  }
+  if (pFat && gFat && pFat.toLowerCase().slice(0, 3) !== gFat.toLowerCase().slice(0, 3)) {
+    warns.push(`КОНФЛІКТ БАТЬКА: в індексі бази (births #${b0.id}) записано "${pFat}", а у GEDCOM — "${gFat}". Перечитай графу "Parentes" на скані літера за літерою і заповни index_corrections, якщо індексатор помилився!`);
+  }
+  return warns.length ? '\n⚠️ УВАГА — ВИЯВЛЕНО РОЗБІЖНІСТЬ ПО БАТЬКАХ:\n- ' + warns.join('\n- ') : '';
+})()}${continuityNotes.length ? `\nАНАЛІЗ СПАДКОВОСТІ БУДИНКІВ (~1850, за 357 сімейними якорями бази):\n- ${continuityNotes.join('\n- ')}` : ''}\nПрикріплено сканів для візуального читання: ${geminiImages.length}. Початкова оцінка збігу до читання сканів: ${baseScore}%.`;
 
       try {
         const aiRes = await callGeminiApi(env, {
@@ -16917,13 +17050,80 @@ ${continuityNotes.length ? `\nАНАЛІЗ СПАДКОВОСТІ БУДИНКІ
                 ? `Або просто відхилити заявку #${evRow.id} (без створення нової картки)`
                 : `Відхилити заявку #${evRow.id} (інша особа)`
             });
-          } else if (finalVerdict === 'approve') {
-            aiActionPlan.push({
-              id: `ai_approve_ev_${evRow.id}`,
-              type: 'approve_event',
-              event_id: evRow.id,
-              label: `Схвалити подію #${evRow.id} (${evRow.event_date || evRow.event_year || evRow.event_type}) для картки #${evPid}`
-            });
+          } else if (finalVerdict === 'approve' || finalVerdict === 'merge') {
+            // 1) Any verified archival index corrections found on the scan
+            const rawCorrs = Array.isArray(parsed.index_corrections) ? parsed.index_corrections : [];
+            const validBirthById = new Map((mainD.births || []).map(b => [String(b.id), b]));
+            const validMarrById = new Map((mainD.marriages || []).map(m => [String(m.id), m]));
+            const validDeathById = new Map((mainD.deaths || []).map(d => [String(d.id), d]));
+            const fieldLabels = {
+              mother_name: 'мати', mother_maiden: 'дівоче матері', mf_name: 'дід по матері',
+              mm_name: 'баба по матері', mm_maiden: 'дівоче баби', father_name: 'батько',
+              groom_mother_name: 'мати нар.', bride_mother_name: 'мати нар-ї'
+            };
+            for (const c of rawCorrs.slice(0, 3)) {
+              const t = String(c?.table || '').toLowerCase();
+              const rid = String(c?.record_id || '').trim();
+              const upd = c?.updates && typeof c.updates === 'object' ? c.updates : {};
+              const curR = t === 'births' ? validBirthById.get(rid) : (t === 'marriages' ? validMarrById.get(rid) : (t === 'deaths' ? validDeathById.get(rid) : null));
+              if (!curR) continue;
+              const cleanUpd = {};
+              const diffParts = [];
+              for (const [fk, fv] of Object.entries(upd)) {
+                const nv = String(fv ?? '').trim();
+                const ov = String(curR[fk] ?? '').trim();
+                if (!nv || nv === ov) continue;
+                cleanUpd[fk] = nv;
+                diffParts.push(`${fieldLabels[fk] || fk}: ${ov || '—'} → ${nv}`);
+              }
+              if (diffParts.length) {
+                aiActionPlan.push({
+                  id: `ai_fix_${t}_${rid}`,
+                  type: 'fix_record_fields',
+                  table_name: t,
+                  record_id: rid,
+                  person_id: evPid,
+                  source_event_id: evRow.id,
+                  updates: cleanUpd,
+                  reason: String(c.reason || c.scan_quote || 'Виправлення за сканом метрики').slice(0, 260),
+                  label: `Виправити індексацію (${t === 'births' ? 'народження' : (t === 'marriages' ? 'шлюб' : 'смерть')} #${rid}): ${diffParts.join(', ')}`
+                });
+              }
+            }
+            // 2) Link archive metric (if dupD has the target marriage/death) OR approve GEDCOM event
+            const dupSrcMarr = dupD && evRow.event_type === 'marriage' ? (dupD.marriages || [])[0] : null;
+            const dupSrcDeath = dupD && evRow.event_type === 'death' ? (dupD.deaths || [])[0] : null;
+            if (dupSrcMarr) {
+              const isFemMain = isFemalePerson(mainD.p?.gender, mainD.p?.name);
+              aiActionPlan.push({
+                id: `ai_link_m_${dupSrcMarr.id}`,
+                type: 'link_metric',
+                event_id: evRow.id,
+                person_id: evPid,
+                entry_type: 'marriage',
+                entry_id: String(dupSrcMarr.id),
+                entry_role: isFemMain ? 'bride' : 'groom',
+                label: `Приєднати і злити архівний шлюб ${dupSrcMarr.marriage_date || dupSrcMarr.year} (#${dupSrcMarr.id}) до картки #${evPid}`
+              });
+            } else if (dupSrcDeath) {
+              aiActionPlan.push({
+                id: `ai_link_d_${dupSrcDeath.id}`,
+                type: 'link_metric',
+                event_id: evRow.id,
+                person_id: evPid,
+                entry_type: 'death',
+                entry_id: String(dupSrcDeath.id),
+                entry_role: 'subject',
+                label: `Приєднати і злити архівну смерть ${dupSrcDeath.death_date || dupSrcDeath.year} (#${dupSrcDeath.id}) до картки #${evPid}`
+              });
+            } else {
+              aiActionPlan.push({
+                id: `ai_approve_ev_${evRow.id}`,
+                type: 'approve_event',
+                event_id: evRow.id,
+                label: `Схвалити подію #${evRow.id} (${evRow.event_date || evRow.event_year || evRow.event_type}) для картки #${evPid}`
+              });
+            }
           }
         }
         return jsonNoCache({
