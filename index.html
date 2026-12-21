@@ -1677,7 +1677,7 @@
               return `
                 <tr data-open-canonical-person="${esc(p.id)}" class="open-canonical-person-btn cursor-pointer hover:bg-parchment transition-colors">
                   <td class="px-4 py-3 font-semibold text-ink">
-                    <div>${esc(sS(p.surname))} ${esc(sN(p.name))}${p.patronymic ? ' ' + esc(sN(p.patronymic)) : ''}${maiden}</div>
+                    <div>${formatWomanNameInlineHtml(p, sLang, sS, sN)}</div>
                     ${hasParents ? `<div class="text-[11px] font-normal text-muted mt-0.5">${sParentsLbl} ${esc(sN(p.father_name) || '—')} ${sAnd} ${esc(sN(p.mother_name) || '—')}${p.mother_maiden ? ` (${esc(sS(p.mother_maiden))})` : ''}</div>` : ''}
                     <span class="block text-[10.5px] font-mono text-muted font-normal mt-0.5">ID #${esc(p.id)}</span>
                   </td>
@@ -1698,7 +1698,7 @@
               return `
                 <button type="button" data-open-canonical-person="${esc(p.id)}" class="open-canonical-person-btn w-full text-left px-4 py-3 hover:bg-parchment active:bg-parchment transition-colors space-y-1">
                   <div class="flex items-start justify-between gap-2">
-                    <p class="text-[15px] font-semibold text-ink leading-snug">${esc(sS(p.surname))} ${esc(sN(p.name))}${p.patronymic ? ' ' + esc(sN(p.patronymic)) : ''}${maiden}</p>
+                    <p class="text-[15px] font-semibold text-ink leading-snug">${formatWomanNameInlineHtml(p, sLang, sS, sN)}</p>
                     <span class="text-[11px] font-mono text-muted shrink-0 pt-0.5">#${esc(p.id)}</span>
                   </div>
                   <p class="text-xs text-ink/85">${esc([lifeStr, placeTxt].filter(Boolean).join(' · ') || '—')}</p>
@@ -2209,7 +2209,7 @@
           return `
             <tr data-open-canonical-person="${esc(p.id)}" class="open-canonical-person-btn cursor-pointer hover:bg-parchment transition-colors">
               <td class="px-4 py-3 font-semibold text-ink">
-                ${esc(rS(p.surname))} ${esc(rN(p.name))}${p.patronymic ? ' ' + esc(rN(p.patronymic)) : ''}${maiden}
+                ${formatWomanNameInlineHtml(p, lang, rS, rN)}
                 <span class="block text-[11px] font-mono text-muted font-normal">ID #${esc(p.id)}</span>
               </td>
               <td class="px-4 py-3 text-xs font-semibold text-muted">${gLbl(p.gender)}</td>
@@ -8499,11 +8499,14 @@ function renderPersonEventsAndSourcesBlock() {
       // Головна особа
       const mainNam = display.name ? trN(display.name) : '?';
       const mainSur = display.surname ? trS(display.surname) : '';
+      const mainMarriedList = parseMarriedSurnamesClient(state.personData?.canonicalPerson?.married_surnames || '');
+      const mainMarnm = (mainSex === 'F' && mainMarriedList.length) ? trS(mainMarriedList[mainMarriedList.length - 1]) : '';
       const mainLines = [
         `0 ${mainId} INDI`,
         `1 NAME ${mainNam} /${mainSur}/`,
         display.name ? `2 GIVN ${mainNam}` : '',
         mainSur ? `2 SURN ${mainSur}` : '',
+        mainMarnm ? `2 _MARNM ${mainMarnm}` : '',
         mainSex ? `1 SEX ${mainSex}` : ''
       ].filter(Boolean);
 
@@ -14816,7 +14819,7 @@ function renderAdminPage() {
           showToast(cabText('Помилка: ', 'Error: ', 'Błąd: ') + err.message);
         }
       }));
-      // v25.74.11: Toggle «Інші варіанти», «Редагувати», «✂️ Відділити подію», та «План дій»
+      // v25.75.0: Toggle «Інші варіанти», «Редагувати», «✂️ Відділити подію», та «План дій»
       document.querySelectorAll('.admin-queue-extra-marr-btn').forEach(btn => btn.addEventListener('click', async () => {
         btn.disabled = true;
         try {
@@ -18824,7 +18827,7 @@ function renderAdminPage() {
                 <p class="text-xs text-muted mt-1 leading-relaxed">${gedText('Завантажте файл <code>.ged</code> із MyHeritage, FamilySearch чи Gramps. Портал автоматично звірить ваших предків із архівом Кам’янки Волоської (1784–1938), прив’яже знайдених до вашого Кабінету, підкаже нових родичів і дозволить зберегти всі знахідки назад у ваш файл.', 'Upload a <code>.ged</code> file from MyHeritage, FamilySearch, or Gramps. The portal matches your ancestors with the Kamianka Voloska archive (1784–1938), links them to your Cabinet, finds missing relatives, and lets you save findings back into your file.', 'Prześlij plik <code>.ged</code> z MyHeritage, FamilySearch lub Gramps. Portal porówna przodków z archiwum Kamionki Wołoskiej (1784–1938), powiąże ich w Gabinecie, wskaże krewnych i pozwoli zapisać wyniki z powrotem do pliku.')}</p>
               </div>
               <div class="flex items-center gap-2 shrink-0">
-                <span class="px-2 py-1 rounded-lg bg-parchment border border-borderwarm text-[11px] font-semibold text-muted">v25.74.11</span>
+                <span class="px-2 py-1 rounded-lg bg-parchment border border-borderwarm text-[11px] font-semibold text-muted">v25.75.0</span>
                 <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sageLight text-sage text-xs font-semibold">
                   <i data-lucide="shield-check" class="w-4 h-4"></i>${gedText('Живі особи не надсилаються', 'Living persons are never sent', 'Osoby żyjące nie są wysyłane')}
                 </span>
@@ -22115,22 +22118,77 @@ function renderAdminPage() {
         .replace(/Лук['’`ʼ]?ян$/iu, "Лук'ян");
     }
 
+    function parseMarriedSurnamesClient(raw) {
+      return String(raw || '').split(/[,;]+/).map(x => x.trim()).filter(x => x.length >= 2);
+    }
+
+    function formatWomanNameInlineHtml(p, lang, trSur, trNam) {
+      const sur = String(p?.surname || '').trim();
+      const nam = String(p?.name || '').trim();
+      const pat = String(p?.patronymic || '').trim();
+      const maidenRaw = String(p?.maiden_surname || '').trim();
+      const marriedList = parseMarriedSurnamesClient(p?.married_surnames);
+      const tS = trSur || ((x) => x);
+      const tN = trNam || ((x) => x);
+      const mLbl = lang === 'pl' ? 'z d.' : (lang === 'en' ? 'née' : 'дів.');
+
+      if (marriedList.length) {
+        const lastMarried = marriedList[marriedList.length - 1];
+        const prevMarried = marriedList.slice(0, -1);
+        const maiden = maidenRaw || (sur && sur.toLowerCase() !== lastMarried.toLowerCase() ? sur : '');
+        const subParts = [];
+        if (prevMarried.length) subParts.push(prevMarried.map(x => tS(x)).join(', '));
+        if (maiden && maiden.toLowerCase() !== lastMarried.toLowerCase()) subParts.push(`${mLbl} ${tS(maiden)}`);
+        const subHtml = subParts.length ? ` <span class="text-xs font-normal text-muted">(${esc(subParts.join(', '))})</span>` : '';
+        return `${esc(tS(lastMarried))} ${esc(tN(nam))}${pat ? ' ' + esc(tN(pat)) : ''}${subHtml}`;
+      }
+      const maidenHtml = (maidenRaw && maidenRaw.toLowerCase() !== sur.toLowerCase())
+        ? ` <span class="text-xs font-normal text-muted">(${mLbl} ${esc(tS(maidenRaw))})</span>`
+        : '';
+      return `${esc(tS(sur))} ${esc(tN(nam))}${pat ? ' ' + esc(tN(pat)) : ''}${maidenHtml}`;
+    }
+
     function fmtPersonHeading(display, p) {
-      const sur = String(display?.surname || '').trim();
-      const nam = String(display?.name || '').trim();
-      const pat = String(display?.patronymic || '').trim();
-      const fullUa = [sur, nam, pat].filter(Boolean).join(' ');
+      const cp = p?.canonicalPerson || {};
+      const baseSur = String(display?.surname || cp.surname || '').trim();
+      const nam = String(display?.name || cp.name || '').trim();
+      const pat = String(display?.patronymic || cp.patronymic || '').trim();
+      const maidenRaw = String(cp.maiden_surname || display?.maiden_surname || '').trim();
+      const marriedList = parseMarriedSurnamesClient(cp.married_surnames || display?.married_surnames || '');
       const lang = state.lang || 'ua';
-      if (lang === 'ua') return esc(fullUa);
+      const mLbl = lang === 'pl' ? 'z d.' : (lang === 'en' ? 'née' : 'дів.');
+      const prevLbl = lang === 'pl' ? '1-o voto:' : (lang === 'en' ? '1st marr.:' : '1-й шлюб:');
+
+      const lastMarried = marriedList.length ? marriedList[marriedList.length - 1] : '';
+      const prevMarried = marriedList.length > 1 ? marriedList.slice(0, -1) : [];
+      const displaySur = lastMarried || baseSur;
+      const effectiveMaiden = maidenRaw || (lastMarried && baseSur && baseSur.toLowerCase() !== lastMarried.toLowerCase() ? baseSur : '');
+      const showMaidenBadge = Boolean(effectiveMaiden && effectiveMaiden.toLowerCase() !== displaySur.toLowerCase());
+
+      const renderBadges = (tS) => {
+        let out = '';
+        if (showMaidenBadge) {
+          out += ` <span class="inline-flex items-center align-middle ml-1.5 px-2.5 py-0.5 rounded-full text-xs sm:text-sm font-sans font-medium bg-[#f6efe2] text-[#7a5828] border border-[#e6d7bd]">${mLbl} ${esc(tS(effectiveMaiden))}</span>`;
+        }
+        prevMarried.forEach((pm, idx) => {
+          const pfx = idx === 0 ? prevLbl : `${idx + 1}:`;
+          out += ` <span class="inline-flex items-center align-middle ml-1 px-2 py-0.5 rounded-full text-xs font-sans font-medium bg-[#f3eff7] text-[#5d3e7a] border border-[#dfd4ea]">${pfx} ${esc(tS(pm))}</span>`;
+        });
+        return out;
+      };
+
+      const fullUa = [displaySur, nam, pat].filter(Boolean).join(' ');
+      if (lang === 'ua') return `${esc(fullUa)}${renderBadges((x) => x)}`;
 
       const rawFather = String(p?.births?.[0]?.father_name || p?.marriages?.[0]?.groom_father_name || '').trim()
         || fatherNameFromPatronymic(pat);
-      const surLat = sur ? translitCyr(sur, lang, 'surname') : '';
+      const tS = (x) => x ? translitCyr(x, lang, 'surname') : '';
+      const surLat = tS(displaySur);
       const namLat = nam ? translitCyr(nam, lang, 'name') : '';
       const baseLat = [surLat, namLat].filter(Boolean).join(' ');
       const fatherLbl = lang === 'pl' ? 'ojciec' : 'father';
       const fatherPart = rawFather ? ` <span class="text-muted font-normal text-[0.75em]">(${fatherLbl}: ${esc(translitCyr(rawFather, lang, 'name'))})</span>` : '';
-      return `${esc(baseLat)}${fatherPart} <span class="text-muted font-normal text-[0.72em] block sm:inline">· ${esc(fullUa)}</span>`;
+      return `${esc(baseLat)}${renderBadges(tS)}${fatherPart} <span class="text-muted font-normal text-[0.72em] block sm:inline">· ${esc(fullUa)}</span>`;
     }
 
     function translateUiPhrase(raw, lang) {
@@ -23666,6 +23724,7 @@ function renderHouse1850Hint(village, house, year) {
               refMarriedSurnames.push(t);
             }
           };
+          parseMarriedSurnamesClient(cp.married_surnames).forEach(s => addMsPev(s));
           refMarriages.forEach(m => { if (m.groom_surname) addMsPev(m.groom_surname); });
           (cp.events || []).filter(e => e.event_type === 'marriage' && e.status === 'approved').forEach(e => {
             let spTxt = '';
@@ -23755,7 +23814,7 @@ function renderHouse1850Hint(village, house, year) {
 
               <div id="pev-archive-panel" class="space-y-2.5">
                 <div class="flex gap-2">
-                  <input id="pev-q" type="text" value="${esc(activeCfg.id === 'child_birth' ? '' : initialQ)}" placeholder="${tr('Прізвище, ім’я, село або #ID...', 'Surname, name, village or #ID...', 'Nazwisko, imię, wieś lub #ID...')}" class="flex-1 rounded-xl border border-borderwarm px-3 py-2 text-sm focus:border-burgundy focus:outline-none">
+                  <input id="pev-q" type="text" value="${esc(activeCfg.id === 'child_birth' ? '' : ((inferredGender === 'F' && refMarriedSurnames.length && ['death', 'grave'].includes(activeCfg.id)) ? [refMarriedSurnames[refMarriedSurnames.length - 1], cp.name].filter(Boolean).join(' ') : initialQ))}" placeholder="${tr('Прізвище, ім’я, село або #ID...', 'Surname, name, village or #ID...', 'Nazwisko, imię, wieś lub #ID...')}" class="flex-1 rounded-xl border border-borderwarm px-3 py-2 text-sm focus:border-burgundy focus:outline-none">
                   <input id="pev-yr-filter" type="number" value="${esc(initYearVal)}" placeholder="${tr('Рік (±5)', 'Year (±5)', 'Rok (±5)')}" class="w-24 sm:w-28 rounded-xl border border-borderwarm px-2.5 py-2 text-sm focus:border-burgundy focus:outline-none">
                 </div>
                 <div class="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 text-[11px]">
@@ -24249,6 +24308,7 @@ function renderHouse1850Hint(village, house, year) {
             if (cp.maiden_surname) qs.set('person_maiden', cp.maiden_surname);
             if (inferredGender === 'F' && refMarriedSurnames.length && ['death', 'grave', 'marriage'].includes(activeCfg.id)) {
               qs.set('person_alt_surnames', refMarriedSurnames.join(','));
+              qs.set('person_married_surnames', refMarriedSurnames.join(','));
             }
             if (inferredGender) qs.set('person_gender', inferredGender);
             if (activeCfg.id === 'child_birth') {
@@ -24973,6 +25033,7 @@ function renderHouse1850Hint(village, house, year) {
                 <label class="block"><span class="font-semibold text-muted">${tr("Ім'я", 'First name', 'Imię')}</span><input id="pe-name" type="text" value="${esc(cp.name || '')}" class="mt-1 w-full rounded-xl border border-borderwarm px-3 py-2 text-sm focus:border-burgundy focus:outline-none"></label>
                 <label class="block"><span class="font-semibold text-muted">${tr('Прізвище', 'Surname', 'Nazwisko')}</span><input id="pe-surname" type="text" value="${esc(cp.surname || '')}" class="mt-1 w-full rounded-xl border border-borderwarm px-3 py-2 text-sm focus:border-burgundy focus:outline-none"></label>
                 <label class="block"><span class="font-semibold text-muted">${tr('Дівоче прізвище', 'Maiden surname', 'Nazwisko panieńskie')}</span><input id="pe-maiden" type="text" value="${esc(cp.maiden_surname || '')}" class="mt-1 w-full rounded-xl border border-borderwarm px-3 py-2 text-sm focus:border-burgundy focus:outline-none"></label>
+                <label class="block"><span class="font-semibold text-muted">${tr('Прізвище(а) у шлюбі', 'Married surname(s)', 'Nazwisko(a) po mężu')}</span><input id="pe-married" type="text" value="${esc(cp.married_surnames || '')}" placeholder="${tr('Через кому, напр.: Вовк, Сохач', 'Comma-separated, e.g. Vovk', 'Po przecinku, np. Wołk')}" class="mt-1 w-full rounded-xl border border-borderwarm px-3 py-2 text-sm focus:border-burgundy focus:outline-none"></label>
                 <label class="block"><span class="font-semibold text-muted">${tr('По батькові', 'Patronymic', 'Imię ojca')}</span><input id="pe-patronymic" type="text" value="${esc(cp.patronymic || '')}" class="mt-1 w-full rounded-xl border border-borderwarm px-3 py-2 text-sm focus:border-burgundy focus:outline-none"></label>
                 <label class="block"><span class="font-semibold text-muted">${tr('Стать', 'Gender', 'Płeć')}</span>
                   <select id="pe-gender" class="mt-1 w-full rounded-xl border border-borderwarm px-3 py-2 text-sm bg-white focus:border-burgundy focus:outline-none">
@@ -25031,6 +25092,7 @@ function renderHouse1850Hint(village, house, year) {
                 name: document.getElementById('pe-name')?.value || '',
                 surname: document.getElementById('pe-surname')?.value || '',
                 maiden_surname: document.getElementById('pe-maiden')?.value || '',
+                married_surnames: document.getElementById('pe-married')?.value || '',
                 patronymic: document.getElementById('pe-patronymic')?.value || '',
                 gender: document.getElementById('pe-gender')?.value || 'U',
                 village: document.getElementById('pe-village')?.value || '',

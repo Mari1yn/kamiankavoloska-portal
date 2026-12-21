@@ -1914,6 +1914,7 @@ async function ensurePersonsSchema(db) {
       name TEXT NOT NULL DEFAULT '',
       surname TEXT NOT NULL DEFAULT '',
       maiden_surname TEXT NOT NULL DEFAULT '',
+      married_surnames TEXT NOT NULL DEFAULT '',
       patronymic TEXT NOT NULL DEFAULT '',
       gender TEXT NOT NULL DEFAULT 'U',
       village TEXT NOT NULL DEFAULT '',
@@ -2007,6 +2008,8 @@ async function ensurePersonsSchema(db) {
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     )`)
   ]);
+  await db.prepare("ALTER TABLE persons ADD COLUMN married_surnames TEXT NOT NULL DEFAULT ''").run().catch(() => {});
+  await db.prepare('CREATE INDEX IF NOT EXISTS idx_persons_married_surnames ON persons(married_surnames)').run().catch(() => {});
   _personsSchemaReady = true;
 }
 
@@ -2026,6 +2029,201 @@ async function resolveActivePersonId(db, rawPersonId) {
   return pid;
 }
 
+
+function normalizeSurnameStem(raw) {
+  let s = String(raw || '').toLowerCase().replace(/[^а-яіїєґa-z]/g, '');
+  const sufs = ['ський', 'ська', 'цький', 'цька', 'зький', 'зька', 'ова', 'ева', 'єва', 'іна', 'їна', 'иха', 'ович', 'евич', 'ич', 'ій', 'ий', 'а', 'я'];
+  for (const suf of sufs) {
+    if (s.length > suf.length + 2 && s.endsWith(suf)) {
+      s = s.slice(0, -suf.length);
+      break;
+    }
+  }
+  return s;
+}
+
+function isSameSurnameVariant(a, b) {
+  const ac = String(a || '').trim().toLowerCase();
+  const bc = String(b || '').trim().toLowerCase();
+  if (!ac || !bc) return false;
+  if (ac === bc) return true;
+  const sa = normalizeSurnameStem(ac);
+  const sb = normalizeSurnameStem(bc);
+  if (sa && sb && (sa === sb || (sa.length >= 4 && sb.length >= 4 && (sa.startsWith(sb) || sb.startsWith(sa))))) {
+    return true;
+  }
+  return false;
+}
+
+function parseMarriedSurnamesList(raw) {
+  return String(raw || '')
+    .split(/[,;]+/)
+    .map(x => x.trim())
+    .filter(x => x.length >= 2);
+}
+
+function mergeMarriedSurnamesStrings(baseStr, extraList, maidenSurname = '') {
+  const out = [];
+  const maiden = String(maidenSurname || '').trim();
+  const pushOne = (cand) => {
+    const c = String(cand || '').trim();
+    if (!c || c.length < 2) return;
+    if (maiden && isSameSurnameVariant(c, maiden)) return;
+    if (!out.some(x => isSameSurnameVariant(x, c))) out.push(c);
+  };
+  for (const x of parseMarriedSurnamesList(baseStr)) pushOne(x);
+  for (const x of (extraList || [])) pushOne(x);
+  return out.join(', ');
+}
+
+function parseAgeNumSimple(val) {
+  if (val == null) return null;
+  const s = String(val).trim().toLowerCase();
+  if (!s) return null;
+  if (/(міс|тиж|дн|год|m\.|d\.|t\.)/i.test(s)) return 0;
+  const m = s.match(/\d+/);
+  return m ? parseInt(m[0], 10) : null;
+}
+
+function buildMarriedMatchClause(col, vals, binds) {
+  const clean = [...new Set((vals || []).flatMap(v => expandSurnameGenderForms(v)).map(v => String(v || '').trim().toLowerCase()).filter(v => v.length >= 2))];
+  if (!clean.length) return null;
+  const parts = [];
+  for (const v of clean.slice(0, 24)) {
+    parts.push(`((',' || LOWER(REPLACE(COALESCE(${col}, ''), ' ', '')) || ',') LIKE ?)`);
+    binds.push(`%,${v},%`);
+  }
+  return parts.length ? `(${parts.join(' OR ')})` : null;
+}
+
+function buildMarriedPersonMatchSql(marriedCol, nameCol, surVals, nameVals, binds, quickPair = null) {
+  if (quickPair) {
+    const [p1Sur, p1Name, p2Sur, p2Name] = quickPair;
+    const branches = [];
+    if (p1Sur.length && p1Name.length) {
+      const cSur = buildMarriedMatchClause(marriedCol, p1Sur, binds);
+      const cNam = buildInClause(nameCol, p1Name, binds);
+      if (cSur && cNam) branches.push(`(${cSur} AND ${cNam})`);
+    }
+    if (p2Sur.length && p2Name.length) {
+      const cSur = buildMarriedMatchClause(marriedCol, p2Sur, binds);
+      const cNam = buildInClause(nameCol, p2Name, binds);
+      if (cSur && cNam) branches.push(`(${cSur} AND ${cNam})`);
+    }
+    if (!branches.length) return null;
+    return branches.length === 1 ? branches[0] : `(${branches.join(' OR ')})`;
+  }
+  const parts = [];
+  if (surVals && surVals.length) {
+    const cSur = buildMarriedMatchClause(marriedCol, surVals, binds);
+    if (cSur) parts.push(cSur);
+  }
+  if (nameVals && nameVals.length) parts.push(buildInClause(nameCol, nameVals, binds));
+  if (!parts.length) return null;
+  return parts.length === 1 ? parts[0] : `(${parts.join(' AND ')})`;
+}
+
+async function recomputePersonMarriedSurnames(db, rawPid) {
+  const pid = await resolveActivePersonId(db, rawPid);
+  if (!pid) return;
+  const p = await db.prepare('SELECT * FROM persons WHERE id = ?').bind(pid).first();
+  if (!p || !isFemalePerson(p.gender, p.name)) return;
+
+  const [marrRes, birthRes, deathRes, graveRes, evRes] = await Promise.all([
+    db.prepare(`
+      SELECT m.groom_surname, m.bride_surname, m.year
+      FROM person_sources ps
+      JOIN marriages m ON m.id = ps.entry_id
+      WHERE ps.person_id = ? AND ps.entry_type = 'marriage' AND ps.entry_role = 'bride' AND ps.status = 'approved'
+      ORDER BY COALESCE(m.year, 9999) ASC, m.id ASC
+    `).bind(pid).all().catch(() => ({ results: [] })),
+    db.prepare(`
+      SELECT b.surname
+      FROM person_sources ps
+      JOIN births b ON b.id = ps.entry_id
+      WHERE ps.person_id = ? AND ps.entry_type = 'birth' AND ps.status = 'approved'
+      LIMIT 1
+    `).bind(pid).first().catch(() => null),
+    db.prepare(`
+      SELECT d.surname, d.age, d.year
+      FROM person_sources ps
+      JOIN deaths d ON d.id = ps.entry_id
+      WHERE ps.person_id = ? AND ps.entry_type = 'death' AND ps.status = 'approved'
+    `).bind(pid).all().catch(() => ({ results: [] })),
+    db.prepare(`
+      SELECT g.surname
+      FROM person_sources ps
+      JOIN graves g ON g.id = ps.entry_id
+      WHERE ps.person_id = ? AND ps.entry_type = 'grave' AND ps.status = 'approved'
+    `).bind(pid).all().catch(() => ({ results: [] })),
+    db.prepare(`
+      SELECT pe.title, pe.meta_json, pe.event_year
+      FROM person_events pe
+      WHERE pe.person_id = ? AND pe.event_type = 'marriage' AND pe.status = 'approved'
+      ORDER BY COALESCE(pe.event_year, 9999) ASC, pe.id ASC
+    `).bind(pid).all().catch(() => ({ results: [] }))
+  ]);
+
+  const marrRows = marrRes.results || [];
+  let maiden = String(birthRes?.surname || p.maiden_surname || '').trim();
+  if (!maiden && marrRows.length && marrRows[0].bride_surname) {
+    maiden = String(marrRows[0].bride_surname).trim();
+  }
+  const baseMaiden = maiden || String(p.surname || '').trim();
+
+  const extra = [];
+  for (const m of marrRows) {
+    if (m.groom_surname) extra.push(String(m.groom_surname).trim());
+  }
+  for (const ev of (evRes.results || [])) {
+    let spText = '';
+    try {
+      const meta = ev.meta_json ? JSON.parse(ev.meta_json) : {};
+      spText = meta.spouse_surname || meta.spouse_name || ev.title || '';
+    } catch (_) {
+      spText = ev.title || '';
+    }
+    const spSur = extractSpouseSurnameFromText(spText);
+    if (spSur) extra.push(spSur);
+  }
+
+  const hasMarriage = marrRows.length > 0 || (evRes.results || []).length > 0 || extra.length > 0;
+  for (const d of (deathRes.results || [])) {
+    if (!d.surname) continue;
+    let age = parseAgeNumSimple(d.age);
+    if (age === null && d.year && p.birth_year) age = Number(d.year) - Number(p.birth_year);
+    if ((age !== null && age >= 14) || (age === null && hasMarriage)) {
+      extra.push(String(d.surname).trim());
+    }
+  }
+  for (const g of (graveRes.results || [])) {
+    if (!g.surname) continue;
+    const age = (p.death_year && p.birth_year) ? (Number(p.death_year) - Number(p.birth_year)) : null;
+    if (age === null || age >= 14 || hasMarriage) {
+      extra.push(String(g.surname).trim());
+    }
+  }
+
+  let nextSurname = String(p.surname || '').trim();
+  let nextMaiden = String(p.maiden_surname || '').trim();
+  if (maiden) {
+    if (!nextMaiden) nextMaiden = maiden;
+    if (nextSurname && !isSameSurnameVariant(nextSurname, maiden)) {
+      const age = (p.death_year && p.birth_year) ? (Number(p.death_year) - Number(p.birth_year)) : null;
+      if (age === null || age >= 14 || hasMarriage) extra.push(nextSurname);
+      nextSurname = maiden;
+    } else if (!nextSurname) {
+      nextSurname = maiden;
+    }
+  }
+
+  const nextMarried = mergeMarriedSurnamesStrings(p.married_surnames, extra, baseMaiden);
+  if (nextMarried !== String(p.married_surnames || '') || nextSurname !== String(p.surname || '') || nextMaiden !== String(p.maiden_surname || '')) {
+    await db.prepare('UPDATE persons SET surname = ?, maiden_surname = ?, married_surnames = ? WHERE id = ?')
+      .bind(nextSurname, nextMaiden, nextMarried, pid).run();
+  }
+}
+
 async function mergePersonsSafe(db, rawSrcPid, rawTgtPid, actor) {
   await ensurePersonsSchema(db);
   await ensureRelationsTable(db);
@@ -2041,7 +2239,7 @@ async function mergePersonsSafe(db, rawSrcPid, rawTgtPid, actor) {
 
   const enrichSets = [];
   const enrichBinds = [];
-  const copyIfEmpty = ['birth_date', 'birth_year', 'baptism_date', 'death_date', 'death_year', 'village', 'house', 'maiden_surname', 'patronymic'];
+  const copyIfEmpty = ['surname', 'birth_date', 'birth_year', 'baptism_date', 'death_date', 'death_year', 'village', 'house', 'maiden_surname', 'married_surnames', 'patronymic'];
   for (const col of copyIfEmpty) {
     if ((!tgtRow[col] || String(tgtRow[col]).trim() === '') && srcRow[col] && String(srcRow[col]).trim() !== '') {
       enrichSets.push(`${col} = ?`);
@@ -2082,6 +2280,27 @@ async function mergePersonsSafe(db, rawSrcPid, rawTgtPid, actor) {
     db.prepare("UPDATE persons SET status = 'merged', merged_into_id = ?, updated_by_user_id = ?, updated_at = datetime('now') WHERE id = ?").bind(tgtPid, actor?.id || 0, srcPid),
     db.prepare(`UPDATE persons SET ${enrichSets.join(', ')} WHERE id = ?`).bind(...enrichBinds)
   ]);
+  if (isFemalePerson(tgtRow.gender || srcRow.gender, tgtRow.name || srcRow.name)) {
+    const mergedExtra = parseMarriedSurnamesList(srcRow.married_surnames);
+    const sSur = String(srcRow.surname || '').trim();
+    const tSur = String(tgtRow.surname || '').trim();
+    const tMaiden = String(tgtRow.maiden_surname || srcRow.maiden_surname || '').trim();
+    const ageEst = (tgtRow.death_year || srcRow.death_year) && (tgtRow.birth_year || srcRow.birth_year)
+      ? Number(tgtRow.death_year || srcRow.death_year) - Number(tgtRow.birth_year || srcRow.birth_year)
+      : null;
+    if (sSur && tSur && !isSameSurnameVariant(sSur, tSur) && (ageEst === null || ageEst >= 14)) {
+      if (tMaiden && isSameSurnameVariant(tMaiden, tSur)) mergedExtra.push(sSur);
+      else if (tMaiden && isSameSurnameVariant(tMaiden, sSur)) mergedExtra.push(tSur);
+      else mergedExtra.push(sSur);
+    }
+    if (mergedExtra.length) {
+      const combined = mergeMarriedSurnamesStrings(tgtRow.married_surnames, mergedExtra, tMaiden || tSur);
+      if (combined !== String(tgtRow.married_surnames || '')) {
+        await db.prepare('UPDATE persons SET married_surnames = ? WHERE id = ?').bind(combined, tgtPid).run().catch(() => {});
+      }
+    }
+    await recomputePersonMarriedSurnames(db, tgtPid).catch(() => {});
+  }
 
   try {
     await db.prepare("UPDATE family_memories SET target_id = ? WHERE target_type = 'person' AND target_id = ?").bind(tgtStr, srcStr).run();
@@ -4382,6 +4601,9 @@ function expandSurnameGenderForms(raw) {
     add(s.slice(0, -1) + 'ий');
   } else if (s.length >= 4 && /(ов|єв|ін|їн)$/i.test(low)) {
     add(s + 'а');
+  } else if (s.length >= 6 && /(ова|ева|єва)$/i.test(low)) {
+    add(s.slice(0, -1));
+    add(s.slice(0, -3));
   } else if (s.length >= 5 && /(ова|єва|іна|їна)$/i.test(low)) {
     add(s.slice(0, -1));
   }
@@ -7918,7 +8140,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       if (!body || typeof body !== 'object') return jsonNoCache({ error: 'Некоректний запит' }, 400);
 
       const allowedFields = [
-        'name', 'surname', 'maiden_surname', 'patronymic', 'gender',
+        'name', 'surname', 'maiden_surname', 'married_surnames', 'patronymic', 'gender',
         'village', 'house', 'birth_date', 'baptism_date', 'death_date',
         'birth_year', 'death_year', 'is_birth_approx', 'bio_note'
       ];
@@ -8016,7 +8238,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         let changes = {};
         try { changes = JSON.parse(existing.field_changes_json || '{}'); } catch (_) {}
         const allowed = new Set([
-          'name', 'surname', 'maiden_surname', 'patronymic', 'gender',
+          'name', 'surname', 'maiden_surname', 'married_surnames', 'patronymic', 'gender',
           'village', 'house', 'birth_date', 'baptism_date', 'death_date',
           'birth_year', 'death_year', 'is_birth_approx', 'bio_note'
         ]);
@@ -8104,6 +8326,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
           if (mRes.merged) mergedFromPersonId = mRes.srcPid;
         }
         await db.prepare("UPDATE person_sources SET status = 'approved', person_id = ? WHERE id = ?").bind(tgtPid, id).run();
+        await recomputePersonMarriedSurnames(db, tgtPid).catch(() => {});
         return jsonNoCache({ ok: true, status: 'approved', mergedFromPersonId, intoPersonId: tgtPid });
       }
       return jsonNoCache({ error: 'Невідома дія' }, 400);
@@ -8176,15 +8399,15 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       if (exclId > 0) { conds.push('p.id != ?'); binds.push(exclId); }
       for (const tok of tokens) {
         const pat = `%${tok.toLowerCase()}%`;
-        conds.push("(LOWER(p.surname) LIKE ? OR LOWER(p.name) LIKE ? OR LOWER(COALESCE(p.maiden_surname, '')) LIKE ?)");
-        binds.push(pat, pat, pat);
+        conds.push("(LOWER(p.surname) LIKE ? OR LOWER(p.name) LIKE ? OR LOWER(COALESCE(p.maiden_surname, '')) LIKE ? OR LOWER(COALESCE(p.married_surnames, '')) LIKE ?)");
+        binds.push(pat, pat, pat, pat);
       }
       if (marrYr) {
         conds.push('(p.birth_year IS NULL OR (p.birth_year BETWEEN ? AND ?))');
         binds.push(marrYr - 68, marrYr - 13);
       }
       const rowsRes = await db.prepare(`
-        SELECT p.id, p.name, p.surname, p.maiden_surname, p.gender, p.birth_date, p.birth_year,
+        SELECT p.id, p.name, p.surname, p.maiden_surname, p.married_surnames, p.gender, p.birth_date, p.birth_year,
                p.death_date, p.death_year, p.village, p.house,
                (SELECT b.father_name FROM person_sources ps JOIN births b ON b.id = ps.entry_id
                 WHERE ps.person_id = p.id AND ps.entry_type = 'birth' AND ps.status = 'approved' LIMIT 1) AS father_name,
@@ -8204,6 +8427,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
           name: r.name || '',
           surname: r.surname || '',
           maiden_surname: r.maiden_surname || '',
+          married_surnames: r.married_surnames || '',
           gender: r.gender || '',
           birth_date: r.birth_date || '',
           birth_year: r.birth_year ? Number(r.birth_year) : null,
@@ -8608,6 +8832,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         INSERT OR IGNORE INTO person_sources (person_id, entry_type, entry_id, entry_role, is_primary, status, source, created_by_user_id)
         VALUES (?, ?, ?, ?, 0, ?, ?, ?)
       `).bind(pid, et, eid, role, status, isStaff ? 'admin' : 'user', user.id).run();
+      if (status === 'approved') await recomputePersonMarriedSurnames(db, pid).catch(() => {});
 
       const bundle = await loadCanonicalPersonBundle(db, pid);
       return jsonNoCache({
@@ -8642,8 +8867,10 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       const personName = String(url.searchParams.get('person_name') || '').trim().slice(0, 60);
       const personSurname = String(url.searchParams.get('person_surname') || '').trim().slice(0, 60);
       const personMaiden = String(url.searchParams.get('person_maiden') || '').trim().slice(0, 60);
-      const personAltSurnames = String(url.searchParams.get('person_alt_surnames') || '')
-        .split(/[,;]+/).map(x => x.trim().slice(0, 60)).filter(Boolean).slice(0, 6);
+      const personAltSurnames = [
+        ...String(url.searchParams.get('person_alt_surnames') || '').split(/[,;]+/),
+        ...String(url.searchParams.get('person_married_surnames') || '').split(/[,;]+/)
+      ].map(x => x.trim().slice(0, 60)).filter(Boolean).slice(0, 8);
       const personGender = String(url.searchParams.get('person_gender') || 'U').trim().toUpperCase();
       const parentRole = String(url.searchParams.get('parent_role') || 'father').trim().toLowerCase();
 
@@ -10959,7 +11186,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         await ensurePersonsSchema(db);
         const [pCnt, pRes, b, m, d, g] = await Promise.all([
           db.prepare("SELECT COUNT(*) AS c FROM persons WHERE status = 'active' AND merged_into_id IS NULL").first(),
-          db.prepare("SELECT id, name, surname, maiden_surname, patronymic, gender, village, house, birth_date, death_date, birth_year, death_year, is_birth_approx FROM persons WHERE status = 'active' AND merged_into_id IS NULL ORDER BY id ASC LIMIT 24").all(),
+          db.prepare("SELECT id, name, surname, maiden_surname, married_surnames, patronymic, gender, village, house, birth_date, death_date, birth_year, death_year, is_birth_approx FROM persons WHERE status = 'active' AND merged_into_id IS NULL ORDER BY id ASC LIMIT 24").all(),
           db.prepare('SELECT id, name, surname, birth_date, year, village, house, father_name, mother_name, mother_maiden, marriage_ids, death_ids, grave_ids FROM births LIMIT 12').all(),
           db.prepare('SELECT id, marriage_date, year, groom_name, groom_surname, groom_age, bride_name, bride_surname, bride_age, groom_village, bride_village, book FROM marriages LIMIT 8').all(),
           db.prepare('SELECT id, name, surname, death_date, year, village, age, birth_ids FROM deaths LIMIT 8').all(),
@@ -11137,16 +11364,28 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       if (quickId) {
         pConds.push('(id = ? OR house = ?)'); pBinds.push(Number(quickId), quickId);
       } else if (singleQuickSurs) {
+        const gSurs = [...new Set(singleQuickSurs.flatMap(v => expandSurnameGenderForms(v)))];
         const parts = [
-          buildInClause('surname', singleQuickSurs, pBinds),
-          buildInClause('maiden_surname', singleQuickSurs, pBinds),
+          buildInClause('surname', gSurs, pBinds),
+          buildInClause('maiden_surname', gSurs, pBinds),
+          buildMarriedMatchClause('married_surnames', gSurs, pBinds),
           buildInClause('name', singleQuickNames, pBinds)
         ].filter(Boolean);
         if (parts.length) pConds.push(`(${parts.join(' OR ')})`);
       } else if (quickPair || surExp.values.length || nameExp.values.length) {
-        const s1 = buildPersonMatchSql('surname', 'name', surExp.values, nameExp.values, pBinds, quickPair);
-        const s2 = buildPersonMatchSql('maiden_surname', 'name', surExp.values, nameExp.values, pBinds, quickPair);
-        const parts = [s1, s2].filter(Boolean);
+        const gSurVals = [...new Set((surExp.values || []).flatMap(v => expandSurnameGenderForms(v)))];
+        const gQuickPair = quickPair
+          ? [
+              [...new Set(quickPair[0].flatMap(v => expandSurnameGenderForms(v)))],
+              quickPair[1],
+              [...new Set(quickPair[2].flatMap(v => expandSurnameGenderForms(v)))],
+              quickPair[3]
+            ]
+          : null;
+        const s1 = buildPersonMatchSql('surname', 'name', gSurVals, nameExp.values, pBinds, gQuickPair);
+        const s2 = buildPersonMatchSql('maiden_surname', 'name', gSurVals, nameExp.values, pBinds, gQuickPair);
+        const s3 = buildMarriedPersonMatchSql('married_surnames', 'name', gSurVals, nameExp.values, pBinds, gQuickPair);
+        const parts = [s1, s2, s3].filter(Boolean);
         if (parts.length) pConds.push(`(${parts.join(' OR ')})`);
       }
       if (rawVillages.length) pConds.push(buildInClause('village', rawVillages, pBinds));
@@ -11160,7 +11399,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
 
       const [pCnt, pRes, bCnt, bRes, mRes, dRes, gRes] = await Promise.all([
         db.prepare(`SELECT COUNT(*) AS c FROM persons ${pWhere}`).bind(...pBinds).first(),
-        db.prepare(`SELECT id, name, surname, maiden_surname, patronymic, gender, village, house, birth_date, death_date, birth_year, death_year, is_birth_approx FROM persons ${pWhere} ORDER BY ${pOrderSql} LIMIT ? OFFSET ?`).bind(...pBinds, pPageSize, pOffset).all(),
+        db.prepare(`SELECT id, name, surname, maiden_surname, married_surnames, patronymic, gender, village, house, birth_date, death_date, birth_year, death_year, is_birth_approx FROM persons ${pWhere} ORDER BY ${pOrderSql} LIMIT ? OFFSET ?`).bind(...pBinds, pPageSize, pOffset).all(),
         db.prepare(`SELECT COUNT(*) AS c FROM births ${bWhere}`).bind(...bBinds).first(),
         db.prepare(`SELECT id, name, surname, birth_date, year, village, house, father_name, mother_name, mother_maiden, marriage_ids, death_ids, grave_ids FROM births ${bWhere} ORDER BY year ASC LIMIT 50`).bind(...bBinds).all(),
         db.prepare(`SELECT id, marriage_date, year, groom_name, groom_surname, groom_age, bride_name, bride_surname, bride_age, groom_village, bride_village, book FROM marriages ${mWhere} ORDER BY year ASC LIMIT 120`).bind(...mBinds).all(),
@@ -11334,9 +11573,11 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       if (surnamesRaw.length) {
         const exp = expandTerms(surnamesRaw, 'surname', mode, vocab, 16);
         expandedNote.surnames = exp.matched;
-        const c1 = buildInClause('p.surname', exp.values, binds);
-        const c2 = buildInClause('p.maiden_surname', exp.values, binds);
-        conds.push(`(${c1} OR ${c2})`);
+        const gVals = [...new Set(exp.values.flatMap(v => expandSurnameGenderForms(v)))];
+        const c1 = buildInClause('p.surname', gVals, binds);
+        const c2 = buildInClause('p.maiden_surname', gVals, binds);
+        const c3 = buildMarriedMatchClause('p.married_surnames', gVals, binds);
+        conds.push(`(${[c1, c2, c3].filter(Boolean).join(' OR ')})`);
       }
       if (namesRaw.length) {
         const exp = expandTerms(namesRaw, 'name', mode, vocab, 16);
@@ -11364,8 +11605,8 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
           binds.push(Number(cleanId), cleanId);
         } else {
           const like = `%${q}%`;
-          conds.push('(p.surname LIKE ? OR p.name LIKE ? OR p.maiden_surname LIKE ? OR p.patronymic LIKE ? OR p.village LIKE ? OR p.bio_note LIKE ?)');
-          binds.push(like, like, like, like, like, like);
+          conds.push('(p.surname LIKE ? OR p.name LIKE ? OR p.maiden_surname LIKE ? OR p.married_surnames LIKE ? OR p.patronymic LIKE ? OR p.village LIKE ? OR p.bio_note LIKE ?)');
+          binds.push(like, like, like, like, like, like, like);
         }
       }
 
@@ -11374,7 +11615,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       const total = Number(countRow?.cnt || 0);
 
       const listRes = await db.prepare(`
-        SELECT p.id, p.name, p.surname, p.maiden_surname, p.patronymic, p.gender,
+        SELECT p.id, p.name, p.surname, p.maiden_surname, p.married_surnames, p.patronymic, p.gender,
                p.village, p.house, p.birth_date, p.death_date, p.birth_year, p.death_year, p.is_birth_approx
         FROM persons p
         ${whereSql}
@@ -17258,6 +17499,7 @@ ${(() => {
         await db.prepare(`UPDATE person_events SET status = 'rejected' WHERE id = ?`).bind(eventId).run();
       }
 
+      await recomputePersonMarriedSurnames(db, tgtPid).catch(() => {});
       return jsonNoCache({ ok: true, mergedFromPersonId, intoPersonId: tgtPid });
     }
 
