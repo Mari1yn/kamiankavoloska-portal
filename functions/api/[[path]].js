@@ -8230,6 +8230,70 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       return jsonNoCache({ ok: true, deleted: true });
     }
 
+    const personEventsUpdMatch = path.match(/^persons\/(\d+)\/events\/update$/);
+    if (personEventsUpdMatch && request.method === 'POST') {
+      const { user: staffUser, error: staffErr } = await requireStaff(request, env, db, 'moderator');
+      if (staffErr) return staffErr;
+      await ensurePersonsSchema(db);
+      const pid = await resolveActivePersonId(db, personEventsUpdMatch[1]);
+      if (!pid) return jsonNoCache({ error: 'Особу не знайдено' }, 404);
+      const body = await request.json().catch(() => ({}));
+      const evId = parseInt(String(body.id || ''), 10) || 0;
+      if (!evId) return jsonNoCache({ error: 'Не вказано ID події' }, 400);
+      const row = await db.prepare('SELECT * FROM person_events WHERE id = ?').bind(evId).first();
+      if (!row) return jsonNoCache({ error: 'Подію не знайдено' }, 404);
+      const evDate = String(body.event_date ?? row.event_date ?? '').trim().slice(0, 40);
+      const ym = evDate.match(/(1[6-9]\d{2}|20[0-2]\d)/);
+      const evYear = body.event_year !== undefined && body.event_year !== '' && body.event_year !== null
+        ? (parseInt(String(body.event_year), 10) || null)
+        : (ym ? Number(ym[1]) : null);
+      const isApprox = body.is_approx !== undefined ? (body.is_approx ? 1 : 0) : (evDate.startsWith('~') ? 1 : 0);
+      const place = String(body.place ?? row.place ?? '').trim().slice(0, 120);
+      const house = String(body.house ?? row.house ?? '').trim().slice(0, 30);
+      const description = String(body.description ?? row.description ?? '').trim().slice(0, 500);
+      let metaObj = {};
+      try { metaObj = row.meta_json ? JSON.parse(row.meta_json) : {}; } catch (_) {}
+      if (body.spouse_name !== undefined) {
+        const sp = String(body.spouse_name || '').trim().slice(0, 120);
+        if (sp) metaObj.spouse_name = sp;
+        else delete metaObj.spouse_name;
+      }
+      await db.prepare(
+        `UPDATE person_events SET event_date = ?, event_year = ?, is_approx = ?, place = ?, house = ?, description = ?, meta_json = ? WHERE id = ?`
+      ).bind(evDate, evYear, isApprox, place, house, description, JSON.stringify(metaObj), evId).run();
+      if (row.event_type === 'death' && evYear) {
+        await db.prepare(`UPDATE persons SET death_year = COALESCE(death_year, ?), death_date = CASE WHEN COALESCE(death_date,'')='' THEN ? ELSE death_date END WHERE id = ?`).bind(evYear, evDate || String(evYear), pid).run().catch(() => {});
+      } else if (row.event_type === 'birth' && evYear) {
+        await db.prepare(`UPDATE persons SET birth_year = COALESCE(birth_year, ?), birth_date = CASE WHEN COALESCE(birth_date,'')='' THEN ? ELSE birth_date END WHERE id = ?`).bind(evYear, evDate || String(evYear), pid).run().catch(() => {});
+      }
+      await logAudit(db, staffUser, 'person_event_update', `person #${pid} / event #${evId}`, `Оновлено подію #${evId} (${row.event_type}): ${evDate || evYear || '—'} ${place}`);
+      return jsonNoCache({ ok: true, id: evId });
+    }
+
+    const unlinkChildMatch = path.match(/^persons\/(\d+)\/unlink-child$/);
+    if (unlinkChildMatch && request.method === 'POST') {
+      const { user: staffUser, error: staffErr } = await requireStaff(request, env, db, 'moderator');
+      if (staffErr) return staffErr;
+      await ensurePersonsSchema(db);
+      const pid = await resolveActivePersonId(db, unlinkChildMatch[1]);
+      if (!pid) return jsonNoCache({ error: 'Особу не знайдено' }, 404);
+      const body = await request.json().catch(() => ({}));
+      const childBirthId = String(body.child_birth_id || '').trim();
+      if (!childBirthId) return jsonNoCache({ error: 'Не вказано ID запису дитини' }, 400);
+      const srcRows = await db.prepare(`SELECT entry_type, entry_id FROM person_sources WHERE person_id = ? AND status = 'approved'`).bind(pid).all();
+      const fromIds = [String(pid), ...(srcRows.results || []).map(r => String(r.entry_id))];
+      const uniqFrom = [...new Set(fromIds)];
+      const ph = uniqFrom.map(() => '?').join(',');
+      await db.prepare(
+        `DELETE FROM person_relations WHERE relation_type IN ('father_of', 'mother_of') AND from_entry_id IN (${ph}) AND to_entry_type = 'birth' AND to_entry_id = ?`
+      ).bind(...uniqFrom, childBirthId).run();
+      await db.prepare(
+        `INSERT OR IGNORE INTO person_source_blocks (person_id, entry_type, entry_id, reason, created_by_user_id) VALUES (?, 'child_birth', ?, 'unlink_child', ?)`
+      ).bind(pid, childBirthId, staffUser?.id || 0).run();
+      await logAudit(db, staffUser, 'person_unlink_child', `person #${pid} ✂️ child #${childBirthId}`, `Відв’язано дитину (birth #${childBirthId}) від особи #${pid}`);
+      return jsonNoCache({ ok: true, unlinked: true });
+    }
+
     // 0a3b2c-split. POST /api/persons/:id/detach-source (v25.74.0: розділення / перенесення / відв'язування джерела)
     const detachMatch = path.match(/^persons\/(\d+)\/detach-source$/);
     if (detachMatch && request.method === 'POST') {
@@ -12019,6 +12083,15 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       } catch (_) {}
 
       let children = Array.from(childMap.values()).sort((a, b) => (a.year || 9999) - (b.year || 9999));
+
+      // Фільтруємо відв'язаних модератором дітей (person_source_blocks.entry_type = 'child_birth')
+      if (children.length && canonicalPersonBundle?.person?.id) {
+        try {
+          const blkCh = await db.prepare(`SELECT entry_id FROM person_source_blocks WHERE person_id = ? AND entry_type = 'child_birth'`).bind(canonicalPersonBundle.person.id).all();
+          const blkSet = new Set((blkCh.results || []).map(r => String(r.entry_id)));
+          if (blkSet.size) children = children.filter(c => !blkSet.has(String(c.id)));
+        } catch (_) {}
+      }
 
       // Підтягуємо канонічні personId для дітей, щоб кнопка у Хронології відкривала картку особи
       if (children.length) {

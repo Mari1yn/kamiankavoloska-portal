@@ -4746,8 +4746,9 @@
         const cleanDesc = String(ev.description || '').replace(/\s*\(?(?:із родинного дерева\s*\(?GEDCOM\)?|from GEDCOM|z GEDCOM)\)?/gi, '').trim();
         const ds = cleanDesc ? ` — ${esc(cleanDesc)}` : '';
         const attr = fmtManualAttribution(ev, isEnr);
-        const delBtn = isStaffTl ? ` <button type="button" data-del-ev="${esc(ev.id)}" class="person-del-ev-btn text-muted hover:text-red-600 font-bold ml-1" title="${esc(tlTr('Видалити', 'Delete', 'Usuń'))}">&times;</button>` : '';
-        return `<span class="inline-flex items-center px-1.5 py-0.5 rounded bg-burgundy/10 text-burgundy text-[11px] font-bold uppercase mr-1">${isEnr ? tlTr('Доповнено вручну', 'Manual addition', 'Uzupełnienie ręczne') : tlTr('Внесено вручну', 'Manual entry', 'Wpis ręczny')}</span>${dt ? `<strong>${esc(dt)}</strong>` : ''}${pl}${ds} <span class="text-[11px] text-muted italic">(${esc(attr)})</span>${delBtn}`;
+        const editBtn = isStaffTl ? ` <button type="button" data-edit-ev="${esc(ev.id)}" class="person-edit-ev-btn text-muted hover:text-burgundy font-semibold ml-1 text-[11px]" title="${esc(tlTr('Редагувати', 'Edit', 'Edytuj'))}">✏️</button>` : '';
+        const delBtn = isStaffTl ? ` <button type="button" data-del-ev="${esc(ev.id)}" class="person-del-ev-btn text-muted hover:text-red-600 font-bold ml-0.5" title="${esc(tlTr('Видалити', 'Delete', 'Usuń'))}">&times;</button>` : '';
+        return `<span class="inline-flex items-center px-1.5 py-0.5 rounded bg-burgundy/10 text-burgundy text-[11px] font-bold uppercase mr-1">${isEnr ? tlTr('Доповнено вручну', 'Manual addition', 'Uzupełnienie ręczne') : tlTr('Внесено вручну', 'Manual entry', 'Wpis ręczny')}</span>${dt ? `<strong>${esc(dt)}</strong>` : ''}${pl}${ds} <span class="text-[11px] text-muted italic">(${esc(attr)})</span>${editBtn}${delBtn}`;
       };
 
       const makeTlReportBtn = (evType, evId, evTitle, defCat = "Неправильна прив'язка події") => {
@@ -4756,6 +4757,10 @@
         const fullLbl = `${lbl}${evTitle ? ' · ' + evTitle : ''}`.trim();
         const tip = tlTr('Повідомити про помилку в цій події', 'Report an error in this event', 'Zgłoś błąd w tym wydarzeniu');
         return `<button type="button" data-tl-err-type="${esc(evType)}" data-tl-err-id="${esc(evId)}" data-tl-err-label="${esc(fullLbl)}" data-tl-err-cat="${esc(defCat)}" title="${esc(tip)}" class="timeline-report-err-btn inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white border border-borderwarm text-[11px] font-semibold text-muted hover:text-burgundy hover:border-burgundy/60 transition-colors ml-auto"><i data-lucide="flag" class="w-3 h-3"></i><span class="hidden sm:inline">${tlTr('Помилка', 'Report', 'Błąd')}</span></button>`;
+      };
+      const makeTlDetachBtn = (evType, evId, evLabel) => {
+        if (!isStaffTl || !evId) return '';
+        return `<button type="button" data-tl-detach-type="${esc(evType)}" data-tl-detach-eid="${esc(evId)}" data-tl-detach-lbl="${esc(evLabel || `${evType} #${evId}`)}" class="timeline-detach-src-btn inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-red-200 text-xs font-semibold text-burgundy hover:bg-red-50 transition-colors">✂️ ${tlTr('Відділити', 'Detach', 'Odłącz')}</button>`;
       };
       const events = [];
 
@@ -4781,22 +4786,46 @@
           ].filter(Boolean),
           actions: [
             `<button type="button" data-ev-type="birth" data-ev-id="${esc(b.id)}" class="open-event-btn px-2.5 py-1 rounded-lg bg-sageLight text-sage text-xs font-semibold hover:bg-sage hover:text-white transition-colors">Картка події →</button>`,
+            makeTlDetachBtn('birth', b.id, `${tlTr('Народження', 'Birth', 'Urodzenie')} ${b.birth_date || b.year || ''}`.trim()),
             makeTlReportBtn('birth', b.id, `${tlTr('Народження', 'Birth', 'Urodzenie')} ${b.birth_date || b.year || ''}`.trim(), "Неправильна прив'язка події")
-          ],
+          ].filter(Boolean),
           ref: `${bkLbl} ${b.book || '—'}${b.page ? `, ${pgLbl} ${b.page}` : ''} · ${cdLbl} ${b.id}`,
           url: b.scan_url, urlLabel: 'Відкрити скан народження'
         });
       } else {
         const graveWithBirth = graves.find(g => g.birth_date && String(g.birth_date).trim());
         const graveBirthDate = graveWithBirth ? String(graveWithBirth.birth_date).trim() : '';
+        const estFromMarr = (() => {
+          for (const m of marriages) {
+            const myr = Number(m.year || 0);
+            if (!myr) continue;
+            const isB = (primaryMarriage && String(m.id) === String(primaryMarriage.id) && role === 'bride')
+              || (softNameTl(display.name, m.bride_name) && !softNameTl(display.name, m.groom_name));
+            const ageN = parseInt(String((isB ? m.bride_age : m.groom_age) || ''), 10);
+            if (Number.isFinite(ageN) && ageN > 10 && ageN < 90) return { year: myr - ageN, srcYear: myr, age: ageN };
+          }
+          return null;
+        })();
+        const estFromDeath = (() => {
+          for (const d of deaths) {
+            const dyr = Number(d.year || 0);
+            const ageN = parseInt(String(d.age || ''), 10);
+            if (dyr && Number.isFinite(ageN) && ageN >= 0 && ageN < 115) return { year: dyr - ageN, srcYear: dyr, age: ageN };
+          }
+          return null;
+        })();
         const cpBirthDate = pd.canonicalPerson?.birth_date || (pd.canonicalPerson?.birth_year ? String(pd.canonicalPerson.birth_year) : '');
-        const birthHintDate = graveBirthDate || cpBirthDate || '';
-        const birthYrMatch = birthHintDate.match(/\b(1[6-9]\d{2}|20\d{2})\b/);
+        const birthHintDate = graveBirthDate || (estFromMarr ? `~${estFromMarr.year}` : '') || (estFromDeath ? `~${estFromDeath.year}` : '') || cpBirthDate || '';
+        const birthYrMatch = birthHintDate.match(/(1[6-9]\d{2}|20\d{2})/);
         const birthPrefillYr = birthYrMatch ? birthYrMatch[1] : '';
         const birthFromGrave = !!graveBirthDate;
         const birthDetails = [];
         if (birthFromGrave) {
           birthDetails.push(`${pLang === 'pl' ? 'Data urodzenia:' : (pLang === 'en' ? 'Birth date:' : 'Дата народження:')} <strong>${esc(graveBirthDate)}</strong> <span class="inline-flex items-center px-1.5 py-0.5 rounded bg-ochreLight text-ochre text-[10.5px] font-semibold ml-1">${pLang === 'pl' ? 'z nagrobka' : (pLang === 'en' ? 'from gravestone' : 'взято з пам’ятника')}</span>`);
+        } else if (estFromMarr) {
+          birthDetails.push(`${tlTr('Орієнтовний рік народження:', 'Estimated birth year:', 'Orientacyjny rok urodzenia:')} <strong>~${esc(estFromMarr.year)}</strong> <span class="inline-flex items-center px-1.5 py-0.5 rounded bg-burgundyLight text-burgundy text-[10.5px] font-semibold ml-1">${tlTr(`зі шлюбу ${estFromMarr.srcYear} р., вік ${estFromMarr.age}`, `from ${estFromMarr.srcYear} marriage, age ${estFromMarr.age}`, `ze ślubu ${estFromMarr.srcYear}, wiek ${estFromMarr.age}`)}</span>`);
+        } else if (estFromDeath) {
+          birthDetails.push(`${tlTr('Орієнтовний рік народження:', 'Estimated birth year:', 'Orientacyjny rok urodzenia:')} <strong>~${esc(estFromDeath.year)}</strong> <span class="inline-flex items-center px-1.5 py-0.5 rounded bg-ivory text-ink text-[10.5px] font-semibold ml-1">${tlTr(`зі смерті ${estFromDeath.srcYear} р., вік ${estFromDeath.age}`, `from ${estFromDeath.srcYear} death, age ${estFromDeath.age}`, `ze zgonu ${estFromDeath.srcYear}, wiek ${estFromDeath.age}`)}</span>`);
         } else if (cpBirthDate) {
           birthDetails.push(`${pLang === 'pl' ? 'Data orientacyjna:' : (pLang === 'en' ? 'Estimated date:' : 'Орієнтовна дата:')} <strong>${esc(cpBirthDate)}</strong>`);
         }
@@ -4809,7 +4838,8 @@
           title: `${pLang === 'pl' ? 'Urodzenie' : (pLang === 'en' ? 'Birth' : 'Народження')} — ${trFull(display.name, display.surname)}`,
           details: birthDetails,
           actions: [
-            `<button type="button" data-open-modal-type="birth" data-prefill-year="${esc(birthPrefillYr)}" data-year-source="${birthFromGrave ? 'grave' : ''}" class="timeline-search-event-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sageLight text-sage text-xs font-semibold hover:bg-sage hover:text-white transition-colors"><i data-lucide="search" class="w-3.5 h-3.5"></i>${pLang === 'pl' ? 'Szukaj i powiąż akt urodzenia' : (pLang === 'en' ? 'Search & link birth record' : 'Знайти і прив’язати запис народження')}</button>`
+            `<button type="button" data-open-modal-type="birth" data-prefill-year="${esc(birthPrefillYr)}" data-year-source="${birthFromGrave ? 'grave' : (estFromMarr ? 'marriage' : '')}" class="timeline-search-event-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sageLight text-sage text-xs font-semibold hover:bg-sage hover:text-white transition-colors"><i data-lucide="search" class="w-3.5 h-3.5"></i>${pLang === 'pl' ? 'Szukaj i powiąż akt urodzenia' : (pLang === 'en' ? 'Search & link birth record' : 'Знайти і прив’язати запис народження')}</button>`,
+            ...(isStaffTl ? [`<button type="button" data-open-modal-type="birth" data-prefill-year="${esc(birthPrefillYr)}" class="timeline-manual-event-btn inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-borderwarm text-xs font-semibold text-ink hover:border-burgundy hover:text-burgundy transition-colors">✏️ ${tlTr('Вказати вручну', 'Enter manually', 'Wpisz ręcznie')}</button>`] : [])
           ],
           ref: '',
           url: '', urlLabel: ''
@@ -4910,6 +4940,7 @@
             `<button type="button" data-ev-type="marriage" data-ev-id="${esc(m.id)}" class="open-event-btn px-2.5 py-1 rounded-lg bg-burgundyLight text-burgundy text-xs font-semibold hover:bg-burgundy hover:text-white transition-colors">Картка події шлюбу →</button>`,
             m.groom_birth_id && (!b || String(m.groom_birth_id) !== String(b.id)) ? `<button type="button" data-open-person="${esc(m.groom_birth_id)}" class="open-person-btn px-2.5 py-1 rounded-lg bg-sageLight text-sage text-xs font-semibold hover:bg-sage hover:text-white transition-colors">Картка нареченого →</button>` : '',
             m.bride_birth_id && (!b || String(m.bride_birth_id) !== String(b.id)) ? `<button type="button" data-open-person="${esc(m.bride_birth_id)}" class="open-person-btn px-2.5 py-1 rounded-lg bg-burgundyLight text-burgundy text-xs font-semibold hover:bg-burgundy hover:text-white transition-colors">Картка нареченої →</button>` : '',
+            makeTlDetachBtn('marriage', m.id, `${tlTr('Шлюб', 'Marriage', 'Ślub')} ${m.marriage_date || m.year || ''}`.trim()),
             makeTlReportBtn('marriage', m.id, `${tlTr('Шлюб', 'Marriage', 'Ślub')} ${m.marriage_date || m.year || ''}`.trim(), "Неправильна прив'язка події")
           ].filter(Boolean),
           ref: `${bkLbl} ${m.book || '—'}${m.page ? `, ${pgLbl} ${m.page}` : ''} · ${mCdLbl} ${m.id}`,
@@ -4968,8 +4999,9 @@
           actions: [
             openChildBtn,
             `<button type="button" data-ev-type="birth" data-ev-id="${esc(ch.id)}" class="open-event-btn px-2.5 py-1 rounded-lg bg-sageLight text-sage text-xs font-semibold hover:bg-sage hover:text-white transition-colors">${pLang === 'pl' ? 'Karta zdarzenia →' : (pLang === 'en' ? 'Event card →' : 'Картка події →')}</button>`,
+            ...(isStaffTl ? [`<button type="button" data-unlink-child-id="${esc(ch.id)}" data-unlink-child-lbl="${esc(`${ch.name || ''} ${ch.surname || ''} (${ch.year || ''})`.trim())}" class="timeline-unlink-child-btn inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-red-200 text-xs font-semibold text-burgundy hover:bg-red-50 transition-colors">✂️ ${tlTr('Відв’язати дитину', 'Unlink child', 'Odłącz dziecko')}</button>`] : []),
             makeTlReportBtn('birth', ch.id, `${tlTr('Дитина', 'Child', 'Dziecko')} ${ch.name || ''} ${ch.year || ''}`.trim(), "Не та дитина")
-          ],
+          ].filter(Boolean),
           ref: `${bkLbl} ${ch.book || '—'}${ch.page ? `, ${pgLbl} ${ch.page}` : ''} · ${cdLbl} ${ch.id}`,
           url: ch.scan_url, urlLabel: 'Скан народження дитини'
         });
@@ -5018,7 +5050,10 @@
             `<span class="text-xs text-muted italic">${esc(midAttr)}</span>`
           ].filter(Boolean),
           actions: [
-            ...(isStaffTl ? [`<button type="button" data-del-ev="${esc(ev.id)}" class="person-del-ev-btn px-2.5 py-1 rounded-lg bg-white border border-borderwarm text-muted hover:text-red-600 hover:border-red-300 text-xs font-semibold transition-colors">${tlTr('Видалити', 'Delete', 'Usuń')}</button>`] : []),
+            ...(isStaffTl ? [
+              `<button type="button" data-edit-ev="${esc(ev.id)}" class="person-edit-ev-btn px-2.5 py-1 rounded-lg bg-white border border-borderwarm text-ink hover:border-burgundy hover:text-burgundy text-xs font-semibold transition-colors">✏️ ${tlTr('Редагувати', 'Edit', 'Edytuj')}</button>`,
+              `<button type="button" data-del-ev="${esc(ev.id)}" class="person-del-ev-btn px-2.5 py-1 rounded-lg bg-white border border-borderwarm text-muted hover:text-red-600 hover:border-red-300 text-xs font-semibold transition-colors">${tlTr('Видалити', 'Delete', 'Usuń')}</button>`
+            ] : []),
             makeTlReportBtn('person', pd.canonicalPerson?.id || entryId, `${meta.label} ${dtStr}`.trim(), "Неправильна прив'язка події")
           ].filter(Boolean),
           ref: '',
@@ -5046,8 +5081,9 @@
             ].filter(Boolean),
             actions: [
               `<button type="button" data-ev-type="death" data-ev-id="${esc(d.id)}" class="open-event-btn px-2.5 py-1 rounded-lg bg-ivory text-ink text-xs font-semibold hover:bg-ink hover:text-white transition-colors">Картка події смерті →</button>`,
+              makeTlDetachBtn('death', d.id, `${tlTr('Смерть', 'Death', 'Zgon')} ${d.death_date || d.year || ''}`.trim()),
               makeTlReportBtn('death', d.id, `${tlTr('Смерть', 'Death', 'Zgon')} ${d.death_date || d.year || ''}`.trim(), "Неправильна прив'язка події")
-            ],
+            ].filter(Boolean),
             ref: `${bkLbl} ${d.book || '—'}${d.page ? `, ${pgLbl} ${d.page}` : ''} · ${dIdLbl} ${d.id}`,
             url: d.scan_url, urlLabel: 'Відкрити скан смерті'
           });
@@ -5078,7 +5114,8 @@
           title: `${pLang === 'pl' ? 'Zgon' : (pLang === 'en' ? 'Death' : 'Смерть')} — ${trFull(display.name, display.surname)}`,
           details: deathDetails,
           actions: [
-            `<button type="button" data-open-modal-type="death" data-prefill-year="${esc(deathPrefillYr)}" data-year-source="${deathFromGrave ? 'grave' : ''}" class="timeline-search-event-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-ivory border border-borderwarm text-ink text-xs font-semibold hover:bg-ink hover:text-white transition-colors"><i data-lucide="search" class="w-3.5 h-3.5"></i>${pLang === 'pl' ? 'Szukaj i powiąż akt zgonu' : (pLang === 'en' ? 'Search & link death record' : 'Знайти і прив’язати запис смерті')}</button>`
+            `<button type="button" data-open-modal-type="death" data-prefill-year="${esc(deathPrefillYr)}" data-year-source="${deathFromGrave ? 'grave' : ''}" class="timeline-search-event-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-ivory border border-borderwarm text-ink text-xs font-semibold hover:bg-ink hover:text-white transition-colors"><i data-lucide="search" class="w-3.5 h-3.5"></i>${pLang === 'pl' ? 'Szukaj i powiąż akt zgonu' : (pLang === 'en' ? 'Search & link death record' : 'Знайти і прив’язати запис смерті')}</button>`,
+            ...(isStaffTl ? [`<button type="button" data-open-modal-type="death" data-prefill-year="${esc(deathPrefillYr)}" class="timeline-manual-event-btn inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-borderwarm text-xs font-semibold text-ink hover:border-burgundy hover:text-burgundy transition-colors">✏️ ${tlTr('Вказати вручну', 'Enter manually', 'Wpisz ręcznie')}</button>`] : [])
           ],
           ref: '',
           url: '', urlLabel: ''
@@ -5098,6 +5135,8 @@
           if (isLastGrave) {
             gActions.push(`<button type="button" data-open-modal-type="grave" data-prefill-year="${esc(gravePrefillDeathYr)}" class="timeline-search-event-btn inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-ochreLight text-ochre text-xs font-semibold hover:bg-ochre hover:text-white transition-colors"><i data-lucide="plus" class="w-3.5 h-3.5"></i>${tlTr('Прив’язати ще пам’ятник', 'Link another gravestone', 'Powiąż kolejny nagrobek')}</button>`);
           }
+          const gDetach = makeTlDetachBtn('grave', g.id || g.row_id, `${tlTr("Пам'ятник", 'Gravestone', 'Nagrobek')} ${g.cemetery || ''}`.trim());
+          if (gDetach) gActions.push(gDetach);
           gActions.push(makeTlReportBtn('grave', g.id || g.row_id, `${tlTr("Пам'ятник", 'Gravestone', 'Nagrobek')} ${g.cemetery || ''}`.trim(), "Неправильна прив'язка події"));
           events.push({
             icon: 'camera', color: 'bg-ochre text-white', date: pLang === 'pl' ? 'Pochówek / Nagrobek' : (pLang === 'en' ? 'Burial / Gravestone' : 'Поховання / Пам\'ятник'),
@@ -5163,7 +5202,12 @@
 
       let body = '';
       if (state.personTab === 'timeline') {
-        body = `<div class="bg-white rounded-2xl border border-borderwarm p-5 sm:p-6 shadow-sm"><div class="relative timeline-line space-y-5">${events.map(ev => `
+        const tlModBar = isStaffTl ? `
+          <div class="mb-4 pb-3 border-b border-borderwarm/70 flex flex-wrap items-center justify-between gap-2">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-muted">${tlTr('Режим модератора: керування подіями хронології', 'Moderator mode: timeline event controls', 'Tryb moderatora: zarządzanie zdarzeniami')}</span>
+            <button type="button" class="timeline-add-event-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundyHover transition-colors"><i data-lucide="plus" class="w-3.5 h-3.5"></i>${tlTr('Додати подію', 'Add event', 'Dodaj wydarzenie')}</button>
+          </div>` : '';
+        body = `<div class="bg-white rounded-2xl border border-borderwarm p-5 sm:p-6 shadow-sm">${tlModBar}<div class="relative timeline-line space-y-5">${events.map(ev => `
           <div class="relative pl-12">
             <div class="absolute left-0 top-0.5 w-10 h-10 rounded-full ${ev.color} flex items-center justify-center shadow-sm ring-4 ring-white"><i data-lucide="${ev.icon}" class="w-4 h-4"></i></div>
             <div class="p-4 rounded-xl border border-borderwarm bg-parchment/50 space-y-1.5">
@@ -14747,7 +14791,7 @@ function renderAdminPage() {
           showToast(cabText('Помилка: ', 'Error: ', 'Błąd: ') + err.message);
         }
       }));
-      // v25.74.5: Toggle «Інші варіанти», «Редагувати», «✂️ Відділити подію», та «План дій»
+      // v25.74.6: Toggle «Інші варіанти», «Редагувати», «✂️ Відділити подію», та «План дій»
       document.querySelectorAll('.admin-queue-extra-marr-btn').forEach(btn => btn.addEventListener('click', async () => {
         btn.disabled = true;
         try {
@@ -18718,7 +18762,7 @@ function renderAdminPage() {
                 <p class="text-xs text-muted mt-1 leading-relaxed">${gedText('Завантажте файл <code>.ged</code> із MyHeritage, FamilySearch чи Gramps. Портал автоматично звірить ваших предків із архівом Кам’янки Волоської (1784–1938), прив’яже знайдених до вашого Кабінету, підкаже нових родичів і дозволить зберегти всі знахідки назад у ваш файл.', 'Upload a <code>.ged</code> file from MyHeritage, FamilySearch, or Gramps. The portal matches your ancestors with the Kamianka Voloska archive (1784–1938), links them to your Cabinet, finds missing relatives, and lets you save findings back into your file.', 'Prześlij plik <code>.ged</code> z MyHeritage, FamilySearch lub Gramps. Portal porówna przodków z archiwum Kamionki Wołoskiej (1784–1938), powiąże ich w Gabinecie, wskaże krewnych i pozwoli zapisać wyniki z powrotem do pliku.')}</p>
               </div>
               <div class="flex items-center gap-2 shrink-0">
-                <span class="px-2 py-1 rounded-lg bg-parchment border border-borderwarm text-[11px] font-semibold text-muted">v25.74.5</span>
+                <span class="px-2 py-1 rounded-lg bg-parchment border border-borderwarm text-[11px] font-semibold text-muted">v25.74.6</span>
                 <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sageLight text-sage text-xs font-semibold">
                   <i data-lucide="shield-check" class="w-4 h-4"></i>${gedText('Живі особи не надсилаються', 'Living persons are never sent', 'Osoby żyjące nie są wysyłane')}
                 </span>
@@ -23505,7 +23549,7 @@ function renderHouse1850Hint(village, house, year) {
 
         const initTypeId = opts?.initialType || (evTypes[0]?.id || 'marriage');
         let activeCfg = evTypes.find(t => t.id === initTypeId) || evTypes[0];
-        let mode = activeCfg.archiveType ? 'archive' : 'manual';
+        let mode = (opts?.initialMode === 'manual' && activeCfg.allowManual) ? 'manual' : (activeCfg.archiveType ? 'archive' : 'manual');
         let strictMatch = true;
         const initYearVal = String(opts?.initialYear || '').trim();
         const initYearSource = String(opts?.yearSource || '').trim();
@@ -23740,7 +23784,7 @@ function renderHouse1850Hint(village, house, year) {
                       </select>
                     </div>
                     <div class="col-span-3">
-                      <input id="pev-year-inp" type="text" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="${tr('РРРР', 'YYYY', 'RRRR')}" aria-label="${tr('Рік', 'Year', 'Rok')}" class="w-full rounded-xl border border-borderwarm bg-white px-2.5 py-2 text-sm text-center font-medium focus:border-burgundy focus:outline-none">
+                      <input id="pev-year-inp" type="text" inputmode="numeric" maxlength="4" autocomplete="off" value="${esc(opts?.initialMode === 'manual' ? initYearVal : '')}" placeholder="${tr('РРРР', 'YYYY', 'RRRR')}" aria-label="${tr('Рік', 'Year', 'Rok')}" class="w-full rounded-xl border border-borderwarm bg-white px-2.5 py-2 text-sm text-center font-medium focus:border-burgundy focus:outline-none">
                     </div>
                     <div class="col-span-2 relative flex">
                       <button type="button" id="pev-cal-btn" title="${tr('Обрати дату в календарі', 'Pick date from calendar', 'Wybierz datę z kalendarza')}" class="w-full inline-flex items-center justify-center rounded-xl border border-borderwarm bg-parchment/70 hover:border-burgundy hover:text-burgundy text-ink transition-colors">
@@ -24631,8 +24675,61 @@ function renderHouse1850Hint(village, house, year) {
         } catch (err) { showToast(err.message, true); }
       });
 
+      document.querySelectorAll('.timeline-add-event-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          if (typeof window.__openPersonEventModal === 'function') window.__openPersonEventModal({});
+        });
+      });
+      document.querySelectorAll('.timeline-manual-event-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          if (typeof window.__openPersonEventModal === 'function') {
+            window.__openPersonEventModal({
+              initialType: btn.dataset.openModalType || 'birth',
+              initialYear: btn.dataset.prefillYear || '',
+              initialMode: 'manual',
+              lockedType: true
+            });
+          }
+        });
+      });
+      document.querySelectorAll('.timeline-detach-src-btn').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          try {
+            const cp = await ensureCanonicalPersonForUi();
+            const pid = Number(cp?.id || state.personData?.canonicalPerson?.id || 0);
+            if (!pid) { showToast('Не вдалося визначити ID особи', true); return; }
+            openTimelineDetachModal(pid, btn.dataset.tlDetachType, btn.dataset.tlDetachEid, btn.dataset.tlDetachLbl);
+          } catch (err) { showToast(err.message, true); }
+        });
+      });
+      document.querySelectorAll('.timeline-unlink-child-btn').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const cid = btn.dataset.unlinkChildId || '';
+          const clbl = btn.dataset.unlinkChildLbl || `#${cid}`;
+          if (!cid) return;
+          if (!await kvConfirm(`Відв’язати дитину ${clbl} від цієї особи?`)) return;
+          try {
+            const cp = await ensureCanonicalPersonForUi();
+            const pid = Number(cp?.id || state.personData?.canonicalPerson?.id || 0);
+            if (!pid) return;
+            await apiPost(`persons/${pid}/unlink-child`, { child_birth_id: cid }, adminHeaders());
+            showToast('Дитину відв’язано від цієї особи');
+            if (typeof loadPersonPage === 'function') loadPersonPage(state.personData.entryType, state.personData.entryId, state.personData.role || '');
+          } catch (err) { showToast(err.message || 'Помилка', true); }
+        });
+      });
+      document.querySelectorAll('.person-edit-ev-btn').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const evId = Number(btn.dataset.editEv || 0);
+          const cpId = Number(state.personData?.canonicalPerson?.id || state.personData?.canonicalPerson?.person?.id || 0);
+          const evObj = (state.personData?.canonicalPerson?.events || []).find(e => Number(e.id) === evId);
+          if (!cpId || !evObj) return;
+          openEditManualEventModal(cpId, evObj);
+        });
+      });
       document.querySelectorAll('.person-del-ev-btn').forEach(btn => {
         btn.addEventListener('click', async () => {
+          if (!await kvConfirm('Видалити цю подію з хронології?')) return;
           const cpId = state.personData?.canonicalPerson?.id || state.personData?.canonicalPerson?.person?.id;
           if (!cpId) return;
           const resp = await fetch(`/api/persons/${cpId}/events/delete`, {
@@ -24642,6 +24739,141 @@ function renderHouse1850Hint(village, house, year) {
           if (resp.ok && typeof loadPersonPage === 'function') loadPersonPage(state.personData.entryType, state.personData.entryId, state.personData.role || '');
         });
       });
+
+      function openTimelineDetachModal(pid, entryType, entryId, label) {
+        document.getElementById('kv-tl-detach-modal')?.remove();
+        const modal = document.createElement('div');
+        modal.id = 'kv-tl-detach-modal';
+        modal.className = 'fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4';
+        modal.innerHTML = `
+          <div class="bg-white rounded-2xl border border-borderwarm shadow-xl max-w-lg w-full overflow-hidden text-xs">
+            <div class="px-5 py-3.5 bg-parchment border-b border-borderwarm flex items-center justify-between">
+              <div>
+                <h3 class="font-serif font-bold text-base text-ink">✂️ Відділити подію від особи #${esc(pid)}</h3>
+                <p class="text-[11.5px] text-muted mt-0.5">${esc(label || `${entryType} #${entryId}`)}</p>
+              </div>
+              <button type="button" id="kv-tldet-close" class="w-8 h-8 rounded-lg hover:bg-ivory text-muted hover:text-ink">✕</button>
+            </div>
+            <div class="p-5 space-y-3">
+              <label class="block rounded-xl border-2 border-burgundy bg-burgundyLight/30 p-3.5 cursor-pointer" id="kv-tldet-opt1">
+                <div class="flex items-start gap-2.5">
+                  <input type="radio" name="kvTlDetMode" value="new_person" checked class="mt-0.5 accent-burgundy" />
+                  <div class="flex-1">
+                    <div class="font-bold text-ink text-[13px]">1. Виділити в нову окрему особу <span class="text-[11px] font-medium text-burgundy">(рекомендовано)</span></div>
+                    <p class="text-muted mt-1">Створить нову картку особи на основі цього запису, перенесе подію туди і заблокує повторне автозлиття з #${esc(pid)}.</p>
+                  </div>
+                </div>
+              </label>
+              <label class="block rounded-xl border border-borderwarm p-3.5 cursor-pointer hover:border-burgundy/50" id="kv-tldet-opt2">
+                <div class="flex items-start gap-2.5">
+                  <input type="radio" name="kvTlDetMode" value="move_existing" class="mt-0.5 accent-burgundy" />
+                  <div class="flex-1">
+                    <div class="font-bold text-ink text-[13px]">2. Перенести до іншої існуючої особи</div>
+                    <p class="text-muted mt-1">Вкажіть ID картки особи, якій належить ця подія.</p>
+                    <input type="number" id="kv-tldet-target-pid" placeholder="ID особи (наприклад, 63112)" class="mt-2 w-full px-2.5 py-1.5 rounded-lg border border-borderwarm bg-white text-xs" />
+                  </div>
+                </div>
+              </label>
+              ${entryType === 'grave' ? `
+                <button type="button" id="kv-tldet-unlink-grave" class="w-full text-left rounded-xl border border-borderwarm p-3 hover:border-red-300 hover:bg-red-50/40 text-muted">
+                  <strong class="text-ink">3. Просто відв’язати пам’ятник</strong> — залишиться у каталозі цвинтаря без прив’язки до картки.
+                </button>` : ''}
+            </div>
+            <div class="px-5 py-3 bg-parchment/60 border-t border-borderwarm flex items-center justify-end gap-2">
+              <button type="button" id="kv-tldet-cancel" class="px-3.5 py-1.5 rounded-lg border border-borderwarm bg-white font-semibold text-ink hover:bg-ivory">Скасувати</button>
+              <button type="button" id="kv-tldet-confirm" class="px-4 py-1.5 rounded-lg bg-burgundy text-white font-semibold hover:bg-burgundyHover">✂️ Виконати відділення</button>
+            </div>
+          </div>`;
+        document.body.appendChild(modal);
+        const close = () => modal.remove();
+        modal.querySelector('#kv-tldet-close')?.addEventListener('click', close);
+        modal.querySelector('#kv-tldet-cancel')?.addEventListener('click', close);
+        modal.addEventListener('click', (e) => { if (e.target === modal) close(); });
+        const runDetach = async (mode, targetPid) => {
+          const btn = modal.querySelector('#kv-tldet-confirm');
+          if (btn) btn.disabled = true;
+          try {
+            const res = await apiPost(`persons/${pid}/detach-source`, { entry_type: entryType, entry_id: entryId, mode, target_person_id: targetPid || 0 }, adminHeaders());
+            close();
+            if (mode === 'new_person' && res?.newPersonId) {
+              showToast(`Виділено в нову особу #${res.newPersonId}!`);
+            } else if (mode === 'move_existing') {
+              showToast(`Подію перенесено до особи #${targetPid}!`);
+            } else {
+              showToast('Пам’ятник відв’язано!');
+            }
+            if (typeof loadPersonPage === 'function') loadPersonPage(state.personData.entryType, state.personData.entryId, state.personData.role || '');
+          } catch (err) {
+            if (btn) btn.disabled = false;
+            showToast(err.message || 'Помилка відділення', true);
+          }
+        };
+        modal.querySelector('#kv-tldet-confirm')?.addEventListener('click', () => {
+          const mode = modal.querySelector('input[name="kvTlDetMode"]:checked')?.value || 'new_person';
+          const tPid = Number(modal.querySelector('#kv-tldet-target-pid')?.value || 0);
+          if (mode === 'move_existing' && !tPid) { showToast('Вкажіть ID цільової особи', true); return; }
+          runDetach(mode, tPid);
+        });
+        modal.querySelector('#kv-tldet-unlink-grave')?.addEventListener('click', () => runDetach('unlink_only', 0));
+      }
+
+      function openEditManualEventModal(cpId, evObj) {
+        document.getElementById('kv-edit-ev-modal')?.remove();
+        let metaObj = {};
+        try { metaObj = evObj.meta_json ? (typeof evObj.meta_json === 'object' ? evObj.meta_json : JSON.parse(evObj.meta_json)) : {}; } catch (_) {}
+        const isMarr = evObj.event_type === 'marriage';
+        const modal = document.createElement('div');
+        modal.id = 'kv-edit-ev-modal';
+        modal.className = 'fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4';
+        modal.innerHTML = `
+          <div class="bg-white rounded-2xl border border-borderwarm shadow-xl max-w-md w-full overflow-hidden text-xs">
+            <div class="px-5 py-3.5 bg-parchment border-b border-borderwarm flex items-center justify-between">
+              <h3 class="font-serif font-bold text-base text-ink">✏️ Редагувати подію #${esc(evObj.id)}</h3>
+              <button type="button" id="kv-edev-close" class="w-8 h-8 rounded-lg hover:bg-ivory text-muted hover:text-ink">✕</button>
+            </div>
+            <div class="p-5 space-y-3">
+              <div class="grid grid-cols-2 gap-2.5">
+                <label class="block"><span class="text-[11px] font-bold uppercase text-muted">Дата / рік</span><input id="kv-edev-date" type="text" value="${esc(evObj.event_date || (evObj.event_year ? String(evObj.event_year) : ''))}" placeholder="ДД.ММ.РРРР або ~1863" class="mt-1 w-full rounded-lg border border-borderwarm px-2.5 py-1.5 text-xs" /></label>
+                <label class="block"><span class="text-[11px] font-bold uppercase text-muted">Село / місце</span><input id="kv-edev-place" type="text" value="${esc(evObj.place || '')}" class="mt-1 w-full rounded-lg border border-borderwarm px-2.5 py-1.5 text-xs" /></label>
+              </div>
+              <div class="grid grid-cols-2 gap-2.5">
+                <label class="block"><span class="text-[11px] font-bold uppercase text-muted">Будинок №</span><input id="kv-edev-house" type="text" value="${esc(evObj.house || '')}" class="mt-1 w-full rounded-lg border border-borderwarm px-2.5 py-1.5 text-xs" /></label>
+                ${isMarr ? `<label class="block"><span class="text-[11px] font-bold uppercase text-muted">Подружжя</span><input id="kv-edev-spouse" type="text" value="${esc(metaObj.spouse_name || '')}" class="mt-1 w-full rounded-lg border border-borderwarm px-2.5 py-1.5 text-xs" /></label>` : '<div></div>'}
+              </div>
+              <label class="block"><span class="text-[11px] font-bold uppercase text-muted">Опис / примітка</span><textarea id="kv-edev-desc" rows="2" class="mt-1 w-full rounded-lg border border-borderwarm px-2.5 py-1.5 text-xs">${esc(evObj.description || '')}</textarea></label>
+            </div>
+            <div class="px-5 py-3 bg-parchment/60 border-t border-borderwarm flex items-center justify-end gap-2">
+              <button type="button" id="kv-edev-cancel" class="px-3.5 py-1.5 rounded-lg border border-borderwarm bg-white font-semibold text-ink hover:bg-ivory">Скасувати</button>
+              <button type="button" id="kv-edev-save" class="px-4 py-1.5 rounded-lg bg-burgundy text-white font-semibold hover:bg-burgundyHover">Зберегти</button>
+            </div>
+          </div>`;
+        document.body.appendChild(modal);
+        const close = () => modal.remove();
+        modal.querySelector('#kv-edev-close')?.addEventListener('click', close);
+        modal.querySelector('#kv-edev-cancel')?.addEventListener('click', close);
+        modal.addEventListener('click', (e) => { if (e.target === modal) close(); });
+        modal.querySelector('#kv-edev-save')?.addEventListener('click', async () => {
+          const btn = modal.querySelector('#kv-edev-save');
+          if (btn) btn.disabled = true;
+          try {
+            const payload = {
+              id: evObj.id,
+              event_date: (modal.querySelector('#kv-edev-date')?.value || '').trim(),
+              place: (modal.querySelector('#kv-edev-place')?.value || '').trim(),
+              house: (modal.querySelector('#kv-edev-house')?.value || '').trim(),
+              description: (modal.querySelector('#kv-edev-desc')?.value || '').trim(),
+              ...(isMarr ? { spouse_name: (modal.querySelector('#kv-edev-spouse')?.value || '').trim() } : {})
+            };
+            await apiPost(`persons/${cpId}/events/update`, payload, adminHeaders());
+            close();
+            showToast('Подію оновлено!');
+            if (typeof loadPersonPage === 'function') loadPersonPage(state.personData.entryType, state.personData.entryId, state.personData.role || '');
+          } catch (err) {
+            if (btn) btn.disabled = false;
+            showToast(err.message || 'Помилка збереження', true);
+          }
+        });
+      }
 
       document.querySelectorAll('.person-del-src-btn').forEach(btn => {
         btn.addEventListener('click', async () => {
