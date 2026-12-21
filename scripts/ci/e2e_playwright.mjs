@@ -3,12 +3,20 @@ import { chromium } from 'playwright';
 
 const BASE = (process.env.TARGET_URL || 'https://kamiankavoloska.org').replace(/\/+$/, '');
 const STRICT_I18N = process.env.STRICT_I18N === '1';
-const CYR_RE = /[А-Яа-яІіЇїЄєҐґ]{2,}/;
 
 const results = [];
 const pageErrors = [];
 const http500s = [];
 const i18nLeaks = { en: [], pl: [] };
+
+function oneLine(str, maxLen = 140) {
+  return String(str || '')
+    .replace(/[\r\n]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .replace(/\|/g, '/')
+    .trim()
+    .slice(0, maxLen);
+}
 
 async function runStep(name, fn) {
   const t0 = Date.now();
@@ -19,8 +27,9 @@ async function runStep(name, fn) {
     results.push({ name, ok: true, ms, info: info || '' });
   } catch (err) {
     const ms = Date.now() - t0;
-    console.error(`❌ ${name} (${ms}ms) — ${err.message}`);
-    results.push({ name, ok: false, ms, info: err.message });
+    const msg = oneLine(err?.message || String(err), 200);
+    console.error(`❌ ${name} (${ms}ms) — ${msg}`);
+    results.push({ name, ok: false, ms, info: msg });
   }
 }
 
@@ -29,12 +38,14 @@ async function scanUiCyrillic(page, lang, viewName) {
     const cyr = /[А-Яа-яІіЇїЄєҐґ]{2,}/;
     const out = [];
     const seen = new Set();
-    const els = document.querySelectorAll('nav a, nav button, header button, h2, h3, label, th, button');
+    const els = document.querySelectorAll('nav a, nav button, header button, h1, h2, h3, label, th, button');
     for (const el of els) {
       const style = window.getComputedStyle(el);
       if (style.display === 'none' || style.visibility === 'hidden' || el.offsetParent === null) continue;
       // Skip language switcher buttons, archival table rows, and bilingual "· Українська" subtitles
-      if (el.closest('tbody') || el.closest('[data-lang]') || el.hasAttribute('data-lang')) continue;
+      if (el.closest('tbody') || el.closest('#lang-switcher') || el.hasAttribute('data-set-lang')) continue;
+      // Skip person profile H1 (contains archival person surname/name)
+      if (el.tagName === 'H1' && el.closest('#person-view, [data-person-header]')) continue;
       const txt = (el.innerText || '').trim().replace(/\s+/g, ' ');
       if (!txt || txt.length > 90) continue;
       if (txt === 'UA' || txt === 'УКР' || txt === 'EN' || txt === 'PL') continue;
@@ -68,61 +79,62 @@ page.on('response', (res) => {
 });
 
 try {
-  // 1. Homepage loads cleanly
+  // 1. Homepage loads cleanly (domcontentloaded + concrete visible UI)
   await runStep('Homepage loads (UA)', async () => {
-    await page.goto(BASE, { waitUntil: 'networkidle', timeout: 30000 });
+    await page.goto(BASE, { waitUntil: 'domcontentloaded', timeout: 30000 });
+    await page.locator('#home-sur').waitFor({ state: 'visible', timeout: 20000 });
     const title = await page.title();
     if (!title) throw new Error('Empty page title');
     return `title="${title.slice(0, 45)}"`;
   });
 
-  // 2. Search for "Вовк" and verify married women Format 2 renders
+  // 2. Search for "Вовк" via #home-search-form and verify married women Format 2 renders
   await runStep('Search "Вовк" & Format 2 married women', async () => {
-    const input = page.locator('input[type="search"], input[id*="search"], input[placeholder*="прізвищ" i], input[placeholder*="пошук" i]').first();
+    const input = page.locator('#home-sur');
     await input.waitFor({ state: 'visible', timeout: 10000 });
     await input.fill('Вовк');
-    await input.press('Enter');
-    await page.waitForTimeout(2500);
+    await page.locator('#home-search-form button[type="submit"]').click();
+    await page.locator('tr.open-canonical-person-btn').first().waitFor({ state: 'visible', timeout: 20000 });
     const bodyTxt = await page.locator('body').innerText();
     const hasMaidenBadge = bodyTxt.includes('дів.');
-    const rowCount = await page.locator('.open-canonical-person-btn').count();
+    const rowCount = await page.locator('tr.open-canonical-person-btn').count();
     if (rowCount === 0) throw new Error('No person rows rendered for search "Вовк"');
     return `rows=${rowCount}, maiden_format_visible=${hasMaidenBadge}`;
   });
 
   // 3. Open a married woman's profile card & verify heading
   await runStep('Open person card & verify profile render', async () => {
-    const maidenRow = page.locator('.open-canonical-person-btn', { hasText: 'дів.' }).first();
-    const target = (await maidenRow.count()) > 0 ? maidenRow : page.locator('.open-canonical-person-btn').first();
+    const maidenRow = page.locator('tr.open-canonical-person-btn', { hasText: 'дів.' }).first();
+    const target = (await maidenRow.count()) > 0 ? maidenRow : page.locator('tr.open-canonical-person-btn').first();
     await target.click();
-    await page.waitForSelector('h1', { timeout: 12000 });
-    await page.waitForTimeout(1500);
-    const h1Text = (await page.locator('h1').first().innerText()).trim().replace(/\s+/g, ' ');
+    await page.waitForTimeout(2000);
+    const h1 = page.locator('h1').first();
+    await h1.waitFor({ state: 'visible', timeout: 15000 });
+    const h1Text = (await h1.innerText()).trim().replace(/\s+/g, ' ');
     if (!h1Text) throw new Error('Empty profile H1 heading');
     return `h1="${h1Text.slice(0, 60)}"`;
   });
 
-  // 4. Switch to EN & scan UI for leaked Cyrillic
+  // 4. Switch to EN & scan UI for leaked Cyrillic (Profile + Home)
   await runStep('Switch to EN & scan untranslated UI', async () => {
-    const enBtn = page.locator('button[data-lang="en"], [data-set-lang="en"], button:has-text("EN")').first();
-    if ((await enBtn.count()) > 0) {
-      await enBtn.click();
-      await page.waitForTimeout(1200);
-    }
+    const enBtn = page.locator('#lang-switcher button[data-set-lang="en"]').first();
+    await enBtn.waitFor({ state: 'visible', timeout: 10000 });
+    await enBtn.click();
+    await page.waitForTimeout(1200);
     const leaksProfile = await scanUiCyrillic(page, 'en', 'Profile');
-    await page.goto(BASE, { waitUntil: 'networkidle', timeout: 25000 });
-    await page.waitForTimeout(1000);
+    await page.goto(BASE, { waitUntil: 'domcontentloaded', timeout: 25000 });
+    await page.locator('#home-sur').waitFor({ state: 'visible', timeout: 20000 });
+    await page.waitForTimeout(800);
     const leaksHome = await scanUiCyrillic(page, 'en', 'Home');
     return `leaks(Home=${leaksHome}, Profile=${leaksProfile})`;
   });
 
-  // 5. Switch to PL & scan UI for leaked Cyrillic
+  // 5. Switch to PL & scan UI for leaked Cyrillic (Home)
   await runStep('Switch to PL & scan untranslated UI', async () => {
-    const plBtn = page.locator('button[data-lang="pl"], [data-set-lang="pl"], button:has-text("PL")').first();
-    if ((await plBtn.count()) > 0) {
-      await plBtn.click();
-      await page.waitForTimeout(1200);
-    }
+    const plBtn = page.locator('#lang-switcher button[data-set-lang="pl"]').first();
+    await plBtn.waitFor({ state: 'visible', timeout: 10000 });
+    await plBtn.click();
+    await page.waitForTimeout(1200);
     const leaksHome = await scanUiCyrillic(page, 'pl', 'Home');
     return `leaks(Home=${leaksHome})`;
   });
@@ -152,7 +164,7 @@ if (process.env.GITHUB_STEP_SUMMARY) {
     `### 🤖 Playwright E2E Report (\`${BASE}\`)`,
     '| Test | Status | Time | Details |',
     '|---|---:|---:|---|',
-    ...results.map(r => `| ${r.name} | ${r.ok ? '✅' : '❌'} | ${r.ms}ms | ${r.info.replace(/\|/g, '/')} |`),
+    ...results.map(r => `| ${r.name} | ${r.ok ? '✅' : '❌'} | ${r.ms}ms | ${oneLine(r.info, 140)} |`),
     '',
     `#### 🌐 Live UI Untranslated Scan`,
     `- **EN untranslated UI items:** ${i18nLeaks.en.length}`,
@@ -161,12 +173,12 @@ if (process.env.GITHUB_STEP_SUMMARY) {
   ];
   if (i18nLeaks.en.length) {
     lines.push('<details><summary>EN untranslated UI items</summary>\n');
-    for (const x of i18nLeaks.en.slice(0, 25)) lines.push(`- [${x.view}] \`<${x.tag}>\`: ${x.text}`);
+    for (const x of i18nLeaks.en.slice(0, 30)) lines.push(`- [${x.view}] \`<${x.tag}>\`: ${oneLine(x.text, 90)}`);
     lines.push('\n</details>\n');
   }
   if (i18nLeaks.pl.length) {
     lines.push('<details><summary>PL untranslated UI items</summary>\n');
-    for (const x of i18nLeaks.pl.slice(0, 25)) lines.push(`- [${x.view}] \`<${x.tag}>\`: ${x.text}`);
+    for (const x of i18nLeaks.pl.slice(0, 30)) lines.push(`- [${x.view}] \`<${x.tag}>\`: ${oneLine(x.text, 90)}`);
     lines.push('\n</details>\n');
   }
   fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join('\n'));
