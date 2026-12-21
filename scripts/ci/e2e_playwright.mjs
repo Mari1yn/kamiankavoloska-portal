@@ -44,7 +44,14 @@ async function openRoute(page, routeDef) {
   } else {
     await page.evaluate((h) => { window.location.hash = h; }, routeDef.hash);
   }
-  await page.waitForTimeout(routeDef.waitMs || 900);
+  await page.waitForTimeout(routeDef.waitMs || 700);
+  // Wait for async API-backed pages (e.g. House, Surname, Person) to finish loading
+  await page.waitForFunction(() => {
+    const txt = (document.querySelector('main')?.innerText || document.body.innerText || '').trim();
+    if (txt.length < 45) return false;
+    if (/^(Завантаження|Loading|Ładowanie)/i.test(txt)) return false;
+    return true;
+  }, { timeout: 10000 }).catch(() => {});
 }
 
 async function scanUiCyrillic(page, lang, viewName) {
@@ -157,19 +164,19 @@ try {
 
   // Build full 14-page route list for multi-page render + EN/PL scan
   const scanPages = [
-    { name: 'Home', hash: '#/home', navRoute: 'home', waitMs: 800 },
-    { name: 'Search', hash: '#/search', navRoute: 'search', waitMs: 900 },
-    ...(capturedProfileHash ? [{ name: 'Person', hash: capturedProfileHash, waitMs: 1200 }] : []),
-    { name: 'People', hash: '#/people', waitMs: 1200 },
-    { name: 'Family', hash: '#/family', navRoute: 'family', waitMs: 900 },
-    { name: 'Births', hash: '#/births', navRoute: 'births', waitMs: 1000 },
-    { name: 'Marriages', hash: '#/marriages', navRoute: 'marriages', waitMs: 1000 },
-    { name: 'Deaths', hash: '#/deaths', navRoute: 'deaths', waitMs: 1000 },
-    { name: 'Graves', hash: '#/graves', navRoute: 'graves', waitMs: 1000 },
-    { name: 'Villages', hash: '#/villages', navRoute: 'villages', waitMs: 1000 },
-    { name: 'Library', hash: '#/library', navRoute: 'library', waitMs: 1000 },
-    { name: 'About', hash: '#/about', navRoute: 'about', waitMs: 800 },
-    { name: 'Surname', hash: `#/surname/${encodeURIComponent('Вовк')}`, waitMs: 1200 },
+    { name: 'Home', hash: '#/home', navRoute: 'home', waitMs: 600 },
+    { name: 'Search', hash: '#/search', navRoute: 'search', waitMs: 700 },
+    ...(capturedProfileHash ? [{ name: 'Person', hash: capturedProfileHash, waitMs: 900 }] : []),
+    { name: 'People', hash: '#/people', waitMs: 900 },
+    { name: 'Family', hash: '#/family', navRoute: 'family', waitMs: 700 },
+    { name: 'Births', hash: '#/births', navRoute: 'births', waitMs: 800 },
+    { name: 'Marriages', hash: '#/marriages', navRoute: 'marriages', waitMs: 800 },
+    { name: 'Deaths', hash: '#/deaths', navRoute: 'deaths', waitMs: 800 },
+    { name: 'Graves', hash: '#/graves', navRoute: 'graves', waitMs: 800 },
+    { name: 'Villages', hash: '#/villages', navRoute: 'villages', waitMs: 800 },
+    { name: 'Library', hash: '#/library', navRoute: 'library', waitMs: 800 },
+    { name: 'About', hash: '#/about', navRoute: 'about', waitMs: 600 },
+    { name: 'Surname', hash: `#/surname/${encodeURIComponent('Вовк')}`, waitMs: 900 },
     { name: 'House', hash: `#/house/${encodeURIComponent('Липник')}/1`, waitMs: 1200 },
   ];
 
@@ -242,7 +249,7 @@ if (process.env.GITHUB_STEP_SUMMARY) {
     '|---|---:|---:|---|',
     ...results.map(r => `| ${r.name} | ${r.ok ? '✅' : '❌'} | ${r.ms}ms | ${oneLine(r.info, 150)} |`),
     '',
-    `#### 🌐 Full-Site Live UI Untranslated Scan (14 pages)`,
+    `#### 🌐 Full-Site Live UI Untranslated Scan (${results.length ? '14' : '0'} pages)`,
     `- **EN untranslated UI items:** ${i18nLeaks.en.length}`,
     `- **PL untranslated UI items:** ${i18nLeaks.pl.length}`,
     ''
