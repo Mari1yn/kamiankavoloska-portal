@@ -16026,9 +16026,14 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       const evType = String(url.searchParams.get('type') || 'death').trim().toLowerCase();
       const surnameRaw = String(url.searchParams.get('surname') || '').trim();
       const nameRaw = String(url.searchParams.get('name') || '').trim();
+      const spSurnameRaw = String(url.searchParams.get('spouse_surname') || '').trim();
+      const spNameRaw = String(url.searchParams.get('spouse_name') || '').trim();
       const rawSurTokens = surnameRaw.split(/[,;]+/).map(s => s.trim()).filter(Boolean).slice(0, 10);
       const surTokens = [...new Set(rawSurTokens.flatMap(s => expandSurnameGenderForms(s)))].slice(0, 18);
       const nameTokens = nameRaw.split(/[,;]+/).map(s => s.trim()).filter(Boolean).slice(0, 10);
+      const rawSpSurTokens = spSurnameRaw.split(/[,;]+/).map(s => s.trim()).filter(Boolean).slice(0, 10);
+      const spSurTokens = [...new Set(rawSpSurTokens.flatMap(s => expandSurnameGenderForms(s)))].slice(0, 18);
+      const spNameTokens = spNameRaw.split(/[,;]+/).map(s => s.trim()).filter(Boolean).slice(0, 10);
       const yFrom = parseInt(String(url.searchParams.get('year_from') || ''), 10) || 0;
       const yTo = parseInt(String(url.searchParams.get('year_to') || ''), 10) || 0;
       const village = String(url.searchParams.get('village') || '').trim();
@@ -16036,18 +16041,21 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       const curPid = parseInt(String(url.searchParams.get('person_id') || ''), 10) || 0;
       const birthYrParam = parseInt(String(url.searchParams.get('birth_year') || ''), 10) || 0;
 
-      // Build smart similar name & surname suggestions (v25.62.0)
+      // Build smart similar name & surname suggestions (v25.62.0 + v25.74.5 spouse support)
       const capFirst = (w) => w ? (w.charAt(0).toUpperCase() + w.slice(1)) : '';
-      const expandedNamesSet = new Set();
-      for (const nt of nameTokens) {
-        expandedNamesSet.add(capFirst(nt));
-        const grp = NAME_SYNONYM_MAP.get(nt.toLowerCase());
-        if (Array.isArray(grp)) {
-          for (const g of grp) {
-            if (/^[а-яіїєґ']/i.test(g)) expandedNamesSet.add(capFirst(g));
+      const expandNamesList = (toks) => {
+        const set = new Set();
+        for (const nt of toks) {
+          set.add(capFirst(nt));
+          const grp = NAME_SYNONYM_MAP.get(nt.toLowerCase());
+          if (Array.isArray(grp)) {
+            for (const g of grp) {
+              if (/^[а-яіїєґ']/i.test(g)) set.add(capFirst(g));
+            }
           }
         }
-      }
+        return [...set].slice(0, 6);
+      };
       const expandedSurnamesSet = new Set(surTokens.map(capFirst));
       if (surTokens.length) {
         const baseSur = surTokens[0];
@@ -16068,39 +16076,64 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
           } catch (_) {}
         }
       }
+      const expandedSpSurnamesSet = new Set(spSurTokens.map(capFirst));
+      if (evType === 'marriage' && spSurTokens.length) {
+        const baseSp = spSurTokens[0];
+        const stem = baseSp.length >= 4 ? baseSp.slice(0, 3) : baseSp.slice(0, 2);
+        if (stem.length >= 2) {
+          try {
+            const sRes = await db.prepare(`SELECT DISTINCT groom_surname AS s FROM marriages WHERE LOWER(groom_surname) LIKE LOWER(?) UNION SELECT DISTINCT bride_surname AS s FROM marriages WHERE LOWER(bride_surname) LIKE LOWER(?) LIMIT 20`).bind(`${stem}%`, `${stem}%`).all();
+            for (const row of (sRes.results || [])) {
+              const sv = String(row.s || '').trim();
+              if (sv && Math.abs(sv.length - baseSp.length) <= 4 && expandedSpSurnamesSet.size < 6) {
+                expandedSpSurnamesSet.add(sv);
+              }
+            }
+          } catch (_) {}
+        }
+      }
       const expanded = {
         surnames: [...expandedSurnamesSet].slice(0, 6),
-        names: [...expandedNamesSet].slice(0, 6)
+        names: expandNamesList(nameTokens),
+        spouse_surnames: [...expandedSpSurnamesSet].slice(0, 6),
+        spouse_names: expandNamesList(spNameTokens)
       };
 
       if (evType === 'marriage') {
         const conds = [];
         const binds = [];
-        // Same-person matching: surname & name must match the SAME role (groom OR bride), never cross-role!
-        if (surTokens.length && nameTokens.length) {
-          const gSurOr = surTokens.map(() => 'LOWER(groom_surname) LIKE LOWER(?)').join(' OR ');
-          const gNamOr = nameTokens.map(() => 'LOWER(groom_name) LIKE LOWER(?)').join(' OR ');
-          const bSurOr = surTokens.map(() => 'LOWER(bride_surname) LIKE LOWER(?)').join(' OR ');
-          const bNamOr = nameTokens.map(() => 'LOWER(bride_name) LIKE LOWER(?)').join(' OR ');
-          conds.push(`(((${gSurOr}) AND (${gNamOr})) OR ((${bSurOr}) AND (${bNamOr})))`);
-          for (const st of surTokens) binds.push(`%${st}%`);
-          for (const nt of nameTokens) binds.push(`%${nt}%`);
-          for (const st of surTokens) binds.push(`%${st}%`);
-          for (const nt of nameTokens) binds.push(`%${nt}%`);
-        } else if (surTokens.length) {
-          const orParts = [];
-          for (const st of surTokens) {
-            orParts.push('(LOWER(groom_surname) LIKE LOWER(?) OR LOWER(bride_surname) LIKE LOWER(?))');
-            binds.push(`%${st}%`, `%${st}%`);
+        const buildSideCond = (prefix, sToks, nToks) => {
+          const parts = [];
+          const b = [];
+          if (sToks.length) {
+            parts.push(`(${sToks.map(() => `LOWER(${prefix}_surname) LIKE LOWER(?)`).join(' OR ')})`);
+            for (const st of sToks) b.push(`%${st}%`);
           }
-          conds.push(`(${orParts.join(' OR ')})`);
-        } else if (nameTokens.length) {
-          const orParts = [];
-          for (const nt of nameTokens) {
-            orParts.push('(LOWER(groom_name) LIKE LOWER(?) OR LOWER(bride_name) LIKE LOWER(?))');
-            binds.push(`%${nt}%`, `%${nt}%`);
+          if (nToks.length) {
+            parts.push(`(${nToks.map(() => `LOWER(${prefix}_name) LIKE LOWER(?)`).join(' OR ')})`);
+            for (const nt of nToks) b.push(`%${nt}%`);
           }
-          conds.push(`(${orParts.join(' OR ')})`);
+          return { sql: parts.length ? `(${parts.join(' AND ')})` : '', binds: b };
+        };
+        const hasMain = surTokens.length > 0 || nameTokens.length > 0;
+        const hasSp = spSurTokens.length > 0 || spNameTokens.length > 0;
+        if (hasMain && hasSp) {
+          const gMain = buildSideCond('groom', surTokens, nameTokens);
+          const bSp = buildSideCond('bride', spSurTokens, spNameTokens);
+          const bMain = buildSideCond('bride', surTokens, nameTokens);
+          const gSp = buildSideCond('groom', spSurTokens, spNameTokens);
+          conds.push(`((${gMain.sql} AND ${bSp.sql}) OR (${bMain.sql} AND ${gSp.sql}))`);
+          binds.push(...gMain.binds, ...bSp.binds, ...bMain.binds, ...gSp.binds);
+        } else if (hasMain) {
+          const gMain = buildSideCond('groom', surTokens, nameTokens);
+          const bMain = buildSideCond('bride', surTokens, nameTokens);
+          conds.push(`(${gMain.sql} OR ${bMain.sql})`);
+          binds.push(...gMain.binds, ...bMain.binds);
+        } else if (hasSp) {
+          const gSp = buildSideCond('groom', spSurTokens, spNameTokens);
+          const bSp = buildSideCond('bride', spSurTokens, spNameTokens);
+          conds.push(`(${gSp.sql} OR ${bSp.sql})`);
+          binds.push(...gSp.binds, ...bSp.binds);
         }
         const effFrom = yFrom > 1500 ? yFrom : (birthYrParam > 1600 ? birthYrParam + 13 : 0);
         const effTo = yTo > 1500 ? yTo : (birthYrParam > 1600 ? birthYrParam + 75 : 0);
@@ -16152,6 +16185,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
           const isBride = (hitBrideSur && hitBrideNam) && !(hitGroomSur && hitGroomNam);
           const role = isBride ? 'bride' : 'groom';
           const linkedPid = psMap.get(`${m.id}:${role}`) || null;
+          const alreadyLinked = Boolean(linkedPid && curPid && linkedPid === curPid);
           const hintPid = (linkedPid && linkedPid !== curPid) ? linkedPid : null;
           const vill = isBride ? (m.bride_village || m.groom_village || '') : (m.groom_village || m.bride_village || '');
           const hou = isBride ? (m.bride_house || m.groom_house || '') : (m.groom_house || m.bride_house || '');
@@ -16168,6 +16202,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
             entry_id: String(m.id),
             entry_role: role,
             hint_person_id: hintPid,
+            already_linked: alreadyLinked,
             date: dt,
             year: m.year || null,
             age: isBride ? (m.bride_age || '') : (m.groom_age || ''),
@@ -16180,6 +16215,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
             hash: `#/profile/marriage/${encodeURIComponent(m.id)}`
           };
         });
+        items.sort((a, b) => Number(Boolean(a.already_linked)) - Number(Boolean(b.already_linked)));
         return jsonNoCache({ items, expanded });
       } else {
         const conds = [];
