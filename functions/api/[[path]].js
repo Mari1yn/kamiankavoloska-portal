@@ -16624,8 +16624,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         for (const r of items) {
           lines.push([r.id, r.table_name, r.record_id, r.book, r.page, r.field_name, r.old_value, r.new_value, r.reason, r.created_at, r.exported_to_sheets ? 'Так' : 'Ні'].map(csvEsc).join(','));
         }
-        return new Response('﻿' + lines.join('
-'), {
+        return new Response('\uFEFF' + lines.join('\r\n'), {
           headers: {
             'Content-Type': 'text/csv; charset=utf-8',
             'Content-Disposition': 'attachment; filename="kamianka_index_corrections.csv"',
