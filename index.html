@@ -697,7 +697,7 @@
   <script src="/assets/js/name-gender.js?v=25.78.0"></script>
   <script src="/assets/js/gedcom-engine.js?v=25.79.0"></script>
   <script src="/assets/js/house-1850.js?v=25.79.0"></script>
-  <script src="/assets/js/family-tree-ui.js?v=25.81.8"></script>
+  <script src="/assets/js/family-tree-ui.js?v=25.81.9"></script>
   <script src="/assets/js/myheritage-export.js?v=25.81.1"></script>
   <script src="/assets/js/library-ui.js?v=25.81.0"></script>
   <script src="/assets/js/admin-panel.js?v=25.81.2"></script>
@@ -9853,7 +9853,7 @@ ${_shareCtx.url}`;
       const marriedHtml = femMarried.length
         ? ` <span class="font-normal text-ink/80">(${mLbl} <span class="font-semibold text-ink">${esc(femMarried.map(x => tS(x)).join(', '))}</span>)</span>`
         : '';
-      return `${esc(tS(primarySur))} ${esc(tN(nam))}${pat ? ' ' + esc(tN(pat)) : ''}${marriedHtml}`;
+      return `${[tN(nam), pat ? tN(pat) : '', tS(primarySur)].filter(Boolean).map(esc).join(' ')}${marriedHtml}`;
     }
 
     function fmtPersonHeading(display, p) {
@@ -9888,7 +9888,7 @@ ${_shareCtx.url}`;
         return ` <span class="font-normal text-ink/80">(${mLbl} <span class="font-bold text-ink">${esc(femMarried.map(x => tS(x)).join(', '))}</span>)</span>`;
       };
 
-      const fullUa = [displaySur, nam, pat].filter(Boolean).join(' ');
+      const fullUa = [nam, pat, displaySur].filter(Boolean).join(' ');
       if (lang === 'ua') return `${esc(fullUa)}${renderBadges((x) => x)}`;
 
       const rawFather = String(p?.births?.[0]?.father_name || p?.marriages?.[0]?.groom_father_name || '').trim()
@@ -9896,7 +9896,7 @@ ${_shareCtx.url}`;
       const tS = (x) => x ? translitCyr(x, lang, 'surname') : '';
       const surLat = tS(displaySur);
       const namLat = nam ? translitCyr(nam, lang, 'name') : '';
-      const baseLat = [surLat, namLat].filter(Boolean).join(' ');
+      const baseLat = [namLat, surLat].filter(Boolean).join(' ');
       const fatherLbl = lang === 'pl' ? 'ojciec' : 'father';
       const fatherPart = rawFather ? ` <span class="text-muted font-normal text-[0.75em]">(${fatherLbl}: ${esc(translitCyr(rawFather, lang, 'name'))})</span>` : '';
       return `${esc(baseLat)}${renderBadges(tS)}${fatherPart} <span class="text-muted font-normal text-[0.72em] block sm:inline">· ${esc(fullUa)}</span>`;
