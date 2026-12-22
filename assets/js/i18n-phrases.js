@@ -1,5 +1,14 @@
 const I18N = {
   en: {
+    "Помилка підключення до бази D1": "Database connection error",
+    "Запис події не знайдено": "Event record not found",
+    "QR-код monobank": "monobank QR code",
+    "QR-код Приват24": "Privat24 QR code",
+    "Поповнення рахунку": "Account top-up",
+    "ПриватБанк": "PrivatBank",
+    "Сторінка роду": "Family surname page",
+    "Поділитися сторінкою роду": "Share family page",
+    "Шукати всі записи роду": "Search all family records",
     "Ім'я": "First name",
     "Ім’я": "First name",
     "Файл фото": "Photo file",
@@ -691,6 +700,15 @@ const I18N = {
 
   },
   pl: {
+    "Помилка підключення до бази D1": "Błąd połączenia z bazą danych",
+    "Запис події не знайдено": "Nie znaleziono wpisu zdarzenia",
+    "QR-код monobank": "Kod QR monobank",
+    "QR-код Приват24": "Kod QR Privat24",
+    "Поповнення рахунку": "Zasilenie konta",
+    "ПриватБанк": "PrivatBank",
+    "Сторінка роду": "Strona rodu",
+    "Поділитися сторінкою роду": "Udostępnij stronę rodu",
+    "Шукати всі записи роду": "Szukaj wszystkich wpisów rodu",
     "Ім'я": "Imię",
     "Ім’я": "Imię",
     "Файл фото": "Plik zdjęcia",

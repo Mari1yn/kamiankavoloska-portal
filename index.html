@@ -5722,7 +5722,7 @@
                         <span class="text-xs font-mono text-muted">${esc(ev.date)}</span>
                         ${ev.personHash ? `<a href="#/${ev.personHash}" class="font-serif font-bold text-sm text-ink hover:text-burgundy">${esc(ev.title)}</a>` : `<span class="font-serif font-bold text-sm text-ink">${esc(ev.title)}</span>`}
                       </div>
-                      ${(ev.sub || ev.noteRaw) ? `<p class="text-xs text-muted">${esc(ev.sub)}${ev.sub && ev.noteRaw ? ' · ' : ''}${ev.noteRaw ? renderArchivalNoteHtml(ev.noteRaw) : ''}</p>` : ''}
+                      ${(ev.sub || ev.noteRaw) ? `<p class="text-xs text-muted">${esc(ev.sub)}${ev.sub && ev.noteRaw ? ' · ' : ''}${ev.noteRaw ? `<span data-no-i18n>${renderArchivalNoteHtml(ev.noteRaw)}</span>` : ''}</p>` : ''}
                     </div>
                     <div class="flex items-center gap-2 shrink-0 text-xs">
                       <a href="#/event/${ev.kind}/${encodeURIComponent(ev.id)}" class="px-2.5 py-1 rounded-lg border border-borderwarm bg-parchment/50 hover:border-burgundy font-semibold text-burgundy">${hLang === 'pl' ? 'Akt' : (hLang === 'en' ? 'Event' : 'Подія')} #${esc(ev.id)} →</a>
@@ -20520,7 +20520,7 @@ function renderAdminPage() {
                       <button type="button" data-copy-val="UA063220010000026207361245681" class="px-2 py-0.5 rounded-md bg-parchment border border-borderwarm text-[11px] font-semibold text-ink hover:border-burgundy shrink-0">${a.copyBtn}</button>
                     </div>
                     <div class="flex items-center justify-between gap-2">
-                      <div class="min-w-0"><span class="text-muted block text-[11px] uppercase">${a.supRecipLbl}</span><span class="text-ink font-medium">Солтис Павло Петрович</span></div>
+                      <div class="min-w-0"><span class="text-muted block text-[11px] uppercase">${a.supRecipLbl}</span><span class="text-ink font-medium" data-no-i18n>Солтис Павло Петрович</span></div>
                       <button type="button" data-copy-val="Солтис Павло Петрович" class="px-2 py-0.5 rounded-md bg-parchment border border-borderwarm text-[11px] font-semibold text-ink hover:border-burgundy shrink-0">${a.copyBtn}</button>
                     </div>
                     <div class="flex items-center justify-between gap-2">
@@ -20574,7 +20574,7 @@ function renderAdminPage() {
                       <button type="button" data-copy-val="UA903052990262076400947545749" class="px-2 py-0.5 rounded-md bg-parchment border border-borderwarm text-[11px] font-semibold text-ink hover:border-burgundy shrink-0">${a.copyBtn}</button>
                     </div>
                     <div class="flex items-center justify-between gap-2">
-                      <div class="min-w-0"><span class="text-muted block text-[11px] uppercase">${a.supRecipLbl}</span><span class="text-ink font-medium">Солтис Павло Петрович</span></div>
+                      <div class="min-w-0"><span class="text-muted block text-[11px] uppercase">${a.supRecipLbl}</span><span class="text-ink font-medium" data-no-i18n>Солтис Павло Петрович</span></div>
                       <button type="button" data-copy-val="Солтис Павло Петрович" class="px-2 py-0.5 rounded-md bg-parchment border border-borderwarm text-[11px] font-semibold text-ink hover:border-burgundy shrink-0">${a.copyBtn}</button>
                     </div>
                     <div class="flex items-center justify-between gap-2">
