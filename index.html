@@ -157,13 +157,13 @@
     .ft-canvas { position: absolute; top: 0; left: 0; width: max-content; display: flex; flex-direction: column; align-items: center; transform-origin: top left; }
 
     /* Вузли дерева */
-    .ft-node { width: 162px; height: 92px; min-height: 92px; max-height: 92px; padding: 6px 9px; border-radius: 11px; background: #FFFFFF; border: 1px solid #DDD4C3; text-align: left; position: relative; display: flex; flex-direction: column; justify-content: space-between; box-sizing: border-box; overflow: hidden; box-shadow: 0 2px 6px rgba(30,36,43,0.04); transition: border-color 0.15s, box-shadow 0.15s, transform 0.15s; }
+    .ft-node { width: 174px; height: 108px; min-height: 108px; max-height: 108px; padding: 6px 9px; border-radius: 11px; background: #FFFFFF; border: 1px solid #DDD4C3; text-align: left; position: relative; display: flex; flex-direction: column; justify-content: space-between; box-sizing: border-box; overflow: hidden; box-shadow: 0 2px 6px rgba(30,36,43,0.04); transition: border-color 0.15s, box-shadow 0.15s, transform 0.15s; }
     .ft-node:hover { border-color: #8B3A3A; box-shadow: 0 5px 14px rgba(139,58,58,0.10); }
     .ft-node-linked { border-top: 3px solid #2E6B52; }
     .ft-node-unlinked { background: #FAF8F4; border: 1px dashed #CBBFA9; }
-    .ft-couple-card { width: 204px; height: 114px; min-height: 114px; max-height: 114px; padding: 10px 12px; display: flex; flex-direction: column; justify-content: space-between; box-sizing: border-box; }
-    .ft-node-root { width: 204px; height: 114px; min-height: 114px; max-height: 114px; padding: 10px 12px; display: flex; flex-direction: column; justify-content: space-between; box-sizing: border-box; background: #FDF4F4; border: 2px solid #8B3A3A; box-shadow: 0 0 0 4px rgba(139,58,58,0.14), 0 8px 22px rgba(139,58,58,0.16); }
-    .ft-node-spouse { width: 204px; height: 114px; min-height: 114px; max-height: 114px; padding: 10px 12px; display: flex; flex-direction: column; justify-content: space-between; box-sizing: border-box; background: #FBF8F1; border: 2px solid #C59F59; }
+    .ft-couple-card { width: 218px; height: 132px; min-height: 132px; max-height: 132px; padding: 9px 11px; display: flex; flex-direction: column; justify-content: space-between; box-sizing: border-box; }
+    .ft-node-root { width: 218px; height: 132px; min-height: 132px; max-height: 132px; padding: 9px 11px; display: flex; flex-direction: column; justify-content: space-between; box-sizing: border-box; background: #FDF4F4; border: 2px solid #8B3A3A; box-shadow: 0 0 0 4px rgba(139,58,58,0.14), 0 8px 22px rgba(139,58,58,0.16); }
+    .ft-node-spouse { width: 218px; height: 132px; min-height: 132px; max-height: 132px; padding: 9px 11px; display: flex; flex-direction: column; justify-content: space-between; box-sizing: border-box; background: #FBF8F1; border: 2px solid #C59F59; }
     .ft-node-clickable { cursor: pointer; }
     .ft-node-clickable:hover { transform: translateY(-2px); border-color: #8B3A3A; box-shadow: 0 6px 16px rgba(139,58,58,0.14); }
     .ft-couple-trees { position: relative; display: flex; align-items: flex-end; justify-content: center; gap: 172px; }
@@ -214,11 +214,11 @@
     .ft-spouse-link-bottom::before { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 2px; background: #C59F59; z-index: 0; }
     .ft-spouse-link-bottom.is-dashed::before { background: none; border-top: 2px dashed #A36B1E; height: 0; }
     .ft-spouse-pill-ochre { background: #FBF3E4 !important; border-color: #D8B474 !important; color: #8A5512 !important; }
-    .ft-node-sm { width: 146px; height: 92px; min-height: 92px; max-height: 92px; padding: 6px 8px; }
+    .ft-node-sm { width: 158px; height: 108px; min-height: 108px; max-height: 108px; padding: 6px 8px; }
     .ft-role { font-size: 9px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: #7C7365; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .ft-name { font-size: 11.5px; font-weight: 700; color: #1E242B; line-height: 1.18; margin-top: 1px; word-break: break-word; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
     .ft-meta { font-size: 10px; color: #5B6570; margin-top: 1px; line-height: 1.18; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .ft-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 3px; }
+    .ft-actions { display: flex; flex-wrap: nowrap; align-items: center; gap: 4px; margin-top: 3px; }
     .ft-btn { display: inline-flex; align-items: center; gap: 3px; padding: 2px 7px; border-radius: 7px; font-size: 10.5px; font-weight: 600; transition: all 0.14s; cursor: pointer; }
     .ft-btn-open { background: #ECF5F0; color: #2E6B52; border: 1px solid #C7E2D4; }
     .ft-btn-open:hover { background: #2E6B52; color: #FFFFFF; }
@@ -697,7 +697,7 @@
   <script src="/assets/js/name-gender.js?v=25.78.0"></script>
   <script src="/assets/js/gedcom-engine.js?v=25.79.0"></script>
   <script src="/assets/js/house-1850.js?v=25.79.0"></script>
-  <script src="/assets/js/family-tree-ui.js?v=25.81.4"></script>
+  <script src="/assets/js/family-tree-ui.js?v=25.81.5"></script>
   <script src="/assets/js/myheritage-export.js?v=25.81.1"></script>
   <script src="/assets/js/library-ui.js?v=25.81.0"></script>
   <script src="/assets/js/admin-panel.js?v=25.81.2"></script>
