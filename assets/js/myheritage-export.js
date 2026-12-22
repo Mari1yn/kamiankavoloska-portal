@@ -273,7 +273,7 @@
       // Головна особа
       const mainNam = display.name ? trN(display.name) : '?';
       const mainSur = display.surname ? trS(display.surname) : '';
-      const mainMarriedList = parseMarriedSurnamesClient(state.personData?.canonicalPerson?.married_surnames || '');
+      const mainMarriedList = parseMarriedSurnamesClient(state.personData?.canonicalPerson?.person?.married_surnames || state.personData?.canonicalPerson?.married_surnames || '');
       const mainMarnm = (mainSex === 'F' && mainMarriedList.length) ? trS(mainMarriedList[mainMarriedList.length - 1]) : '';
       const mainLines = [
         `0 ${mainId} INDI`,
