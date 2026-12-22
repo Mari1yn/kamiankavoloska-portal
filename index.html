@@ -725,7 +725,7 @@
       myUnreadReports: [],
       library: { items: [], counts: { all: 0 }, featured: [], loaded: false, cat: 'all', q: '', targetId: 0 },
       treeError: '',
-      admin: { key: sessionStorage.getItem('kv_admin_key') || '', tab: 'persons', libCat: 'all', libSort: 'newest', fbTopics: [], fbEditId: 0, fbImportWaiting: false, fbImportLoading: false, fbImportError: '', fbImportStats: null, fbImportPendingPosts: [], fbImportCandidates: [], fbShowManualPaste: false, status: 'new', items: [], counts: { all: 0, new: 0, in_progress: 0, fixed: 0, rejected: 0 }, msgStatus: 'new', messages: [], msgCounts: { all: 0, new: 0, replied: 0, archived: 0 }, memories: [], memCounts: { all: 0, pending: 0, approved: 0, rejected: 0 }, memStatus: 'pending', memPage: 1, memTotalPages: 1, memTotal: 0, personEvents: [], personEventsCounts: { all: 0, pending: 0, approved: 0, rejected: 0 }, peEvStatus: 'pending', peEvType: 'all', peEvTypeCounts: { all: 0, death: 0, marriage: 0, birth: 0 }, peEvTier: 'all', peEvTierCounts: { all: 0, green: 0, yellow: 0, red: 0, dup_metric: 0 }, peEvAiResults: {}, peEvAiLoading: false, peEvPage: 1, peEvTotalPages: 1, peEvTotal: 0, peEvSelected: {}, relations: [], relCounts: { all: 0, pending: 0, approved: 0, rejected: 0 }, relStatus: 'pending', personEdits: [], personEditCounts: { all: 0, pending: 0, approved: 0, rejected: 0 }, personEditStatus: 'pending', personsList: [], personsQuery: '', analytics: { data: null, loading: false, error: '', days: 30, cfSaving: false, showCfSetup: false, showOnlineList: false }, users: [], invites: [], userCounts: { all: 0, owner: 0, admin: 0, moderator: 0, user: 0, blocked: 0, vip: 0 }, userFilter: 'all', userSearch: '', usersLoading: false, auditLog: [], auditLoading: false, auditPage: 1, auditTotalPages: 1, auditTotal: 0, auditAllDaysTotal: 0, auditDay: '', auditAction: 'all', auditActor: 'all', auditHideAutoMerge: false, auditQuery: '', auditDays: [], auditActors: [], auditActions: [], loaded: false, error: '' },
+      admin: { key: sessionStorage.getItem('kv_admin_key') || '', tab: 'persons', libCat: 'all', libSort: 'newest', fbTopics: [], fbEditId: 0, fbImportWaiting: false, fbImportLoading: false, fbImportError: '', fbImportStats: null, fbImportPendingPosts: [], fbImportCandidates: [], fbShowManualPaste: false, status: 'new', items: [], counts: { all: 0, new: 0, in_progress: 0, fixed: 0, rejected: 0 }, msgStatus: 'new', messages: [], msgCounts: { all: 0, new: 0, replied: 0, archived: 0 }, memories: [], memCounts: { all: 0, pending: 0, approved: 0, rejected: 0 }, memStatus: 'pending', memPage: 1, memTotalPages: 1, memTotal: 0, personEvents: [], personEventsCounts: { all: 0, pending: 0, approved: 0, rejected: 0 }, peEvStatus: 'pending', peEvType: 'all', peEvTypeCounts: { all: 0, death: 0, marriage: 0, birth: 0 }, peEvTier: 'all', peEvTierCounts: { all: 0, green: 0, yellow: 0, red: 0, dup_metric: 0 }, peEvAiResults: {}, peEvAiLoading: false, peEvPage: 1, peEvTotalPages: 1, peEvTotal: 0, peEvSelected: {}, relations: [], relCounts: { all: 0, pending: 0, approved: 0, rejected: 0 }, relStatus: 'pending', personEdits: [], personEditCounts: { all: 0, pending: 0, approved: 0, rejected: 0 }, personEditStatus: 'pending', personsList: [], personsQuery: '', analytics: { data: null, loading: false, error: '', days: 30, cfSaving: false, showCfSetup: false, showOnlineList: false }, users: [], invites: [], userCounts: { all: 0, owner: 0, admin: 0, moderator: 0, user: 0, blocked: 0, vip: 0 }, userFilter: 'all', userSearch: '', usersLoading: false, auditLog: [], auditLoading: false, auditPage: 1, auditTotalPages: 1, auditTotal: 0, auditAllDaysTotal: 0, errorLogs: [], errorLogCounts: { all: 0, open: 0, apiOpen: 0, clientOpen: 0, resolved: 0 }, errorLogStatus: 'open', errorLogSource: 'all', errorLogsLoading: false, errorLogsError: '', auditDay: '', auditAction: 'all', auditActor: 'all', auditHideAutoMerge: false, auditQuery: '', auditDays: [], auditActors: [], auditActions: [], loaded: false, error: '' },
       houseTarget: { village: '', house: '' },
       houseData: null,
       houseFilter: 'all',
@@ -873,6 +873,47 @@
       if (!r.ok) throw new Error(data.error || `HTTP ${r.status}`);
       return data;
     }
+
+    // ==================== ГЛОБАЛЬНЕ ЛОГУВАННЯ КЛІЄНТСЬКИХ ПОМИЛОК ====================
+    const _reportedClientErrs = new Set();
+    let _reportedClientErrCount = 0;
+    function reportClientError(message, stack = '', level = 'error') {
+      try {
+        if (_reportedClientErrCount >= 5) return;
+        const msg = String(message || '').trim().slice(0, 400);
+        if (!msg || /^Script error\.?$/i.test(msg) || /ResizeObserver loop/i.test(msg)) return;
+        const route = (window.location.hash || window.location.pathname || '/').slice(0, 180);
+        const fp = `${route}:${msg.slice(0, 100)}`;
+        if (_reportedClientErrs.has(fp)) return;
+        _reportedClientErrs.add(fp);
+        _reportedClientErrCount++;
+        const payload = JSON.stringify({
+          message: msg,
+          stack: String(stack || '').slice(0, 2000),
+          route,
+          level,
+          lang: (typeof state !== 'undefined' && state.lang) ? state.lang : 'ua',
+        });
+        fetch('/api/client-error', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: payload,
+          keepalive: true,
+        }).catch(() => {});
+      } catch (_) {}
+    }
+    window.addEventListener('error', (ev) => {
+      if (!ev || !ev.message) return;
+      const loc = ev.filename ? `${ev.filename}:${ev.lineno || 0}:${ev.colno || 0}` : '';
+      const st = (ev.error && ev.error.stack) ? ev.error.stack : loc;
+      reportClientError(ev.message, st, 'error');
+    });
+    window.addEventListener('unhandledrejection', (ev) => {
+      const r = ev && ev.reason;
+      const msg = r ? (r.message || String(r)) : 'Unhandled promise rejection';
+      if (/AbortError|Failed to fetch|Load failed/i.test(msg)) return;
+      reportClientError(msg, (r && r.stack) ? r.stack : '', 'error');
+    });
 
     function getReporterToken() {
       try {
@@ -10585,7 +10626,10 @@ ${_shareCtx.url}`;
         invite_claimed: 'Активація ролі при вході',
         library_create: 'Нова стаття Бібліотеки',
         library_update: 'Редагування Бібліотеки',
-        library_delete: 'Видалення з Бібліотеки'
+        library_delete: 'Видалення з Бібліотеки',
+        record_index_fix: 'Виправлення запису метрики',
+        person_unlink_child: 'Відв’язка дитини від особи',
+        person_split: 'Розділення картки особи'
       };
       const actBadgeClass = (act) => {
         if (act === 'person_merge') return 'bg-ochreLight text-ochre';
@@ -10891,6 +10935,151 @@ ${_shareCtx.url}`;
   `;
 }
 
+async function loadAdminErrors(silent = false) {
+      const a = state.admin;
+      if (!isFullAdmin()) return;
+      if (!silent) {
+        a.errorLogsLoading = true;
+        a.errorLogsError = '';
+        if (state.route === 'admin' && a.tab === 'errors') {
+          document.getElementById('app-root').innerHTML = renderAdminPage();
+          bindAdminEvents();
+          lucide.createIcons();
+        }
+      }
+      try {
+        const qs = new URLSearchParams({ status: a.errorLogStatus || 'open', source: a.errorLogSource || 'all' });
+        const data = await apiGetAdmin(`admin/errors?${qs.toString()}`, a.key);
+        a.errorLogs = Array.isArray(data.items) ? data.items : [];
+        a.errorLogCounts = data.counts || { all: 0, open: 0, apiOpen: 0, clientOpen: 0, resolved: 0 };
+        a.errorLogsError = '';
+      } catch (err) {
+        a.errorLogsError = err.message || String(err);
+      } finally {
+        a.errorLogsLoading = false;
+        if (state.route === 'admin') {
+          document.getElementById('app-root').innerHTML = renderAdminPage();
+          bindAdminEvents();
+          lucide.createIcons();
+        }
+      }
+    }
+
+    async function apiPostAdminJson(path, bodyObj) {
+      const hdrs = { 'Content-Type': 'application/json' };
+      const k = (state.admin && state.admin.key) || '';
+      if (k) hdrs['X-Admin-Key'] = k;
+      const res = await fetch(`/api/${path}`, { method: 'POST', headers: hdrs, body: JSON.stringify(bodyObj || {}) });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      return data;
+    }
+
+    function renderAdminErrorsHtml() {
+      const a = state.admin;
+      const cnt = a.errorLogCounts || { all: 0, open: 0, apiOpen: 0, clientOpen: 0, resolved: 0 };
+      const items = a.errorLogs || [];
+      const st = a.errorLogStatus || 'open';
+      const src = a.errorLogSource || 'all';
+      return `
+        <div class="bg-white rounded-2xl border border-borderwarm p-5 shadow-sm space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="font-serif text-lg font-bold text-ink flex items-center gap-2">
+                <i data-lucide="bug" class="w-5 h-5 text-burgundy"></i>Лог помилок (Client & API)
+              </h2>
+              <p class="text-xs text-muted mt-0.5">Автоматичний збір необроблених JS-помилок браузера та HTTP 500 API з групуванням дублікатів.</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              ${cnt.open > 0 ? `<button type="button" id="admin-errors-resolve-all" class="px-3 py-1.5 rounded-xl border border-sage/35 bg-sageLight/60 text-sage text-xs font-semibold hover:bg-sage hover:text-white transition-colors">Позначити всі вирішеними</button>` : ''}
+              ${cnt.resolved > 0 ? `<button type="button" id="admin-errors-clear-resolved" class="px-3 py-1.5 rounded-xl border border-borderwarm text-xs font-semibold text-muted hover:text-burgundy">Очистити вирішені (${cnt.resolved})</button>` : ''}
+              <button type="button" id="admin-errors-refresh" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-borderwarm text-xs font-semibold hover:border-burgundy"><i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>Оновити</button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            <div class="p-3 rounded-xl bg-parchment/70 border border-borderwarm">
+              <div class="text-[11px] text-muted">Відкриті</div>
+              <div class="text-xl font-bold ${cnt.open > 0 ? 'text-burgundy' : 'text-sage'}">${cnt.open}</div>
+            </div>
+            <div class="p-3 rounded-xl bg-parchment/70 border border-borderwarm">
+              <div class="text-[11px] text-muted">API 500</div>
+              <div class="text-xl font-bold text-ink">${cnt.apiOpen}</div>
+            </div>
+            <div class="p-3 rounded-xl bg-parchment/70 border border-borderwarm">
+              <div class="text-[11px] text-muted">JS клієнт</div>
+              <div class="text-xl font-bold text-ink">${cnt.clientOpen}</div>
+            </div>
+            <div class="p-3 rounded-xl bg-parchment/70 border border-borderwarm">
+              <div class="text-[11px] text-muted">Вирішені</div>
+              <div class="text-xl font-bold text-muted">${cnt.resolved}</div>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+            <div class="inline-flex rounded-xl border border-borderwarm bg-parchment/50 p-0.5 text-xs font-semibold">
+              ${[['open', `Відкриті (${cnt.open})`], ['resolved', `Вирішені (${cnt.resolved})`], ['all', `Усі (${cnt.all})`]].map(([val, lbl]) => `
+                <button type="button" data-err-status="${val}" class="admin-err-status-btn px-3 py-1.5 rounded-lg transition-colors ${st === val ? 'bg-burgundy text-white' : 'text-ink hover:bg-white'}">${lbl}</button>
+              `).join('')}
+            </div>
+            <div class="inline-flex rounded-xl border border-borderwarm bg-parchment/50 p-0.5 text-xs font-semibold">
+              ${[['all', 'Усі джерела'], ['api', 'API 500'], ['client', 'JS клієнт']].map(([val, lbl]) => `
+                <button type="button" data-err-source="${val}" class="admin-err-source-btn px-3 py-1.5 rounded-lg transition-colors ${src === val ? 'bg-ink text-white' : 'text-ink hover:bg-white'}">${lbl}</button>
+              `).join('')}
+            </div>
+          </div>
+
+          ${a.errorLogsError ? `<div class="p-3 rounded-xl bg-burgundyLight text-burgundy text-xs">${esc(a.errorLogsError)}</div>` : ''}
+          ${a.errorLogsLoading ? `<div class="py-8 text-center text-sm text-muted">Завантаження логу помилок...</div>` : (
+            items.length === 0 ? `
+              <div class="py-10 text-center space-y-1.5">
+                <div class="inline-flex w-10 h-10 rounded-full bg-sageLight text-sage items-center justify-center"><i data-lucide="check-circle-2" class="w-5 h-5"></i></div>
+                <div class="text-sm font-semibold text-ink">Помилок за цим фільтром немає</div>
+                <div class="text-xs text-muted">Коли на сайті або в API станеться збій, він з’явиться тут автоматично.</div>
+              </div>
+            ` : `
+              <div class="space-y-2.5">
+                ${items.map(it => {
+                  const isApi = it.source === 'api';
+                  const isRes = Number(it.resolved) === 1;
+                  return `
+                    <div class="p-3.5 rounded-xl border ${isRes ? 'border-borderwarm bg-parchment/30 opacity-75' : 'border-borderwarm bg-white'} space-y-2">
+                      <div class="flex flex-wrap items-start justify-between gap-2">
+                        <div class="min-w-0 flex-1 space-y-1">
+                          <div class="flex flex-wrap items-center gap-1.5">
+                            <span class="px-2 py-0.5 rounded-md text-[11px] font-bold ${isApi ? 'bg-burgundy text-white' : 'bg-amber-100 text-amber-900'}">${isApi ? `API ${it.status_code || 500}` : 'JS Client'}</span>
+                            <span class="px-2 py-0.5 rounded-md text-[11px] font-bold bg-ivory text-ink border border-borderwarm">×${Number(it.occurrences || 1)}</span>
+                            ${it.route ? `<code class="text-[11px] px-1.5 py-0.5 rounded bg-parchment text-ink/80 break-all">${esc(it.method ? `${it.method} ` : '')}${esc(it.route)}</code>` : ''}
+                            ${it.lang ? `<span class="text-[10px] uppercase font-semibold text-muted">${esc(it.lang)}</span>` : ''}
+                          </div>
+                          <div class="text-xs font-semibold text-ink break-words">${esc(it.message)}</div>
+                          <div class="text-[11px] text-muted flex flex-wrap gap-x-3 gap-y-0.5">
+                            <span>Востаннє: ${esc(it.last_seen_at || '')}</span>
+                            ${it.first_seen_at && it.first_seen_at !== it.last_seen_at ? `<span>Вперше: ${esc(it.first_seen_at)}</span>` : ''}
+                            ${it.user_email ? `<span>Користувач: ${esc(it.user_email)}</span>` : ''}
+                          </div>
+                        </div>
+                        <button type="button" data-err-toggle-id="${it.id}" data-err-next-res="${isRes ? 0 : 1}" class="admin-err-toggle-btn shrink-0 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${isRes ? 'border-borderwarm text-muted hover:text-ink' : 'border-sage/40 bg-sageLight/60 text-sage hover:bg-sage hover:text-white'}">
+                          ${isRes ? 'Повернути' : 'Вирішено'}
+                        </button>
+                      </div>
+                      ${it.stack ? `
+                        <details class="text-[11px]">
+                          <summary class="cursor-pointer text-muted hover:text-ink font-medium select-none">Stack trace / деталі</summary>
+                          <pre class="mt-1.5 p-2.5 rounded-lg bg-ink text-ivory text-[11px] overflow-x-auto whitespace-pre-wrap break-all">${esc(it.stack)}</pre>
+                          ${it.user_agent ? `<div class="mt-1 text-[10px] text-muted break-all">UA: ${esc(it.user_agent)}</div>` : ''}
+                        </details>
+                      ` : ''}
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            `
+          )}
+        </div>
+      `;
+    }
+
 function renderAdminPage() {
       const a = state.admin;
       const staffRole = getStaffRole();
@@ -10938,7 +11127,7 @@ function renderAdminPage() {
           </div>
         `;
       }
-      if (!fullAdmin && ['analytics', 'users'].includes(a.tab)) a.tab = 'reports';
+      if (!fullAdmin && ['analytics', 'users', 'errors'].includes(a.tab)) a.tab = 'reports';
 
       const typeLab = { birth: 'Народження', marriage: 'Шлюб', death: 'Смерть', grave: "Пам'ятник" };
       const stLabels = { new: 'Нове', in_progress: 'У роботі', fixed: 'Виправлено', rejected: 'Відхилено' };
@@ -11026,12 +11215,13 @@ function renderAdminPage() {
                   ${fullAdmin ? navBtn('analytics', 'activity', 'Аналітика', { dotOnline: Boolean(a.analytics?.data?.onlineNow), meta: a.analytics?.data ? `${a.analytics.data.onlineNow} онлайн` : '' }) : ''}
                   ${fullAdmin ? navBtn('users', 'users', 'Користувачі та ролі', { meta: a.userCounts?.all ? String(a.userCounts.all) : '' }) : ''}
                   ${navBtn('audit', 'scroll-text', 'Журнал дій', { meta: a.auditAllDaysTotal ? a.auditAllDaysTotal.toLocaleString('uk-UA') : '' })}
+                  ${fullAdmin ? navBtn('errors', 'bug', 'Лог помилок', { pending: Number(a.errorLogCounts?.open || 0) }) : ''}
                 </div>
               </div>
             </aside>
 
             <div class="min-w-0 space-y-5">
-          ${a.tab === 'users' && fullAdmin ? renderAdminUsersHtml() : (a.tab === 'audit' ? renderAdminAuditHtml() : (a.tab === 'dedup' ? renderAdminDedupHtml() : (a.tab === 'registry' ? renderAdminRegistryHtml() : (a.tab === 'persons' ? renderAdminPersonsHtml() : (a.tab === 'relations' ? renderAdminRelationsHtml() : (a.tab === 'memories' ? renderAdminMemoriesHtml() : (a.tab === 'fbtopics' ? renderAdminFbTopicsHtml() : (a.tab === 'analytics' && fullAdmin ? renderAdminAnalyticsHtml() : (a.tab === 'library' ? (() => {
+          ${a.tab === 'errors' && fullAdmin ? renderAdminErrorsHtml() : a.tab === 'users' && fullAdmin ? renderAdminUsersHtml() : (a.tab === 'audit' ? renderAdminAuditHtml() : (a.tab === 'dedup' ? renderAdminDedupHtml() : (a.tab === 'registry' ? renderAdminRegistryHtml() : (a.tab === 'persons' ? renderAdminPersonsHtml() : (a.tab === 'relations' ? renderAdminRelationsHtml() : (a.tab === 'memories' ? renderAdminMemoriesHtml() : (a.tab === 'fbtopics' ? renderAdminFbTopicsHtml() : (a.tab === 'analytics' && fullAdmin ? renderAdminAnalyticsHtml() : (a.tab === 'library' ? (() => {
             const allLib = state.library.items || [];
             const catCur = a.libCat || 'all';
             const sortCur = a.libSort || 'newest';
@@ -12867,6 +13057,7 @@ function renderAdminPage() {
         }
         renderAuthHeader();
         if (!state.library.loaded) { try { const lr = await apiGet('library?limit=200'); state.library.items = lr.items || []; state.library.counts = lr.counts || { all: state.library.items.length }; state.library.loaded = true; } catch (_) {} }
+        if (isFullAdmin()) { apiGetAdmin('admin/errors?status=open&source=all', a.key).then(d => { if (d && d.counts) { a.errorLogCounts = d.counts; if (a.tab === 'errors') { a.errorLogs = d.items || []; document.getElementById('app-root').innerHTML = renderAdminPage(); bindAdminEvents(); lucide.createIcons(); } } }).catch(() => {}); }
         if (isFullAdmin() && (a.tab === 'analytics' || !a.analytics.data)) { apiGetAdmin(`admin/analytics?days=${a.analytics.days || 30}`, a.key).then(r => { a.analytics.data = r; if (state.route === 'admin') { document.getElementById('app-root').innerHTML = renderAdminPage(); bindAdminEvents(); lucide.createIcons(); if (a.tab === 'analytics') initAdminAnalyticsChart(); } }).catch(() => {}); }
         if (a.key) sessionStorage.setItem('kv_admin_key', a.key);
         if (isFullAdmin() && a.tab === 'users') loadAdminUsers();
@@ -15413,6 +15604,8 @@ function renderAdminPage() {
           loadAdminUsers();
         } else if (nextTab === 'audit') {
           loadAdminAuditLog();
+        } else if (nextTab === 'errors') {
+          loadAdminErrors();
         }
       }));
       document.getElementById('admin-google-login-btn')?.addEventListener('click', () => openAuthModal());
