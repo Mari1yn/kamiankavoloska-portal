@@ -2548,31 +2548,92 @@ async function sha256Hex(str) {
 }
 
 function quickTranslateSystemNote(txt, lang) {
-  // Fast deterministic translation for auto-generated birth-link notes in deaths table
-  if (!txt.includes('Інформація про запис про народження:') && !txt.includes('Код запису в базі:')) return null;
-  let out = txt;
-  if (lang === 'en') {
-    out = out
-      .replace(/Інформація про запис про народження:\s*/g, 'Birth record info: ')
-      .replace(/Код запису в базі:\s*/g, 'Record ID: ')
-      .replace(/Посилання на скан:\s*/g, ' | Scan link: ')
-      .replace(/Метрична книга:\s*/g, ' | Metric book: ')
-      .replace(/Скан:\s*/g, ' | Scan p. ')
-      .replace(/Батько:\s*/g, ' | Father: ')
-      .replace(/Мати:\s*/g, ' | Mother: ')
-      .replace(/\(дівоче:\s*/g, '(née ');
-  } else {
-    out = out
-      .replace(/Інформація про запис про народження:\s*/g, 'Informacja o akcie urodzenia: ')
-      .replace(/Код запису в базі:\s*/g, 'Kod wpisu w bazie: ')
-      .replace(/Посилання на скан:\s*/g, ' | Link do skanu: ')
-      .replace(/Метрична книга:\s*/g, ' | Księga metrykalna: ')
-      .replace(/Скан:\s*/g, ' | Skan str. ')
-      .replace(/Батько:\s*/g, ' | Ojciec: ')
-      .replace(/Мати:\s*/g, ' | Matka: ')
-      .replace(/\(дівоче:\s*/g, '(z domu ');
-  }
-  return out;
+  // Fast deterministic translation for auto-generated birth-link notes & structured marriage/metric indexer notes
+  let out = String(txt || '');
+  const orig = out;
+  const rules = lang === 'en' ? [
+    [/Інформація про запис про народження:\s*/gi, 'Birth record info: '],
+    [/Код запису в базі:\s*/gi, 'Record ID: '],
+    [/Посилання на скан:\s*/gi, ' | Scan link: '],
+    [/Метрична книга:\s*/gi, ' | Metric book: '],
+    [/Скан:\s*/gi, ' | Scan p. '],
+    [/\(дівоче:\s*/gi, '(née '],
+    [/Чоловік:\s*вдівець/gi, 'Groom: widower'],
+    [/Чоловік:\s*парубок/gi, 'Groom: bachelor'],
+    [/Жінка:\s*вдова/gi, 'Bride: widow'],
+    [/Жінка:\s*дівчина/gi, 'Bride: maiden'],
+    [/Наречений:\s*вдівець/gi, 'Groom: widower'],
+    [/Наречений:\s*парубок/gi, 'Groom: bachelor'],
+    [/Наречена:\s*вдова/gi, 'Bride: widow'],
+    [/Наречена:\s*дівчина/gi, 'Bride: maiden'],
+    [/Батько \(ч\):\s*/gi, 'Father (groom): '],
+    [/Мати \(ч\):\s*/gi, 'Mother (groom): '],
+    [/Батько \(ж\):\s*/gi, 'Father (bride): '],
+    [/Мати \(ж\):\s*/gi, 'Mother (bride): '],
+    [/Прим\. \(ч\):\s*/gi, 'Note (groom): '],
+    [/Прим\. \(ж\):\s*/gi, 'Note (bride): '],
+    [/Прим\.:\s*/gi, 'Note: '],
+    [/покійний на час запису/gi, 'deceased at the time of recording'],
+    [/покійна на час запису/gi, 'deceased at the time of recording'],
+    [/Сумнів:\s*прізвище нареченої нечітке/gi, "Doubt: bride's surname unclear"],
+    [/Сумнів:\s*прізвище нареченого нечітке/gi, "Doubt: groom's surname unclear"],
+    [/Сумнів:\s*прізвище нечітке/gi, 'Doubt: surname unclear'],
+    [/Сумнів:\s*ім['’]я нечітке/gi, 'Doubt: given name unclear'],
+    [/Сумнів:\s*дата нечітка/gi, 'Doubt: date unclear'],
+    [/Сумнів:\s*/gi, 'Doubt: '],
+    [/позашлюбна дитина/gi, 'illegitimate child'],
+    [/незаконнонароджена дитина/gi, 'illegitimate child'],
+    [/мертвонароджений/gi, 'stillborn (male)'],
+    [/мертвонароджена/gi, 'stillborn (female)'],
+    [/двійня|близнюки/gi, 'twins'],
+    [/причина смерті:\s*/gi, 'cause of death: '],
+    [/Батько:\s*/g, 'Father: '],
+    [/Мати:\s*/g, 'Mother: '],
+    [/\bвдівець\b/gi, 'widower'],
+    [/\bвдова\b/gi, 'widow']
+  ] : [
+    [/Інформація про запис про народження:\s*/gi, 'Informacja o akcie urodzenia: '],
+    [/Код запису в базі:\s*/gi, 'Kod wpisu w bazie: '],
+    [/Посилання на скан:\s*/gi, ' | Link do skanu: '],
+    [/Метрична книга:\s*/gi, ' | Księga metrykalna: '],
+    [/Скан:\s*/gi, ' | Skan str. '],
+    [/\(дівоче:\s*/gi, '(z domu '],
+    [/Чоловік:\s*вдівець/gi, 'Pan młody: wdowiec'],
+    [/Чоловік:\s*парубок/gi, 'Pan młody: kawaler'],
+    [/Жінка:\s*вдова/gi, 'Panna młoda: wdowa'],
+    [/Жінка:\s*дівчина/gi, 'Panna młoda: panna'],
+    [/Наречений:\s*вдівець/gi, 'Pan młody: wdowiec'],
+    [/Наречений:\s*парубок/gi, 'Pan młody: kawaler'],
+    [/Наречена:\s*вдова/gi, 'Panna młoda: wdowa'],
+    [/Наречена:\s*дівчина/gi, 'Panna młoda: panna'],
+    [/Батько \(ч\):\s*/gi, 'Ojciec (m): '],
+    [/Мати \(ч\):\s*/gi, 'Matka (m): '],
+    [/Батько \(ж\):\s*/gi, 'Ojciec (ż): '],
+    [/Мати \(ж\):\s*/gi, 'Matka (ż): '],
+    [/Прим\. \(ч\):\s*/gi, 'Uwaga (m): '],
+    [/Прим\. \(ж\):\s*/gi, 'Uwaga (ż): '],
+    [/Прим\.:\s*/gi, 'Uwaga: '],
+    [/покійний на час запису/gi, 'zmarły w chwili zapisu'],
+    [/покійна на час запису/gi, 'zmarła w chwili zapisu'],
+    [/Сумнів:\s*прізвище нареченої нечітке/gi, 'Wątpliwość: nazwisko panny młodej nieczytelne'],
+    [/Сумнів:\s*прізвище нареченого нечітке/gi, 'Wątpliwość: nazwisko pana młodego nieczytelne'],
+    [/Сумнів:\s*прізвище нечітке/gi, 'Wątpliwość: nazwisko nieczytelne'],
+    [/Сумнів:\s*ім['’]я нечітке/gi, 'Wątpliwość: imię nieczytelne'],
+    [/Сумнів:\s*дата нечітка/gi, 'Wątpliwość: data nieczytelna'],
+    [/Сумнів:\s*/gi, 'Wątpliwość: '],
+    [/позашлюбна дитина/gi, 'dziecko nieślubne'],
+    [/незаконнонароджена дитина/gi, 'dziecko nieślubne'],
+    [/мертвонароджений/gi, 'martwo urodzony'],
+    [/мертвонароджена/gi, 'martwo urodzona'],
+    [/двійня|близнюки/gi, 'bliźnięta'],
+    [/причина смерті:\s*/gi, 'przyczyna zgonu: '],
+    [/Батько:\s*/g, 'Ojciec: '],
+    [/Мати:\s*/g, 'Matka: '],
+    [/\bвдівець\b/gi, 'wdowiec'],
+    [/\bвдова\b/gi, 'wdowa']
+  ];
+  for (const [re, rep] of rules) out = out.replace(re, rep);
+  return out !== orig ? out : null;
 }
 
 async function translateArchivalNotesBatch(db, env, rawTexts, lang, maxNew = 15) {
@@ -2601,12 +2662,27 @@ async function translateArchivalNotesBatch(db, env, rawTexts, lang, maxNew = 15)
 
   const translations = {};
   const missing = [];
+  const quickStmts = [];
   for (const it of items) {
     if (byHash.has(it.hash)) {
       translations[it.text] = byHash.get(it.hash);
     } else {
-      missing.push(it);
+      const quick = quickTranslateSystemNote(it.text, lang);
+      if (quick && !/[А-Яа-яІіЇїЄєҐґ]/.test(quick)) {
+        translations[it.text] = quick;
+        quickStmts.push(
+          db.prepare(`INSERT INTO notes_translations (text_hash, src_text, ${col}, updated_at)
+            VALUES (?, ?, ?, datetime('now'))
+            ON CONFLICT(text_hash) DO UPDATE SET ${col} = excluded.${col}, updated_at = datetime('now')`)
+            .bind(it.hash, it.text, quick)
+        );
+      } else {
+        missing.push(it);
+      }
     }
+  }
+  if (quickStmts.length) {
+    try { await db.batch(quickStmts); } catch (_) {}
   }
 
   const toTranslate = missing.slice(0, maxNew);

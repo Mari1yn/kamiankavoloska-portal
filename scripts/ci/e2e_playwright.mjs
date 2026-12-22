@@ -249,7 +249,7 @@ try {
     return `h1="${h1Text.slice(0, 60)}"`;
   });
 
-  // Build comprehensive 16-page route list (including Event grave/birth pages)
+  // Build comprehensive 18-page route list (including Event grave/birth pages)
   const scanPages = [
     { name: 'Home', hash: '#/home', navRoute: 'home', waitMs: 600 },
     { name: 'Search', hash: '#/search', navRoute: 'search', waitMs: 700 },
@@ -262,6 +262,8 @@ try {
     { name: 'Graves', hash: '#/graves', navRoute: 'graves', waitMs: 800 },
     { name: 'Event:Grave', hash: '#/event/grave/12', waitMs: 1100, scanEventExtras: true },
     { name: 'Event:Birth', hash: '#/event/birth/1', waitMs: 1100 },
+    { name: 'Event:Marriage', hash: '#/event/marriage/1115152', waitMs: 1600 },
+    { name: 'Event:Death', hash: '#/event/death/1', waitMs: 1600 },
     { name: 'Villages', hash: '#/villages', navRoute: 'villages', waitMs: 800 },
     { name: 'Library', hash: '#/library', navRoute: 'library', waitMs: 800 },
     { name: 'About', hash: '#/about', navRoute: 'about', waitMs: 600 },
@@ -340,7 +342,7 @@ if (process.env.GITHUB_STEP_SUMMARY) {
     '|---|---:|---:|---|',
     ...results.map(r => `| ${r.name} | ${r.ok ? '✅' : '❌'} | ${r.ms}ms | ${oneLine(r.info, 150)} |`),
     '',
-    `#### 🌐 Deep Full-DOM Live UI Untranslated Scan (16 pages + tabs & modals)`,
+    `#### 🌐 Deep Full-DOM Live UI Untranslated Scan (18 pages + tabs & modals)`,
     `- **EN untranslated UI items:** ${i18nLeaks.en.length}`,
     `- **PL untranslated UI items:** ${i18nLeaks.pl.length}`,
     ''
