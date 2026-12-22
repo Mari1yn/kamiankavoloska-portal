@@ -697,7 +697,7 @@
   <script src="/assets/js/name-gender.js?v=25.78.0"></script>
   <script src="/assets/js/gedcom-engine.js?v=25.79.0"></script>
   <script src="/assets/js/house-1850.js?v=25.79.0"></script>
-  <script src="/assets/js/family-tree-ui.js?v=25.82.4"></script>
+  <script src="/assets/js/family-tree-ui.js?v=25.82.5"></script>
   <script src="/assets/js/myheritage-export.js?v=25.81.1"></script>
   <script src="/assets/js/library-ui.js?v=25.81.0"></script>
   <script src="/assets/js/admin-panel.js?v=25.81.2"></script>
@@ -2695,7 +2695,7 @@
           }).join('');
         } else if (type === 'deaths') {
           colCount = 7;
-          head = `<tr>${thSort('surname', tr('Особа', 'Person', 'Osoba'))}${thSort('date', tr('Дата смерті', 'Death date', 'Data zgonu'))}${thSort('age', tr('Вік', 'Age', 'Wiek'))}${thSort('village', tr('Село / буд.', 'Village / house', 'Wieś / dom'), 'hidden md:table-cell')}<th class="px-4 py-3 text-left hidden lg:table-cell">${tr('Деталі / примітка', 'Details / note', 'Szczegóły / uwaga')}</th><th class="px-4 py-3 text-left">${tr('Скан / акт', 'Scan / record', 'Skan / akt')}</th><th class="px-4 py-3 text-left">${tr("Зв'язки", 'Links', 'Powiązania')}</th></tr>`;
+          head = `<tr>${thSort('surname', tr('Особа', 'Person', 'Osoba'))}${thSort('date', tr('Дата смерті', 'Death date', 'Data zgonu'))}${thSort('age', tr('Вік', 'Age', 'Wiek'))}${thSort('village', tr('Село / буд.', 'Village / house', 'Wieś / dom'), 'hidden md:table-cell')}<th class="px-4 py-3 text-left hidden sm:table-cell">${tr('Причина / примітка', 'Cause / note', 'Przyczyna / uwaga')}</th><th class="px-4 py-3 text-left">${tr('Скан / акт', 'Scan / record', 'Skan / akt')}</th><th class="px-4 py-3 text-left">${tr("Зв'язки", 'Links', 'Powiązania')}</th></tr>`;
           rows = data.items.map(r => {
             const ex = parseEx(r);
             const estB = calcEstBirth(r.year, r.age, ex.calc_birth_year);
@@ -2707,12 +2707,12 @@
             if (mIds.length) chips.push(linkChip('marriage', mIds[0], 'bg-burgundyLight text-burgundy', tr('Шлюб', 'Marriage', 'Ślub')));
             if (gIds.length) chips.push(linkChip('grave', gIds[0], 'bg-ochreLight text-ochre', tr('Фото', 'Photo', 'Foto')));
             const rawNoteTxt = String(r.note || '').trim();
-            const causeM = rawNoteTxt.match(/(?:^|[;\n])\s*причина смерті:\s*([^\n;]+)/i);
+            const rawNoteNoBirth = rawNoteTxt.replace(/Інформація про запис про народження:[\s\S]*$/i, '').trim();
+            const causeM = rawNoteNoBirth.match(/(?:^|[;,\n.])\s*причина(?:\s+смерті)?:\s*([^\n;/]+)/i);
             const causeTxt = causeM ? causeM[1].trim() : '';
-            const cleanNoteTxt = rawNoteTxt
-              .replace(/Інформація про запис про народження:[\s\S]*$/i, '')
-              .replace(/(?:^|[;\n])\s*причина смерті:\s*[^\n;]+/i, '')
-              .replace(/^[;\s/]+|[;\s/]+$/g, '')
+            const cleanNoteTxt = rawNoteNoBirth
+              .replace(/(?:^|[;,\n.])\s*причина(?:\s+смерті)?:\s*[^\n;/]+/i, '')
+              .replace(/^[;,\s/]+|[;,\s/]+$/g, '')
               .trim();
             const vilHtml = esc(rV(r.village) || '—') + (r.house ? `, ${rHouseLink(r.village, r.house)}` : '');
             const rowAttr = bIds.length
@@ -2727,7 +2727,7 @@
               <td class="px-4 py-3 whitespace-nowrap">${esc(fmtRegDate(r.death_date, r.year))}${fmtBookLine(r)}</td>
               <td class="px-4 py-3 whitespace-nowrap">${esc(r.age || '—')}${estB ? `<span class="block text-[10.5px] text-muted mt-0.5">${rBornPre}${esc(estB)}</span>` : ''}</td>
               <td class="px-4 py-3 text-xs text-muted hidden md:table-cell">${vilHtml}</td>
-              <td class="px-4 py-3 text-xs text-muted hidden lg:table-cell max-w-[240px]">${causeTxt ? `<span class="inline-block px-1.5 py-0.5 rounded bg-burgundy/10 text-burgundy text-[10.5px] font-semibold mb-0.5" title="${esc(tr('Причина смерті', 'Cause of death', 'Przyczyna zgonu'))}">${esc(causeTxt)}</span>` : ''}${cleanNoteTxt ? `<span class="block line-clamp-2" title="${esc(cleanNoteTxt)}">${esc(cleanNoteTxt)}</span>` : (!causeTxt ? '<span class="text-muted/50">—</span>' : '')}</td>
+              <td class="px-4 py-3 text-xs text-muted hidden sm:table-cell max-w-[250px]">${causeTxt ? `<span class="inline-block px-2 py-0.5 rounded-md bg-burgundy/10 text-burgundy text-[11px] font-semibold mb-1" title="${esc(tr('Причина смерті', 'Cause of death', 'Przyczyna zgonu'))}">${esc(causeTxt)}</span>` : ''}${cleanNoteTxt ? `<span class="block line-clamp-2" title="${esc(cleanNoteTxt)}">${esc(cleanNoteTxt)}</span>` : (!causeTxt ? '<span class="text-muted/50">—</span>' : '')}</td>
               <td class="px-4 py-3">${fmtScanCell(r.scan_url, tr('Скан', 'Scan', 'Skan'), 'death', r.id)}</td>
               <td class="px-4 py-3"><div class="flex flex-wrap items-center gap-1">${chips.length ? chips.join('') : '<span class="text-xs text-muted/60">—</span>'}</div></td>
             </tr>`;
@@ -3142,7 +3142,7 @@
           url: b.scan_url, urlLabel: 'Відкрити скан народження'
         });
       } else {
-        const graveWithBirth = graves.find(g => g.birth_date && String(g.birth_date).trim());
+        const graveWithBirth = graves.find(g => g.birth_date && String(g.birth_date).trim() && !/^[-—–?]+$/.test(String(g.birth_date).trim()));
         const graveBirthDate = graveWithBirth ? String(graveWithBirth.birth_date).trim() : '';
         const estFromMarr = (() => {
           for (const m of marriages) {
@@ -3420,17 +3420,18 @@
           const parsedD = parseTlDate(d.death_date, d.year);
           const ageBadge = makeAgeBadge(parsedD, d.age || '');
           const dNoteRaw = String(d.note || '');
-          const dCauseM = dNoteRaw.match(/(?:^|[;\n])\s*причина смерті:\s*([^\n;]+)/i);
+          const dCauseM = dNoteRaw.match(/(?:^|[;,\n.])\s*причина(?:\s+смерті)?:\s*([^\n;/]+)/i);
           const dCause = dCauseM ? dCauseM[1].trim() : '';
-          const dCauseBadge = dCause ? `<span class="inline-flex items-center px-1.5 py-0.5 rounded-md bg-burgundy/10 text-burgundy text-[10.5px] font-semibold" title="${esc(tlTr('Причина смерті', 'Cause of death', 'Przyczyna zgonu'))}">${esc(dCause)}</span>` : '';
-          const dNoteClean = dCause ? dNoteRaw.replace(/(?:^|[;\n])\s*причина смерті:\s*[^\n;]+/i, '').replace(/^[;\s]+|[;\s]+$/g, '') : dNoteRaw;
+          const dCauseLine = dCause ? `${tlTr('Причина смерті:', 'Cause of death:', 'Przyczyna zgonu:')} <span class="inline-flex items-center px-2 py-0.5 rounded-md bg-burgundy/10 text-burgundy text-xs font-semibold">${esc(dCause)}</span>` : '';
+          const dNoteClean = dCause ? dNoteRaw.replace(/(?:^|[;,\n.])\s*причина(?:\s+смерті)?:\s*[^\n;/]+/i, '').replace(/^[;,\s]+|[;,\s]+$/g, '') : dNoteRaw;
           events.push({
             icon: 'flame', color: 'bg-ink text-white', date: d.death_date || d.year || tUi('Смерть'),
-            metaBadges: [ageBadge, dCauseBadge].filter(Boolean).join(' '),
+            metaBadges: ageBadge,
             title: `${pLang === 'pl' ? 'Zgon' : (pLang === 'en' ? 'Death' : 'Смерть')} — ${trFull(d.name, d.surname)}${d.village ? ` (${trV(d.village)})` : ''}`,
             details: [
               d.age ? `${pLang === 'pl' ? 'Wiek w chwili zgonu:' : (pLang === 'en' ? 'Age at death:' : 'Вік на момент смерті:')} <strong>${esc(trAge(d.age))}</strong>` : '',
               d.village || d.house ? `${pLang === 'pl' ? 'Miejsce:' : (pLang === 'en' ? 'Place:' : 'Місце:')} <strong>${renderHouseChip(d.village, d.house, 'underline decoration-ochre/60 hover:text-burgundy font-bold', d.year || d.death_date)}</strong>` : '',
+              dCauseLine,
               dNoteClean ? `${noteLbl} ${renderArchivalNoteHtml(dNoteClean, 'whitespace-pre-line')}` : '',
               ...manualDeathEvents.map(ev => fmtManualLine(ev, true))
             ].filter(Boolean),
@@ -3444,7 +3445,7 @@
           });
         });
       } else {
-        const graveWithDeath = graves.find(g => g.death_date && String(g.death_date).trim());
+        const graveWithDeath = graves.find(g => g.death_date && String(g.death_date).trim() && !/^[-—–?]+$/.test(String(g.death_date).trim()));
         const graveDeathDate = graveWithDeath ? String(graveWithDeath.death_date).trim() : '';
         const cpDeathDate = pd.canonicalPerson?.death_date || (pd.canonicalPerson?.death_year ? String(pd.canonicalPerson.death_year) : '');
         const deathHintDate = graveDeathDate || cpDeathDate || '';
@@ -6095,11 +6096,15 @@ function renderPersonEventsAndSourcesBlock() {
           ` : ''}
         `;
       } else if (type === 'death') {
+        const evDeathNoteRaw = String(r.note || '');
+        const evDeathCauseM = evDeathNoteRaw.match(/(?:^|[;,\n.])\s*причина(?:\s+смерті)?:\s*([^\n;/]+)/i);
+        const evDeathCause = evDeathCauseM ? evDeathCauseM[1].trim() : '';
         const deathFields = [
           renderEventField("Ім'я", trN(r.name)),
           renderEventField('Прізвище', trS(r.surname)),
           renderEventField('Дата смерті', r.death_date || (r.year ? String(r.year) : '')),
           renderEventField('Вік на момент смерті', trAgeE(r.age)),
+          evDeathCause ? renderEventField(eLang === 'pl' ? 'Przyczyna zgonu' : (eLang === 'en' ? 'Cause of death' : 'Причина смерті'), `<span class="inline-flex items-center px-2 py-0.5 rounded-md bg-burgundy/10 text-burgundy text-xs font-semibold">${esc(evDeathCause)}</span>`, { raw: true }) : '',
           renderEventField('Орієнтовний рік народження', ex.calc_birth_year),
           renderEventField('Населений пункт', trV(r.village)),
           renderEventField('Номер будинку', (r.village && r.house) ? `<a href="#/${houseHash(r.village, r.house)}" class="underline decoration-borderwarm hover:text-burgundy font-semibold">№${esc(r.house)}</a>${renderHouse1850Hint(r.village, r.house, r.year || r.death_date)}` : esc(r.house ? `№${r.house}` : ''), { raw: true })
