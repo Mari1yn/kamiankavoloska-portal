@@ -697,7 +697,7 @@
   <script src="/assets/js/name-gender.js?v=25.78.0"></script>
   <script src="/assets/js/gedcom-engine.js?v=25.79.0"></script>
   <script src="/assets/js/house-1850.js?v=25.79.0"></script>
-  <script src="/assets/js/family-tree-ui.js?v=25.82.2"></script>
+  <script src="/assets/js/family-tree-ui.js?v=25.82.3"></script>
   <script src="/assets/js/myheritage-export.js?v=25.81.1"></script>
   <script src="/assets/js/library-ui.js?v=25.81.0"></script>
   <script src="/assets/js/admin-panel.js?v=25.81.2"></script>
@@ -2648,8 +2648,14 @@
             if (r.bride_house) bAddrParts.push(rHouseLink(r.bride_village, r.bride_house));
             const gAddrHtml = gAddrParts.length ? gAddrParts.join(', ') : '';
             const bAddrHtml = bAddrParts.length ? bAddrParts.join(', ') : '';
-            const gMetaParts = [r.groom_age ? esc(`${r.groom_age} ${rYrSuf}`) : '', gAddrHtml].filter(Boolean);
-            const bMetaParts = [r.bride_age ? esc(`${r.bride_age} ${rYrSuf}`) : '', bAddrHtml].filter(Boolean);
+            const mYrNum = (Number(r.year) > 0 ? Number(r.year) : extractYearNum(r.marriage_date));
+            const gEstB = calcEstBirth(mYrNum, r.groom_age, ex.groom_calc_birth);
+            const bEstB = calcEstBirth(mYrNum, r.bride_age, ex.bride_calc_birth);
+            const estTip = esc(tr('Орієнтовний рік народження за віком у шлюбі', 'Estimated birth year from age at marriage', 'Szacowany rok urodzenia na podstawie wieku w ślubie'));
+            const gAgeHtml = r.groom_age ? `${esc(`${r.groom_age} ${rYrSuf}`)}${gEstB ? ` <span class="text-muted" title="${estTip}">(~${esc(gEstB)})</span>` : ''}` : (gEstB ? `<span class="text-muted" title="${estTip}">~${esc(gEstB)}</span>` : '');
+            const bAgeHtml = r.bride_age ? `${esc(`${r.bride_age} ${rYrSuf}`)}${bEstB ? ` <span class="text-muted" title="${estTip}">(~${esc(bEstB)})</span>` : ''}` : (bEstB ? `<span class="text-muted" title="${estTip}">~${esc(bEstB)}</span>` : '');
+            const gMetaParts = [gAgeHtml, gAddrHtml].filter(Boolean);
+            const bMetaParts = [bAgeHtml, bAddrHtml].filter(Boolean);
             const gBid = splitIds(r.groom_birth_id)[0] || '';
             const bBid = splitIds(r.bride_birth_id)[0] || '';
             const gBtn = gBid
