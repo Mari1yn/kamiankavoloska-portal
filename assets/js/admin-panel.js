@@ -2425,7 +2425,7 @@ function renderAdminPage() {
                     <div class="text-xs space-y-0.5">
                       <div class="flex flex-wrap items-center gap-1.5">
                         <span class="font-mono font-bold text-burgundy">#${esc(p.id)}</span>
-                        <a href="#/profile/person/${encodeURIComponent(p.id)}" class="font-serif font-bold text-sm text-ink hover:text-burgundy hover:underline">${esc((p.name || '—') + ' ' + (p.surname || ''))}</a>
+                        <a href="#/profile/person/${encodeURIComponent(p.id)}" class="font-serif font-bold text-sm text-ink hover:text-burgundy hover:underline">${formatWomanNameInlineHtml(p, 'ua')}</a>
                         <span class="px-1.5 py-0.5 rounded bg-ivory text-[11px] text-muted">${esc(p.origin || 'from_record')}</span>
                       </div>
                       <p class="text-muted">${esc(p.birth_date || (p.birth_year ? (p.is_birth_approx ? '~' : '') + p.birth_year : '?'))} — ${esc(p.death_date || p.death_year || '?')}${p.village ? ` · ${esc(p.village)}` : ''} · джерел: ${Number(p.sources_count || 0)}, подій: ${Number(p.events_count || 0)}</p>

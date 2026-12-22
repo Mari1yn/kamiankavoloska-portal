@@ -246,7 +246,14 @@ try {
     const h1Text = (await h1.innerText()).trim().replace(/\s+/g, ' ');
     capturedProfileHash = await page.evaluate(() => window.location.hash || '');
     if (!h1Text) throw new Error('Empty profile H1 heading');
-    return `h1="${h1Text.slice(0, 60)}"`;
+    // Also verify Format 2 married woman heading on a known married woman (#/person/birth/15966 -> Клебан Євдокія дів. Вовк)
+    await page.goto(`${BASE_URL}/#/person/birth/15966`, { waitUntil: 'domcontentloaded', timeout: 30000 });
+    await page.waitForTimeout(1000);
+    const marriedH1 = await page.evaluate(() => (document.querySelector('h1')?.innerText || '').trim());
+    if (!marriedH1.includes('Клебан') || !marriedH1.includes('дів. Вовк')) {
+      throw new Error(`Married woman Format 2 heading missing on #/person/birth/15966: got "${marriedH1}"`);
+    }
+    return `h1="${h1Text.slice(0, 40)}", marriedH1="${marriedH1.slice(0, 45)}"`;
   });
 
   // Build comprehensive 18-page route list (including Event grave/birth pages)

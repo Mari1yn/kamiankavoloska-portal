@@ -919,7 +919,20 @@
               <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-burgundy text-white text-[11px] font-bold uppercase tracking-wider">Ви тут</span>
               ${rootDispId ? `<span class="text-[11px] font-mono font-bold text-burgundy">#${esc(rootDispId)}</span>` : ''}
             </div>
-            <p class="ft-name text-sm mt-1 truncate" title="${esc((r.name || '—') + ' ' + (r.surname || ''))}">${esc(r.name || '—')} ${esc(r.surname || '')}</p>
+            ${(() => {
+              const _cpR = state.personData?.canonicalPerson?.person || state.personData?.canonicalPerson || {};
+              const _ftL = state.lang || 'ua';
+              const _ftS = (x) => (x && _ftL !== 'ua') ? translitCyr(x, _ftL, 'surname') : (x || '');
+              const _ftN = (x) => (x && _ftL !== 'ua') ? translitCyr(x, _ftL, 'name') : (x || '');
+              const _rObj = {
+                surname: r.surname || _cpR.surname || '',
+                name: r.name || _cpR.name || '—',
+                maiden_surname: r.maiden_surname || _cpR.maiden_surname || '',
+                married_surnames: r.married_surnames || _cpR.married_surnames || ''
+              };
+              const _hasM = Boolean(_rObj.married_surnames || (_rObj.maiden_surname && _rObj.maiden_surname.toLowerCase() !== _rObj.surname.toLowerCase()));
+              return `<p class="ft-name text-sm mt-1 ${_hasM ? 'leading-snug' : 'truncate'}" title="${esc((_rObj.surname + ' ' + _rObj.name).trim())}">${formatWomanNameInlineHtml(_rObj, _ftL, _ftS, _ftN)}</p>`;
+            })()}
             ${(() => {
               const rEstPrefix = state.lang === 'en' ? 'ca. ~' : state.lang === 'pl' ? 'ok. ~' : 'ор. ~';
               const rEstText = r.estBirthYear ? `${rEstPrefix}${r.estBirthYear}` : '';
