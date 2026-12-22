@@ -8605,45 +8605,51 @@ function renderPersonEventsAndSourcesBlock() {
         if (godparents) noteLines.push(`${_l === 'pl' ? 'Rodzice chrzestni:' : (_l === 'en' ? 'Godparents:' : 'Хресні батьки:')} ${_l !== 'ua' ? translitCyr(godparents, _l) : godparents}`);
         if (r.note) noteLines.push(`${_l === 'pl' ? 'Uwagi:' : (_l === 'en' ? 'Note:' : 'Примітка:')} ${r.note}`);
       } else if (type === 'marriage') {
-        const groom = `${r.groom_name || ''} ${r.groom_surname || ''}`.trim();
-        const bride = `${r.bride_name || ''} ${r.bride_surname || ''}`.trim();
+        const groom = `${_trN(r.groom_name)} ${_trS(r.groom_surname)}`.trim();
+        const bride = `${_trN(r.bride_name)} ${_trS(r.bride_surname)}`.trim();
         const mGed = toGedcomDate(r.marriage_date || r.year);
-        const place = formatPlaceForMyHeritage(r.groom_village || r.bride_village);
-        rows.push({ label: 'Тип події в MyHeritage', val: 'Шлюб (Marriage)' });
-        if (mGed) rows.push({ label: 'Дата шлюбу (формат MyHeritage)', val: mGed, hint: r.marriage_date && r.marriage_date !== mGed ? `Оригінал: ${r.marriage_date}` : '' });
+        const place = _fmtPlace(r.groom_village || r.bride_village);
+        const ageWord = _l === 'pl' ? 'wiek' : (_l === 'en' ? 'age' : 'вік');
+        rows.push({ label: 'Тип події в MyHeritage', val: _l === 'pl' ? 'Małżeństwo (Marriage)' : (_l === 'en' ? 'Marriage' : 'Шлюб (Marriage)') });
+        if (mGed) rows.push({ label: 'Дата шлюбу (формат MyHeritage)', val: mGed, hint: r.marriage_date && r.marriage_date !== mGed ? `${_origLbl} ${r.marriage_date}` : '' });
         rows.push({ label: 'Місце шлюбу', val: place });
-        if (groom) rows.push({ label: 'Наречений', val: groom, hint: [r.groom_age ? `вік ${r.groom_age}` : '', r.groom_village || ''].filter(Boolean).join(' · ') });
-        if (bride) rows.push({ label: 'Наречена', val: bride, hint: [r.bride_age ? `вік ${r.bride_age}` : '', r.bride_village || ''].filter(Boolean).join(' · ') });
-        if (r.witnesses) rows.push({ label: 'Свідки', val: r.witnesses });
+        if (groom) rows.push({ label: 'Наречений', val: groom, hint: [r.groom_age ? `${ageWord} ${r.groom_age}` : '', _trV(r.groom_village)].filter(Boolean).join(' · ') });
+        if (bride) rows.push({ label: 'Наречена', val: bride, hint: [r.bride_age ? `${ageWord} ${r.bride_age}` : '', _trV(r.bride_village)].filter(Boolean).join(' · ') });
+        if (r.witnesses) rows.push({ label: 'Свідки', val: _l !== 'ua' ? translitCyr(r.witnesses, _l) : r.witnesses });
 
-        noteLines.push(`Подія: Шлюб — ${groom} + ${bride}`);
-        if (r.marriage_date || r.year) noteLines.push(`Дата шлюбу: ${r.marriage_date || r.year}`);
-        if (groom) noteLines.push(`Наречений: ${groom}${r.groom_age ? `, вік: ${r.groom_age}` : ''}${r.groom_village ? `, ${r.groom_village}` : ''}${r.groom_house ? `, буд. №${r.groom_house}` : ''}`);
-        if (r.groom_father_name || r.groom_mother_name) noteLines.push(`Батьки нареченого: ${r.groom_father_name || '—'} та ${r.groom_mother_name || '—'}${r.groom_mother_maiden ? ` (з дому ${r.groom_mother_maiden})` : ''}`);
-        if (bride) noteLines.push(`Наречена: ${bride}${r.bride_age ? `, вік: ${r.bride_age}` : ''}${r.bride_village ? `, ${r.bride_village}` : ''}${r.bride_house ? `, буд. №${r.bride_house}` : ''}`);
-        if (r.bride_father_name || r.bride_mother_name) noteLines.push(`Батьки нареченої: ${r.bride_father_name || '—'} та ${r.bride_mother_name || '—'}${r.bride_mother_maiden ? ` (з дому ${r.bride_mother_maiden})` : ''}`);
-        if (r.witnesses) noteLines.push(`Свідки: ${r.witnesses}`);
-        if (r.note) noteLines.push(`Примітка: ${r.note}`);
+        noteLines.push(`${_l === 'pl' ? 'Akt: Małżeństwo' : (_l === 'en' ? 'Event: Marriage' : 'Подія: Шлюб')} — ${groom} + ${bride}`);
+        if (r.marriage_date || r.year) noteLines.push(`${_l === 'pl' ? 'Data ślubu:' : (_l === 'en' ? 'Marriage date:' : 'Дата шлюбу:')} ${r.marriage_date || r.year}`);
+        if (groom) noteLines.push(`${_l === 'pl' ? 'Pan młody:' : (_l === 'en' ? 'Groom:' : 'Наречений:')} ${groom}${r.groom_age ? `, ${ageWord}: ${r.groom_age}` : ''}${r.groom_village ? `, ${_trV(r.groom_village)}` : ''}${r.groom_house ? `, ${_hShort}${r.groom_house}` : ''}`);
+        if (r.groom_father_name || r.groom_mother_name) noteLines.push(`${_l === 'pl' ? 'Rodzice pana młodego:' : (_l === 'en' ? "Groom's parents:" : 'Батьки нареченого:')} ${_trN(r.groom_father_name) || '—'} ${_and} ${_trN(r.groom_mother_name) || '—'}${r.groom_mother_maiden ? ` (${_nee} ${_trS(r.groom_mother_maiden)})` : ''}`);
+        if (bride) noteLines.push(`${_l === 'pl' ? 'Panna młoda:' : (_l === 'en' ? 'Bride:' : 'Наречена:')} ${bride}${r.bride_age ? `, ${ageWord}: ${r.bride_age}` : ''}${r.bride_village ? `, ${_trV(r.bride_village)}` : ''}${r.bride_house ? `, ${_hShort}${r.bride_house}` : ''}`);
+        if (r.bride_father_name || r.bride_mother_name) noteLines.push(`${_l === 'pl' ? 'Rodzice panny młodej:' : (_l === 'en' ? "Bride's parents:" : 'Батьки нареченої:')} ${_trN(r.bride_father_name) || '—'} ${_and} ${_trN(r.bride_mother_name) || '—'}${r.bride_mother_maiden ? ` (${_nee} ${_trS(r.bride_mother_maiden)})` : ''}`);
+        if (r.witnesses) noteLines.push(`${_l === 'pl' ? 'Świadkowie:' : (_l === 'en' ? 'Witnesses:' : 'Свідки:')} ${_l !== 'ua' ? translitCyr(r.witnesses, _l) : r.witnesses}`);
+        if (r.note) noteLines.push(`${_l === 'pl' ? 'Uwagi:' : (_l === 'en' ? 'Note:' : 'Примітка:')} ${r.note}`);
       } else {
-        const fullName = `${r.name || ''} ${r.surname || ''}`.trim();
+        const fullName = `${_trN(r.name)} ${_trS(r.surname)}`.trim();
         const dGed = toGedcomDate(r.death_date || r.year);
-        const place = formatPlaceForMyHeritage(r.village);
-        rows.push({ label: 'Тип події в MyHeritage', val: 'Смерть (Death)' });
-        if (dGed) rows.push({ label: 'Дата смерті (формат MyHeritage)', val: dGed, hint: r.death_date && r.death_date !== dGed ? `Оригінал: ${r.death_date}` : '' });
-        rows.push({ label: 'Місце смерті', val: place, hint: r.house ? `Будинок №${r.house}` : '' });
+        const place = _fmtPlace(r.village);
+        rows.push({ label: 'Тип події в MyHeritage', val: _l === 'pl' ? 'Zgon (Death)' : (_l === 'en' ? 'Death' : 'Смерть (Death)') });
+        if (dGed) rows.push({ label: 'Дата смерті (формат MyHeritage)', val: dGed, hint: r.death_date && r.death_date !== dGed ? `${_origLbl} ${r.death_date}` : '' });
+        rows.push({ label: 'Місце смерті', val: place, hint: r.house ? `${_houseLbl}${r.house}` : '' });
         if (r.age) rows.push({ label: 'Вік на момент смерті', val: r.age });
         if (fullName) rows.push({ label: 'Особа', val: fullName });
 
-        noteLines.push(`Подія: Смерть — ${fullName || '#' + r.id}`);
-        if (r.death_date || r.year) noteLines.push(`Дата смерті: ${r.death_date || r.year}`);
-        if (r.age) noteLines.push(`Вік: ${r.age}`);
-        if (r.village) noteLines.push(`Місце: ${r.village}${r.house ? `, буд. №${r.house}` : ''}`);
-        if (r.note) noteLines.push(`Примітка: ${r.note}`);
+        noteLines.push(`${_l === 'pl' ? 'Akt: Zgon' : (_l === 'en' ? 'Event: Death' : 'Подія: Смерть')} — ${fullName || '#' + r.id}`);
+        if (r.death_date || r.year) noteLines.push(`${_l === 'pl' ? 'Data zgonu:' : (_l === 'en' ? 'Date of death:' : 'Дата смерті:')} ${r.death_date || r.year}`);
+        if (r.age) noteLines.push(`${_l === 'pl' ? 'Wiek:' : (_l === 'en' ? 'Age:' : 'Вік:')} ${r.age}`);
+        if (r.village) noteLines.push(`${_l === 'pl' ? 'Miejsce:' : (_l === 'en' ? 'Place:' : 'Місце:')} ${_trV(r.village)}${r.house ? `, ${_hShort}${r.house}` : ''}`);
+        if (r.note) noteLines.push(`${_l === 'pl' ? 'Uwagi:' : (_l === 'en' ? 'Note:' : 'Примітка:')} ${r.note}`);
       }
 
-      if (r.book || r.page || r.id) noteLines.push(`Архівний запис: Кн. ${r.book || '—'}${r.page ? `, стор. ${r.page}` : ''} · Код #${r.id}`);
-      if (r.scan_url) noteLines.push(`Скан метрики: ${r.scan_url}`);
-      noteLines.push(`Картка події: ${evUrl}`);
+      if (r.book || r.page || r.id) {
+        const archLbl = _l === 'pl' ? 'Wpis archiwalny: Ks.' : (_l === 'en' ? 'Archival record: Book' : 'Архівний запис: Кн.');
+        const pgLbl = _l === 'pl' ? ', str. ' : (_l === 'en' ? ', p. ' : ', стор. ');
+        const codeLbl = _l === 'pl' ? ' · Kod #' : (_l === 'en' ? ' · ID #' : ' · Код #');
+        noteLines.push(`${archLbl} ${r.book || '—'}${r.page ? `${pgLbl}${r.page}` : ''}${codeLbl}${r.id}`);
+      }
+      if (r.scan_url) noteLines.push(`${_l === 'pl' ? 'Skan metryki:' : (_l === 'en' ? 'Record scan:' : 'Скан метрики:')} ${r.scan_url}`);
+      noteLines.push(`${_l === 'pl' ? 'Karta zdarzenia:' : (_l === 'en' ? 'Event card:' : 'Картка події:')} ${evUrl}`);
       return { rows, note: noteLines.join('\n') };
     }
 

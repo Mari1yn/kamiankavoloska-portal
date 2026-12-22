@@ -45,7 +45,6 @@ async function openRoute(page, routeDef) {
     await page.evaluate((h) => { window.location.hash = h; }, routeDef.hash);
   }
   await page.waitForTimeout(routeDef.waitMs || 700);
-  // Wait for async API-backed pages (e.g. House, Surname, Person) to finish loading
   await page.waitForFunction(() => {
     const txt = (document.querySelector('main')?.innerText || document.body.innerText || '').trim();
     if (txt.length < 45) return false;
@@ -54,56 +53,91 @@ async function openRoute(page, routeDef) {
   }, { timeout: 10000 }).catch(() => {});
 }
 
-async function scanUiCyrillic(page, lang, viewName) {
-  const found = await page.evaluate(() => {
+// Deep full-DOM scanner: walks ALL visible text nodes (div/span/p/label/button/h1-h4/th/dt/dd)
+// + visible input/textarea placeholders + visible textarea values (e.g. MyHeritage note)
+async function scanUiCyrillic(page, lang, viewName, rootSelector = 'body') {
+  const found = await page.evaluate((sel) => {
     const cyr = /[А-Яа-яІіЇїЄєҐґ]{2,}/;
     const out = [];
     const seen = new Set();
+    const root = document.querySelector(sel) || document.body;
 
-    // 1. Visible UI elements (navigation, headings, labels, table headers, buttons)
-    const els = document.querySelectorAll('nav a, nav button, header button, h2, h3, label, th, button');
-    for (const el of els) {
-      const style = window.getComputedStyle(el);
-      if (style.display === 'none' || style.visibility === 'hidden' || el.offsetParent === null) continue;
-      // Skip language switcher, data table rows, canonical person links, and quick surname chips
+    function isVisible(el) {
+      if (!el || el.nodeType !== 1) return false;
+      if (el.offsetParent === null && window.getComputedStyle(el).position !== 'fixed') return false;
+      const st = window.getComputedStyle(el);
+      return st.display !== 'none' && st.visibility !== 'hidden' && st.opacity !== '0';
+    }
+
+    function shouldSkipElement(el) {
+      if (!el) return true;
+      const tag = el.tagName;
+      if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'NOSCRIPT' || tag === 'SVG' || tag === 'CODE' || tag === 'PRE') return true;
+      // Skip language switcher, data tables (archival original rows), canonical person links, and quick surname chips
       if (
-        el.closest('tbody') ||
         el.closest('#lang-switcher') ||
         el.hasAttribute('data-set-lang') ||
+        el.closest('tbody') ||
+        el.closest('.archival-orig') ||
+        el.closest('[data-no-i18n]') ||
         el.classList.contains('open-canonical-person-btn') ||
         el.classList.contains('quick-chip')
-      ) continue;
-      const txt = (el.innerText || '').trim().replace(/\s+/g, ' ');
-      if (!txt || txt.length > 90) continue;
-      if (txt === 'UA' || txt === 'УКР' || txt === 'EN' || txt === 'PL') continue;
+      ) return true;
+      return false;
+    }
+
+    // 1. Walk EVERY visible text node in the container
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    let node;
+    while ((node = walker.nextNode())) {
+      const raw = (node.nodeValue || '').trim().replace(/\s+/g, ' ');
+      if (!raw || raw.length > 140 || !cyr.test(raw)) continue;
+      const el = node.parentElement;
+      if (!el || !isVisible(el) || shouldSkipElement(el)) continue;
+      if (raw === 'UA' || raw === 'УКР' || raw === 'EN' || raw === 'PL') continue;
       // Ignore intentional archival original-name citations after "·" or inside parentheses
-      const withoutOrig = txt.split('·')[0].replace(/\([^)]*\)/g, '').trim();
-      if (cyr.test(withoutOrig)) {
-        const key = `${el.tagName}:${withoutOrig}`;
-        if (!seen.has(key)) {
-          seen.add(key);
-          out.push({ tag: el.tagName.toLowerCase(), text: withoutOrig.slice(0, 75) });
-        }
+      const withoutOrig = raw.split('·')[0].replace(/\([^)]*\)/g, '').trim();
+      if (!cyr.test(withoutOrig)) continue;
+      const tag = el.tagName.toLowerCase();
+      const key = `${tag}:${withoutOrig}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        out.push({ tag, text: withoutOrig.slice(0, 85) });
       }
     }
 
-    // 2. Visible input placeholders
-    const inputs = document.querySelectorAll('input[placeholder], textarea[placeholder]');
-    for (const inp of inputs) {
-      const style = window.getComputedStyle(inp);
-      if (style.display === 'none' || style.visibility === 'hidden' || inp.offsetParent === null) continue;
+    // 2. Visible input / textarea placeholders
+    for (const inp of root.querySelectorAll('input[placeholder], textarea[placeholder]')) {
+      if (!isVisible(inp) || shouldSkipElement(inp)) continue;
       const ph = (inp.getAttribute('placeholder') || '').trim().replace(/\s+/g, ' ');
       if (ph && cyr.test(ph)) {
         const key = `placeholder:${ph}`;
         if (!seen.has(key)) {
           seen.add(key);
-          out.push({ tag: 'placeholder', text: ph.slice(0, 75) });
+          out.push({ tag: 'placeholder', text: ph.slice(0, 85) });
+        }
+      }
+    }
+
+    // 3. Visible textarea values (e.g. MyHeritage / GEDCOM generated note)
+    for (const ta of root.querySelectorAll('textarea')) {
+      if (!isVisible(ta) || shouldSkipElement(ta)) continue;
+      const val = (ta.value || '').trim();
+      if (!val || !cyr.test(val)) continue;
+      for (const line of val.split('\n')) {
+        const clean = line.trim();
+        if (clean && cyr.test(clean)) {
+          const key = `textarea:${clean}`;
+          if (!seen.has(key)) {
+            seen.add(key);
+            out.push({ tag: 'textarea', text: clean.slice(0, 85) });
+          }
         }
       }
     }
 
     return out;
-  });
+  }, rootSelector);
 
   for (const item of found) {
     if (!i18nLeaks[lang].some(x => x.view === viewName && x.text === item.text)) {
@@ -111,6 +145,59 @@ async function scanUiCyrillic(page, lang, viewName) {
     }
   }
   return found.length;
+}
+
+// Scan inner tabs (e.g. AI Assistant) & modals (Report Error, MyHeritage/GEDCOM) on Event page
+async function scanEventTabsAndModals(page, lang) {
+  let total = 0;
+
+  // Inner tab: AI Assistant on Event page
+  const aiTab = page.locator('button[data-ev-tab="ai"], button:has-text("AI"), button:has-text("ШІ")').first();
+  if ((await aiTab.count()) > 0 && (await aiTab.isVisible())) {
+    await aiTab.click();
+    await page.waitForTimeout(500);
+    total += await scanUiCyrillic(page, lang, 'Event:AI-Tab', 'main');
+    // Return to main act tab
+    const actTab = page.locator('button[data-ev-tab="act"]').first();
+    if ((await actTab.count()) > 0 && (await actTab.isVisible())) {
+      await actTab.click();
+      await page.waitForTimeout(300);
+    }
+  }
+
+  // Modal 1: MyHeritage / GEDCOM modal
+  const mhBtn = page.locator('#ev-myheritage-btn, button:has-text("MyHeritage")').first();
+  if ((await mhBtn.count()) > 0 && (await mhBtn.isVisible())) {
+    await mhBtn.click();
+    await page.waitForTimeout(600);
+    total += await scanUiCyrillic(page, lang, 'Modal:MyHeritage', '#myheritage-modal, #mh-modal, body');
+    const closeBtn = page.locator('#mh-close-btn, #mh-close-btn-bottom, button:has-text("Close"), button:has-text("Zamknij"), button:has-text("Закрити")').first();
+    if ((await closeBtn.count()) > 0 && (await closeBtn.isVisible())) {
+      await closeBtn.click();
+      await page.waitForTimeout(300);
+    } else {
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(300);
+    }
+  }
+
+  // Modal 2: Report Error modal
+  const repBtn = page.locator('#ev-report-btn, button[data-report-error], button:has-text("Report"), button:has-text("Zgłoś"), button:has-text("Повідомити про помилку")').first();
+  if ((await repBtn.count()) > 0 && (await repBtn.isVisible())) {
+    await repBtn.click();
+    await page.waitForTimeout(500);
+    total += await scanUiCyrillic(page, lang, 'Modal:ReportError', '#report-error-modal, body');
+    const closeBtn = page.locator('#rem-cancel-btn, #rem-close-btn, button:has-text("Cancel"), button:has-text("Anuluj"), button:has-text("Скасувати")').first();
+    if ((await closeBtn.count()) > 0 && (await closeBtn.isVisible())) {
+      await closeBtn.click();
+      await page.waitForTimeout(300);
+    } else {
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(300);
+    }
+  }
+
+  return total;
 }
 
 const browser = await chromium.launch({ headless: true });
@@ -162,7 +249,7 @@ try {
     return `h1="${h1Text.slice(0, 60)}"`;
   });
 
-  // Build full 14-page route list for multi-page render + EN/PL scan
+  // Build comprehensive 16-page route list (including Event grave/birth pages)
   const scanPages = [
     { name: 'Home', hash: '#/home', navRoute: 'home', waitMs: 600 },
     { name: 'Search', hash: '#/search', navRoute: 'search', waitMs: 700 },
@@ -173,6 +260,8 @@ try {
     { name: 'Marriages', hash: '#/marriages', navRoute: 'marriages', waitMs: 800 },
     { name: 'Deaths', hash: '#/deaths', navRoute: 'deaths', waitMs: 800 },
     { name: 'Graves', hash: '#/graves', navRoute: 'graves', waitMs: 800 },
+    { name: 'Event:Grave', hash: '#/event/grave/12', waitMs: 1100, scanEventExtras: true },
+    { name: 'Event:Birth', hash: '#/event/birth/1', waitMs: 1100 },
     { name: 'Villages', hash: '#/villages', navRoute: 'villages', waitMs: 800 },
     { name: 'Library', hash: '#/library', navRoute: 'library', waitMs: 800 },
     { name: 'About', hash: '#/about', navRoute: 'about', waitMs: 600 },
@@ -180,7 +269,7 @@ try {
     { name: 'House', hash: `#/house/${encodeURIComponent('Липник')}/1`, waitMs: 1200 },
   ];
 
-  // 4. Verify all 14 public pages render cleanly in UA
+  // 4. Verify all public pages render cleanly in UA
   await runStep(`Render all ${scanPages.length} public pages (UA)`, async () => {
     let okCount = 0;
     for (const p of scanPages) {
@@ -192,8 +281,8 @@ try {
     return `${okCount}/${scanPages.length} pages rendered cleanly`;
   });
 
-  // 5. Switch to EN & scan all 14 pages for untranslated UI
-  await runStep(`EN full-site i18n scan (${scanPages.length} pages)`, async () => {
+  // 5. Switch to EN & deep-scan all pages + inner tabs + modals
+  await runStep(`EN deep full-DOM i18n scan (${scanPages.length} pages + tabs/modals)`, async () => {
     const enBtn = page.locator('#lang-switcher button[data-set-lang="en"]').first();
     await enBtn.waitFor({ state: 'visible', timeout: 10000 });
     await enBtn.click();
@@ -201,14 +290,15 @@ try {
     const perPage = [];
     for (const p of scanPages) {
       await openRoute(page, p);
-      const cnt = await scanUiCyrillic(page, 'en', p.name);
+      let cnt = await scanUiCyrillic(page, 'en', p.name);
+      if (p.scanEventExtras) cnt += await scanEventTabsAndModals(page, 'en');
       if (cnt > 0) perPage.push(`${p.name}:${cnt}`);
     }
-    return perPage.length ? `leaks=${i18nLeaks.en.length} (${perPage.join(', ')})` : '0 leaks across all pages';
+    return perPage.length ? `leaks=${i18nLeaks.en.length} (${perPage.slice(0, 8).join(', ')})` : '0 leaks across all pages, tabs & modals';
   });
 
-  // 6. Switch to PL & scan all 14 pages for untranslated UI
-  await runStep(`PL full-site i18n scan (${scanPages.length} pages)`, async () => {
+  // 6. Switch to PL & deep-scan all pages + inner tabs + modals
+  await runStep(`PL deep full-DOM i18n scan (${scanPages.length} pages + tabs/modals)`, async () => {
     const plBtn = page.locator('#lang-switcher button[data-set-lang="pl"]').first();
     await plBtn.waitFor({ state: 'visible', timeout: 10000 });
     await plBtn.click();
@@ -216,10 +306,11 @@ try {
     const perPage = [];
     for (const p of scanPages) {
       await openRoute(page, p);
-      const cnt = await scanUiCyrillic(page, 'pl', p.name);
+      let cnt = await scanUiCyrillic(page, 'pl', p.name);
+      if (p.scanEventExtras) cnt += await scanEventTabsAndModals(page, 'pl');
       if (cnt > 0) perPage.push(`${p.name}:${cnt}`);
     }
-    return perPage.length ? `leaks=${i18nLeaks.pl.length} (${perPage.join(', ')})` : '0 leaks across all pages';
+    return perPage.length ? `leaks=${i18nLeaks.pl.length} (${perPage.slice(0, 8).join(', ')})` : '0 leaks across all pages, tabs & modals';
   });
 
   // 7. Zero runtime errors check across entire crawl
@@ -233,37 +324,37 @@ try {
 }
 
 // Print EN/PL untranslated UI report
-console.log(`\n🌐 Full-Site Live UI i18n Scan: EN leaks=${i18nLeaks.en.length}, PL leaks=${i18nLeaks.pl.length}`);
+console.log(`\n🌐 Deep Full-DOM Live UI i18n Scan: EN leaks=${i18nLeaks.en.length}, PL leaks=${i18nLeaks.pl.length}`);
 if (i18nLeaks.en.length) {
-  console.log('   EN untranslated UI samples:', i18nLeaks.en.slice(0, 20));
+  console.log('   EN untranslated UI samples:', i18nLeaks.en.slice(0, 30));
 }
 if (i18nLeaks.pl.length) {
-  console.log('   PL untranslated UI samples:', i18nLeaks.pl.slice(0, 20));
+  console.log('   PL untranslated UI samples:', i18nLeaks.pl.slice(0, 30));
 }
 
 // Write GitHub Actions Step Summary
 if (process.env.GITHUB_STEP_SUMMARY) {
   const lines = [
-    `### 🤖 Playwright Full-Site E2E Report (\`${BASE}\`)`,
+    `### 🤖 Playwright Deep Full-Site E2E Report (\`${BASE}\`)`,
     '| Test | Status | Time | Details |',
     '|---|---:|---:|---|',
     ...results.map(r => `| ${r.name} | ${r.ok ? '✅' : '❌'} | ${r.ms}ms | ${oneLine(r.info, 150)} |`),
     '',
-    `#### 🌐 Full-Site Live UI Untranslated Scan (${results.length ? '14' : '0'} pages)`,
+    `#### 🌐 Deep Full-DOM Live UI Untranslated Scan (16 pages + tabs & modals)`,
     `- **EN untranslated UI items:** ${i18nLeaks.en.length}`,
     `- **PL untranslated UI items:** ${i18nLeaks.pl.length}`,
     ''
   ];
   if (i18nLeaks.en.length) {
     lines.push(`<details><summary>EN untranslated UI items (${i18nLeaks.en.length})</summary>\n`);
-    for (const x of i18nLeaks.en.slice(0, 80)) lines.push(`- **[${x.view}]** \`<${x.tag}>\`: ${oneLine(x.text, 90)}`);
-    if (i18nLeaks.en.length > 80) lines.push(`- ... and ${i18nLeaks.en.length - 80} more`);
+    for (const x of i18nLeaks.en.slice(0, 120)) lines.push(`- **[${x.view}]** \`<${x.tag}>\`: ${oneLine(x.text, 95)}`);
+    if (i18nLeaks.en.length > 120) lines.push(`- ... and ${i18nLeaks.en.length - 120} more`);
     lines.push('\n</details>\n');
   }
   if (i18nLeaks.pl.length) {
     lines.push(`<details><summary>PL untranslated UI items (${i18nLeaks.pl.length})</summary>\n`);
-    for (const x of i18nLeaks.pl.slice(0, 80)) lines.push(`- **[${x.view}]** \`<${x.tag}>\`: ${oneLine(x.text, 90)}`);
-    if (i18nLeaks.pl.length > 80) lines.push(`- ... and ${i18nLeaks.pl.length - 80} more`);
+    for (const x of i18nLeaks.pl.slice(0, 120)) lines.push(`- **[${x.view}]** \`<${x.tag}>\`: ${oneLine(x.text, 95)}`);
+    if (i18nLeaks.pl.length > 120) lines.push(`- ... and ${i18nLeaks.pl.length - 120} more`);
     lines.push('\n</details>\n');
   }
   fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join('\n'));
@@ -278,4 +369,4 @@ if (STRICT_I18N && (i18nLeaks.en.length > 0 || i18nLeaks.pl.length > 0)) {
   console.error('\n❌ STRICT_I18N=1 failed due to untranslated UI strings.');
   process.exit(1);
 }
-console.log('\n🎉 All Playwright Full-Site E2E checks passed!');
+console.log('\n🎉 All Playwright Deep Full-Site E2E checks passed!');

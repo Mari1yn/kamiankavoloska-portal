@@ -1,5 +1,12 @@
 const I18N = {
   en: {
+    "Ім'я": "First name",
+    "Ім’я": "First name",
+    "Файл фото": "Photo file",
+    "Фото пам'ятника": "Gravestone photo",
+    "Фото пам’ятника": "Gravestone photo",
+    "Увійти через Google для ШІ": "Sign in with Google for AI",
+    "Олена": "Olena",
     // Navigation & Header
     'Головна': 'Home', 'Пошук': 'Search', 'Пошук особи': 'Person Search',
     "Пошук сім'ї": 'Family Search', 'Народження': 'Births', 'Шлюби': 'Marriages',
@@ -684,6 +691,13 @@ const I18N = {
 
   },
   pl: {
+    "Ім'я": "Imię",
+    "Ім’я": "Imię",
+    "Файл фото": "Plik zdjęcia",
+    "Фото пам'ятника": "Zdjęcie nagrobka",
+    "Фото пам’ятника": "Zdjęcie nagrobka",
+    "Увійти через Google для ШІ": "Zaloguj się przez Google dla AI",
+    "Олена": "Olena",
     // Navigation & Header
     'Головна': 'Start', 'Пошук': 'Szukaj', 'Пошук особи': 'Szukaj osoby',
     "Пошук сім'ї": 'Szukaj rodziny', 'Народження': 'Urodzenia', 'Шлюби': 'Małżeństwa',
