@@ -1,5 +1,14 @@
 const I18N = {
   en: {
+    "Спільнота": "Community",
+    "ЦДІАЛ": "TsDIAL Archive",
+    "Довідник": "Reference",
+    "Історія села": "Village history",
+    "XVIII–XX ст.": "18th–20th c.",
+    "XVII–XX ст.": "17th–20th c.",
+    "XIX–XXI ст.": "19th–21st c.",
+    "XVII–XIX ст.": "17th–19th c.",
+    "XIX ст.": "19th c.",
     "Помилка підключення до бази D1": "Database connection error",
     "Запис події не знайдено": "Event record not found",
     "QR-код monobank": "monobank QR code",
@@ -700,6 +709,15 @@ const I18N = {
 
   },
   pl: {
+    "Спільнота": "Społeczność",
+    "ЦДІАЛ": "CPAH Lwów",
+    "Довідник": "Informator",
+    "Історія села": "Historia wsi",
+    "XVIII–XX ст.": "XVIII–XX w.",
+    "XVII–XX ст.": "XVII–XX w.",
+    "XIX–XXI ст.": "XIX–XXI w.",
+    "XVII–XIX ст.": "XVII–XIX w.",
+    "XIX ст.": "XIX w.",
     "Помилка підключення до бази D1": "Błąd połączenia z bazą danych",
     "Запис події не знайдено": "Nie znaleziono wpisu zdarzenia",
     "QR-код monobank": "Kod QR monobank",
