@@ -7,8 +7,19 @@ let failed = false;
 const logOk = (msg) => console.log(`✅ ${msg}`);
 const logErr = (msg) => { console.error(`❌ ${msg}`); failed = true; };
 
-// 1. Check merge conflict markers in key files
-for (const file of ['index.html', 'functions/api/[[path]].js']) {
+function listJsFiles(dir) {
+  if (!fs.existsSync(dir)) return [];
+  return fs.readdirSync(dir)
+    .filter(f => f.endsWith('.js') || f.endsWith('.mjs'))
+    .sort()
+    .map(f => path.join(dir, f));
+}
+
+const apiModules = listJsFiles('lib/api');
+const frontModules = listJsFiles('assets/js');
+
+// 1. Check merge conflict markers in key files + extracted modules
+for (const file of ['index.html', 'functions/api/[[path]].js', ...apiModules, ...frontModules]) {
   const txt = fs.readFileSync(file, 'utf8');
   if (/^(<{7}|={7}|>{7})\s/m.test(txt)) {
     logErr(`Conflict marker found in ${file}`);
@@ -17,21 +28,32 @@ for (const file of ['index.html', 'functions/api/[[path]].js']) {
   }
 }
 
-// 2. Check ESM syntax of functions/api/[[path]].js
-{
-  const apiSrc = fs.readFileSync('functions/api/[[path]].js', 'utf8');
+// 2. Check ESM syntax of functions/api/[[path]].js + all lib/api/*.js modules
+for (const file of ['functions/api/[[path]].js', ...apiModules]) {
+  const src = fs.readFileSync(file, 'utf8');
   const res = spawnSync(process.execPath, ['--input-type=module', '--check'], {
-    input: apiSrc,
+    input: src,
     encoding: 'utf8'
   });
   if (res.status !== 0) {
-    logErr(`API ESM syntax error:\n${res.stderr}`);
+    logErr(`${file} ESM syntax error:\n${res.stderr}`);
   } else {
-    logOk(`functions/api/[[path]].js ESM syntax OK (${apiSrc.split('\n').length} lines)`);
+    logOk(`${file} ESM syntax OK (${src.split('\n').length} lines)`);
   }
 }
 
-// 3. Check all inline <script> blocks in index.html
+// 3. Check classic JS syntax of all assets/js/*.js modules
+for (const file of frontModules) {
+  const src = fs.readFileSync(file, 'utf8');
+  const res = spawnSync(process.execPath, ['--check', file], { encoding: 'utf8' });
+  if (res.status !== 0) {
+    logErr(`${file} JS syntax error:\n${res.stderr}`);
+  } else {
+    logOk(`${file} JS syntax OK (${src.split('\n').length} lines)`);
+  }
+}
+
+// 4. Check all inline <script> blocks in index.html
 {
   const html = fs.readFileSync('index.html', 'utf8');
   const scriptRe = /<script([^>]*)>([\s\S]*?)<\/script>/gi;
