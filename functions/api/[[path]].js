@@ -7216,18 +7216,59 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       }
 
       const whereSql = conds.length ? `WHERE ${conds.join(' AND ')}` : '';
-      const orderSql = path === 'graves' ? 'ORDER BY t.row_id ASC' : 'ORDER BY t.year ASC, t.id ASC';
+      const sortBy = (url.searchParams.get('sortBy') || '').trim();
+      const sortDir = url.searchParams.get('sortDir') === 'desc' ? 'DESC' : 'ASC';
+      let orderSql = '';
+      if (path === 'graves') {
+        if (sortBy === 'surname') orderSql = `ORDER BY t.surname ${sortDir}, t.name ${sortDir}, t.row_id ASC`;
+        else if (sortBy === 'village') orderSql = `ORDER BY t.cemetery ${sortDir}, t.row_id ASC`;
+        else if (sortBy === 'date') orderSql = `ORDER BY CASE WHEN LENGTH(COALESCE(t.death_date,'')) >= 4 THEN 0 ELSE 1 END ASC, SUBSTR(t.death_date, -4) ${sortDir}, t.row_id ASC`;
+        else orderSql = 'ORDER BY t.row_id ASC';
+      } else if (path === 'marriages') {
+        if (sortBy === 'surname') orderSql = `ORDER BY t.groom_surname ${sortDir}, t.groom_name ${sortDir}, t.id ASC`;
+        else if (sortBy === 'village') orderSql = `ORDER BY COALESCE(NULLIF(t.groom_village,''), t.bride_village, '') ${sortDir}, t.year ASC, t.id ASC`;
+        else if (sortBy === 'date') orderSql = `ORDER BY CASE WHEN t.year IS NULL OR t.year <= 0 THEN 1 ELSE 0 END ASC, t.year ${sortDir}, t.id ${sortDir}`;
+        else orderSql = 'ORDER BY CASE WHEN t.year IS NULL OR t.year <= 0 THEN 1 ELSE 0 END ASC, t.year ASC, t.id ASC';
+      } else if (path === 'deaths') {
+        if (sortBy === 'surname') orderSql = `ORDER BY t.surname ${sortDir}, t.name ${sortDir}, t.id ASC`;
+        else if (sortBy === 'village') orderSql = `ORDER BY t.village ${sortDir}, t.year ASC, t.id ASC`;
+        else if (sortBy === 'age') orderSql = `ORDER BY CASE WHEN CAST(t.age AS INTEGER) <= 0 THEN 1 ELSE 0 END ASC, CAST(t.age AS INTEGER) ${sortDir}, t.year ASC, t.id ASC`;
+        else if (sortBy === 'date') orderSql = `ORDER BY CASE WHEN t.year IS NULL OR t.year <= 0 THEN 1 ELSE 0 END ASC, t.year ${sortDir}, t.id ${sortDir}`;
+        else orderSql = 'ORDER BY CASE WHEN t.year IS NULL OR t.year <= 0 THEN 1 ELSE 0 END ASC, t.year ASC, t.id ASC';
+      } else {
+        // births
+        if (sortBy === 'surname') orderSql = `ORDER BY t.surname ${sortDir}, t.name ${sortDir}, t.id ASC`;
+        else if (sortBy === 'village') orderSql = `ORDER BY t.village ${sortDir}, t.year ASC, t.id ASC`;
+        else if (sortBy === 'date') orderSql = `ORDER BY CASE WHEN t.year IS NULL OR t.year <= 0 THEN 1 ELSE 0 END ASC, t.year ${sortDir}, t.id ${sortDir}`;
+        else orderSql = 'ORDER BY CASE WHEN t.year IS NULL OR t.year <= 0 THEN 1 ELSE 0 END ASC, t.year ASC, t.id ASC';
+      }
 
       const [countRow, rowsRes] = await Promise.all([
         db.prepare(`SELECT COUNT(*) AS cnt FROM ${fromClause} ${whereSql}`).bind(...binds).first(),
         db.prepare(`SELECT t.* FROM ${fromClause} ${whereSql} ${orderSql} LIMIT ? OFFSET ?`).bind(...binds, pageSize, offset).all()
       ]);
 
+      const items = rowsRes.results || [];
+      if (path === 'graves' && items.length) {
+        const pfList = [...new Set(items.map(x => String(x.photo_file || '').trim()).filter(Boolean))];
+        if (pfList.length) {
+          try {
+            const ph = pfList.map(() => '?').join(',');
+            const gCnt = await db.prepare(`SELECT photo_file, COUNT(*) AS cnt FROM graves WHERE photo_file IN (${ph}) GROUP BY photo_file`).bind(...pfList).all();
+            const cntMap = new Map((gCnt.results || []).map(x => [String(x.photo_file), Number(x.cnt || 1)]));
+            items.forEach(it => {
+              const pf = String(it.photo_file || '').trim();
+              it.photo_group_count = pf ? (cntMap.get(pf) || 1) : 1;
+            });
+          } catch (_) {}
+        }
+      }
+
       return jsonResp({
         total: countRow ? countRow.cnt : 0,
         page,
         pageSize,
-        items: rowsRes.results || [],
+        items,
         villages: filters[path] || [],
         books: filters.books || [],
         expanded: {
