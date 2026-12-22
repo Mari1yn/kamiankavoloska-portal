@@ -697,7 +697,7 @@
   <script src="/assets/js/name-gender.js?v=25.78.0"></script>
   <script src="/assets/js/gedcom-engine.js?v=25.79.0"></script>
   <script src="/assets/js/house-1850.js?v=25.79.0"></script>
-  <script src="/assets/js/family-tree-ui.js?v=25.82.0"></script>
+  <script src="/assets/js/family-tree-ui.js?v=25.82.1"></script>
   <script src="/assets/js/myheritage-export.js?v=25.81.1"></script>
   <script src="/assets/js/library-ui.js?v=25.81.0"></script>
   <script src="/assets/js/admin-panel.js?v=25.81.2"></script>
@@ -1820,16 +1820,6 @@
           </details>` : ''}
         `;
         bindResultClicks(mount);
-        mount.querySelectorAll('.reg-sort-th').forEach(th => {
-          th.addEventListener('click', () => {
-            const col = th.dataset.regSort;
-            if (!col) return;
-            if (f.sortBy === col) f.sortDir = (f.sortDir === 'desc' ? 'asc' : 'desc');
-            else { f.sortBy = col; f.sortDir = 'asc'; }
-            f.page = 1;
-            fetchAndRenderRegistryResults(type);
-          });
-        });
         document.getElementById('s-ppl-prev')?.addEventListener('click', () => {
           const cur = Number(state.search.page || 1);
           if (cur > 1) { state.search.page = cur - 1; fetchAndRenderSearchResults(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
@@ -2538,16 +2528,26 @@
           if (!r || !r.extra_json) return {};
           try { return JSON.parse(r.extra_json) || {}; } catch (_) { return {}; }
         };
+        const rHousePre = rLang === 'pl' ? 'nr ' : (rLang === 'en' ? '#' : '№');
+        const rHouseLink = (village, house, labelPrefix = '') => {
+          const h = String(house || '').trim();
+          const v = String(village || '').trim();
+          if (!h) return '';
+          const txt = `${labelPrefix}${rHousePre}${h}`;
+          if (!v) return esc(txt);
+          return `<a href="#/${houseHash(v, h)}" onclick="event.stopPropagation()" class="underline decoration-borderwarm hover:decoration-burgundy hover:text-burgundy font-medium transition-colors" title="${esc(tr('Відкрити хронологію двору', 'Open house timeline', 'Otwórz historię domu'))}">${esc(txt)}</a>`;
+        };
         const fmtBookLine = (r) => {
           const bk = String(r.book || '').trim();
           const pg = String(r.page || '').trim();
           const shortBk = bk.length > 14 ? bk.split('/').pop() : bk;
           const txt = [shortBk ? `${rBookPre} ${shortBk}` : '', pg ? `${rPagePre} ${pg}` : ''].filter(Boolean).join(', ');
-          const scanLink = r.scan_url
-            ? `<a href="${esc(r.scan_url)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" class="inline-flex items-center gap-0.5 text-burgundy hover:underline font-semibold ml-1" title="${esc(rScanTip)}">📄</a>`
-            : '';
-          if (!txt && !scanLink) return '';
-          return `<span class="block text-[10.5px] text-muted/85 mt-0.5 whitespace-nowrap" title="${esc([bk, pg ? rPagePre + ' ' + pg : ''].filter(Boolean).join(', '))}">${esc(txt)}${scanLink}</span>`;
+          if (!txt) return '';
+          return `<span class="block text-[10.5px] text-muted/85 mt-0.5 whitespace-nowrap" title="${esc([bk, pg ? rPagePre + ' ' + pg : ''].filter(Boolean).join(', '))}">${esc(txt)}</span>`;
+        };
+        const fmtScanCell = (url, label) => {
+          if (!url) return '<span class="text-xs text-muted/50">—</span>';
+          return `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-burgundyLight text-burgundy text-[11px] font-semibold hover:bg-burgundy hover:text-white transition-colors whitespace-nowrap" title="${esc(rScanTip)}">${label} ↗</a>`;
         };
         const extractYearNum = (s) => {
           const m = String(s || '').match(/(1[6-9]\d{2}|20[0-2]\d)/);
@@ -2582,10 +2582,10 @@
           return `<button type="button" ${sp} data-ev-type="${evType}" data-ev-id="${esc(evId)}" class="open-event-btn px-2 py-0.5 rounded text-[11px] font-semibold hover:opacity-80 transition-opacity ${cls}">${label}</button>`;
         };
 
-        let head = '', rows = '', colCount = 5;
+        let head = '', rows = '', colCount = 6;
         if (type === 'births') {
-          colCount = 5;
-          head = `<tr>${thSort('surname', tr('Особа', 'Person', 'Osoba'))}${thSort('date', tr('Дата', 'Date', 'Data'))}${thSort('village', tr('Село / буд.', 'Village / house', 'Wieś / dom'))}<th class="px-4 py-3 text-left hidden md:table-cell">${tr('Батьки та діди', 'Parents & grandparents', 'Rodzice i dziadkowie')}</th><th class="px-4 py-3 text-left">${tr("Зв'язки", 'Links', 'Powiązania')}</th></tr>`;
+          colCount = 6;
+          head = `<tr>${thSort('surname', tr('Особа', 'Person', 'Osoba'))}${thSort('date', tr('Дата', 'Date', 'Data'))}${thSort('village', tr('Село / буд.', 'Village / house', 'Wieś / dom'))}<th class="px-4 py-3 text-left hidden md:table-cell">${tr('Батьки та діди', 'Parents & grandparents', 'Rodzice i dziadkowie')}</th><th class="px-4 py-3 text-left">${tr('Скан', 'Scan', 'Skan')}</th><th class="px-4 py-3 text-left">${tr("Зв'язки", 'Links', 'Powiązania')}</th></tr>`;
           rows = data.items.map(r => {
             const stRaw = String(r.status || '').trim();
             const showSt = stRaw && !/^(селяни|селянин|селянка|землероби|хлібороби|рільники)$/i.test(stRaw);
@@ -2605,39 +2605,46 @@
             if (mIds.length) chips.push(linkChip('marriage', mIds[0], 'bg-burgundyLight text-burgundy', tr('Шлюб', 'Marriage', 'Ślub')));
             if (dIds.length) chips.push(linkChip('death', dIds[0], 'bg-ivory text-ink border border-borderwarm/70', tr('Смерть', 'Death', 'Zgon')));
             if (gIds.length) chips.push(linkChip('grave', gIds[0], 'bg-ochreLight text-ochre', tr('Фото', 'Photo', 'Foto')));
+            const vilHtml = esc(rV(r.village) || '—') + (r.house ? `, ${rHouseLink(r.village, r.house)}` : '');
             return `
             <tr data-ev-type="birth" data-ev-id="${esc(r.id)}" class="open-event-btn cursor-pointer hover:bg-parchment align-top">
               <td class="px-4 py-3 font-semibold">
                 <div class="flex flex-wrap items-center gap-1.5">
                   <span>${esc(rN(r.name))} ${esc(rS(r.surname))}</span>
                   ${showSt ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-ochreLight text-ochre">${esc(stRaw)}</span>` : ''}
-                  ${r.note ? `<span class="text-xs text-muted cursor-help" title="${esc(`${rNoteTip} ${r.note}`)}">💬</span>` : ''}
+                  ${r.note ? `<span class="text-xs text-muted cursor-help" onclick="event.stopPropagation()" title="${esc(`${rNoteTip} ${r.note}`)}">💬</span>` : ''}
                 </div>
                 <span class="block text-[11px] font-mono text-muted font-normal">${rCode} ${esc(r.id)}</span>
               </td>
               <td class="px-4 py-3 whitespace-nowrap">${esc(fmtRegDate(r.birth_date, r.year))}${fmtBookLine(r)}</td>
-              <td class="px-4 py-3">${esc(rV(r.village) || '—')}${r.house ? `${rNo}${esc(r.house)}` : ''}</td>
+              <td class="px-4 py-3">${vilHtml}</td>
               <td class="px-4 py-3 text-xs text-muted hidden md:table-cell">
                 <span class="text-ink/90">${esc(rN(r.father_name) || '—')} / ${esc(rN(r.mother_name) || '—')} ${r.mother_maiden ? `(${esc(rS(r.mother_maiden))})` : ''}</span>
                 ${gpLine}
               </td>
+              <td class="px-4 py-3">${fmtScanCell(r.scan_url, tr('Скан', 'Scan', 'Skan'))}</td>
               <td class="px-4 py-3"><div class="flex flex-wrap items-center gap-1">${chips.length ? chips.join('') : '<span class="text-xs text-muted/60">—</span>'}</div></td>
             </tr>`;
           }).join('');
         } else if (type === 'marriages') {
           colCount = 5;
-          head = `<tr>${thSort('surname', tr('Наречений', 'Groom', 'Pan młody'))}<th class="px-4 py-3 text-left">${tr('Наречена', 'Bride', 'Panna młoda')}</th>${thSort('date', tr('Дата', 'Date', 'Data'))}${thSort('village', tr('Село', 'Village', 'Wieś'), 'hidden md:table-cell')}<th class="px-4 py-3 text-left">${tr("Зв'язки", 'Links', 'Powiązania')}</th></tr>`;
+          head = `<tr>${thSort('surname', tr('Наречений і адреса', 'Groom & address', 'Pan młody i adres'))}<th class="px-4 py-3 text-left">${tr('Наречена і адреса', 'Bride & address', 'Panna młoda i adres')}</th>${thSort('date', tr('Дата', 'Date', 'Data'))}<th class="px-4 py-3 text-left">${tr('Скан', 'Scan', 'Skan')}</th><th class="px-4 py-3 text-left">${tr("Зв'язки", 'Links', 'Powiązania')}</th></tr>`;
           rows = data.items.map(r => {
             const ex = parseEx(r);
             const gWid = /вдів|widow|wdow/i.test(String(ex.groom_status || ''));
             const bWid = /вдів|вдов|widow|wdow/i.test(String(ex.bride_status || ''));
             const gPar = [rN(r.groom_father_name), [rN(r.groom_mother_name), r.groom_mother_maiden ? `(${rS(r.groom_mother_maiden)})` : ''].filter(Boolean).join(' ')].filter(Boolean).join(' і ');
             const bPar = [rN(r.bride_father_name), [rN(r.bride_mother_name), r.bride_mother_maiden ? `(${rS(r.bride_mother_maiden)})` : ''].filter(Boolean).join(' ')].filter(Boolean).join(' і ');
-            const gSub = [r.groom_age ? `${r.groom_age} ${rYrSuf}` : '', r.groom_house ? `${rNo.replace(/^,\s*/, '')}${r.groom_house}` : '', gPar ? `${rParLbl} ${gPar}` : ''].filter(Boolean).join(' · ');
-            const bSub = [r.bride_age ? `${r.bride_age} ${rYrSuf}` : '', r.bride_house ? `${rNo.replace(/^,\s*/, '')}${r.bride_house}` : '', bPar ? `${rParLbl} ${bPar}` : ''].filter(Boolean).join(' · ');
-            const gv = rV(r.groom_village);
-            const bv = rV(r.bride_village);
-            const vilTxt = (gv && bv && gv !== bv) ? `${gv} ↔ ${bv}` : (gv || bv || '—');
+            const gAddrParts = [];
+            if (r.groom_village) gAddrParts.push(esc(rV(r.groom_village)));
+            if (r.groom_house) gAddrParts.push(rHouseLink(r.groom_village, r.groom_house));
+            const bAddrParts = [];
+            if (r.bride_village) bAddrParts.push(esc(rV(r.bride_village)));
+            if (r.bride_house) bAddrParts.push(rHouseLink(r.bride_village, r.bride_house));
+            const gAddrHtml = gAddrParts.length ? gAddrParts.join(', ') : '';
+            const bAddrHtml = bAddrParts.length ? bAddrParts.join(', ') : '';
+            const gMetaParts = [r.groom_age ? esc(`${r.groom_age} ${rYrSuf}`) : '', gAddrHtml].filter(Boolean);
+            const bMetaParts = [r.bride_age ? esc(`${r.bride_age} ${rYrSuf}`) : '', bAddrHtml].filter(Boolean);
             const chips = [];
             if (r.groom_birth_id) chips.push(linkChip('person', splitIds(r.groom_birth_id)[0], 'bg-sageLight text-sage', tr('Нар.(ч)', 'B.(g)', 'Ur.(m)')));
             if (r.bride_birth_id) chips.push(linkChip('person', splitIds(r.bride_birth_id)[0], 'bg-sageLight text-sage', tr('Нар.(др)', 'B.(b)', 'Ur.(ż)')));
@@ -2651,23 +2658,25 @@
                   <span>${esc(rN(r.groom_name))} ${esc(rS(r.groom_surname))}</span>
                   ${gWid ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-ochreLight text-ochre">${tr('вдівець', 'widower', 'wdowiec')}</span>` : ''}
                 </div>
-                ${gSub ? `<span class="block text-[11px] text-muted mt-0.5">${esc(gSub)}</span>` : ''}
+                ${gMetaParts.length ? `<span class="block text-[11px] text-ink/80 mt-0.5">${gMetaParts.join(' · ')}</span>` : ''}
+                ${gPar ? `<span class="block text-[11px] text-muted mt-0.5">${esc(`${rParLbl} ${gPar}`)}</span>` : ''}
               </td>
               <td class="px-4 py-3">
                 <div class="flex flex-wrap items-center gap-1.5 font-semibold">
                   <span>${esc(rN(r.bride_name))} ${esc(rS(r.bride_surname))}</span>
                   ${bWid ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-ochreLight text-ochre">${tr('вдова', 'widow', 'wdowa')}</span>` : ''}
                 </div>
-                ${bSub ? `<span class="block text-[11px] text-muted mt-0.5">${esc(bSub)}</span>` : ''}
+                ${bMetaParts.length ? `<span class="block text-[11px] text-ink/80 mt-0.5">${bMetaParts.join(' · ')}</span>` : ''}
+                ${bPar ? `<span class="block text-[11px] text-muted mt-0.5">${esc(`${rParLbl} ${bPar}`)}</span>` : ''}
               </td>
               <td class="px-4 py-3 whitespace-nowrap">${esc(fmtRegDate(r.marriage_date, r.year))}${fmtBookLine(r)}</td>
-              <td class="px-4 py-3 text-xs text-muted hidden md:table-cell">${esc(vilTxt)}</td>
+              <td class="px-4 py-3">${fmtScanCell(r.scan_url, tr('Скан', 'Scan', 'Skan'))}</td>
               <td class="px-4 py-3"><div class="flex flex-wrap items-center gap-1">${chips.length ? chips.join('') : '<span class="text-xs text-muted/60">—</span>'}</div></td>
             </tr>`;
           }).join('');
         } else if (type === 'deaths') {
-          colCount = 6;
-          head = `<tr>${thSort('surname', tr('Особа', 'Person', 'Osoba'))}${thSort('date', tr('Дата смерті', 'Death date', 'Data zgonu'))}${thSort('age', tr('Вік', 'Age', 'Wiek'))}${thSort('village', tr('Село / буд.', 'Village / house', 'Wieś / dom'), 'hidden md:table-cell')}<th class="px-4 py-3 text-left hidden lg:table-cell">${tr('Деталі / примітка', 'Details / note', 'Szczegóły / uwaga')}</th><th class="px-4 py-3 text-left">${tr("Зв'язки", 'Links', 'Powiązania')}</th></tr>`;
+          colCount = 7;
+          head = `<tr>${thSort('surname', tr('Особа', 'Person', 'Osoba'))}${thSort('date', tr('Дата смерті', 'Death date', 'Data zgonu'))}${thSort('age', tr('Вік', 'Age', 'Wiek'))}${thSort('village', tr('Село / буд.', 'Village / house', 'Wieś / dom'), 'hidden md:table-cell')}<th class="px-4 py-3 text-left hidden lg:table-cell">${tr('Деталі / примітка', 'Details / note', 'Szczegóły / uwaga')}</th><th class="px-4 py-3 text-left">${tr('Скан', 'Scan', 'Skan')}</th><th class="px-4 py-3 text-left">${tr("Зв'язки", 'Links', 'Powiązania')}</th></tr>`;
           rows = data.items.map(r => {
             const ex = parseEx(r);
             const estB = calcEstBirth(r.year, r.age, ex.calc_birth_year);
@@ -2679,21 +2688,22 @@
             if (mIds.length) chips.push(linkChip('marriage', mIds[0], 'bg-burgundyLight text-burgundy', tr('Шлюб', 'Marriage', 'Ślub')));
             if (gIds.length) chips.push(linkChip('grave', gIds[0], 'bg-ochreLight text-ochre', tr('Фото', 'Photo', 'Foto')));
             const noteTxt = String(r.note || '').trim();
+            const vilHtml = esc(rV(r.village) || '—') + (r.house ? `, ${rHouseLink(r.village, r.house)}` : '');
             return `
             <tr data-ev-type="death" data-ev-id="${esc(r.id)}" class="open-event-btn cursor-pointer hover:bg-parchment align-top">
               <td class="px-4 py-3 font-semibold">${esc(rN(r.name))} ${esc(rS(r.surname))}<span class="block text-[11px] font-mono text-muted font-normal">${rCode} ${esc(r.id)}</span></td>
               <td class="px-4 py-3 whitespace-nowrap">${esc(fmtRegDate(r.death_date, r.year))}${fmtBookLine(r)}</td>
               <td class="px-4 py-3 whitespace-nowrap">${esc(r.age || '—')}${estB ? `<span class="block text-[10.5px] text-muted mt-0.5">${rBornPre}${esc(estB)}</span>` : ''}</td>
-              <td class="px-4 py-3 text-xs text-muted hidden md:table-cell">${esc(rV(r.village) || '—')}${r.house ? `${rNo}${esc(r.house)}` : ''}</td>
-              <td class="px-4 py-3 text-xs text-muted hidden lg:table-cell max-w-[240px]">${noteTxt ? `<span class="line-clamp-2" title="${esc(noteTxt)}">${esc(noteTxt)}</span>` : '<span class="text-muted/50">—</span>'}</td>
+              <td class="px-4 py-3 text-xs text-muted hidden md:table-cell">${vilHtml}</td>
+              <td class="px-4 py-3 text-xs text-muted hidden lg:table-cell max-w-[220px]">${noteTxt ? `<span class="line-clamp-2" title="${esc(noteTxt)}">${esc(noteTxt)}</span>` : '<span class="text-muted/50">—</span>'}</td>
+              <td class="px-4 py-3">${fmtScanCell(r.scan_url, tr('Скан', 'Scan', 'Skan'))}</td>
               <td class="px-4 py-3"><div class="flex flex-wrap items-center gap-1">${chips.length ? chips.join('') : '<span class="text-xs text-muted/60">—</span>'}</div></td>
             </tr>`;
           }).join('');
         } else {
           colCount = 5;
-          head = `<tr><th class="px-4 py-3 text-left w-24">${tr('Фото', 'Photo', 'Zdjęcie')}</th>${thSort('surname', tr('Особа (напис)', 'Person (inscription)', 'Osoba (napis)'))}${thSort('village', tr('Цвинтар', 'Cemetery', 'Cmentarz'))}${thSort('date', tr('Роки життя', 'Lifespan', 'Lata życia'))}<th class="px-4 py-3 text-left">${tr("Зв'язки", 'Links', 'Powiązania')}</th></tr>`;
+          head = `<tr>${thSort('surname', tr('Особа (напис)', 'Person (inscription)', 'Osoba (napis)'))}${thSort('village', tr('Цвинтар', 'Cemetery', 'Cmentarz'))}${thSort('date', tr('Роки життя', 'Lifespan', 'Lata życia'))}<th class="px-4 py-3 text-left">${tr('Фото', 'Photo', 'Zdjęcie')}</th><th class="px-4 py-3 text-left">${tr("Зв'язки", 'Links', 'Powiązania')}</th></tr>`;
           rows = data.items.map(r => {
-            const thumbUrl = gDriveThumb(r.photo_url);
             const bYr = extractYearNum(r.birth_date);
             const dYr = extractYearNum(r.death_date);
             const lifeYrs = (bYr && dYr && dYr >= bYr && (dYr - bYr) <= 120) ? `${dYr - bYr} ${rYrSuf}` : '';
@@ -2706,26 +2716,21 @@
             if (mIds.length) chips.push(linkChip('marriage', mIds[0], 'bg-burgundyLight text-burgundy', tr('Шлюб', 'Marriage', 'Ślub')));
             if (dIds.length) chips.push(linkChip('death', dIds[0], 'bg-ivory text-ink border border-borderwarm/70', tr('Смерть', 'Death', 'Zgon')));
             const fullGraveName = [rN(r.name), rN(r.patronymic || ''), rS(r.surname)].filter(Boolean).join(' ');
-            const thumbHtml = thumbUrl
-              ? `<a href="${esc(r.photo_url)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" class="block w-11 h-11 rounded-lg overflow-hidden border border-borderwarm bg-parchment shrink-0 hover:border-burgundy transition-colors" title="${esc(r.photo_file || '')}"><img src="${esc(thumbUrl)}" alt="${esc(r.photo_file || 'Foto')}" loading="lazy" class="w-full h-full object-cover" onerror="this.parentElement.innerHTML='<span class=\'flex items-center justify-center w-full h-full text-muted text-xs\'>📷</span>'"></a>`
-              : `<div class="w-11 h-11 rounded-lg border border-borderwarm bg-parchment flex items-center justify-center text-muted text-xs shrink-0">📷</div>`;
+            const photoPill = r.photo_url
+              ? `<a href="${esc(r.photo_url)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-ochreLight text-ochre text-[11px] font-semibold hover:bg-ochre hover:text-white transition-colors whitespace-nowrap">${tr('Фото', 'Photo', 'Foto')} ↗</a>`
+              : '<span class="text-xs text-muted/50">—</span>';
             return `
-            <tr data-ev-type="grave" data-ev-id="${esc(r.row_id)}" class="open-event-btn cursor-pointer hover:bg-parchment align-middle">
-              <td class="px-4 py-2.5">
-                <div class="flex items-center gap-2">
-                  ${thumbHtml}
-                  <div class="min-w-0">
-                    <span class="block text-[10.5px] font-mono text-muted truncate">${esc(r.photo_file || '—')}</span>
-                    ${grpCnt > 1 ? `<span class="inline-block mt-0.5 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-ochreLight text-ochre whitespace-nowrap">${grpCnt} ${tr('особи', 'people', 'osoby')}</span>` : ''}
-                  </div>
-                </div>
-              </td>
+            <tr data-ev-type="grave" data-ev-id="${esc(r.row_id)}" class="open-event-btn cursor-pointer hover:bg-parchment align-top">
               <td class="px-4 py-3 font-semibold">
-                ${esc(fullGraveName || '—')}
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span>${esc(fullGraveName || '—')}</span>
+                  ${grpCnt > 1 ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-ochreLight text-ochre whitespace-nowrap">${grpCnt} ${tr('особи', 'people', 'osoby')}</span>` : ''}
+                </div>
                 ${r.note ? `<span class="block text-[11px] font-normal text-muted mt-0.5 line-clamp-1" title="${esc(r.note)}">${esc(r.note)}</span>` : ''}
               </td>
               <td class="px-4 py-3">${esc(rV(r.cemetery) || '—')}</td>
               <td class="px-4 py-3 whitespace-nowrap">${esc(fmtRegDate(r.birth_date, 0))} — ${esc(fmtRegDate(r.death_date, 0))}${lifeYrs ? `<span class="block text-[10.5px] text-muted mt-0.5">${esc(lifeYrs)}</span>` : ''}</td>
+              <td class="px-4 py-3">${photoPill}</td>
               <td class="px-4 py-3"><div class="flex flex-wrap items-center gap-1">${chips.length ? chips.join('') : '<span class="text-xs text-muted/60">—</span>'}</div></td>
             </tr>`;
           }).join('');
@@ -2745,6 +2750,16 @@
           </div>
         `;
         bindResultClicks(mount);
+        mount.querySelectorAll('.reg-sort-th').forEach(th => {
+          th.addEventListener('click', () => {
+            const col = th.dataset.regSort;
+            if (!col) return;
+            if (f.sortBy === col) f.sortDir = (f.sortDir === 'desc' ? 'asc' : 'desc');
+            else { f.sortBy = col; f.sortDir = 'asc'; }
+            f.page = 1;
+            fetchAndRenderRegistryResults(type);
+          });
+        });
         document.getElementById('page-prev')?.addEventListener('click', () => { if (f.page > 1) { f.page--; fetchAndRenderRegistryResults(type); } });
         document.getElementById('page-next')?.addEventListener('click', () => { if (f.page < totalPages) { f.page++; fetchAndRenderRegistryResults(type); } });
       } catch (err) {
