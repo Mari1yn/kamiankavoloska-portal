@@ -694,6 +694,7 @@
   </div>
   <script src="/assets/js/i18n-phrases.js?v=25.77.1"></script>
   <script src="/assets/js/error-telemetry.js?v=25.77.0"></script>
+  <script src="/assets/js/name-gender.js?v=25.78.0"></script>
 
   <script>
     const state = {
@@ -904,6 +905,7 @@
         tasks.push(apiGet('vocab').then(v => {
           state.vocab.surnames = v.surnames || [];
           state.vocab.names = v.names || [];
+          if (typeof populateGenderedNameDatalists === 'function') populateGenderedNameDatalists(state.vocab.names);
           if (v.filters) state.vocab.filters = v.filters;
         }).catch(() => {}));
       }
@@ -1906,9 +1908,9 @@
         debounceTimer = setTimeout(() => fetchAndRenderFamilyResults(), imm ? 0 : 350);
       };
       mountTagInput('fam-hsur-host', 'f_hsur', state.family.hSurname, 'Напр. Солтис', () => state.vocab.surnames, (v, i) => { state.family.hSurname = v; trigger(i); });
-      mountTagInput('fam-hnam-host', 'f_hnam', state.family.hName, 'Напр. Іван', () => state.vocab.names, (v, i) => { state.family.hName = v; trigger(i); });
+      mountTagInput('fam-hnam-host', 'f_hnam', state.family.hName, 'Напр. Іван', () => getVocabNamesByGender(state.vocab.names, 'M'), (v, i) => { state.family.hName = v; trigger(i); });
       mountTagInput('fam-wsur-host', 'f_wsur', state.family.wSurname, 'Напр. Сулим', () => state.vocab.surnames, (v, i) => { state.family.wSurname = v; trigger(i); });
-      mountTagInput('fam-wnam-host', 'f_wnam', state.family.wName, 'Напр. Марія', () => state.vocab.names, (v, i) => { state.family.wName = v; trigger(i); });
+      mountTagInput('fam-wnam-host', 'f_wnam', state.family.wName, 'Напр. Марія', () => getVocabNamesByGender(state.vocab.names, 'F'), (v, i) => { state.family.wName = v; trigger(i); });
       mountTagInput('fam-vil-host', 'f_vil', state.family.villages, 'Усі села...', () => state.vocab.filters.births || [], (v, i) => { state.family.villages = v; trigger(i); });
 
       document.getElementById('fam-yfrom').addEventListener('input', e => { state.family.yFrom = e.target.value; trigger(false); });
@@ -2135,7 +2137,7 @@
       };
 
       mountTagInput('ppl-surnames-host', 'p_sur', f.surnames, 'Прізвище...', () => state.vocab.surnames, (v, i) => { f.surnames = v; trigger(i); });
-      mountTagInput('ppl-names-host', 'p_nam', f.names, "Ім'я...", () => state.vocab.names, (v, i) => { f.names = v; trigger(i); });
+      mountTagInput('ppl-names-host', 'p_nam', f.names, "Ім'я...", () => getVocabNamesByGender(state.vocab.names, f.gender), (v, i) => { f.names = v; trigger(i); });
       mountTagInput('ppl-villages-host', 'p_vil', f.villages, 'Село...', () => state.vocab.filters.births || [], (v, i) => { f.villages = v; trigger(i); });
 
       document.getElementById('ppl-q-inp')?.addEventListener('input', e => { f.q = e.target.value; trigger(false); });
@@ -2270,18 +2272,18 @@
       if (type === 'births') {
         advHtml = `
           <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-            <input data-rf="fatherName" value="${esc(f.fatherName)}" placeholder="Ім'я батька" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
-            <input data-rf="motherName" value="${esc(f.motherName)}" placeholder="Ім'я матері" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
+            <input data-rf="fatherName" list="dl-male-names" value="${esc(f.fatherName)}" placeholder="Ім'я батька" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
+            <input data-rf="motherName" list="dl-female-names" value="${esc(f.motherName)}" placeholder="Ім'я матері" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
             <input data-rf="motherMaiden" value="${esc(f.motherMaiden)}" placeholder="Дівоче прізвище матері" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
             <input data-rf="house" value="${esc(f.house)}" placeholder="Номер будинку" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
 
-            <input data-rf="ffName" value="${esc(f.ffName)}" placeholder="Дід по батьку (ім'я)" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
-            <input data-rf="fmName" value="${esc(f.fmName)}" placeholder="Баба по батьку (ім'я)" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
+            <input data-rf="ffName" list="dl-male-names" value="${esc(f.ffName)}" placeholder="Дід по батьку (ім'я)" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
+            <input data-rf="fmName" list="dl-female-names" value="${esc(f.fmName)}" placeholder="Баба по батьку (ім'я)" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
             <input data-rf="fmMaiden" value="${esc(f.fmMaiden)}" placeholder="Баба по батьку (дівоче)" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
             <input data-rf="status" value="${esc(f.status)}" placeholder="Вид діяльності / статус" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
 
-            <input data-rf="mfName" value="${esc(f.mfName)}" placeholder="Дід по матері (ім'я)" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
-            <input data-rf="mmName" value="${esc(f.mmName)}" placeholder="Баба по матері (ім'я)" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
+            <input data-rf="mfName" list="dl-male-names" value="${esc(f.mfName)}" placeholder="Дід по матері (ім'я)" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
+            <input data-rf="mmName" list="dl-female-names" value="${esc(f.mmName)}" placeholder="Баба по матері (ім'я)" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
             <input data-rf="mmMaiden" value="${esc(f.mmMaiden)}" placeholder="Баба по матері (дівоче)" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
             <input data-rf="book" value="${esc(f.book)}" placeholder="Метрична книга" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
 
@@ -2295,12 +2297,12 @@
         advHtml = `
           <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
             <input data-rf="groomSurnames" value="${esc(f.groomSurnames)}" placeholder="Прізвище нареченого" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
-            <input data-rf="groomNames" value="${esc(f.groomNames)}" placeholder="Ім'я нареченого" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
+            <input data-rf="groomNames" list="dl-male-names" value="${esc(f.groomNames)}" placeholder="Ім'я нареченого" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
             <input data-rf="groomVillages" value="${esc(f.groomVillages)}" placeholder="Село нареченого" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
             <input data-rf="groomHouse" value="${esc(f.groomHouse)}" placeholder="Будинок нареченого" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
 
             <input data-rf="brideSurnames" value="${esc(f.brideSurnames)}" placeholder="Дівоче прізв. нареченої" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
-            <input data-rf="brideNames" value="${esc(f.brideNames)}" placeholder="Ім'я нареченої" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
+            <input data-rf="brideNames" list="dl-female-names" value="${esc(f.brideNames)}" placeholder="Ім'я нареченої" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
             <input data-rf="brideVillages" value="${esc(f.brideVillages)}" placeholder="Село нареченої" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
             <input data-rf="brideHouse" value="${esc(f.brideHouse)}" placeholder="Будинок нареченої" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
 
