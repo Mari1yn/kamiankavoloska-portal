@@ -697,7 +697,7 @@
   <script src="/assets/js/name-gender.js?v=25.78.0"></script>
   <script src="/assets/js/gedcom-engine.js?v=25.79.0"></script>
   <script src="/assets/js/house-1850.js?v=25.79.0"></script>
-  <script src="/assets/js/family-tree-ui.js?v=25.82.1"></script>
+  <script src="/assets/js/family-tree-ui.js?v=25.82.2"></script>
   <script src="/assets/js/myheritage-export.js?v=25.81.1"></script>
   <script src="/assets/js/library-ui.js?v=25.81.0"></script>
   <script src="/assets/js/admin-panel.js?v=25.81.2"></script>
@@ -2545,9 +2545,14 @@
           if (!txt) return '';
           return `<span class="block text-[10.5px] text-muted/85 mt-0.5 whitespace-nowrap" title="${esc([bk, pg ? rPagePre + ' ' + pg : ''].filter(Boolean).join(', '))}">${esc(txt)}</span>`;
         };
-        const fmtScanCell = (url, label) => {
-          if (!url) return '<span class="text-xs text-muted/50">—</span>';
-          return `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-burgundyLight text-burgundy text-[11px] font-semibold hover:bg-burgundy hover:text-white transition-colors whitespace-nowrap" title="${esc(rScanTip)}">${label} ↗</a>`;
+        const rNameCls = 'text-left font-semibold text-ink underline decoration-borderwarm underline-offset-4 hover:text-burgundy hover:decoration-burgundy transition-colors';
+        const rActBtn = (evType, evId, label) => `<button type="button" onclick="event.stopPropagation()" data-ev-type="${evType}" data-ev-id="${esc(evId)}" class="open-event-btn inline-flex items-center px-2 py-1 rounded-lg bg-parchment border border-borderwarm text-muted text-[11px] font-semibold hover:border-burgundy hover:text-burgundy transition-colors whitespace-nowrap" title="${esc(tr('Відкрити картку події (акт)', 'Open event record', 'Otwórz akt zdarzenia'))}">${label}</button>`;
+        const fmtScanCell = (url, label, evType, evId) => {
+          const scanBtn = url
+            ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-burgundyLight text-burgundy text-[11px] font-semibold hover:bg-burgundy hover:text-white transition-colors whitespace-nowrap" title="${esc(rScanTip)}">${label} ↗</a>`
+            : '';
+          const actBtn = rActBtn(evType, evId, tr('Акт', 'Record', 'Akt'));
+          return `<div class="flex flex-wrap items-center gap-1">${scanBtn}${actBtn}</div>`;
         };
         const extractYearNum = (s) => {
           const m = String(s || '').match(/(1[6-9]\d{2}|20[0-2]\d)/);
@@ -2585,7 +2590,7 @@
         let head = '', rows = '', colCount = 6;
         if (type === 'births') {
           colCount = 6;
-          head = `<tr>${thSort('surname', tr('Особа', 'Person', 'Osoba'))}${thSort('date', tr('Дата', 'Date', 'Data'))}${thSort('village', tr('Село / буд.', 'Village / house', 'Wieś / dom'))}<th class="px-4 py-3 text-left hidden md:table-cell">${tr('Батьки та діди', 'Parents & grandparents', 'Rodzice i dziadkowie')}</th><th class="px-4 py-3 text-left">${tr('Скан', 'Scan', 'Skan')}</th><th class="px-4 py-3 text-left">${tr("Зв'язки", 'Links', 'Powiązania')}</th></tr>`;
+          head = `<tr>${thSort('surname', tr('Особа', 'Person', 'Osoba'))}${thSort('date', tr('Дата', 'Date', 'Data'))}${thSort('village', tr('Село / буд.', 'Village / house', 'Wieś / dom'))}<th class="px-4 py-3 text-left hidden md:table-cell">${tr('Батьки та діди', 'Parents & grandparents', 'Rodzice i dziadkowie')}</th><th class="px-4 py-3 text-left">${tr('Скан / акт', 'Scan / record', 'Skan / akt')}</th><th class="px-4 py-3 text-left">${tr("Зв'язки", 'Links', 'Powiązania')}</th></tr>`;
           rows = data.items.map(r => {
             const stRaw = String(r.status || '').trim();
             const showSt = stRaw && !/^(селяни|селянин|селянка|землероби|хлібороби|рільники)$/i.test(stRaw);
@@ -2607,14 +2612,14 @@
             if (gIds.length) chips.push(linkChip('grave', gIds[0], 'bg-ochreLight text-ochre', tr('Фото', 'Photo', 'Foto')));
             const vilHtml = esc(rV(r.village) || '—') + (r.house ? `, ${rHouseLink(r.village, r.house)}` : '');
             return `
-            <tr data-ev-type="birth" data-ev-id="${esc(r.id)}" class="open-event-btn cursor-pointer hover:bg-parchment align-top">
-              <td class="px-4 py-3 font-semibold">
+            <tr data-open-person="${esc(r.id)}" class="open-person-btn cursor-pointer hover:bg-parchment align-top group">
+              <td class="px-4 py-3">
                 <div class="flex flex-wrap items-center gap-1.5">
-                  <span>${esc(rN(r.name))} ${esc(rS(r.surname))}</span>
+                  <span class="${rNameCls} group-hover:text-burgundy group-hover:decoration-burgundy">${esc(rN(r.name))} ${esc(rS(r.surname))}</span>
                   ${showSt ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-ochreLight text-ochre">${esc(stRaw)}</span>` : ''}
                   ${r.note ? `<span class="text-xs text-muted cursor-help" onclick="event.stopPropagation()" title="${esc(`${rNoteTip} ${r.note}`)}">💬</span>` : ''}
                 </div>
-                <span class="block text-[11px] font-mono text-muted font-normal">${rCode} ${esc(r.id)}</span>
+                <span class="block text-[11px] font-mono text-muted font-normal mt-0.5">${rCode} ${esc(r.id)}</span>
               </td>
               <td class="px-4 py-3 whitespace-nowrap">${esc(fmtRegDate(r.birth_date, r.year))}${fmtBookLine(r)}</td>
               <td class="px-4 py-3">${vilHtml}</td>
@@ -2622,13 +2627,13 @@
                 <span class="text-ink/90">${esc(rN(r.father_name) || '—')} / ${esc(rN(r.mother_name) || '—')} ${r.mother_maiden ? `(${esc(rS(r.mother_maiden))})` : ''}</span>
                 ${gpLine}
               </td>
-              <td class="px-4 py-3">${fmtScanCell(r.scan_url, tr('Скан', 'Scan', 'Skan'))}</td>
+              <td class="px-4 py-3">${fmtScanCell(r.scan_url, tr('Скан', 'Scan', 'Skan'), 'birth', r.id)}</td>
               <td class="px-4 py-3"><div class="flex flex-wrap items-center gap-1">${chips.length ? chips.join('') : '<span class="text-xs text-muted/60">—</span>'}</div></td>
             </tr>`;
           }).join('');
         } else if (type === 'marriages') {
           colCount = 5;
-          head = `<tr>${thSort('surname', tr('Наречений і адреса', 'Groom & address', 'Pan młody i adres'))}<th class="px-4 py-3 text-left">${tr('Наречена і адреса', 'Bride & address', 'Panna młoda i adres')}</th>${thSort('date', tr('Дата', 'Date', 'Data'))}<th class="px-4 py-3 text-left">${tr('Скан', 'Scan', 'Skan')}</th><th class="px-4 py-3 text-left">${tr("Зв'язки", 'Links', 'Powiązania')}</th></tr>`;
+          head = `<tr>${thSort('surname', tr('Наречений і адреса', 'Groom & address', 'Pan młody i adres'))}<th class="px-4 py-3 text-left">${tr('Наречена і адреса', 'Bride & address', 'Panna młoda i adres')}</th>${thSort('date', tr('Дата', 'Date', 'Data'))}<th class="px-4 py-3 text-left">${tr('Скан / акт', 'Scan / record', 'Skan / akt')}</th><th class="px-4 py-3 text-left">${tr("Зв'язки", 'Links', 'Powiązania')}</th></tr>`;
           rows = data.items.map(r => {
             const ex = parseEx(r);
             const gWid = /вдів|widow|wdow/i.test(String(ex.groom_status || ''));
@@ -2645,38 +2650,46 @@
             const bAddrHtml = bAddrParts.length ? bAddrParts.join(', ') : '';
             const gMetaParts = [r.groom_age ? esc(`${r.groom_age} ${rYrSuf}`) : '', gAddrHtml].filter(Boolean);
             const bMetaParts = [r.bride_age ? esc(`${r.bride_age} ${rYrSuf}`) : '', bAddrHtml].filter(Boolean);
+            const gBid = splitIds(r.groom_birth_id)[0] || '';
+            const bBid = splitIds(r.bride_birth_id)[0] || '';
+            const gBtn = gBid
+              ? `<button type="button" onclick="event.stopPropagation()" data-open-person="${esc(gBid)}" class="open-person-btn ${rNameCls}">${esc(rN(r.groom_name))} ${esc(rS(r.groom_surname))}</button>`
+              : `<button type="button" onclick="event.stopPropagation()" data-open-marriage="${esc(r.id)}" data-role="groom" class="open-marriage-btn ${rNameCls}">${esc(rN(r.groom_name))} ${esc(rS(r.groom_surname))}</button>`;
+            const bBtn = bBid
+              ? `<button type="button" onclick="event.stopPropagation()" data-open-person="${esc(bBid)}" class="open-person-btn ${rNameCls}">${esc(rN(r.bride_name))} ${esc(rS(r.bride_surname))}</button>`
+              : `<button type="button" onclick="event.stopPropagation()" data-open-marriage="${esc(r.id)}" data-role="bride" class="open-marriage-btn ${rNameCls}">${esc(rN(r.bride_name))} ${esc(rS(r.bride_surname))}</button>`;
             const chips = [];
-            if (r.groom_birth_id) chips.push(linkChip('person', splitIds(r.groom_birth_id)[0], 'bg-sageLight text-sage', tr('Нар.(ч)', 'B.(g)', 'Ur.(m)')));
-            if (r.bride_birth_id) chips.push(linkChip('person', splitIds(r.bride_birth_id)[0], 'bg-sageLight text-sage', tr('Нар.(др)', 'B.(b)', 'Ur.(ż)')));
+            if (gBid) chips.push(linkChip('person', gBid, 'bg-sageLight text-sage', tr('Нар.(ч)', 'B.(g)', 'Ur.(m)')));
+            if (bBid) chips.push(linkChip('person', bBid, 'bg-sageLight text-sage', tr('Нар.(др)', 'B.(b)', 'Ur.(ż)')));
             if (r.groom_death_id || r.bride_death_id) chips.push(linkChip('death', splitIds(r.groom_death_id || r.bride_death_id)[0], 'bg-ivory text-ink border border-borderwarm/70', tr('Смерть', 'Death', 'Zgon')));
             if (r.groom_grave_id || r.bride_grave_id) chips.push(linkChip('grave', splitIds(r.groom_grave_id || r.bride_grave_id)[0], 'bg-ochreLight text-ochre', tr('Фото', 'Photo', 'Foto')));
             if (r.witnesses) chips.push(`<span class="px-1.5 py-0.5 rounded text-[11px] bg-parchment border border-borderwarm text-muted cursor-help" onclick="event.stopPropagation()" title="${esc(`${rWitTip} ${r.witnesses}`)}">👥</span>`);
             return `
             <tr data-ev-type="marriage" data-ev-id="${esc(r.id)}" class="open-event-btn cursor-pointer hover:bg-parchment align-top">
               <td class="px-4 py-3">
-                <div class="flex flex-wrap items-center gap-1.5 font-semibold">
-                  <span>${esc(rN(r.groom_name))} ${esc(rS(r.groom_surname))}</span>
+                <div class="flex flex-wrap items-center gap-1.5">
+                  ${gBtn}
                   ${gWid ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-ochreLight text-ochre">${tr('вдівець', 'widower', 'wdowiec')}</span>` : ''}
                 </div>
                 ${gMetaParts.length ? `<span class="block text-[11px] text-ink/80 mt-0.5">${gMetaParts.join(' · ')}</span>` : ''}
                 ${gPar ? `<span class="block text-[11px] text-muted mt-0.5">${esc(`${rParLbl} ${gPar}`)}</span>` : ''}
               </td>
               <td class="px-4 py-3">
-                <div class="flex flex-wrap items-center gap-1.5 font-semibold">
-                  <span>${esc(rN(r.bride_name))} ${esc(rS(r.bride_surname))}</span>
+                <div class="flex flex-wrap items-center gap-1.5">
+                  ${bBtn}
                   ${bWid ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-ochreLight text-ochre">${tr('вдова', 'widow', 'wdowa')}</span>` : ''}
                 </div>
                 ${bMetaParts.length ? `<span class="block text-[11px] text-ink/80 mt-0.5">${bMetaParts.join(' · ')}</span>` : ''}
                 ${bPar ? `<span class="block text-[11px] text-muted mt-0.5">${esc(`${rParLbl} ${bPar}`)}</span>` : ''}
               </td>
               <td class="px-4 py-3 whitespace-nowrap">${esc(fmtRegDate(r.marriage_date, r.year))}${fmtBookLine(r)}</td>
-              <td class="px-4 py-3">${fmtScanCell(r.scan_url, tr('Скан', 'Scan', 'Skan'))}</td>
+              <td class="px-4 py-3">${fmtScanCell(r.scan_url, tr('Скан', 'Scan', 'Skan'), 'marriage', r.id)}</td>
               <td class="px-4 py-3"><div class="flex flex-wrap items-center gap-1">${chips.length ? chips.join('') : '<span class="text-xs text-muted/60">—</span>'}</div></td>
             </tr>`;
           }).join('');
         } else if (type === 'deaths') {
           colCount = 7;
-          head = `<tr>${thSort('surname', tr('Особа', 'Person', 'Osoba'))}${thSort('date', tr('Дата смерті', 'Death date', 'Data zgonu'))}${thSort('age', tr('Вік', 'Age', 'Wiek'))}${thSort('village', tr('Село / буд.', 'Village / house', 'Wieś / dom'), 'hidden md:table-cell')}<th class="px-4 py-3 text-left hidden lg:table-cell">${tr('Деталі / примітка', 'Details / note', 'Szczegóły / uwaga')}</th><th class="px-4 py-3 text-left">${tr('Скан', 'Scan', 'Skan')}</th><th class="px-4 py-3 text-left">${tr("Зв'язки", 'Links', 'Powiązania')}</th></tr>`;
+          head = `<tr>${thSort('surname', tr('Особа', 'Person', 'Osoba'))}${thSort('date', tr('Дата смерті', 'Death date', 'Data zgonu'))}${thSort('age', tr('Вік', 'Age', 'Wiek'))}${thSort('village', tr('Село / буд.', 'Village / house', 'Wieś / dom'), 'hidden md:table-cell')}<th class="px-4 py-3 text-left hidden lg:table-cell">${tr('Деталі / примітка', 'Details / note', 'Szczegóły / uwaga')}</th><th class="px-4 py-3 text-left">${tr('Скан / акт', 'Scan / record', 'Skan / akt')}</th><th class="px-4 py-3 text-left">${tr("Зв'язки", 'Links', 'Powiązania')}</th></tr>`;
           rows = data.items.map(r => {
             const ex = parseEx(r);
             const estB = calcEstBirth(r.year, r.age, ex.calc_birth_year);
@@ -2689,20 +2702,26 @@
             if (gIds.length) chips.push(linkChip('grave', gIds[0], 'bg-ochreLight text-ochre', tr('Фото', 'Photo', 'Foto')));
             const noteTxt = String(r.note || '').trim();
             const vilHtml = esc(rV(r.village) || '—') + (r.house ? `, ${rHouseLink(r.village, r.house)}` : '');
+            const rowAttr = bIds.length
+              ? `data-open-person="${esc(bIds[0])}" class="open-person-btn cursor-pointer hover:bg-parchment align-top group"`
+              : `data-open-death="${esc(r.id)}" class="open-death-btn cursor-pointer hover:bg-parchment align-top group"`;
             return `
-            <tr data-ev-type="death" data-ev-id="${esc(r.id)}" class="open-event-btn cursor-pointer hover:bg-parchment align-top">
-              <td class="px-4 py-3 font-semibold">${esc(rN(r.name))} ${esc(rS(r.surname))}<span class="block text-[11px] font-mono text-muted font-normal">${rCode} ${esc(r.id)}</span></td>
+            <tr ${rowAttr}>
+              <td class="px-4 py-3">
+                <span class="${rNameCls} group-hover:text-burgundy group-hover:decoration-burgundy">${esc(rN(r.name))} ${esc(rS(r.surname))}</span>
+                <span class="block text-[11px] font-mono text-muted font-normal mt-0.5">${rCode} ${esc(r.id)}</span>
+              </td>
               <td class="px-4 py-3 whitespace-nowrap">${esc(fmtRegDate(r.death_date, r.year))}${fmtBookLine(r)}</td>
               <td class="px-4 py-3 whitespace-nowrap">${esc(r.age || '—')}${estB ? `<span class="block text-[10.5px] text-muted mt-0.5">${rBornPre}${esc(estB)}</span>` : ''}</td>
               <td class="px-4 py-3 text-xs text-muted hidden md:table-cell">${vilHtml}</td>
               <td class="px-4 py-3 text-xs text-muted hidden lg:table-cell max-w-[220px]">${noteTxt ? `<span class="line-clamp-2" title="${esc(noteTxt)}">${esc(noteTxt)}</span>` : '<span class="text-muted/50">—</span>'}</td>
-              <td class="px-4 py-3">${fmtScanCell(r.scan_url, tr('Скан', 'Scan', 'Skan'))}</td>
+              <td class="px-4 py-3">${fmtScanCell(r.scan_url, tr('Скан', 'Scan', 'Skan'), 'death', r.id)}</td>
               <td class="px-4 py-3"><div class="flex flex-wrap items-center gap-1">${chips.length ? chips.join('') : '<span class="text-xs text-muted/60">—</span>'}</div></td>
             </tr>`;
           }).join('');
         } else {
           colCount = 5;
-          head = `<tr>${thSort('surname', tr('Особа (напис)', 'Person (inscription)', 'Osoba (napis)'))}${thSort('village', tr('Цвинтар', 'Cemetery', 'Cmentarz'))}${thSort('date', tr('Роки життя', 'Lifespan', 'Lata życia'))}<th class="px-4 py-3 text-left">${tr('Фото', 'Photo', 'Zdjęcie')}</th><th class="px-4 py-3 text-left">${tr("Зв'язки", 'Links', 'Powiązania')}</th></tr>`;
+          head = `<tr>${thSort('surname', tr('Особа (напис)', 'Person (inscription)', 'Osoba (napis)'))}${thSort('village', tr('Цвинтар', 'Cemetery', 'Cmentarz'))}${thSort('date', tr('Роки життя', 'Lifespan', 'Lata życia'))}<th class="px-4 py-3 text-left">${tr('Фото / запис', 'Photo / record', 'Foto / wpis')}</th><th class="px-4 py-3 text-left">${tr("Зв'язки", 'Links', 'Powiązania')}</th></tr>`;
           rows = data.items.map(r => {
             const bYr = extractYearNum(r.birth_date);
             const dYr = extractYearNum(r.death_date);
@@ -2716,21 +2735,25 @@
             if (mIds.length) chips.push(linkChip('marriage', mIds[0], 'bg-burgundyLight text-burgundy', tr('Шлюб', 'Marriage', 'Ślub')));
             if (dIds.length) chips.push(linkChip('death', dIds[0], 'bg-ivory text-ink border border-borderwarm/70', tr('Смерть', 'Death', 'Zgon')));
             const fullGraveName = [rN(r.name), rN(r.patronymic || ''), rS(r.surname)].filter(Boolean).join(' ');
-            const photoPill = r.photo_url
+            const photoBtn = r.photo_url
               ? `<a href="${esc(r.photo_url)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-ochreLight text-ochre text-[11px] font-semibold hover:bg-ochre hover:text-white transition-colors whitespace-nowrap">${tr('Фото', 'Photo', 'Foto')} ↗</a>`
-              : '<span class="text-xs text-muted/50">—</span>';
+              : '';
+            const recBtn = rActBtn('grave', r.row_id, tr('Запис', 'Record', 'Wpis'));
+            const rowAttr = bIds.length
+              ? `data-open-person="${esc(bIds[0])}" class="open-person-btn cursor-pointer hover:bg-parchment align-top group"`
+              : `data-open-grave="${esc(r.row_id)}" class="open-grave-btn cursor-pointer hover:bg-parchment align-top group"`;
             return `
-            <tr data-ev-type="grave" data-ev-id="${esc(r.row_id)}" class="open-event-btn cursor-pointer hover:bg-parchment align-top">
-              <td class="px-4 py-3 font-semibold">
+            <tr ${rowAttr}>
+              <td class="px-4 py-3">
                 <div class="flex flex-wrap items-center gap-1.5">
-                  <span>${esc(fullGraveName || '—')}</span>
+                  <span class="${rNameCls} group-hover:text-burgundy group-hover:decoration-burgundy">${esc(fullGraveName || '—')}</span>
                   ${grpCnt > 1 ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-ochreLight text-ochre whitespace-nowrap">${grpCnt} ${tr('особи', 'people', 'osoby')}</span>` : ''}
                 </div>
                 ${r.note ? `<span class="block text-[11px] font-normal text-muted mt-0.5 line-clamp-1" title="${esc(r.note)}">${esc(r.note)}</span>` : ''}
               </td>
               <td class="px-4 py-3">${esc(rV(r.cemetery) || '—')}</td>
               <td class="px-4 py-3 whitespace-nowrap">${esc(fmtRegDate(r.birth_date, 0))} — ${esc(fmtRegDate(r.death_date, 0))}${lifeYrs ? `<span class="block text-[10.5px] text-muted mt-0.5">${esc(lifeYrs)}</span>` : ''}</td>
-              <td class="px-4 py-3">${photoPill}</td>
+              <td class="px-4 py-3"><div class="flex flex-wrap items-center gap-1">${photoBtn}${recBtn}</div></td>
               <td class="px-4 py-3"><div class="flex flex-wrap items-center gap-1">${chips.length ? chips.join('') : '<span class="text-xs text-muted/60">—</span>'}</div></td>
             </tr>`;
           }).join('');
