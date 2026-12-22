@@ -697,7 +697,7 @@
   <script src="/assets/js/name-gender.js?v=25.78.0"></script>
   <script src="/assets/js/gedcom-engine.js?v=25.79.0"></script>
   <script src="/assets/js/house-1850.js?v=25.79.0"></script>
-  <script src="/assets/js/family-tree-ui.js?v=25.81.2"></script>
+  <script src="/assets/js/family-tree-ui.js?v=25.81.4"></script>
   <script src="/assets/js/myheritage-export.js?v=25.81.1"></script>
   <script src="/assets/js/library-ui.js?v=25.81.0"></script>
   <script src="/assets/js/admin-panel.js?v=25.81.2"></script>
@@ -2622,8 +2622,13 @@
       if (!s || s.length < 4) return s || '';
       const surMap = getSurnameLookup();
       const low = s.toLowerCase();
-      if (low.endsWith('ський') || low.endsWith('цький') || low.endsWith('зький')) {
+      if (low.endsWith('ський') || low.endsWith('цький') || low.endsWith('зький') ||
+          /(?:рний|нний|жний|шний|чний|льний|вний|бний|дний|тний|зний|сний|ячий|ачий|очий|учий|ичий)$/.test(low)) {
         const cand = s.slice(0, -2) + 'а';
+        return surMap.get(cand.toLowerCase()) || cand;
+      }
+      if (s.length >= 5 && (low.endsWith('ов') || low.endsWith('ев') || low.endsWith('єв'))) {
+        const cand = s + 'а';
         return surMap.get(cand.toLowerCase()) || cand;
       }
       if (low.endsWith('ий')) {
@@ -9829,8 +9834,9 @@ ${_shareCtx.url}`;
       const mLbl = lang === 'pl' ? 'z domu' : (lang === 'en' ? 'née' : 'з дому');
 
       if (marriedList.length) {
-        const lastMarried = marriedList[marriedList.length - 1];
-        const prevMarried = marriedList.slice(0, -1);
+        const femList = marriedList.map(x => toFemaleSurname(x));
+        const lastMarried = femList[femList.length - 1];
+        const prevMarried = femList.slice(0, -1);
         const maiden = maidenRaw || (sur && sur.toLowerCase() !== lastMarried.toLowerCase() ? sur : '');
         const subParts = [];
         if (prevMarried.length) {
@@ -9859,8 +9865,9 @@ ${_shareCtx.url}`;
       const mLbl = lang === 'pl' ? 'z domu' : (lang === 'en' ? 'née' : 'з дому');
       const prevLbl = lang === 'pl' ? '1-o voto:' : (lang === 'en' ? '1st marr.:' : '1-й шлюб:');
 
-      const lastMarried = marriedList.length ? marriedList[marriedList.length - 1] : '';
-      const prevMarried = marriedList.length > 1 ? marriedList.slice(0, -1) : [];
+      const femMarriedList = marriedList.map(x => toFemaleSurname(x));
+      const lastMarried = femMarriedList.length ? femMarriedList[femMarriedList.length - 1] : '';
+      const prevMarried = femMarriedList.length > 1 ? femMarriedList.slice(0, -1) : [];
       const displaySur = lastMarried || baseSur;
       const effectiveMaiden = maidenRaw || (lastMarried && baseSur && baseSur.toLowerCase() !== lastMarried.toLowerCase() ? baseSur : '');
       const showMaidenBadge = Boolean(effectiveMaiden && effectiveMaiden.toLowerCase() !== displaySur.toLowerCase());

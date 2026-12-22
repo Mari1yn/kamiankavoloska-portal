@@ -924,14 +924,19 @@
               const _ftL = state.lang || 'ua';
               const _ftS = (x) => (x && _ftL !== 'ua') ? translitCyr(x, _ftL, 'surname') : (x || '');
               const _ftN = (x) => (x && _ftL !== 'ua') ? translitCyr(x, _ftL, 'name') : (x || '');
-              const _rObj = {
-                surname: r.surname || _cpR.surname || '',
-                name: r.name || _cpR.name || '—',
-                maiden_surname: r.maiden_surname || _cpR.maiden_surname || '',
-                married_surnames: r.married_surnames || _cpR.married_surnames || ''
-              };
-              const _hasM = Boolean(_rObj.married_surnames || (_rObj.maiden_surname && _rObj.maiden_surname.toLowerCase() !== _rObj.surname.toLowerCase()));
-              return `<p class="ft-name text-sm mt-1 ${_hasM ? 'leading-snug' : 'truncate'}" title="${esc((_rObj.surname + ' ' + _rObj.name).trim())}">${formatWomanNameInlineHtml(_rObj, _ftL, _ftS, _ftN)}</p>`;
+              const _baseSur = String(r.surname || _cpR.surname || '').trim();
+              const _nam = String(r.name || _cpR.name || '—').trim();
+              const _maidenRaw = String(r.maiden_surname || _cpR.maiden_surname || '').trim();
+              const _mList = parseMarriedSurnamesClient(r.married_surnames || _cpR.married_surnames || '').map(x => toFemaleSurname(x));
+              const _dispSur = _mList.length ? _mList[_mList.length - 1] : _baseSur;
+              const _effMaiden = _maidenRaw || (_mList.length && _baseSur && _baseSur.toLowerCase() !== _dispSur.toLowerCase() ? _baseSur : '');
+              const _showMaiden = Boolean(_effMaiden && _effMaiden.toLowerCase() !== _dispSur.toLowerCase());
+              const _mLbl = _ftL === 'pl' ? 'z domu' : (_ftL === 'en' ? 'née' : 'з дому');
+              const _mainTxt = `${_ftS(_dispSur)} ${_ftN(_nam)}`.trim();
+              const _maidenLine = _showMaiden
+                ? `<p class="text-[11.5px] leading-tight text-ink/80 mt-0.5 truncate" title="${esc(`${_mLbl} ${_ftS(_effMaiden)}`)}">(${_mLbl} <span class="font-semibold text-ink">${esc(_ftS(_effMaiden))}</span>)</p>`
+                : '';
+              return `<p class="ft-name text-sm mt-1 truncate" title="${esc(_mainTxt)}">${esc(_mainTxt)}</p>${_maidenLine}`;
             })()}
             ${(() => {
               const rEstPrefix = state.lang === 'en' ? 'ca. ~' : state.lang === 'pl' ? 'ok. ~' : 'ор. ~';
