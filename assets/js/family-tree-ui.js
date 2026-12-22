@@ -3,50 +3,20 @@
 
     // ==================== ВІЗУАЛЬНЕ РОДИННЕ ДЕРЕВО (3↑ + 3↓) ====================
     function renderTreePersonNameHtml(rawName, rawSurname, opts = {}) {
-      const { isRoot = false, isFemale = false, husbandSurname = '', maidenSurname = '', marriedSurnames = '', compact = false } = opts || {};
+      const { isRoot = false, isFemale = false, maidenSurname = '' } = opts || {};
       const ftL = state.lang || 'ua';
       const trS = (x) => (x && ftL !== 'ua' && typeof translitCyr === 'function') ? translitCyr(x, ftL, 'surname') : (x || '');
       const trN = (x) => (x && ftL !== 'ua' && typeof translitCyr === 'function') ? translitCyr(x, ftL, 'name') : (x || '');
       const toFem = (x) => (typeof toFemaleSurname === 'function' ? toFemaleSurname(x) : x);
 
       const nam = String(rawName || '—').trim();
-      const baseSur = String(rawSurname || '').trim();
       const maidenRaw = String(maidenSurname || '').trim();
-      const mList = (typeof parseMarriedSurnamesClient === 'function' ? parseMarriedSurnamesClient(marriedSurnames) : [])
-        .map(x => toFem(x)).filter(Boolean);
-      const husbFem = husbandSurname ? toFem(String(husbandSurname).trim()) : '';
+      const baseSur = maidenRaw || String(rawSurname || '').trim();
+      const dispSur = (isFemale && baseSur) ? toFem(baseSur) : baseSur;
 
-      let dispSur = baseSur;
-      let effMaiden = maidenRaw;
-      if (isFemale || mList.length || husbFem) {
-        if (mList.length) {
-          dispSur = mList[mList.length - 1];
-          if (!effMaiden && baseSur && baseSur.toLowerCase() !== dispSur.toLowerCase()) effMaiden = baseSur;
-        } else if (husbFem) {
-          dispSur = husbFem;
-          if (!effMaiden && baseSur && baseSur.toLowerCase() !== dispSur.toLowerCase()) effMaiden = baseSur;
-        } else if (isFemale && baseSur) {
-          dispSur = toFem(baseSur);
-        }
-      }
-
-      const showMaiden = Boolean(
-        effMaiden && dispSur &&
-        effMaiden.toLowerCase() !== dispSur.toLowerCase() &&
-        toFem(effMaiden).toLowerCase() !== dispSur.toLowerCase()
-      );
-      const mLbl = ftL === 'pl' ? 'z domu' : (ftL === 'en' ? 'née' : 'з дому');
-      const mainTxt = isRoot
-        ? `${trS(dispSur)} ${trN(nam)}`.trim()
-        : `${trN(nam)} ${trS(dispSur)}`.trim();
+      const mainTxt = `${trN(nam)} ${trS(dispSur)}`.trim();
       const nameCls = isRoot ? 'ft-name text-sm mt-1 truncate' : 'ft-name truncate';
-      const maidenCls = compact
-        ? 'text-[10.5px] leading-tight text-ink/80 truncate'
-        : 'text-[11.5px] leading-tight text-ink/80 mt-0.5 truncate';
-      const maidenLine = showMaiden
-        ? `<p class="${maidenCls}" title="${esc(`${mLbl} ${trS(effMaiden)}`)}">(${mLbl} <span class="font-semibold text-ink">${esc(trS(effMaiden))}</span>)</p>`
-        : '';
-      return `<p class="${nameCls}" title="${esc(mainTxt)}">${esc(mainTxt)}</p>${maidenLine}`;
+      return `<p class="${nameCls}" title="${esc(mainTxt)}">${esc(mainTxt)}</p>`;
     }
 
     function renderAncestorNodeCard(node, level, childBirthId = '', relType = '', partnerSurname = '') {
