@@ -2,7 +2,54 @@
 // Visual 3-up / 3-down family tree renderer, zoom/fullscreen canvas sync, and tree edit modal.
 
     // ==================== ВІЗУАЛЬНЕ РОДИННЕ ДЕРЕВО (3↑ + 3↓) ====================
-    function renderAncestorNodeCard(node, level, childBirthId = '', relType = '') {
+    function renderTreePersonNameHtml(rawName, rawSurname, opts = {}) {
+      const { isRoot = false, isFemale = false, husbandSurname = '', maidenSurname = '', marriedSurnames = '', compact = false } = opts || {};
+      const ftL = state.lang || 'ua';
+      const trS = (x) => (x && ftL !== 'ua' && typeof translitCyr === 'function') ? translitCyr(x, ftL, 'surname') : (x || '');
+      const trN = (x) => (x && ftL !== 'ua' && typeof translitCyr === 'function') ? translitCyr(x, ftL, 'name') : (x || '');
+      const toFem = (x) => (typeof toFemaleSurname === 'function' ? toFemaleSurname(x) : x);
+
+      const nam = String(rawName || '—').trim();
+      const baseSur = String(rawSurname || '').trim();
+      const maidenRaw = String(maidenSurname || '').trim();
+      const mList = (typeof parseMarriedSurnamesClient === 'function' ? parseMarriedSurnamesClient(marriedSurnames) : [])
+        .map(x => toFem(x)).filter(Boolean);
+      const husbFem = husbandSurname ? toFem(String(husbandSurname).trim()) : '';
+
+      let dispSur = baseSur;
+      let effMaiden = maidenRaw;
+      if (isFemale || mList.length || husbFem) {
+        if (mList.length) {
+          dispSur = mList[mList.length - 1];
+          if (!effMaiden && baseSur && baseSur.toLowerCase() !== dispSur.toLowerCase()) effMaiden = baseSur;
+        } else if (husbFem) {
+          dispSur = husbFem;
+          if (!effMaiden && baseSur && baseSur.toLowerCase() !== dispSur.toLowerCase()) effMaiden = baseSur;
+        } else if (isFemale && baseSur) {
+          dispSur = toFem(baseSur);
+        }
+      }
+
+      const showMaiden = Boolean(
+        effMaiden && dispSur &&
+        effMaiden.toLowerCase() !== dispSur.toLowerCase() &&
+        toFem(effMaiden).toLowerCase() !== dispSur.toLowerCase()
+      );
+      const mLbl = ftL === 'pl' ? 'z domu' : (ftL === 'en' ? 'née' : 'з дому');
+      const mainTxt = isRoot
+        ? `${trS(dispSur)} ${trN(nam)}`.trim()
+        : `${trN(nam)} ${trS(dispSur)}`.trim();
+      const nameCls = isRoot ? 'ft-name text-sm mt-1 truncate' : 'ft-name truncate';
+      const maidenCls = compact
+        ? 'text-[10.5px] leading-tight text-ink/80 truncate'
+        : 'text-[11.5px] leading-tight text-ink/80 mt-0.5 truncate';
+      const maidenLine = showMaiden
+        ? `<p class="${maidenCls}" title="${esc(`${mLbl} ${trS(effMaiden)}`)}">(${mLbl} <span class="font-semibold text-ink">${esc(trS(effMaiden))}</span>)</p>`
+        : '';
+      return `<p class="${nameCls}" title="${esc(mainTxt)}">${esc(mainTxt)}</p>${maidenLine}`;
+    }
+
+    function renderAncestorNodeCard(node, level, childBirthId = '', relType = '', partnerSurname = '') {
       if (!node) return '';
       const sm = level >= 3 ? 'ft-node-sm' : '';
       const hasCard = !!(node.personId || node.birthId || node.marriageId);
@@ -25,15 +72,23 @@
         : '';
       return `
         <div class="ft-node ${cls} ${sm} ${hasCard ? 'ft-node-clickable ft-tree-nav-card' : ''}" ${navAttrs} ${hasCard ? 'title="Натисніть, щоб перейти вгору до дерева цієї особи"' : ''}>
-          <div class="flex items-center justify-between gap-1">
-            <span class="ft-role">${esc(node.label || '')}</span>
-            <span class="flex items-center gap-1">
-              ${node.inferredSourceLabel ? `<span class="px-1.5 py-0.5 rounded text-[11px] font-semibold ${node.confirmedRelation ? (node.relationStatus === 'out_of_wedlock' ? 'bg-ochreLight text-ochre' : 'bg-sageLight text-sage') : 'bg-ochreLight text-ochre'}" title="${node.patronymicRaw ? `По батькові на пам'ятнику: ${esc(node.patronymicRaw)}` : (node.confirmedRelation ? 'Підтверджений зв’язок (Дерево села)' : 'Джерело даних про батьків')}">${esc(node.inferredSourceLabel)}</span>` : ''}
-              ${dispId ? `<span class="text-[11px] font-mono font-semibold text-sage">#${esc(dispId)}</span>` : ''}
-            </span>
+          <div>
+            <div class="flex items-center justify-between gap-1">
+              <span class="ft-role">${esc(node.label || '')}</span>
+              <span class="flex items-center gap-1 shrink-0">
+                ${node.inferredSourceLabel ? `<span class="px-1.5 py-0.5 rounded text-[10.5px] font-semibold ${node.confirmedRelation ? (node.relationStatus === 'out_of_wedlock' ? 'bg-ochreLight text-ochre' : 'bg-sageLight text-sage') : 'bg-ochreLight text-ochre'}" title="${node.patronymicRaw ? `По батькові на пам'ятнику: ${esc(node.patronymicRaw)}` : (node.confirmedRelation ? 'Підтверджений зв’язок (Дерево села)' : 'Джерело даних про батьків')}">${esc(node.inferredSourceLabel)}</span>` : ''}
+                ${dispId ? `<span class="text-[10.5px] font-mono font-semibold text-sage">#${esc(dispId)}</span>` : ''}
+              </span>
+            </div>
+            ${renderTreePersonNameHtml(node.name, node.surname, {
+              isFemale: relType === 'mother_of',
+              husbandSurname: relType === 'mother_of' ? partnerSurname : '',
+              maidenSurname: node.maiden_surname || '',
+              marriedSurnames: node.married_surnames || '',
+              compact: true
+            })}
+            ${yrText ? `<p class="ft-meta">${esc(yrText)}${node.deathDate ? ` — ${esc(node.deathDate)}` : ''}${node.village ? ` · ${esc((state.lang && state.lang !== 'ua') ? translitCyr(node.village, state.lang, 'village') : node.village)}` : ''}</p>` : ''}
           </div>
-          <p class="ft-name">${esc(node.name || '—')} ${esc(node.surname || '')}</p>
-          ${yrText ? `<p class="ft-meta">${esc(yrText)}${node.deathDate ? ` — ${esc(node.deathDate)}` : ''}${node.village ? ` · ${esc((state.lang && state.lang !== 'ua') ? translitCyr(node.village, state.lang, 'village') : node.village)}` : ''}</p>` : ''}
           <div class="ft-actions ${hasCard ? 'justify-end' : 'justify-between'}">
             ${hasCard
               ? `<button type="button" ${dataAttrs} class="ft-find-person-btn ft-btn ft-btn-icon" title="${esc(tUi('Шукати всі записи цієї особи'))}"><i data-lucide="search" class="w-3 h-3"></i></button>${editBtn}<button type="button" class="ft-report-err-btn ft-btn ft-btn-icon" data-err-type="${dispId ? 'person' : 'tree'}" data-err-id="${esc(dispId || childBirthId || '')}" data-err-label="${esc(`${node.label || 'Предок'}: ${(node.name || '')} ${(node.surname || '')}`.trim())}" data-err-cat="Не той батько / мати" title="${esc(tUi('Повідомити про помилку'))}"><i data-lucide="flag" class="w-3 h-3"></i></button>`
@@ -44,11 +99,11 @@
       `;
     }
 
-    function renderAncestorSubtree(node, level, maxDepth = 2, childBirthId = '', relType = '') {
+    function renderAncestorSubtree(node, level, maxDepth = 2, childBirthId = '', relType = '', partnerSurname = '') {
       if (!node || level > maxDepth) return '';
       const hasParents = level < maxDepth && !!(node.father || node.mother);
       const nextChildId = node.birthId ? String(node.birthId) : '';
-      const mkUpCol = (parentNode, rType) => {
+      const mkUpCol = (parentNode, rType, pSur = '') => {
         if (!parentNode) return '';
         const ep = parentNode.edgeProvenance || null;
         const eCls = ep && ep.level ? `ft-edge-${ep.level}` : '';
@@ -61,17 +116,17 @@
           query: `${parentNode.surname || ''} ${parentNode.name || ''}`.trim(),
           subject: `${parentNode.label || 'Предок'}: ${(parentNode.name || '') + ' ' + (parentNode.surname || '')} → ${(node.name || '') + ' ' + (node.surname || '')}`.trim()
         }) : '';
-        return `<div class="ft-up-col ${eCls}">${renderAncestorSubtree(parentNode, level + 1, maxDepth, nextChildId, rType)}${badge}</div>`;
+        return `<div class="ft-up-col ${eCls}">${renderAncestorSubtree(parentNode, level + 1, maxDepth, nextChildId, rType, pSur)}${badge}</div>`;
       };
       return `
         <div class="ft-up-branch">
           ${hasParents ? `
             <div class="ft-up-parents">
-              ${mkUpCol(node.father, 'father_of')}
-              ${mkUpCol(node.mother, 'mother_of')}
+              ${mkUpCol(node.father, 'father_of', '')}
+              ${mkUpCol(node.mother, 'mother_of', node.father?.surname || '')}
             </div>
           ` : ''}
-          ${renderAncestorNodeCard(node, level, childBirthId, relType)}
+          ${renderAncestorNodeCard(node, level, childBirthId, relType, partnerSurname)}
         </div>
       `;
     }
@@ -94,16 +149,24 @@
       const extraSpSuffix = state.lang === 'en' ? 'm.' : (state.lang === 'pl' ? 'śl.' : 'шл.');
       const mainCard = `
         <div class="ft-node ft-node-linked ft-node-clickable ft-tree-nav-card ${sm}" data-blood="1" ${descNavAttr} data-tree-dir="down" title="Натисніть, щоб перейти вниз до дерева цієї особи">
-          <div class="flex items-center justify-between gap-1">
-            <span class="ft-role">${roleLab}</span>
-            <span class="inline-flex items-center gap-1">
-              ${node.confirmedRelation ? `<span class="px-1.5 py-0.5 rounded text-[11px] font-semibold ${node.relationStatus === 'out_of_wedlock' ? 'bg-ochreLight text-ochre' : 'bg-sageLight text-sage'}">${node.relationStatus === 'out_of_wedlock' ? (state.lang === 'en' ? 'out of wedlock' : (state.lang === 'pl' ? 'poza małżeństwem' : 'поза шлюбом')) : (node.relationStatus === 'adoptive' ? (state.lang === 'en' ? 'adoptive' : (state.lang === 'pl' ? 'adopcyjni' : 'прийомні')) : (state.lang === 'en' ? 'verified' : (state.lang === 'pl' ? 'potwierdz.' : 'підтвердж.')))}</span>` : ''}
-              ${Number(node.extraSpousesCount || 0) > 0 ? `<span class="px-1.5 py-0.5 rounded bg-ochreLight text-ochre text-[11px] font-bold" title="${esc(tUi('Відкрийте картку, щоб переглянути всі шлюби'))}">+${Number(node.extraSpousesCount)} ${extraSpSuffix}</span>` : ''}
-              <span class="text-[11px] font-mono font-semibold text-sage">#${esc(descDispId)}</span>
-            </span>
+          <div>
+            <div class="flex items-center justify-between gap-1">
+              <span class="ft-role">${roleLab}</span>
+              <span class="inline-flex items-center gap-1 shrink-0">
+                ${node.confirmedRelation ? `<span class="px-1.5 py-0.5 rounded text-[10.5px] font-semibold ${node.relationStatus === 'out_of_wedlock' ? 'bg-ochreLight text-ochre' : 'bg-sageLight text-sage'}">${node.relationStatus === 'out_of_wedlock' ? (state.lang === 'en' ? 'out of wedlock' : (state.lang === 'pl' ? 'poza małżeństwem' : 'поза шлюбом')) : (node.relationStatus === 'adoptive' ? (state.lang === 'en' ? 'adoptive' : (state.lang === 'pl' ? 'adopcyjni' : 'прийомні')) : (state.lang === 'en' ? 'verified' : (state.lang === 'pl' ? 'potwierdz.' : 'підтвердж.')))}</span>` : ''}
+                ${Number(node.extraSpousesCount || 0) > 0 ? `<span class="px-1.5 py-0.5 rounded bg-ochreLight text-ochre text-[10.5px] font-bold" title="${esc(tUi('Відкрийте картку, щоб переглянути всі шлюби'))}">+${Number(node.extraSpousesCount)} ${extraSpSuffix}</span>` : ''}
+                <span class="text-[10.5px] font-mono font-semibold text-sage">#${esc(descDispId)}</span>
+              </span>
+            </div>
+            ${renderTreePersonNameHtml(node.name, node.surname, {
+              isFemale: Boolean(node.isFemale || (sp && sp.role === 'groom')),
+              husbandSurname: (sp && sp.role === 'groom' && sp.surname) ? sp.surname : '',
+              maidenSurname: node.maiden_surname || '',
+              marriedSurnames: node.married_surnames || '',
+              compact: true
+            })}
+            <p class="ft-meta">${esc(node.birthDate || node.year || '?')}${node.village ? ` · ${esc((state.lang && state.lang !== 'ua') ? translitCyr(node.village, state.lang, 'village') : node.village)}` : ''}</p>
           </div>
-          <p class="ft-name">${esc(node.name || '—')} ${esc(node.surname || '')}</p>
-          <p class="ft-meta">${esc(node.birthDate || node.year || '?')}${node.village ? ` · ${esc((state.lang && state.lang !== 'ua') ? translitCyr(node.village, state.lang, 'village') : node.village)}` : ''}</p>
           <div class="ft-actions justify-end">
             <button type="button" data-find-sur="${esc(node.surname || '')}" data-find-name="${esc(node.name || '')}" data-find-year="${esc(node.year || '')}" class="ft-find-person-btn ft-btn ft-btn-icon" title="${esc(descSearchTitle)}"><i data-lucide="search" class="w-3 h-3"></i></button>
             <button type="button" class="ft-add-mem-btn ft-btn ft-btn-icon" data-mem-id="${esc(descDispId)}" data-mem-name="${esc((node.name || '') + ' ' + (node.surname || ''))}" data-mem-surname="${esc(node.surname || '')}" data-mem-village="${esc(node.village || '')}" title="${esc(descMemTitle)}"><i data-lucide="camera" class="w-3 h-3"></i></button>
@@ -126,12 +189,20 @@
         const inlawFindTxt = state.lang === 'en' ? 'Find' : (state.lang === 'pl' ? 'Szukaj' : 'Знайти');
         return `
           <div class="ft-node ft-node-inlaw ${spNav ? 'ft-node-clickable ft-tree-nav-card' : 'ft-node-inlaw-unlinked'} ${sm}" ${spNav} ${spNav ? 'title="Натисніть, щоб перейти до картки подружжя"' : ''}>
-            <div class="flex items-center justify-between gap-1">
-              <span class="ft-role text-ochre">${spRoleTxt}</span>
-              ${spDispId ? `<span class="text-[11px] font-mono font-semibold text-ochre">#${esc(spDispId)}</span>` : ''}
+            <div>
+              <div class="flex items-center justify-between gap-1">
+                <span class="ft-role text-ochre">${spRoleTxt}</span>
+                ${spDispId ? `<span class="text-[10.5px] font-mono font-semibold text-ochre">#${esc(spDispId)}</span>` : ''}
+              </div>
+              ${renderTreePersonNameHtml(spItem.name, spItem.surname, {
+                isFemale: spItem.role === 'bride',
+                husbandSurname: spItem.role === 'bride' ? (node.surname || '') : '',
+                maidenSurname: spItem.maiden_surname || '',
+                marriedSurnames: spItem.married_surnames || '',
+                compact: true
+              })}
+              <p class="ft-meta">${esc([inlawDateTxt, spItem.village ? ((state.lang && state.lang !== 'ua') ? translitCyr(spItem.village, state.lang, 'village') : spItem.village) : ''].filter(Boolean).join(' · '))}</p>
             </div>
-            <p class="ft-name">${esc(spItem.name || '—')} ${esc(spItem.surname || '')}</p>
-            <p class="ft-meta">${esc([inlawDateTxt, spItem.village ? ((state.lang && state.lang !== 'ua') ? translitCyr(spItem.village, state.lang, 'village') : spItem.village) : ''].filter(Boolean).join(' · '))}</p>
             ${spNav
               ? `<div class="ft-actions justify-end"><button type="button" data-find-sur="${esc(spItem.surname || '')}" data-find-name="${esc(spItem.name || '')}" data-find-year="${esc(spItem.year || (spItem.marriageYear ? spItem.marriageYear - 23 : (node.year || '')))}" class="ft-find-person-btn ft-btn ft-btn-icon" title="${esc(descSearchTitle)}"><i data-lucide="search" class="w-3 h-3"></i></button>${spMemId ? `<button type="button" class="ft-add-mem-btn ft-btn ft-btn-icon" data-mem-id="${esc(spMemId)}" data-mem-name="${esc((spItem.name || '') + ' ' + (spItem.surname || ''))}" data-mem-surname="${esc(spItem.surname || '')}" data-mem-village="${esc(spItem.village || '')}" title="${esc(descMemTitle)}"><i data-lucide="camera" class="w-3 h-3"></i></button>` : ''}<button type="button" class="ft-report-err-btn ft-btn ft-btn-icon" data-err-type="${spDispId ? 'person' : 'tree'}" data-err-id="${esc(spDispId || descDispId)}" data-err-label="${esc(`${spRoleTxt}: ${(spItem.name || '')} ${(spItem.surname || '')}`.trim())}" data-err-cat="Не той чоловік / дружина" title="${esc(tUi('Повідомити про помилку'))}"><i data-lucide="flag" class="w-3 h-3"></i></button></div>`
               : `<div class="ft-actions justify-between"><button type="button" data-find-sur="${esc(spItem.surname || '')}" data-find-name="${esc(spItem.name || '')}" data-find-year="${esc(spItem.estBirthYear || node.year || '')}" class="ft-find-person-btn ft-btn ft-btn-find"><i data-lucide="search" class="w-3 h-3"></i>${esc(inlawFindTxt)}${spItem.candidatesCount ? ` (${spItem.candidatesCount})` : ''}</button><button type="button" class="ft-report-err-btn ft-btn ft-btn-icon" data-err-type="tree" data-err-id="${esc(descDispId)}" data-err-label="${esc(`${spRoleTxt}: ${(spItem.name || '')} ${(spItem.surname || '')}`.trim())}" data-err-cat="Не той чоловік / дружина" title="${esc(tUi('Повідомити про помилку'))}"><i data-lucide="flag" class="w-3 h-3"></i></button></div>`}
@@ -919,7 +990,17 @@
               <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-burgundy text-white text-[11px] font-bold uppercase tracking-wider">Ви тут</span>
               ${rootDispId ? `<span class="text-[11px] font-mono font-bold text-burgundy">#${esc(rootDispId)}</span>` : ''}
             </div>
-            <p class="ft-name text-sm mt-1 truncate" title="${esc((r.name || '—') + ' ' + (r.surname || ''))}">${esc(r.name || '—')} ${esc(r.surname || '')}</p>
+            ${(() => {
+              const _cpR = state.personData?.canonicalPerson?.person || state.personData?.canonicalPerson || {};
+              return renderTreePersonNameHtml(r.name || _cpR.name || '—', r.surname || _cpR.surname || '', {
+                isRoot: true,
+                isFemale: rootIsWife,
+                husbandSurname: (rootIsWife && activeSpouse?.surname) ? activeSpouse.surname : '',
+                maidenSurname: r.maiden_surname || _cpR.maiden_surname || '',
+                marriedSurnames: r.married_surnames || _cpR.married_surnames || '',
+                compact: false
+              });
+            })()}
             ${(() => {
               const rEstPrefix = state.lang === 'en' ? 'ca. ~' : state.lang === 'pl' ? 'ok. ~' : 'ор. ~';
               const rEstText = r.estBirthYear ? `${rEstPrefix}${r.estBirthYear}` : '';
@@ -934,9 +1015,9 @@
           </div>
           <div class="ft-actions justify-between">
             ${isRootInactive
-              ? `<button type="button" data-ft-spouse-idx="-1" class="ft-spouse-pick-btn ft-extra-anc-pill" title="${esc(rootAncPillTitle)}">${esc(rootAncPillTxt)}</button>`
-              : `<span class="text-[11px] font-semibold text-burgundy/80">${rootIsWife ? 'Дружина · поточна картка' : (activeSpouse ? 'Чоловік · поточна картка' : 'Поточна картка')}</span>`}
-            <span class="inline-flex items-center gap-1">
+              ? `<button type="button" data-ft-spouse-idx="-1" class="ft-spouse-pick-btn ft-extra-anc-pill shrink-0" title="${esc(rootAncPillTitle)}">${esc(rootAncPillTxt)}</button>`
+              : `<span class="text-[10.5px] font-semibold text-burgundy/80 truncate min-w-0">${rootIsWife ? 'Дружина · поточна' : (activeSpouse ? 'Чоловік · поточна' : 'Поточна картка')}</span>`}
+            <span class="inline-flex items-center gap-1 shrink-0">
               <button type="button" class="ft-add-mem-btn ft-btn ft-btn-icon" data-mem-id="${esc(rootMemId)}" data-mem-name="${esc((r.name || '') + ' ' + (r.surname || ''))}" data-mem-surname="${esc(r.surname || '')}" data-mem-village="${esc(r.village || '')}" title="${esc(tUi('Додати фото або спогад'))}"><i data-lucide="camera" class="w-3 h-3"></i></button>
               <button type="button" class="ft-report-err-btn ft-btn ft-btn-icon" data-err-type="person" data-err-id="${esc(rootMemId)}" data-err-label="${esc(`${(r.name || '')} ${(r.surname || '')}`.trim())}" data-err-cat="Помилковий зв'язок у дереві" title="${esc(tUi('Повідомити про помилку'))}"><i data-lucide="flag" class="w-3 h-3"></i></button>
             </span>
@@ -977,7 +1058,14 @@
                   ${spDispId ? `<span class="text-[11px] font-mono font-semibold text-ochre">#${esc(spDispId)}</span>` : ''}
                 </span>
               </div>
-              <p class="ft-name text-sm mt-1 truncate" title="${esc((sp.name || '—') + ' ' + (sp.surname || ''))}">${esc(sp.name || '—')} ${esc(sp.surname || '')}</p>
+              ${renderTreePersonNameHtml(sp.name, sp.surname, {
+                isRoot: false,
+                isFemale: sp.role === 'bride',
+                husbandSurname: sp.role === 'bride' ? (opts?.partnerSurname || r.surname || '') : '',
+                maidenSurname: sp.maiden_surname || '',
+                marriedSurnames: sp.married_surnames || '',
+                compact: false
+              }).replace('class="ft-name truncate"', 'class="ft-name text-sm mt-1 truncate"')}
               <p class="ft-meta truncate">${esc(spDateDisp)}${sp.deathDate ? ` — ${esc(sp.deathDate)}` : ''}${sp.village ? ` · ${esc((state.lang && state.lang !== 'ua') ? translitCyr(sp.village, state.lang, 'village') : sp.village)}` : ''}</p>
             </div>
             <div class="ft-actions ${(!hasSpCard || (isInactive && spIdxVal !== null)) ? 'justify-between' : 'justify-end'}">
@@ -1014,13 +1102,13 @@
         }) : '';
         return `<div class="ft-down-col ${eCls}">${badge}${renderDescendantSubtree(ch, 1, state.treeDepthDown || 2)}</div>`;
       };
-      const extraUnionsHtml = extraSpouses.map(({ sp, idx, kids, isRoot }) => {
+      const extraUnionsHtml = extraSpouses.map(({ sp, idx, kids, isRoot, fromActiveSpouse }) => {
         const eb = formatSpouseBadge(sp);
         return `
           <div class="ft-union-extra" data-extra-idx="${idx}">
             <div class="ft-extra-top-spacer" data-extra-spacer="${idx}"></div>
             <div class="ft-extra-card-wrap">
-              ${isRoot ? renderRootCard(`ft-extra-card-${idx}`, { isInactive: true, spouseIdx: -1 }) : renderSpouseCard(sp, `ft-extra-card-${idx}`, { isInactive: true, spouseIdx: idx })}
+              ${isRoot ? renderRootCard(`ft-extra-card-${idx}`, { isInactive: true, spouseIdx: -1 }) : renderSpouseCard(sp, `ft-extra-card-${idx}`, { isInactive: true, spouseIdx: idx, partnerSurname: (sp.role === 'bride' ? (fromActiveSpouse ? (activeSpouse?.surname || '') : (r.surname || '')) : '') })}
             </div>
             ${kids.length > 0 ? `
               <div class="ft-extra-descendants">
@@ -1182,11 +1270,11 @@
                 const rightAnc = swappedOm ? (rootIsWife ? swappedOm.ancestors : activeSpouse.ancestors) : (rootIsWife ? tree.ancestors : activeSpouse.ancestors);
                 const rightOwnerId = swappedOm ? (rootIsWife ? String(swappedOm.birthId || '') : String(activeSpouse.birthId || '')) : (rootIsWife ? String(rootId || '') : String(activeSpouse.birthId || ''));
                 const rightOwnerType = swappedOm ? 'birth' : (rootIsWife ? rootType : 'birth');
-                const rightCard = swappedOm ? (rootIsWife ? renderSpouseCard(swappedOm, 'ft-right-card') : renderSpouseCard(activeSpouse, 'ft-right-card')) : (rootIsWife ? renderRootCard('ft-right-card') : renderSpouseCard(activeSpouse, 'ft-right-card'));
+                const rightCard = swappedOm ? (rootIsWife ? renderSpouseCard(swappedOm, 'ft-right-card', { partnerSurname: activeSpouse?.surname || '' }) : renderSpouseCard(activeSpouse, 'ft-right-card', { partnerSurname: swappedOm?.surname || '' })) : (rootIsWife ? renderRootCard('ft-right-card') : renderSpouseCard(activeSpouse, 'ft-right-card', { partnerSurname: r.surname || '' }));
                 const spTargetType = activeSpouse.birthId ? 'birth' : (activeSpouse.marriageId ? 'marriage' : 'birth');
                 const spTargetId = activeSpouse.birthId || activeSpouse.marriageId || '';
                 const bridgeEditAttrs = rootId ? `data-edit-rel-type="spouse_of" data-edit-child-id="${esc(rootId)}" data-edit-child-type="${esc(rootType)}" data-edit-current-id="${esc(spTargetId)}" data-edit-current-type="${esc(spTargetType)}" data-edit-current-role="${esc(activeSpouse.role || '')}" data-edit-label="${esc((activeSpouse.name || '') + ' ' + (activeSpouse.surname || ''))}" data-edit-role="Шлюб / партнерство" data-edit-query="${esc((activeSpouse.surname || '') + ' ' + (activeSpouse.name || ''))}" data-edit-year="${esc(activeSpouse.marriageYear || '')}"` : '';
-                const mkRootUpCol = (parentNode, ownerId, ownerType, ownerLabel, rType) => {
+                const mkRootUpCol = (parentNode, ownerId, ownerType, ownerLabel, rType, pSur = '') => {
                   if (!parentNode) return '';
                   const ep = parentNode.edgeProvenance || null;
                   const eCls = ep && ep.level ? `ft-edge-${ep.level}` : '';
@@ -1201,7 +1289,7 @@
                     query: `${parentNode.surname || ''} ${parentNode.name || ''}`.trim(),
                     subject: `${parentNode.label || 'Батьки'}: ${(parentNode.name || '') + ' ' + (parentNode.surname || '')} → ${ownerLabel}`.trim()
                   }) : '';
-                  return `<div class="ft-up-col ${eCls}">${renderAncestorSubtree(parentNode, 1, maxUp, ownerId, rType)}${badge}</div>`;
+                  return `<div class="ft-up-col ${eCls}">${renderAncestorSubtree(parentNode, 1, maxUp, ownerId, rType, pSur)}${badge}</div>`;
                 };
                 const leftOwnerLabel = swappedOm
                   ? (rootIsWife ? `${activeSpouse.name || ''} ${activeSpouse.surname || ''}`.trim() : `${swappedOm.name || ''} ${swappedOm.surname || ''}`.trim())
@@ -1218,7 +1306,7 @@
                     ${leftHasAnc ? `
                       <div class="ft-up-parents">
                         ${mkRootUpCol(leftAnc.father, leftOwnerId, leftOwnerType, leftOwnerLabel, 'father_of')}
-                        ${mkRootUpCol(leftAnc.mother, leftOwnerId, leftOwnerType, leftOwnerLabel, 'mother_of')}
+                        ${mkRootUpCol(leftAnc.mother, leftOwnerId, leftOwnerType, leftOwnerLabel, 'mother_of', leftAnc.father?.surname || '')}
                       </div>
                     ` : ''}
                     ${leftCard}
@@ -1237,7 +1325,7 @@
                     ${rightHasAnc ? `
                       <div class="ft-up-parents">
                         ${mkRootUpCol(rightAnc.father, rightOwnerId, rightOwnerType, rightOwnerLabel, 'father_of')}
-                        ${mkRootUpCol(rightAnc.mother, rightOwnerId, rightOwnerType, rightOwnerLabel, 'mother_of')}
+                        ${mkRootUpCol(rightAnc.mother, rightOwnerId, rightOwnerType, rightOwnerLabel, 'mother_of', rightAnc.father?.surname || '')}
                       </div>
                     ` : ''}
                     ${rightCard}
@@ -1247,7 +1335,7 @@
                 ${hasAncestors ? `
                   <div class="ft-up-parents">
                     ${tree.ancestors.father ? `<div class="ft-up-col ${tree.ancestors.father.edgeProvenance ? 'ft-edge-' + tree.ancestors.father.edgeProvenance.level : ''}">${renderAncestorSubtree(tree.ancestors.father, 1, state.treeDepthUp || 2, String(rootBid || ''), 'father_of')}${renderEdgeBadge(tree.ancestors.father.edgeProvenance, 'ft-edge-badge-up', { relType: 'father_of', childId: String(rootBid || ''), currentId: tree.ancestors.father.birthId || '', label: `${tree.ancestors.father.name || ''} ${tree.ancestors.father.surname || ''}`.trim(), role: 'Батько', query: `${tree.ancestors.father.surname || ''} ${tree.ancestors.father.name || ''}`.trim(), subject: `Батько: ${tree.ancestors.father.name || ''} ${tree.ancestors.father.surname || ''} → ${r.name || ''} ${r.surname || ''}` })}</div>` : ''}
-                    ${tree.ancestors.mother ? `<div class="ft-up-col ${tree.ancestors.mother.edgeProvenance ? 'ft-edge-' + tree.ancestors.mother.edgeProvenance.level : ''}">${renderAncestorSubtree(tree.ancestors.mother, 1, state.treeDepthUp || 2, String(rootBid || ''), 'mother_of')}${renderEdgeBadge(tree.ancestors.mother.edgeProvenance, 'ft-edge-badge-up', { relType: 'mother_of', childId: String(rootBid || ''), currentId: tree.ancestors.mother.birthId || '', label: `${tree.ancestors.mother.name || ''} ${tree.ancestors.mother.surname || ''}`.trim(), role: 'Мати', query: `${tree.ancestors.mother.surname || ''} ${tree.ancestors.mother.name || ''}`.trim(), subject: `Мати: ${tree.ancestors.mother.name || ''} ${tree.ancestors.mother.surname || ''} → ${r.name || ''} ${r.surname || ''}` })}</div>` : ''}
+                    ${tree.ancestors.mother ? `<div class="ft-up-col ${tree.ancestors.mother.edgeProvenance ? 'ft-edge-' + tree.ancestors.mother.edgeProvenance.level : ''}">${renderAncestorSubtree(tree.ancestors.mother, 1, state.treeDepthUp || 2, String(rootBid || ''), 'mother_of', tree.ancestors.father?.surname || '')}${renderEdgeBadge(tree.ancestors.mother.edgeProvenance, 'ft-edge-badge-up', { relType: 'mother_of', childId: String(rootBid || ''), currentId: tree.ancestors.mother.birthId || '', label: `${tree.ancestors.mother.name || ''} ${tree.ancestors.mother.surname || ''}`.trim(), role: 'Мати', query: `${tree.ancestors.mother.surname || ''} ${tree.ancestors.mother.name || ''}`.trim(), subject: `Мати: ${tree.ancestors.mother.name || ''} ${tree.ancestors.mother.surname || ''} → ${r.name || ''} ${r.surname || ''}` })}</div>` : ''}
                   </div>
                 ` : ''}
                 <div class="ft-center-row">
