@@ -12,12 +12,10 @@ if (!API_TOKEN) {
   process.exit(1);
 }
 
-const EXPORT_URL = `https://api.cloudflare.com/client/v4/accounts/${ACCOUNT_ID}/d1/database/${DATABASE_ID}/export`;
+const API_BASE = `https://api.cloudflare.com/client/v4/accounts/${ACCOUNT_ID}/d1/database/${DATABASE_ID}`;
 
-async function pollExport(currentBookmark = null) {
-  const payload = { output_format: 'polling' };
-  if (currentBookmark) payload.current_bookmark = currentBookmark;
-  const res = await fetch(EXPORT_URL, {
+async function cfPost(endpoint, payload) {
+  const res = await fetch(`${API_BASE}/${endpoint}`, {
     method: 'POST',
     headers: {
       'Authorization': `Bearer ${API_TOKEN}`,
@@ -27,13 +25,42 @@ async function pollExport(currentBookmark = null) {
   });
   const data = await res.json();
   if (!res.ok || !data.success) {
-    throw new Error(`Cloudflare D1 export API error (${res.status}): ${JSON.stringify(data.errors || data)}`);
+    throw new Error(`Cloudflare D1 ${endpoint} API error (${res.status}): ${JSON.stringify(data.errors || data)}`);
   }
   return data.result;
 }
 
 const t0 = Date.now();
-console.log(`🗄️ Starting Cloudflare D1 export for database ${DATABASE_ID}...`);
+console.log(`🗄️ Discovering regular tables in Cloudflare D1 database ${DATABASE_ID}...`);
+
+// Cloudflare D1 /export does not support FTS5 virtual tables, so we discover
+// all regular tables dynamically and pass them via dump_options.tables.
+const queryRes = await cfPost('query', {
+  sql: "SELECT name, sql FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' ORDER BY name",
+});
+const allTables = queryRes?.[0]?.results || [];
+const ftsPrefixes = new Set(
+  allTables
+    .filter(r => r.sql && /VIRTUAL\s+TABLE/i.test(r.sql))
+    .map(r => r.name)
+);
+const regularTables = allTables
+  .map(r => r.name)
+  .filter(name => ![...ftsPrefixes].some(p => name === p || name.startsWith(`${p}_`)));
+
+if (regularTables.length === 0) {
+  throw new Error('No regular tables found in D1 database.');
+}
+console.log(`   Found ${regularTables.length} regular tables (skipping ${ftsPrefixes.size} FTS5 virtual tables: ${[...ftsPrefixes].join(', ')})`);
+
+async function pollExport(currentBookmark = null) {
+  const payload = {
+    output_format: 'polling',
+    dump_options: { tables: regularTables },
+  };
+  if (currentBookmark) payload.current_bookmark = currentBookmark;
+  return await cfPost('export', payload);
+}
 
 let result = await pollExport();
 let attempts = 0;
@@ -86,7 +113,7 @@ if (process.env.GITHUB_STEP_SUMMARY) {
     `| Archive | \`${path.basename(outFile)}\` |`,
     `| Compressed Size | **${gzMb} MB** |`,
     `| Raw SQL Size | ${rawMb} MB |`,
-    `| Tables Exported | ${tableCount} |`,
+    `| Tables Exported | ${tableCount} (skipped ${ftsPrefixes.size} FTS5 virtual tables) |`,
     `| Duration | ${sec}s |`,
     '',
   ].join('\n');
