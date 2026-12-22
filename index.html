@@ -9826,20 +9826,24 @@ ${_shareCtx.url}`;
       const marriedList = parseMarriedSurnamesClient(p?.married_surnames);
       const tS = trSur || ((x) => x);
       const tN = trNam || ((x) => x);
-      const mLbl = lang === 'pl' ? 'z d.' : (lang === 'en' ? 'née' : 'дів.');
+      const mLbl = lang === 'pl' ? 'z domu' : (lang === 'en' ? 'née' : 'з дому');
 
       if (marriedList.length) {
         const lastMarried = marriedList[marriedList.length - 1];
         const prevMarried = marriedList.slice(0, -1);
         const maiden = maidenRaw || (sur && sur.toLowerCase() !== lastMarried.toLowerCase() ? sur : '');
         const subParts = [];
-        if (prevMarried.length) subParts.push(prevMarried.map(x => tS(x)).join(', '));
-        if (maiden && maiden.toLowerCase() !== lastMarried.toLowerCase()) subParts.push(`${mLbl} ${tS(maiden)}`);
-        const subHtml = subParts.length ? ` <span class="text-xs font-normal text-muted">(${esc(subParts.join(', '))})</span>` : '';
+        if (prevMarried.length) {
+          subParts.push(`<span class="font-semibold text-ink">${esc(prevMarried.map(x => tS(x)).join(', '))}</span>`);
+        }
+        if (maiden && maiden.toLowerCase() !== lastMarried.toLowerCase()) {
+          subParts.push(`${mLbl} <span class="font-semibold text-ink">${esc(tS(maiden))}</span>`);
+        }
+        const subHtml = subParts.length ? ` <span class="font-normal text-ink/80">(${subParts.join(', ')})</span>` : '';
         return `${esc(tS(lastMarried))} ${esc(tN(nam))}${pat ? ' ' + esc(tN(pat)) : ''}${subHtml}`;
       }
       const maidenHtml = (maidenRaw && maidenRaw.toLowerCase() !== sur.toLowerCase())
-        ? ` <span class="text-xs font-normal text-muted">(${mLbl} ${esc(tS(maidenRaw))})</span>`
+        ? ` <span class="font-normal text-ink/80">(${mLbl} <span class="font-semibold text-ink">${esc(tS(maidenRaw))}</span>)</span>`
         : '';
       return `${esc(tS(sur))} ${esc(tN(nam))}${pat ? ' ' + esc(tN(pat)) : ''}${maidenHtml}`;
     }
@@ -9852,7 +9856,7 @@ ${_shareCtx.url}`;
       const maidenRaw = String(cp.maiden_surname || display?.maiden_surname || '').trim();
       const marriedList = parseMarriedSurnamesClient(cp.married_surnames || display?.married_surnames || '');
       const lang = state.lang || 'ua';
-      const mLbl = lang === 'pl' ? 'z d.' : (lang === 'en' ? 'née' : 'дів.');
+      const mLbl = lang === 'pl' ? 'z domu' : (lang === 'en' ? 'née' : 'з дому');
       const prevLbl = lang === 'pl' ? '1-o voto:' : (lang === 'en' ? '1st marr.:' : '1-й шлюб:');
 
       const lastMarried = marriedList.length ? marriedList[marriedList.length - 1] : '';
@@ -9864,11 +9868,11 @@ ${_shareCtx.url}`;
       const renderBadges = (tS) => {
         let out = '';
         if (showMaidenBadge) {
-          out += ` <span class="inline-flex items-center align-middle ml-1.5 px-2.5 py-0.5 rounded-full text-xs sm:text-sm font-sans font-medium bg-[#f6efe2] text-[#7a5828] border border-[#e6d7bd]">${mLbl} ${esc(tS(effectiveMaiden))}</span>`;
+          out += ` <span class="font-normal text-ink/80">(${mLbl} <span class="font-bold text-ink">${esc(tS(effectiveMaiden))}</span>)</span>`;
         }
         prevMarried.forEach((pm, idx) => {
           const pfx = idx === 0 ? prevLbl : `${idx + 1}:`;
-          out += ` <span class="inline-flex items-center align-middle ml-1 px-2 py-0.5 rounded-full text-xs font-sans font-medium bg-[#f3eff7] text-[#5d3e7a] border border-[#dfd4ea]">${pfx} ${esc(tS(pm))}</span>`;
+          out += ` <span class="font-normal text-ink/80 text-[0.78em]">(${pfx} <span class="font-bold text-ink">${esc(tS(pm))}</span>)</span>`;
         });
         return out;
       };
