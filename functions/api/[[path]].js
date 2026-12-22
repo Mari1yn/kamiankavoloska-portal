@@ -1,5 +1,51 @@
 import { LIBRARY_SEED, ensureLibraryTable } from '../../lib/api/library-seed.mjs';
 import { ensureErrorLogsSchema, recordErrorLog } from '../../lib/api/error-logs.mjs';
+import {
+  splitCsv,
+  splitIds,
+  NAME_GROUPS,
+  NAME_SYNONYM_MAP,
+  LATIN_NAME_MAP,
+  LATIN_VILLAGE_MAP,
+  hasLatinChars,
+  stripPolishDiacritics,
+  translitLatinToCyrVariants,
+  expandLatinInput,
+  normPhonetic,
+  surnameStem,
+  levenshtein,
+  getVocabAndFilters,
+  prepareVocab,
+  expandTerms,
+  buildInClause,
+  buildLikeOrClause,
+  buildFtsQuery,
+  parseYearFromDate,
+  parseAgeYears,
+  buildPersonMatchSql
+} from '../../lib/api/search-phonetics.mjs';
+import {
+  ensureAnalyticsTables,
+  normalizeReferrerSource,
+  getCloudflareConfig,
+  fetchCloudflareWebAnalytics
+} from '../../lib/api/analytics.mjs';
+import {
+  ensureHouseLinksTable,
+  splitCsvIds,
+  isKamiankaMainVillage,
+  HOUSE_1850_DATA,
+  parseHouseNum1850,
+  parseYear1850,
+  normVillage1850,
+  FEMALE_FIRST_NAMES_SET,
+  isFemalePerson,
+  expandSurnameGenderForms,
+  extractSpouseSurnameFromText,
+  estimateHouse1850Equivalent,
+  evaluateHouseContinuity,
+  computeHouseContinuity
+} from '../../lib/api/house-1850.mjs';
 
 /**
  * Cloudflare Pages Functions API v2 для kamiankavoloska.org
@@ -62,516 +108,7 @@ function jsonNoCache(data, status = 200) {
   return new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' } });
 }
 
-function splitCsv(str) {
-  if (!str) return [];
-  return String(str).split(',').map(s => s.trim()).filter(Boolean);
-}
-
-function splitIds(str) {
-  return splitCsv(str);
-}
-
-// Канонічні та архівні групи синонімів імен для Кам'янки Волоської
-const NAME_GROUPS = [
-  ['ганна', 'анна', 'ганя', 'аня'],
-  ['оксана', 'ксенія', 'ксеня', 'аксенія'],
-  ['федір', 'теодор', 'федько', 'федор', 'тодор'],
-  ['степан', 'стефан', 'стефко'],
-  ['іван', 'ян', 'іоан', 'іоанн', 'іванко'],
-  ['євдокія', 'єва', 'євка', 'ева', 'євва', 'явдоха'],
-  ['параскевія', 'параскева', 'параска', 'параня'],
-  ['йосип', 'йосиф', 'осип', 'юзеф'],
-  ['марія', 'марійка', 'маріана', 'маріанна', 'маруся'],
-  ['василь', 'базиль', 'василій'],
-  ['микола', 'николай', 'миколай', 'міколай'],
-  ['михайло', 'михаїл', 'міхал', 'михалко'],
-  ['григорій', 'гриць', 'грицько', 'гжегож'],
-  ['дмитро', 'димитрій', 'дмитрий'],
-  ['петро', 'пйотр', 'петр'],
-  ['олена', 'єлена', 'гелена', 'лена'],
-  ['катерина', 'екатерина', 'катажина', 'кася'],
-  ['тетяна', 'татіана', 'татьяна', 'таня'],
-  ['матвій', 'матей', 'матеуш', 'матвії'],
-  ['кузьма', 'козьма', 'косма'],
-  ['гаврило', 'гавриїл', 'гаврііл'],
-  ['ігнатій', 'гнат', 'ігнат'],
-  ['констянтин', 'костянтин', 'кость'],
-  ['максим', 'максиміліан', 'максиміан'],
-  ['феодосія', 'теодозія', 'федосія', 'федоська'],
-  ['єфимія', 'євфимія', 'юхимія'],
-  ['олексій', 'олекса', 'алексій', 'алексей'],
-  ['павло', 'павел', 'павлик'],
-  ['семен', 'симеон', 'симон'],
-  ['тимофій', 'тимко', 'тимотей'],
-  ['данило', 'даниїл', 'даніель'],
-  ['андрій', 'андрей', 'енджей'],
-  ['яків', 'яков', 'якуб', 'яцько'],
-  ['юрій', 'георгій', 'єжи', 'юркій'],
-  ['анастасія', 'настя', 'настасія'],
-  ['софія', 'зофія', 'зося'],
-  ['пелагія', 'пелагея', 'палагна'],
-  ['уляна', 'юліана', 'юліанна', 'уля'],
-  ['розалія', 'роза', 'рузя'],
-  ['агафія', 'гафія', 'агата'],
-  ['агрипина', 'горпина'],
-  ['марта', 'марфа'],
-  ['христина', 'кристина'],
-  ['варвара', 'барбара'],
-  ['текля', 'фекла'],
-  ['февронія', 'хаврона'],
-  ['домна', 'домініка', 'домніка'],
-  ['лука', 'лукаш', 'лукіян'],
-  ['хома', 'тома', 'томаш'],
-  ['пилип', 'филип', 'філіп'],
-  ['захарій', 'захар', 'захарія'],
-  ['клим', 'климентій', 'климент'],
-  ['назар', 'назарій'],
-  ['лаврентій', 'лаврін', 'ваужинець'],
-  ['онуфрій', 'онуфрей'],
-  ['прокіп', 'прокопій'],
-  ['сильвестр', 'сельвестр'],
-  ['атанасій', 'опанас', 'афанасій', 'панас'],
-  ['теодозій', 'феодосій', 'федосій'],
-  ['ілля', 'ілія', 'еліаш'],
-  ['роман', 'ромко'],
-  ['богдан', 'теодозій'],
-  ['володимир', 'влодзімєж']
-];
-
-const NAME_SYNONYM_MAP = new Map();
-for (const grp of NAME_GROUPS) {
-  for (const w of grp) {
-    NAME_SYNONYM_MAP.set(w, grp);
-  }
-}
-
-// Архівні латинські, польські та англомовні форми галицьких імен -> українські канонічні
-const LATIN_NAME_MAP = {
-  joannes: 'іван', ioannes: 'іван', jan: 'іван', john: 'іван', ivan: 'іван', iwan: 'іван',
-  theodorus: 'федір', theodor: 'федір', teodor: 'федір', fedor: 'федір', fedir: 'федір', todor: 'федір',
-  basilius: 'василь', bazyli: 'василь', wasyl: 'василь', vasyl: 'василь', basil: 'василь',
-  gregorius: 'григорій', grzegorz: 'григорій', hryhorij: 'григорій', hryhorii: 'григорій', gregory: 'григорій',
-  stephanus: 'степан', szczepan: 'степан', stefan: 'степан', stepan: 'степан', stephen: 'степан',
-  nicolaus: 'микола', mikolaj: 'микола', mykola: 'микола', nicholas: 'микола', nikolai: 'микола',
-  michael: 'михайло', michal: 'михайло', mykhailo: 'михайло', mykhaylo: 'михайло', michail: 'михайло',
-  petrus: 'петро', piotr: 'петро', petro: 'петро', peter: 'петро',
-  demetrius: 'дмитро', dymitr: 'дмитро', dmytro: 'дмитро', dimitri: 'дмитро',
-  josephus: 'йосип', jozef: 'йосип', josyp: 'йосип', yosyp: 'йосип', joseph: 'йосип',
-  paulus: 'павло', pawel: 'павло', pavlo: 'павло', paul: 'павло',
-  andreas: 'андрій', andrzej: 'андрій', andrii: 'андрій', andrij: 'андрій', andrew: 'андрій',
-  jacob: 'яків', jacobus: 'яків', jakub: 'яків', yakiv: 'яків', jakow: 'яків',
-  georgius: 'юрій', jerzy: 'юрій', yurii: 'юрій', jurij: 'юрій', george: 'юрій',
-  matthaeus: 'матвій', mateusz: 'матвій', matvii: 'матвій', matthew: 'матвій',
-  simeon: 'семен', szymon: 'семен', semen: 'семен', simon: 'семен',
-  daniel: 'данило', daniil: 'данило', danylo: 'данило',
-  alexander: 'олександр', aleksander: 'олександр', oleksandr: 'олександр',
-  alexius: 'олексій', aleksy: 'олексій', oleksii: 'олексій', oleksa: 'олексій',
-  gabriel: 'гаврило', hawrylo: 'гаврило', havrylo: 'гаврило',
-  ignatius: 'ігнатій', ignacy: 'ігнатій', hnat: 'ігнатій',
-  constantinus: 'констянтин', konstanty: 'констянтин', kostyantyn: 'констянтин',
-  maximus: 'максим', maksymalian: 'максим', maksym: 'максим',
-  lucas: 'лука', lukasz: 'лука', luka: 'лука', lukian: 'лука',
-  thomas: 'хома', tomasz: 'хома', choma: 'хома', khoma: 'хома',
-  philippus: 'пилип', filip: 'пилип', pylyp: 'пилип',
-  zacharias: 'захарій', zachariasz: 'захарій', zakhar: 'захарій',
-  clementius: 'клим', klemens: 'клим', klym: 'клим',
-  laurentius: 'лаврентій', wawrzyniec: 'лаврентій', lavrin: 'лаврентій',
-  onuphrius: 'онуфрій', onufry: 'онуфрій', onufrii: 'онуфрій',
-  procopius: 'прокіп', prokop: 'прокіп', prokip: 'прокіп',
-  athanasius: 'атанасій', atanazy: 'атанасій', opanas: 'атанасій', panas: 'атанасій',
-  elias: 'ілля', eliasz: 'ілля', illia: 'ілля',
-  vladimirus: 'володимир', wlodzimierz: 'володимир', volodymyr: 'володимир',
-  romanus: 'роман', roman: 'роман',
-  anna: 'ганна', hanna: 'ганна', hania: 'ганна',
-  maria: 'марія', marya: 'марія', mariia: 'марія', mary: 'марія',
-  catharina: 'катерина', katarzyna: 'катерина', kateryna: 'катерина', katherine: 'катерина',
-  helena: 'олена', elena: 'олена', olena: 'олена', helen: 'олена',
-  parasceve: 'параскевія', paraskeva: 'параскевія', paraska: 'параскевія',
-  eudocia: 'євдокія', eudoxia: 'євдокія', jewdocha: 'євдокія', yevdokiia: 'євдокія', ewa: 'євдокія', eva: 'євдокія',
-  theodosia: 'феодосія', teodozja: 'феодосія', fiedosja: 'феодосія',
-  pelagia: 'пелагія', palahna: 'пелагія', pelahiia: 'пелагія',
-  xenia: 'оксана', ksenia: 'оксана', oksana: 'оксана',
-  tatiana: 'тетяна', tetiana: 'тетяна',
-  anastasia: 'анастасія', nastia: 'анастасія', anastasiia: 'анастасія',
-  sophia: 'софія', zofia: 'софія', sofiia: 'софія',
-  juliana: 'уляна', uliana: 'уляна',
-  rosalia: 'розалія', rozalia: 'розалія',
-  agatha: 'агафія', agafia: 'агафія', hafia: 'агафія',
-  christina: 'христина', krystyna: 'христина', khrystyna: 'христина',
-  barbara: 'варвара', varvara: 'варвара',
-  thecla: 'текля', tekla: 'текля',
-  martha: 'марта', marta: 'марта',
-  dominica: 'домна', domna: 'домна'
-};
-
-const LATIN_VILLAGE_MAP = {
-  'kamionka woloska': "кам'янка волоська",
-  'kamianka voloska': "кам'янка волоська",
-  'kamionka': "кам'янка волоська",
-  'lypnyk': 'липник', 'lipnik': 'липник',
-  'pomlyniv': 'помлинів', 'pomlyniw': 'помлинів', 'pomlynow': 'помлинів',
-  'stare selo': 'старе село', 'stare siolo': 'старе село',
-  'bobroidy': 'боброїди', 'bobrojdy': 'боброїди',
-  'byshkiv': 'бишків', 'byszkow': 'бишків', 'byshkiw': 'бишків',
-  'berezyna': 'березина', 'berezina': 'березина',
-  'krushyna': 'крушина', 'kruszyna': 'крушина',
-  'hole': 'голе', 'gole': 'голе',
-  'kryve': 'криве', 'krzywe': 'криве',
-  'myliava': 'милява', 'milawa': 'милява',
-  'budy': 'буди',
-  'piltse': 'пільце', 'pilce': 'пільце'
-};
-
-function hasLatinChars(s) {
-  return /[a-zA-ZąćęłńóśźżĄĆĘŁŃÓŚŹŻ]/.test(String(s || ''));
-}
-
-function stripPolishDiacritics(s) {
-  return String(s || '')
-    .replace(/ł/g, 'l').replace(/ą/g, 'on').replace(/ę/g, 'en')
-    .replace(/ć/g, 'c').replace(/ń/g, 'n').replace(/ó/g, 'u')
-    .replace(/ś/g, 's').replace(/ź/g, 'z').replace(/ż/g, 'zh');
-}
-
-function translitLatinToCyrVariants(raw) {
-  const s0 = String(raw || '').toLowerCase().trim()
-    .replace(/ł/g, 'л').replace(/ż/g, 'ж').replace(/ź/g, 'з')
-    .replace(/ś/g, 'с').replace(/ć/g, 'ц').replace(/ń/g, 'н')
-    .replace(/ó/g, 'у').replace(/ą/g, 'он').replace(/ę/g, 'ен');
-
-  const convert = (s, style) => {
-    let out = s
-      .replace(/shch/g, 'щ').replace(/szcz/g, 'щ')
-      .replace(/kh/g, 'х').replace(/ch/g, style === 'pl' ? 'х' : 'ч')
-      .replace(/zh/g, 'ж').replace(/sh/g, 'ш').replace(/sz/g, 'ш').replace(/cz/g, 'ч')
-      .replace(/rz/g, 'ж').replace(/dz/g, 'дз').replace(/ts/g, 'ц')
-      .replace(/ya/g, 'я').replace(/ja/g, 'я').replace(/yu/g, 'ю').replace(/ju/g, 'ю')
-      .replace(/ye/g, 'є').replace(/je/g, 'є').replace(/yi/g, 'ї').replace(/ji/g, 'ї')
-      .replace(/io/g, 'йо').replace(/yo/g, 'йо');
-    const map = {
-      a:'а', b:'б', c: style === 'pl' ? 'ц' : 'к', d:'д', e:'е', f:'ф',
-      g:'г', h:'г', i:'і', j:'й', k:'к', l:'л', m:'м', n:'н', o:'о', p:'п',
-      q:'к', r:'р', s:'с', t:'т', u:'у', v:'в', w:'в', x:'кс', y:'и', z:'з'
-    };
-    return out.replace(/[a-z]/g, ch => map[ch] || ch);
-  };
-
-  const out = new Set([convert(s0, 'en'), convert(s0, 'pl')]);
-  return Array.from(out).filter(Boolean);
-}
-
-function expandLatinInput(raw, kind) {
-  if (!hasLatinChars(raw)) return [raw];
-  const low = String(raw || '').toLowerCase().trim();
-  const plain = stripPolishDiacritics(low);
-  const res = new Set();
-  if (kind === 'name') {
-    const hit = LATIN_NAME_MAP[low] || LATIN_NAME_MAP[plain];
-    if (hit) res.add(hit);
-  } else if (kind === 'village') {
-    const vhit = LATIN_VILLAGE_MAP[low] || LATIN_VILLAGE_MAP[plain];
-    if (vhit) res.add(vhit);
-  }
-  for (const cyr of translitLatinToCyrVariants(raw)) {
-    res.add(cyr);
-  }
-  return Array.from(res);
-}
-
-function normPhonetic(str) {
-  return String(str || '')
-    .toLowerCase()
-    .trim()
-    .replace(/['’`ʼ\-]/g, '')
-    .replace(/[їиіы]/g, 'і')
-    .replace(/[єеэ]/g, 'е')
-    .replace(/ґ/g, 'г')
-    .replace(/щ/g, 'шч');
-}
-
-function surnameStem(s) {
-  const w = String(s || '').toLowerCase().trim();
-  if (w.length <= 4) return w;
-  return w.replace(/(ська|ський|цька|цький|зька|зький|ова|ева|єва|іна|ина|иха|а|ий|ій)$/, '');
-}
-
-function levenshtein(a, b, maxDist = 2) {
-  const la = a.length;
-  const lb = b.length;
-  if (Math.abs(la - lb) > maxDist) return maxDist + 1;
-  if (a === b) return 0;
-  let prev = new Array(lb + 1);
-  let curr = new Array(lb + 1);
-  for (let j = 0; j <= lb; j++) prev[j] = j;
-  for (let i = 1; i <= la; i++) {
-    curr[0] = i;
-    let rowMin = curr[0];
-    const ca = a.charCodeAt(i - 1);
-    for (let j = 1; j <= lb; j++) {
-      const cost = ca === b.charCodeAt(j - 1) ? 0 : 1;
-      const v = Math.min(prev[j] + 1, curr[j - 1] + 1, prev[j - 1] + cost);
-      curr[j] = v;
-      if (v < rowMin) rowMin = v;
-    }
-    if (rowMin > maxDist) return maxDist + 1;
-    const tmp = prev; prev = curr; curr = tmp;
-  }
-  return prev[lb];
-}
-
-// Модульний кеш словника в межах ізоляту Cloudflare Worker
-let memVocab = null;
-let memFilters = null;
-
-async function getVocabAndFilters(db) {
-  if (memVocab && memFilters) {
-    return { vocab: memVocab, filters: memFilters };
-  }
-  const [vRow, fRow] = await Promise.all([
-    db.prepare("SELECT value_json FROM portal_stats WHERE key = 'vocab'").first(),
-    db.prepare("SELECT value_json FROM portal_stats WHERE key = 'filters'").first()
-  ]);
-
-  if (fRow && fRow.value_json) {
-    memFilters = JSON.parse(fRow.value_json);
-  } else {
-    memFilters = { births: [], marriages: [], deaths: [], graves: [], books: [] };
-  }
-
-  if (vRow && vRow.value_json) {
-    const parsed = JSON.parse(vRow.value_json);
-    memVocab = prepareVocab(parsed.surnames || [], parsed.names || []);
-  } else {
-    // Автоматичний fallback, якщо база ще не оновлювалася новим sync_to_d1.py
-    const [sRes, nRes] = await Promise.all([
-      db.prepare(`
-        SELECT surname AS v, COUNT(*) AS c FROM (
-          SELECT surname FROM births WHERE surname != ''
-          UNION ALL SELECT mother_maiden AS surname FROM births WHERE mother_maiden != ''
-          UNION ALL SELECT groom_surname AS surname FROM marriages WHERE groom_surname != ''
-          UNION ALL SELECT bride_surname AS surname FROM marriages WHERE bride_surname != ''
-          UNION ALL SELECT surname FROM deaths WHERE surname != ''
-          UNION ALL SELECT surname FROM graves WHERE surname != ''
-        ) GROUP BY surname ORDER BY c DESC LIMIT 3500
-      `).all(),
-      db.prepare(`
-        SELECT name AS v, COUNT(*) AS c FROM (
-          SELECT name FROM births WHERE name != ''
-          UNION ALL SELECT father_name AS name FROM births WHERE father_name != ''
-          UNION ALL SELECT mother_name AS name FROM births WHERE mother_name != ''
-          UNION ALL SELECT groom_name AS name FROM marriages WHERE groom_name != ''
-          UNION ALL SELECT bride_name AS name FROM marriages WHERE bride_name != ''
-          UNION ALL SELECT name FROM deaths WHERE name != ''
-          UNION ALL SELECT name FROM graves WHERE name != ''
-        ) GROUP BY name ORDER BY c DESC LIMIT 1200
-      `).all()
-    ]);
-    const rawS = (sRes.results || []).map(r => [r.v, r.c]);
-    const rawN = (nRes.results || []).map(r => [r.v, r.c]);
-    memVocab = prepareVocab(rawS, rawN);
-    db.prepare("INSERT OR REPLACE INTO portal_stats (key, value_json) VALUES ('vocab', ?)").bind(JSON.stringify({ surnames: rawS, names: rawN })).run().catch(() => {});
-  }
-  return { vocab: memVocab, filters: memFilters };
-}
-
-function prepareVocab(surnamesRaw, namesRaw) {
-  const prep = arr => arr.map(([word, count]) => ({
-    w: word,
-    l: word.toLowerCase(),
-    p: normPhonetic(word),
-    st: surnameStem(word),
-    c: count
-  }));
-  return {
-    rawSurnames: surnamesRaw,
-    rawNames: namesRaw,
-    surnames: prep(surnamesRaw),
-    names: prep(namesRaw)
-  };
-}
-
-/**
- * Розширює список введених прізвищ або імен відповідно до режиму:
- * - 'exact': лише точний збіг (регістронезалежний)
- * - 'variants': точні + синоніми імен / чоловічі-жіночі закінчення прізвищ
- * - 'fuzzy': усе з variants + Levenshtein (1–2 літери) + фонетична схожість
- */
-function expandTerms(inputs, kind, mode, vocab, maxTotal = 24) {
-  const cleanInputs = inputs.map(s => String(s || '').trim()).filter(Boolean);
-  if (!cleanInputs.length) return { values: [], matched: [] };
-
-  const dict = kind === 'surname' ? vocab.surnames : vocab.names;
-  const scored = new Map(); // word -> { score, count }
-
-  const addCand = (word, score, count = 0) => {
-    const prev = scored.get(word);
-    if (!prev || score < prev.score) {
-      scored.set(word, { score, count });
-    }
-  };
-
-  const expandedInputs = [];
-  for (const raw of cleanInputs) {
-    expandedInputs.push(raw);
-    if (hasLatinChars(raw)) {
-      for (const cyr of expandLatinInput(raw, kind)) {
-        if (!expandedInputs.includes(cyr)) expandedInputs.push(cyr);
-      }
-    }
-  }
-  for (const raw of expandedInputs) {
-    const low = raw.toLowerCase();
-    const phon = normPhonetic(raw);
-    const stem = kind === 'surname' ? surnameStem(raw) : low;
-
-    // Завжди додаємо саме введене слово
-    addCand(raw, 0, 999999);
-
-    if (mode === 'exact') {
-      for (const item of dict) {
-        if (item.l === low) addCand(item.w, 0, item.c);
-      }
-      continue;
-    }
-
-    // Режим variants або fuzzy
-    const nameSyns = kind === 'name' ? (NAME_SYNONYM_MAP.get(low) || [low]) : [];
-    const nameSynSet = new Set(nameSyns);
-
-    const maxDist = mode === 'fuzzy' ? (phon.length >= 6 ? 2 : 1) : 0;
-
-    for (const item of dict) {
-      if (item.l === low) {
-        addCand(item.w, 0, item.c);
-        continue;
-      }
-      if (kind === 'name') {
-        if (nameSynSet.has(item.l)) {
-          addCand(item.w, 0.5, item.c);
-          continue;
-        }
-        if (item.p === phon) {
-          addCand(item.w, 0.8, item.c);
-          continue;
-        }
-        if (mode === 'fuzzy' && maxDist > 0) {
-          const d = levenshtein(phon, item.p, maxDist);
-          if (d <= maxDist) {
-            addCand(item.w, 1 + d, item.c);
-          }
-        }
-      } else {
-        // Прізвище: рід (-ський/-ська, -ий/-а, -ів/-ова) і фонетика
-        if (item.p === phon) {
-          addCand(item.w, 0.4, item.c);
-          continue;
-        }
-        if (stem.length >= 4 && item.st === stem) {
-          addCand(item.w, 0.6, item.c);
-          continue;
-        }
-        if (stem.length >= 4 && normPhonetic(item.st) === normPhonetic(stem)) {
-          addCand(item.w, 0.9, item.c);
-          continue;
-        }
-        if (mode === 'fuzzy' && maxDist > 0) {
-          const d = levenshtein(phon, item.p, maxDist);
-          if (d <= maxDist) {
-            addCand(item.w, 1 + d, item.c);
-          } else if (stem.length >= 4 && item.st.length >= 4) {
-            const ds = levenshtein(normPhonetic(stem), normPhonetic(item.st), 1);
-            if (ds <= 1) addCand(item.w, 2.2, item.c);
-          }
-        }
-      }
-    }
-  }
-
-  const sorted = Array.from(scored.entries())
-    .sort((a, b) => (a[1].score - b[1].score) || (b[1].count - a[1].count))
-    .slice(0, maxTotal);
-
-  const values = sorted.map(([w]) => w);
-  const inputLows = new Set(cleanInputs.map(x => x.toLowerCase()));
-  const extraMatched = sorted.filter(([w]) => !inputLows.has(w.toLowerCase())).map(([w]) => w);
-  return { values, matched: extraMatched };
-}
-
-function buildInClause(col, values, binds) {
-  if (!values || !values.length) return null;
-  if (values.length === 1) {
-    binds.push(values[0]);
-    return `${col} = ? COLLATE NOCASE`;
-  }
-  const ph = values.map(() => '?').join(',');
-  binds.push(...values);
-  return `${col} IN (${ph}) COLLATE NOCASE`;
-}
-
-function buildLikeOrClause(col, values, binds) {
-  if (!values || !values.length) return null;
-  const parts = values.map(v => {
-    binds.push(`%${v}%`);
-    return `${col} LIKE ?`;
-  });
-  return parts.length === 1 ? parts[0] : `(${parts.join(' OR ')})`;
-}
-
-function buildFtsQuery(raw) {
-  const tokens = String(raw || '')
-    .trim()
-    .toLowerCase()
-    .replace(/["'*^():{}\[\]]+/g, ' ')
-    .split(/\s+/)
-    .filter(t => t.length > 0);
-  if (!tokens.length) return '';
-  return tokens.map(t => `"${t}"*`).join(' AND ');
-}
-
-function parseYearFromDate(str) {
-  if (!str) return null;
-  const m = String(str).match(/(1[789]\d{2}|20[012]\d)/);
-  return m ? parseInt(m[1], 10) : null;
-}
-
-function parseAgeYears(ageStr) {
-  if (!ageStr) return null;
-  const s = String(ageStr).toLowerCase().trim();
-  if (/міс|тиж|дн|год/.test(s)) return 0;
-  const m = s.match(/(\d+(?:[.,]\d+)?)/);
-  return m ? Math.round(parseFloat(m[1].replace(',', '.'))) : null;
-}
-
-/**
- * Будує SQL-умову для збігу (прізвище + ім'я) на ОДНІЙ особі.
- * Якщо задано 2 нетипізовані токени (quickTokens = [t1, t2]), перевіряє обидва порядки:
- * (surname=t1 AND name=t2) OR (surname=t2 AND name=t1)
- */
-function buildPersonMatchSql(surCol, nameCol, surVals, nameVals, binds, quickPair = null) {
-  if (quickPair) {
-    const [p1Sur, p1Name, p2Sur, p2Name] = quickPair;
-    const branches = [];
-    if (p1Sur.length && p1Name.length) {
-      const b1 = [];
-      b1.push(buildInClause(surCol, p1Sur, binds));
-      b1.push(buildInClause(nameCol, p1Name, binds));
-      branches.push(`(${b1.join(' AND ')})`);
-    }
-    if (p2Sur.length && p2Name.length) {
-      const b2 = [];
-      b2.push(buildInClause(surCol, p2Sur, binds));
-      b2.push(buildInClause(nameCol, p2Name, binds));
-      branches.push(`(${b2.join(' AND ')})`);
-    }
-    if (!branches.length) return '1=0';
-    return branches.length === 1 ? branches[0] : `(${branches.join(' OR ')})`;
-  }
-  const parts = [];
-  if (surVals && surVals.length) parts.push(buildInClause(surCol, surVals, binds));
-  if (nameVals && nameVals.length) parts.push(buildInClause(nameCol, nameVals, binds));
-  if (!parts.length) return null;
-  return parts.length === 1 ? parts[0] : `(${parts.join(' AND ')})`;
-}
+// [Wave 2] Phonetics, transliteration, vocab & SQL helpers moved to lib/api/search-phonetics.mjs
 
 
 // ==================== ДОПОМІЖНІ ФУНКЦІЇ РОДИННОГО ДЕРЕВА (3↑ + 3↓) ====================
@@ -2556,190 +2093,7 @@ async function ensureCabinetTables(db) {
 }
 
 
-// ==================== АНАЛІТИКА ВІДВІДУВАНЬ ТА CLOUDFLARE WEB ANALYTICS ====================
-let _analyticsSchemaReady = false;
-async function ensureAnalyticsTables(db) {
-  if (_analyticsSchemaReady) return;
-  await db.batch([
-    db.prepare(`CREATE TABLE IF NOT EXISTS portal_settings (
-      key TEXT PRIMARY KEY,
-      value TEXT NOT NULL DEFAULT '',
-      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
-    )`),
-    db.prepare(`CREATE TABLE IF NOT EXISTS analytics_sessions (
-      session_id TEXT PRIMARY KEY,
-      first_seen TEXT NOT NULL DEFAULT (datetime('now')),
-      last_seen TEXT NOT NULL DEFAULT (datetime('now')),
-      device TEXT NOT NULL DEFAULT 'desktop',
-      referrer TEXT NOT NULL DEFAULT 'Прямі переходи',
-      views INTEGER NOT NULL DEFAULT 1,
-      user_id INTEGER NOT NULL DEFAULT 0,
-      user_name TEXT NOT NULL DEFAULT '',
-      user_email TEXT NOT NULL DEFAULT '',
-      user_picture TEXT NOT NULL DEFAULT '',
-      last_page TEXT NOT NULL DEFAULT '',
-      last_label TEXT NOT NULL DEFAULT '',
-      country TEXT NOT NULL DEFAULT ''
-    )`),
-    db.prepare(`CREATE TABLE IF NOT EXISTS analytics_events (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      created_at TEXT NOT NULL DEFAULT (datetime('now')),
-      day TEXT NOT NULL DEFAULT (date('now')),
-      session_id TEXT NOT NULL DEFAULT '',
-      event_type TEXT NOT NULL DEFAULT 'pageview',
-      page TEXT NOT NULL DEFAULT '',
-      target_id TEXT NOT NULL DEFAULT '',
-      target_label TEXT NOT NULL DEFAULT '',
-      query_text TEXT NOT NULL DEFAULT '',
-      referrer TEXT NOT NULL DEFAULT 'Прямі переходи',
-      device TEXT NOT NULL DEFAULT 'desktop'
-    )`),
-    db.prepare(`CREATE INDEX IF NOT EXISTS idx_asess_last ON analytics_sessions(last_seen)`),
-    db.prepare(`CREATE INDEX IF NOT EXISTS idx_aev_day_type ON analytics_events(day, event_type)`)
-  ]);
-  const alterCols = [
-    "user_id INTEGER NOT NULL DEFAULT 0",
-    "user_name TEXT NOT NULL DEFAULT ''",
-    "user_email TEXT NOT NULL DEFAULT ''",
-    "user_picture TEXT NOT NULL DEFAULT ''",
-    "last_page TEXT NOT NULL DEFAULT ''",
-    "last_label TEXT NOT NULL DEFAULT ''",
-    "country TEXT NOT NULL DEFAULT ''"
-  ];
-  for (const colDef of alterCols) {
-    try { await db.prepare(`ALTER TABLE analytics_sessions ADD COLUMN ${colDef}`).run(); } catch (_) {}
-  }
-  _analyticsSchemaReady = true;
-}
-
-function normalizeReferrerSource(rawRef) {
-  const raw = String(rawRef || '').trim();
-  if (!raw) return 'Прямі переходи';
-  try {
-    const host = new URL(raw).hostname.toLowerCase().replace(/^www\./, '');
-    if (!host || host.includes('kamiankavoloska.org') || host.includes('pages.dev')) return 'Прямі переходи';
-    if (host.includes('facebook.com') || host.includes('fb.com') || host.includes('messenger.com')) return 'Facebook';
-    if (host.includes('google.')) return 'Google';
-    if (host === 't.me' || host.includes('telegram.')) return 'Telegram';
-    if (host.includes('instagram.com')) return 'Instagram';
-    if (host.includes('youtube.com') || host === 'youtu.be') return 'YouTube';
-    if (host.includes('bing.com')) return 'Bing';
-    return host.slice(0, 60);
-  } catch {
-    return 'Прямі переходи';
-  }
-}
-
-async function getCloudflareConfig(db, env) {
-  await ensureAnalyticsTables(db);
-  const rows = await db.prepare("SELECT key, value FROM portal_settings WHERE key IN ('cf_beacon_token', 'cf_site_tag', 'cf_account_id', 'cf_api_token')").all();
-  const dbMap = new Map((rows.results || []).map(r => [r.key, String(r.value || '').trim()]));
-  const beaconToken = String((env && env.CF_BEACON_TOKEN) || dbMap.get('cf_beacon_token') || '').trim();
-  const siteTag = String((env && env.CF_SITE_TAG) || dbMap.get('cf_site_tag') || '').trim();
-  const accountId = String((env && env.CF_ACCOUNT_ID) || dbMap.get('cf_account_id') || '').trim();
-  const apiToken = String((env && env.CF_API_TOKEN) || dbMap.get('cf_api_token') || '').trim();
-  return { beaconToken, siteTag, accountId, apiToken };
-}
-
-async function fetchCloudflareWebAnalytics(cfg, days = 30) {
-  const baseInfo = {
-    configured: !!(cfg.apiToken && cfg.accountId),
-    hasBeaconToken: !!cfg.beaconToken,
-    hasSiteTag: !!cfg.siteTag,
-    hasAccountId: !!cfg.accountId,
-    hasApiToken: !!cfg.apiToken,
-    beaconToken: cfg.beaconToken,
-    siteTag: cfg.siteTag,
-    accountId: cfg.accountId,
-    apiTokenPreview: cfg.apiToken ? `${cfg.apiToken.slice(0, 4)}••••${cfg.apiToken.slice(-4)}` : ''
-  };
-  if (!cfg.apiToken || !cfg.accountId) return baseInfo;
-
-  const endDt = new Date();
-  const startDt = new Date(endDt.getTime() - Math.min(Math.max(days, 1), 30) * 86400 * 1000);
-  const startIso = startDt.toISOString();
-  const endIso = endDt.toISOString();
-
-  const filterObj = cfg.siteTag
-    ? `filter: { datetime_geq: $start, datetime_leq: $end, siteTag: $siteTag }`
-    : `filter: { datetime_geq: $start, datetime_leq: $end }`;
-
-  const query = `
-    query KvWebAnalytics($accountTag: string!, $start: Time!, $end: Time!${cfg.siteTag ? ', $siteTag: string!' : ''}) {
-      viewer {
-        accounts(filter: { accountTag: $accountTag }) {
-          totals: rumPageloadEventsAdaptiveGroups(limit: 1, ${filterObj}) {
-            count
-            sum { visits }
-          }
-          daily: rumPageloadEventsAdaptiveGroups(limit: 40, ${filterObj}, orderBy: [date_ASC]) {
-            dimensions { date }
-            count
-            sum { visits }
-          }
-          paths: rumPageloadEventsAdaptiveGroups(limit: 10, ${filterObj}, orderBy: [count_DESC]) {
-            dimensions { requestPath }
-            count
-          }
-          referrers: rumPageloadEventsAdaptiveGroups(limit: 10, ${filterObj}, orderBy: [count_DESC]) {
-            dimensions { refererHost }
-            count
-          }
-          countries: rumPageloadEventsAdaptiveGroups(limit: 10, ${filterObj}, orderBy: [count_DESC]) {
-            dimensions { countryName }
-            count
-          }
-          devices: rumPageloadEventsAdaptiveGroups(limit: 5, ${filterObj}, orderBy: [count_DESC]) {
-            dimensions { deviceType }
-            count
-          }
-        }
-      }
-    }
-  `;
-
-  const variables = { accountTag: cfg.accountId, start: startIso, end: endIso };
-  if (cfg.siteTag) variables.siteTag = cfg.siteTag;
-
-  try {
-    const resp = await fetch('https://api.cloudflare.com/client/v4/graphql', {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${cfg.apiToken}`,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({ query, variables })
-    });
-    const data = await resp.json().catch(() => null);
-    if (!resp.ok || (data && data.errors && data.errors.length)) {
-      const msg = (data && data.errors && data.errors[0]?.message) || `HTTP ${resp.status}`;
-      return { ...baseInfo, error: `Cloudflare API: ${msg}` };
-    }
-    const acc = data?.data?.viewer?.accounts?.[0];
-    if (!acc) return { ...baseInfo, error: 'Акаунт Cloudflare не знайдено або токен не має доступу Analytics:Read' };
-
-    const tRow = acc.totals?.[0];
-    return {
-      ...baseInfo,
-      error: '',
-      totals: {
-        pageviews: Number(tRow?.count || 0),
-        visits: Number(tRow?.sum?.visits || 0)
-      },
-      daily: (acc.daily || []).map(r => ({
-        date: r.dimensions?.date || '',
-        pageviews: Number(r.count || 0),
-        visits: Number(r.sum?.visits || 0)
-      })),
-      topPaths: (acc.paths || []).map(r => ({ path: r.dimensions?.requestPath || '/', count: Number(r.count || 0) })),
-      topReferrers: (acc.referrers || []).map(r => ({ host: r.dimensions?.refererHost || 'Прямі переходи', count: Number(r.count || 0) })),
-      countries: (acc.countries || []).map(r => ({ country: r.dimensions?.countryName || '—', count: Number(r.count || 0) })),
-      devices: (acc.devices || []).map(r => ({ device: r.dimensions?.deviceType || 'other', count: Number(r.count || 0) }))
-    };
-  } catch (err) {
-    return { ...baseInfo, error: `Помилка з'єднання з Cloudflare: ${err.message || 'timeout'}` };
-  }
-}
+// [Wave 2] Visitor & Cloudflare Web Analytics moved to lib/api/analytics.mjs
 
 function getSessionSecret(env) {
   return String((env && (env.SESSION_SECRET || env.ADMIN_KEY)) || 'kv-session-fallback-secret-2026-change-me');
@@ -3194,31 +2548,92 @@ async function sha256Hex(str) {
 }
 
 function quickTranslateSystemNote(txt, lang) {
-  // Fast deterministic translation for auto-generated birth-link notes in deaths table
-  if (!txt.includes('Інформація про запис про народження:') && !txt.includes('Код запису в базі:')) return null;
-  let out = txt;
-  if (lang === 'en') {
-    out = out
-      .replace(/Інформація про запис про народження:\s*/g, 'Birth record info: ')
-      .replace(/Код запису в базі:\s*/g, 'Record ID: ')
-      .replace(/Посилання на скан:\s*/g, ' | Scan link: ')
-      .replace(/Метрична книга:\s*/g, ' | Metric book: ')
-      .replace(/Скан:\s*/g, ' | Scan p. ')
-      .replace(/Батько:\s*/g, ' | Father: ')
-      .replace(/Мати:\s*/g, ' | Mother: ')
-      .replace(/\(дівоче:\s*/g, '(née ');
-  } else {
-    out = out
-      .replace(/Інформація про запис про народження:\s*/g, 'Informacja o akcie urodzenia: ')
-      .replace(/Код запису в базі:\s*/g, 'Kod wpisu w bazie: ')
-      .replace(/Посилання на скан:\s*/g, ' | Link do skanu: ')
-      .replace(/Метрична книга:\s*/g, ' | Księga metrykalna: ')
-      .replace(/Скан:\s*/g, ' | Skan str. ')
-      .replace(/Батько:\s*/g, ' | Ojciec: ')
-      .replace(/Мати:\s*/g, ' | Matka: ')
-      .replace(/\(дівоче:\s*/g, '(z domu ');
-  }
-  return out;
+  // Fast deterministic translation for auto-generated birth-link notes & structured marriage/metric indexer notes
+  let out = String(txt || '');
+  const orig = out;
+  const rules = lang === 'en' ? [
+    [/Інформація про запис про народження:\s*/gi, 'Birth record info: '],
+    [/Код запису в базі:\s*/gi, 'Record ID: '],
+    [/Посилання на скан:\s*/gi, ' | Scan link: '],
+    [/Метрична книга:\s*/gi, ' | Metric book: '],
+    [/Скан:\s*/gi, ' | Scan p. '],
+    [/\(дівоче:\s*/gi, '(née '],
+    [/Чоловік:\s*вдівець/gi, 'Groom: widower'],
+    [/Чоловік:\s*парубок/gi, 'Groom: bachelor'],
+    [/Жінка:\s*вдова/gi, 'Bride: widow'],
+    [/Жінка:\s*дівчина/gi, 'Bride: maiden'],
+    [/Наречений:\s*вдівець/gi, 'Groom: widower'],
+    [/Наречений:\s*парубок/gi, 'Groom: bachelor'],
+    [/Наречена:\s*вдова/gi, 'Bride: widow'],
+    [/Наречена:\s*дівчина/gi, 'Bride: maiden'],
+    [/Батько \(ч\):\s*/gi, 'Father (groom): '],
+    [/Мати \(ч\):\s*/gi, 'Mother (groom): '],
+    [/Батько \(ж\):\s*/gi, 'Father (bride): '],
+    [/Мати \(ж\):\s*/gi, 'Mother (bride): '],
+    [/Прим\. \(ч\):\s*/gi, 'Note (groom): '],
+    [/Прим\. \(ж\):\s*/gi, 'Note (bride): '],
+    [/Прим\.:\s*/gi, 'Note: '],
+    [/покійний на час запису/gi, 'deceased at the time of recording'],
+    [/покійна на час запису/gi, 'deceased at the time of recording'],
+    [/Сумнів:\s*прізвище нареченої нечітке/gi, "Doubt: bride's surname unclear"],
+    [/Сумнів:\s*прізвище нареченого нечітке/gi, "Doubt: groom's surname unclear"],
+    [/Сумнів:\s*прізвище нечітке/gi, 'Doubt: surname unclear'],
+    [/Сумнів:\s*ім['’]я нечітке/gi, 'Doubt: given name unclear'],
+    [/Сумнів:\s*дата нечітка/gi, 'Doubt: date unclear'],
+    [/Сумнів:\s*/gi, 'Doubt: '],
+    [/позашлюбна дитина/gi, 'illegitimate child'],
+    [/незаконнонароджена дитина/gi, 'illegitimate child'],
+    [/мертвонароджений/gi, 'stillborn (male)'],
+    [/мертвонароджена/gi, 'stillborn (female)'],
+    [/двійня|близнюки/gi, 'twins'],
+    [/причина смерті:\s*/gi, 'cause of death: '],
+    [/Батько:\s*/g, 'Father: '],
+    [/Мати:\s*/g, 'Mother: '],
+    [/\bвдівець\b/gi, 'widower'],
+    [/\bвдова\b/gi, 'widow']
+  ] : [
+    [/Інформація про запис про народження:\s*/gi, 'Informacja o akcie urodzenia: '],
+    [/Код запису в базі:\s*/gi, 'Kod wpisu w bazie: '],
+    [/Посилання на скан:\s*/gi, ' | Link do skanu: '],
+    [/Метрична книга:\s*/gi, ' | Księga metrykalna: '],
+    [/Скан:\s*/gi, ' | Skan str. '],
+    [/\(дівоче:\s*/gi, '(z domu '],
+    [/Чоловік:\s*вдівець/gi, 'Pan młody: wdowiec'],
+    [/Чоловік:\s*парубок/gi, 'Pan młody: kawaler'],
+    [/Жінка:\s*вдова/gi, 'Panna młoda: wdowa'],
+    [/Жінка:\s*дівчина/gi, 'Panna młoda: panna'],
+    [/Наречений:\s*вдівець/gi, 'Pan młody: wdowiec'],
+    [/Наречений:\s*парубок/gi, 'Pan młody: kawaler'],
+    [/Наречена:\s*вдова/gi, 'Panna młoda: wdowa'],
+    [/Наречена:\s*дівчина/gi, 'Panna młoda: panna'],
+    [/Батько \(ч\):\s*/gi, 'Ojciec (m): '],
+    [/Мати \(ч\):\s*/gi, 'Matka (m): '],
+    [/Батько \(ж\):\s*/gi, 'Ojciec (ż): '],
+    [/Мати \(ж\):\s*/gi, 'Matka (ż): '],
+    [/Прим\. \(ч\):\s*/gi, 'Uwaga (m): '],
+    [/Прим\. \(ж\):\s*/gi, 'Uwaga (ż): '],
+    [/Прим\.:\s*/gi, 'Uwaga: '],
+    [/покійний на час запису/gi, 'zmarły w chwili zapisu'],
+    [/покійна на час запису/gi, 'zmarła w chwili zapisu'],
+    [/Сумнів:\s*прізвище нареченої нечітке/gi, 'Wątpliwość: nazwisko panny młodej nieczytelne'],
+    [/Сумнів:\s*прізвище нареченого нечітке/gi, 'Wątpliwość: nazwisko pana młodego nieczytelne'],
+    [/Сумнів:\s*прізвище нечітке/gi, 'Wątpliwość: nazwisko nieczytelne'],
+    [/Сумнів:\s*ім['’]я нечітке/gi, 'Wątpliwość: imię nieczytelne'],
+    [/Сумнів:\s*дата нечітка/gi, 'Wątpliwość: data nieczytelna'],
+    [/Сумнів:\s*/gi, 'Wątpliwość: '],
+    [/позашлюбна дитина/gi, 'dziecko nieślubne'],
+    [/незаконнонароджена дитина/gi, 'dziecko nieślubne'],
+    [/мертвонароджений/gi, 'martwo urodzony'],
+    [/мертвонароджена/gi, 'martwo urodzona'],
+    [/двійня|близнюки/gi, 'bliźnięta'],
+    [/причина смерті:\s*/gi, 'przyczyna zgonu: '],
+    [/Батько:\s*/g, 'Ojciec: '],
+    [/Мати:\s*/g, 'Matka: '],
+    [/\bвдівець\b/gi, 'wdowiec'],
+    [/\bвдова\b/gi, 'wdowa']
+  ];
+  for (const [re, rep] of rules) out = out.replace(re, rep);
+  return out !== orig ? out : null;
 }
 
 async function translateArchivalNotesBatch(db, env, rawTexts, lang, maxNew = 15) {
@@ -3247,12 +2662,27 @@ async function translateArchivalNotesBatch(db, env, rawTexts, lang, maxNew = 15)
 
   const translations = {};
   const missing = [];
+  const quickStmts = [];
   for (const it of items) {
     if (byHash.has(it.hash)) {
       translations[it.text] = byHash.get(it.hash);
     } else {
-      missing.push(it);
+      const quick = quickTranslateSystemNote(it.text, lang);
+      if (quick && !/[А-Яа-яІіЇїЄєҐґ]/.test(quick)) {
+        translations[it.text] = quick;
+        quickStmts.push(
+          db.prepare(`INSERT INTO notes_translations (text_hash, src_text, ${col}, updated_at)
+            VALUES (?, ?, ?, datetime('now'))
+            ON CONFLICT(text_hash) DO UPDATE SET ${col} = excluded.${col}, updated_at = datetime('now')`)
+            .bind(it.hash, it.text, quick)
+        );
+      } else {
+        missing.push(it);
+      }
     }
+  }
+  if (quickStmts.length) {
+    try { await db.batch(quickStmts); } catch (_) {}
   }
 
   const toTranslate = missing.slice(0, maxNew);
@@ -3903,463 +3333,7 @@ async function ensureCoverageNotesTable(db) {
   )`).run();
 }
 
-async function ensureHouseLinksTable(db) {
-  await db.batch([
-    db.prepare(`CREATE TABLE IF NOT EXISTS house_links (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      old_village TEXT NOT NULL,
-      old_house TEXT NOT NULL,
-      new_village TEXT NOT NULL,
-      new_house TEXT NOT NULL,
-      status TEXT NOT NULL DEFAULT 'confirmed',
-      note TEXT NOT NULL DEFAULT '',
-      created_at TEXT NOT NULL DEFAULT (datetime('now'))
-    )`),
-    db.prepare(`CREATE UNIQUE INDEX IF NOT EXISTS idx_house_links_pair ON house_links(old_village, old_house, new_village, new_house)`),
-    db.prepare(`CREATE INDEX IF NOT EXISTS idx_house_links_old ON house_links(old_village, old_house)`),
-    db.prepare(`CREATE INDEX IF NOT EXISTS idx_house_links_new ON house_links(new_village, new_house)`)
-  ]);
-}
-
-function splitCsvIds(str) {
-  return String(str || '').split(/[,;\s]+/).map(s => s.trim()).filter(Boolean);
-}
-
-function isKamiankaMainVillage(v) {
-  const s = String(v || '').toLowerCase().replace(/['’`ʼ]/g, "'").trim();
-  return s === "кам'янка волоська" || s === "кам'янка-волоська" || s === "kamianka voloska";
-}
-
-
-// ~1850–1855 Kamianka Voloska house-number continuity map (335 verified D1 family anchors)
-const HOUSE_1850_DATA = {"Старе Село":{"minOld":7,"maxOld":165,"minNew":13,"maxNew":205,"medOff":-12,"anchors":[[7,13],[8,15],[11,20],[17,24],[18,25],[19,28],[20,27],[22,29],[29,32],[37,36],[38,79],[41,37],[52,83],[53,47],[55,52],[56,53],[58,55],[59,64],[60,59],[61,71],[63,60],[64,61],[66,62],[69,80],[70,72],[72,87],[74,74],[76,89],[77,123],[87,97],[89,105],[97,112],[98,113],[100,122],[101,117],[103,118],[104,120],[108,95],[113,126],[117,129],[121,161],[123,123],[127,154],[128,151],[130,130],[138,172],[140,172],[141,179],[144,181],[146,160],[152,185],[153,188],[156,194],[157,192],[162,200],[165,205]]},"Липник":{"minOld":179,"maxOld":268,"minNew":5,"maxNew":125,"medOff":156,"anchors":[[179,11],[183,10],[184,11],[188,5],[190,13],[191,18],[193,26],[200,42],[202,25],[203,45],[204,36],[206,20],[207,40],[208,20],[209,46],[211,47],[214,72],[215,53],[216,56],[217,71],[218,64],[219,63],[220,65],[221,62],[224,70],[225,69],[226,72],[227,75],[231,82],[235,74],[238,89],[241,94],[243,97],[247,94],[248,101],[249,99],[253,108],[254,112],[256,119],[260,117],[261,109],[264,123],[265,121],[267,125],[268,103]]},"Голе":{"minOld":269,"maxOld":318,"minNew":2,"maxNew":50,"medOff":268,"anchors":[[269,18],[272,2],[276,7],[278,10],[281,9],[286,21],[287,20],[295,27],[297,29],[298,31],[304,39],[305,37],[312,48],[314,45],[315,50],[318,43]]},"Крушина":{"minOld":312,"maxOld":363,"minNew":43,"maxNew":101,"medOff":270,"anchors":[[312,54],[314,45],[318,43],[323,54],[324,54],[326,54],[328,71],[335,81],[336,91],[338,94],[339,101],[340,92],[342,100],[345,62],[346,62],[351,64],[354,74],[358,78],[360,70],[362,79],[363,81]]},"Буди":{"minOld":390,"maxOld":454,"minNew":4,"maxNew":83,"medOff":382,"anchors":[[390,4],[394,5],[396,11],[399,14],[407,25],[409,27],[411,46],[414,12],[416,34],[417,33],[426,50],[429,45],[431,48],[432,50],[437,53],[438,54],[439,60],[442,64],[445,66],[447,69],[448,75],[451,77],[452,83],[454,81]]},"Криве":{"minOld":461,"maxOld":524,"minNew":1,"maxNew":68,"medOff":453,"anchors":[[461,16],[463,15],[466,11],[471,1],[477,29],[481,24],[486,32],[487,34],[488,35],[489,32],[490,38],[497,40],[500,39],[506,50],[508,55],[511,58],[513,68],[514,63],[515,68],[516,61],[518,62],[520,67],[524,59]]},"Милява":{"minOld":526,"maxOld":548,"minNew":3,"maxNew":35,"medOff":519,"anchors":[[526,35],[527,17],[535,30],[537,25],[538,20],[539,19],[540,22],[542,16],[544,3],[545,12],[548,5]]},"Пирятин":{"minOld":553,"maxOld":608,"minNew":41,"maxNew":104,"medOff":506,"anchors":[[553,56],[559,62],[562,54],[563,48],[564,47],[565,46],[567,41],[569,42],[570,67],[571,51],[572,68],[573,69],[576,75],[577,79],[578,76],[579,86],[580,80],[584,65],[586,60],[590,93],[594,104],[595,101],[597,98],[598,73],[603,94],[606,81],[608,90]]},"Бишків":{"minOld":611,"maxOld":717,"minNew":1,"maxNew":140,"medOff":589,"anchors":[[611,1],[615,4],[619,10],[621,64],[622,14],[623,13],[631,39],[634,23],[635,25],[637,26],[639,29],[641,31],[643,40],[644,64],[645,38],[646,42],[648,38],[649,45],[654,51],[660,62],[661,62],[662,66],[663,74],[664,72],[665,70],[666,74],[667,75],[671,94],[672,81],[674,86],[675,88],[678,91],[679,85],[681,95],[682,87],[685,98],[686,98],[687,96],[689,101],[690,104],[693,108],[696,108],[699,114],[700,119],[701,122],[702,118],[703,115],[704,120],[705,134],[709,126],[710,121],[712,127],[714,137],[716,140],[717,103]]},"Боброїди":{"minOld":733,"maxOld":835,"minNew":36,"maxNew":136,"medOff":699,"anchors":[[733,51],[734,64],[736,65],[738,59],[739,63],[743,54],[744,54],[745,48],[749,68],[751,45],[754,81],[757,85],[759,43],[760,85],[762,91],[764,88],[765,91],[766,87],[768,39],[769,41],[770,36],[778,54],[796,101],[797,98],[800,96],[801,94],[806,101],[811,112],[814,115],[816,119],[819,136],[820,113],[821,121],[826,131],[827,128],[828,133],[829,132],[830,135],[835,111]]},"Помлинів":{"minOld":913,"maxOld":947,"minNew":3,"maxNew":48,"medOff":898,"anchors":[[913,13],[916,37],[918,32],[919,30],[921,33],[922,28],[923,25],[924,24],[925,22],[927,24],[932,14],[933,7],[934,3],[935,4],[937,6],[942,26],[944,26],[947,48]]},"Пільце":{"minOld":367,"maxOld":379,"minNew":106,"maxNew":132,"medOff":259,"anchors":[[367,118],[368,106],[370,107],[371,116],[372,122],[375,132],[378,108],[379,111]]},"Березина":{"minOld":845,"maxOld":863,"minNew":131,"maxNew":161,"medOff":711,"anchors":[[845,131],[846,135],[847,136],[857,154],[859,158],[860,149],[861,151],[862,150],[863,153]]},"Мощана":{"minOld":867,"maxOld":887,"minNew":70,"maxNew":95,"medOff":784,"anchors":[[867,81],[868,87],[870,86],[881,74],[887,70]]}};
-
-function parseHouseNum1850(h) {
-  const m = String(h || '').trim().match(/(\d+)/);
-  if (!m) return null;
-  const n = parseInt(m[1], 10);
-  return (Number.isFinite(n) && n >= 1 && n <= 1500) ? n : null;
-}
-
-function parseYear1850(y) {
-  if (typeof y === 'number' && y >= 1700 && y <= 2030) return y;
-  const m = String(y || '').match(/(1[7-9]\d{2}|20[0-2]\d)/);
-  return m ? parseInt(m[1], 10) : 0;
-}
-
-function normVillage1850(v) {
-  const s = String(v || '').toLowerCase()
-    .replace(/[’'`"«».,\-]/g, ' ')
-    .replace(/ї/g, 'і').replace(/є/g, 'е').replace(/ґ/g, 'г').replace(/ё/g, 'е').replace(/ы/g, 'и')
-    .replace(/\s+/g, ' ').trim();
-  if (!s) return null;
-  if (/кам.?янк.*волос|kamionk.*wo[łl]os|kamiank.*volos|^кв$/.test(s)) return '__KV__';
-  const map = [
-    ['Старе Село', /старе\s*сел|stare\s*sio[łl]|stare\s*selo/],
-    ['Липник', /липник|ліпник|lipnik|lypnyk/],
-    ['Голе', /^голе|голе\s|ho[łl]e|hole/],
-    ['Крушина', /крушин|kruszyn|krushyn/],
-    ['Буди', /буди|буда|budy/],
-    ['Криве', /криве|krzywe|kryve/],
-    ['Милява', /миляв|milaw|myliav/],
-    ['Пирятин', /пирятин|пірятин|piratyn|pyriatyn/],
-    ['Бишків', /бишк|бишков|byszk|byshk/],
-    ['Боброїди', /боброід|боброед|боброид|bobroid/],
-    ['Помлинів', /помлин|помлинов|pom[łl]yn|pomlyn/],
-    ['Пільце', /пільц|пильц|pilce|pilce/],
-    ['Березина', /березин|berezyn|brzezin/],
-    ['Мощана', /мощан|moszczan|moshchan/]
-  ];
-  for (const [canon, rx] of map) {
-    if (rx.test(s)) return canon;
-  }
-  return null;
-}
-
-// Married-surname & gender-form helpers for women (v25.66.0)
-const FEMALE_FIRST_NAMES_SET = new Set([
-  'олена','марія','анна','ганна','катерина','параскевія','параска','тетяна','єва','євдокія',
-  'пелагія','анастасія','настя','юстина','юлія','софія','ксенія','оксана','варвара','ірина',
-  'ольга','наталія','розалія','агафія','текля','агапія','меланія','єфросинія','аполонія',
-  'уляна','зофія','францішка','антоніна','павлина','вікторія','кароліна','магдалина',
-  'стефанія','ядвіга','гелена','домініка','броніслава','йосифа','христина','марта','зіновія',
-  'февронія','агрипина','лукія','людмила','надія','віра','любов','єлизавета','маланка',
-  'палагна','ярина','докія','фенна','аксинія','теодозія','теодора','йоанна','людвіка','емілія',
-  'клара','цецилія','анеля','саломея','береніка','маріанна','марися','ганя','кася','зося'
-]);
-
-function isFemalePerson(gender, name) {
-  const g = String(gender || '').trim().toUpperCase();
-  if (g === 'F' || g === 'Ж') return true;
-  if (g === 'M' || g === 'Ч') return false;
-  const first = String(name || '').trim().toLowerCase().split(/[\s,/()]+/)[0] || '';
-  return FEMALE_FIRST_NAMES_SET.has(first);
-}
-
-function expandSurnameGenderForms(raw) {
-  const s = String(raw || '').trim();
-  if (!s || s.length < 2) return [];
-  const out = [s];
-  const low = s.toLowerCase();
-  const add = (v) => {
-    if (v && v.length >= 2 && !out.some(x => x.toLowerCase() === v.toLowerCase())) out.push(v);
-  };
-  const cap = (v) => v ? (v.charAt(0).toUpperCase() + v.slice(1)) : '';
-  if (s.length >= 5 && /(ський|цький|зький)$/i.test(low)) {
-    add(s.slice(0, -2) + 'а');
-  } else if (s.length >= 5 && /(ська|цька|зька)$/i.test(low)) {
-    add(s.slice(0, -1) + 'ий');
-  } else if (s.length >= 5 && /(ний|рий|вий|лий|тий)$/i.test(low)) {
-    add(s.slice(0, -2) + 'а');
-  } else if (s.length >= 5 && /(на)$/i.test(low) && !/(ина|іна|їна|ова|єва)$/i.test(low)) {
-    add(s.slice(0, -1) + 'ий');
-  } else if (s.length >= 4 && /(ов|єв|ін|їн)$/i.test(low)) {
-    add(s + 'а');
-  } else if (s.length >= 6 && /(ова|ева|єва)$/i.test(low)) {
-    add(s.slice(0, -1));
-    add(s.slice(0, -3));
-  } else if (s.length >= 5 && /(ова|єва|іна|їна)$/i.test(low)) {
-    add(s.slice(0, -1));
-  }
-  const snapshot = [...out];
-  for (const v of snapshot) {
-    const tc = cap(v.toLowerCase());
-    if (tc && !out.includes(tc)) out.push(tc);
-  }
-  return out;
-}
-
-function extractSpouseSurnameFromText(raw) {
-  if (!raw) return '';
-  let s = String(raw).trim();
-  const parenM = s.match(/^\s*[\d.~\-\/\s]+\(([^)]+)\)/);
-  if (parenM) s = parenM[1].trim();
-  s = s.replace(/\([^)]*\)/g, ' ').replace(/[;,]/g, ' ').trim();
-  const stop = new Set(['шлюб','р','рр','року','чоловік','дружина','подружжя','м','с','буд','marriage','spouse','husband','wife','ślub','mąż','żona','та','і','з','у','в']);
-  const tokens = s.split(/\s+/).map(t => t.replace(/^[^а-яіїєґa-z'-]+|[^а-яіїєґa-z'-]+$/gi, '')).filter(t => {
-    if (t.length < 2) return false;
-    if (/^\d+$/.test(t)) return false;
-    if (stop.has(t.toLowerCase())) return false;
-    return /^[а-яіїєґa-z'-]+$/i.test(t);
-  });
-  if (tokens.length < 2) return '';
-  return tokens[tokens.length - 1];
-}
-
-function estimateHouse1850Equivalent(village, house, year) {
-  const num = parseHouseNum1850(house);
-  if (!num) return null;
-  const nv = normVillage1850(village);
-  if (!nv) return null;
-  const yr = parseYear1850(year);
-
-  if (nv === '__KV__') {
-    if (yr && yr > 1858) return null;
-    let bestHamlet = null;
-    let bestScore = 1e9;
-    for (const [hName, info] of Object.entries(HOUSE_1850_DATA)) {
-      if (num >= info.minOld - 5 && num <= info.maxOld + 5) {
-        const inside = (num >= info.minOld && num <= info.maxOld) ? 0 : 100;
-        const mid = (info.minOld + info.maxOld) / 2;
-        const dist = inside + Math.abs(num - mid) * 0.01;
-        if (dist < bestScore) { bestScore = dist; bestHamlet = hName; }
-      }
-    }
-    if (!bestHamlet) return null;
-    const info = HOUSE_1850_DATA[bestHamlet];
-    const anchors = info.anchors;
-    let est = null, exact = false, low = null, high = null;
-    for (let i = 0; i < anchors.length; i++) {
-      if (anchors[i][0] === num) {
-        est = anchors[i][1]; exact = true; low = est; high = est; break;
-      }
-      if (i > 0 && anchors[i - 1][0] < num && num < anchors[i][0]) {
-        const [o1, n1] = anchors[i - 1];
-        const [o2, n2] = anchors[i];
-        est = Math.max(1, Math.round(n1 + (num - o1) * (n2 - n1) / (o2 - o1)));
-        const delta = Math.min(2, Math.max(1, Math.round((o2 - o1) / 10)));
-        low = Math.max(1, est - delta);
-        high = est + delta;
-        break;
-      }
-    }
-    if (est === null) {
-      est = Math.max(1, Math.round(num - info.medOff));
-      low = Math.max(1, est - 2);
-      high = est + 2;
-    }
-    return { direction: 'to_post1850', fromVillage: "Кам'янка Волоська", fromHouse: num, targetVillage: bestHamlet, estHouse: est, low, high, exact };
-  }
-
-  const info = HOUSE_1850_DATA[nv];
-  if (!info) return null;
-  if (yr && yr < 1848) return null;
-  if (num < info.minNew - 5 || num > info.maxNew + 5) return null;
-  const byNew = [...info.anchors].sort((a, b) => a[1] - b[1]);
-  let est = null, exact = false, low = null, high = null;
-  for (let i = 0; i < byNew.length; i++) {
-    if (byNew[i][1] === num) {
-      est = byNew[i][0]; exact = true; low = est; high = est; break;
-    }
-    if (i > 0 && byNew[i - 1][1] < num && num < byNew[i][1]) {
-      const [o1, n1] = byNew[i - 1];
-      const [o2, n2] = byNew[i];
-      est = Math.max(1, Math.round(o1 + (num - n1) * (o2 - o1) / (n2 - n1)));
-      const delta = Math.min(2, Math.max(1, Math.round((n2 - n1) / 10)));
-      low = Math.max(1, est - delta);
-      high = est + delta;
-      break;
-    }
-  }
-  if (est === null) {
-    est = Math.max(1, Math.round(num + info.medOff));
-    low = Math.max(1, est - 2);
-    high = est + 2;
-  }
-  return { direction: 'to_pre1850', fromVillage: nv, fromHouse: num, targetVillage: "Кам'янка Волоська", estHouse: est, low, high, exact };
-}
-
-function evaluateHouseContinuity(vA, hA, yA, vB, hB, yB) {
-  const nvA = normVillage1850(vA);
-  const nvB = normVillage1850(vB);
-  if (!nvA || !nvB || nvA === nvB) return null;
-  let kvH, kvY, hamV, hamH, hamY;
-  if (nvA === '__KV__' && HOUSE_1850_DATA[nvB]) {
-    kvH = parseHouseNum1850(hA); kvY = parseYear1850(yA);
-    hamV = nvB; hamH = parseHouseNum1850(hB); hamY = parseYear1850(yB);
-  } else if (nvB === '__KV__' && HOUSE_1850_DATA[nvA]) {
-    kvH = parseHouseNum1850(hB); kvY = parseYear1850(yB);
-    hamV = nvA; hamH = parseHouseNum1850(hA); hamY = parseYear1850(yA);
-  } else {
-    return null;
-  }
-  if (kvY && kvY > 1860) return null;
-  if (hamY && hamY < 1845) return null;
-  if (!kvH || !hamH) {
-    return {
-      match: true, level: 'parish_split_no_house', kvHouse: kvH, hamlet: hamV, hamletHouse: hamH,
-      summaryUa: `Історичний поділ парафії (~1850): єдина Кам'янка Волоська → присілок ${hamV}`
-    };
-  }
-  const est = estimateHouse1850Equivalent("Кам'янка Волоська", kvH, kvY || 1840);
-  if (!est) return null;
-  if (est.targetVillage === hamV) {
-    const diff = Math.abs(est.estHouse - hamH);
-    if (diff <= 2) {
-      return {
-        match: true, level: 'exact_or_adjacent', diff, kvHouse: kvH, hamlet: hamV, hamletHouse: hamH, expectedHamletHouse: est.estHouse,
-        summaryUa: `Спадковість будинку (~1850): Кам'янка Волоська №${kvH} ≈ ${hamV} №${hamH} (орієнтовно №${est.estHouse}${diff ? ', ±' + diff : ', точний якір'})`
-      };
-    }
-    if (diff <= 12) {
-      return {
-        match: true, level: 'same_hamlet', diff, kvHouse: kvH, hamlet: hamV, hamletHouse: hamH, expectedHamletHouse: est.estHouse,
-        summaryUa: `Той самий присілок (~1850): Кам'янка Волоська №${kvH} → ${hamV} (орієнтовно №${est.estHouse}, фактично №${hamH}, різниця ${diff})`
-      };
-    }
-    return {
-      match: false, level: 'same_hamlet_far', diff, kvHouse: kvH, hamlet: hamV, hamletHouse: hamH, expectedHamletHouse: est.estHouse,
-      summaryUa: `Той самий присілок ${hamV} (~1850), але інша частина: КВ №${kvH} → орієнтовно №${est.estHouse} vs факт №${hamH}`
-    };
-  }
-  return {
-    match: false, level: 'different_hamlet', kvHouse: kvH, hamlet: hamV, hamletHouse: hamH,
-    expectedHamlet: est.targetVillage, expectedHamletHouse: est.estHouse,
-    summaryUa: `Інший присілок (~1850): Кам'янка Волоська №${kvH} відповідає присілку ${est.targetVillage} (орієнтовно №${est.estHouse}), а не ${hamV} №${hamH}`
-  };
-}
-
-async function computeHouseContinuity(db, village, house, births, marriages, deaths) {
-  await ensureHouseLinksTable(db);
-  const candMap = new Map();
-  const addCand = (targetVillage, targetHouse, weight, reason, direction) => {
-    const tv = String(targetVillage || '').trim();
-    const th = String(targetHouse || '').trim();
-    if (!tv || !th) return;
-    if (tv === village && th === house) return;
-    const key = `${direction}|${tv}|${th}`;
-    if (!candMap.has(key)) {
-      candMap.set(key, {
-        village: tv,
-        house: th,
-        direction, // 'forward' (до 1850 -> після 1850) або 'backward' (після 1850 -> до 1850)
-        score: 0,
-        parentMatches: 0,
-        lifeMatches: 0,
-        reasons: []
-      });
-    }
-    const c = candMap.get(key);
-    c.score += weight;
-    if (weight >= 5) c.parentMatches++;
-    else c.lifeMatches++;
-    if (reason && !c.reasons.includes(reason) && c.reasons.length < 4) {
-      c.reasons.push(reason);
-    }
-  };
-
-  // 1. Напрямок УПЕРЕД (до ~1850 єдина Кам'янка Волоська -> присілок після ~1850)
-  const earlyBirths = births.filter(b => Number(b.year || 0) > 0 && Number(b.year) <= 1856);
-  if (earlyBirths.length) {
-    // 1a. Пошук за тією самою парою батьків (найсильніший доказ — батьки ті самі, а табличка на хаті змінилась)
-    const parentPairs = [];
-    const seenPairs = new Set();
-    for (const b of earlyBirths) {
-      if (!b.surname || !b.father_name || !b.mother_name) continue;
-      const pk = `${b.surname}|${b.father_name}|${b.mother_name}`;
-      if (seenPairs.has(pk)) continue;
-      seenPairs.add(pk);
-      parentPairs.push({ surname: b.surname, father_name: b.father_name, mother_name: b.mother_name, mother_maiden: b.mother_maiden || '' });
-      if (parentPairs.length >= 12) break;
-    }
-    for (const pp of parentPairs) {
-      const r = await db.prepare(
-        `SELECT village, house, year, name FROM births
-         WHERE surname = ? AND father_name = ? AND mother_name = ?
-           AND year >= 1848 AND house != '' AND village != ''
-           AND NOT (village = ? AND house = ?)
-         LIMIT 25`
-      ).bind(pp.surname, pp.father_name, pp.mother_name, village, house).all();
-      for (const row of (r.results || [])) {
-        const label = `Батьки ${pp.father_name} і ${pp.mother_name} ${pp.surname}${pp.mother_maiden ? ` (${pp.mother_maiden})` : ''} — дит. ${row.name || ''} (${row.year})`;
-        addCand(row.village, row.house, 5, label, 'forward');
-      }
-    }
-
-    // 1b. Пошук через пов'язані шлюби та смерті людей, народжених у цьому будинку до 1856 р.
-    const marIds = new Set();
-    const deathIds = new Set();
-    for (const b of earlyBirths) {
-      splitCsvIds(b.marriage_ids).forEach(id => marIds.add(id));
-      splitCsvIds(b.death_ids).forEach(id => deathIds.add(id));
-    }
-    const marList = Array.from(marIds).slice(0, 40);
-    if (marList.length) {
-      const ph = marList.map(() => '?').join(',');
-      const mr = await db.prepare(
-        `SELECT id, year, groom_name, groom_surname, groom_village, groom_house, groom_birth_id,
-                bride_name, bride_surname, bride_village, bride_house, bride_birth_id
-         FROM marriages WHERE id IN (${ph}) AND year >= 1848`
-      ).bind(...marList).all();
-      const earlyBirthIdSet = new Set(earlyBirths.map(b => String(b.id)));
-      for (const m of (mr.results || [])) {
-        if (earlyBirthIdSet.has(String(m.groom_birth_id)) && m.groom_village && m.groom_house) {
-          addCand(m.groom_village, m.groom_house, 2, `Шлюб ${m.groom_name} ${m.groom_surname} (${m.year})`, 'forward');
-        }
-        if (earlyBirthIdSet.has(String(m.bride_birth_id)) && m.bride_village && m.bride_house) {
-          addCand(m.bride_village, m.bride_house, 2, `Шлюб ${m.bride_name} ${m.bride_surname} (${m.year})`, 'forward');
-        }
-      }
-    }
-    const deathList = Array.from(deathIds).slice(0, 40);
-    if (deathList.length) {
-      const ph = deathList.map(() => '?').join(',');
-      const dr = await db.prepare(
-        `SELECT id, year, name, surname, village, house FROM deaths WHERE id IN (${ph}) AND year >= 1848 AND house != ''`
-      ).bind(...deathList).all();
-      for (const d of (dr.results || [])) {
-        addCand(d.village, d.house, 2, `Смерть ${d.name} ${d.surname} (${d.year})`, 'forward');
-      }
-    }
-  }
-
-  // 2. Напрямок НАЗАД (присілок після ~1850 -> єдина Кам'янка Волоська до ~1850)
-  if (!isKamiankaMainVillage(village)) {
-    const midBirths = births.filter(b => Number(b.year || 0) >= 1848 && Number(b.year) <= 1885);
-    const parentPairs = [];
-    const seenPairs = new Set();
-    for (const b of midBirths) {
-      if (!b.surname || !b.father_name || !b.mother_name) continue;
-      const pk = `${b.surname}|${b.father_name}|${b.mother_name}`;
-      if (seenPairs.has(pk)) continue;
-      seenPairs.add(pk);
-      parentPairs.push({ surname: b.surname, father_name: b.father_name, mother_name: b.mother_name, mother_maiden: b.mother_maiden || '' });
-      if (parentPairs.length >= 12) break;
-    }
-    for (const pp of parentPairs) {
-      const r = await db.prepare(
-        `SELECT village, house, year, name FROM births
-         WHERE surname = ? AND father_name = ? AND mother_name = ?
-           AND year > 0 AND year <= 1856 AND house != '' AND village != ''
-           AND NOT (village = ? AND house = ?)
-         LIMIT 25`
-      ).bind(pp.surname, pp.father_name, pp.mother_name, village, house).all();
-      for (const row of (r.results || [])) {
-        if (!isKamiankaMainVillage(row.village)) continue;
-        const label = `Батьки ${pp.father_name} і ${pp.mother_name} ${pp.surname}${pp.mother_maiden ? ` (${pp.mother_maiden})` : ''} — дит. ${row.name || ''} (${row.year})`;
-        addCand(row.village, row.house, 5, label, 'backward');
-      }
-    }
-
-    // Пошук через birth_ids зі смертей і шлюбів у цьому присілку
-    const earlySourceBirthIds = new Set();
-    for (const d of deaths) splitCsvIds(d.birth_ids).forEach(id => earlySourceBirthIds.add(id));
-    for (const m of marriages) {
-      if (m.groom_village === village && m.groom_house === house && m.groom_birth_id) earlySourceBirthIds.add(String(m.groom_birth_id));
-      if (m.bride_village === village && m.bride_house === house && m.bride_birth_id) earlySourceBirthIds.add(String(m.bride_birth_id));
-    }
-    const bIdList = Array.from(earlySourceBirthIds).slice(0, 50);
-    if (bIdList.length) {
-      const ph = bIdList.map(() => '?').join(',');
-      const br = await db.prepare(
-        `SELECT id, year, name, surname, village, house FROM births WHERE id IN (${ph}) AND year > 0 AND year <= 1856 AND house != ''`
-      ).bind(...bIdList).all();
-      for (const b of (br.results || [])) {
-        if (!isKamiankaMainVillage(b.village)) continue;
-        addCand(b.village, b.house, 2, `Народження ${b.name} ${b.surname} (${b.year})`, 'backward');
-      }
-    }
-  }
-
-  // 3. Накладаємо ручні підтвердження/відхилення з таблиці house_links
-  const savedRes = await db.prepare(
-    `SELECT * FROM house_links WHERE (old_village = ? AND old_house = ?) OR (new_village = ? AND new_house = ?)`
-  ).bind(village, house, village, house).all();
-  const savedRows = savedRes.results || [];
-  const savedMap = new Map();
-  for (const row of savedRows) {
-    const isOldSide = (row.old_village === village && row.old_house === house);
-    const tv = isOldSide ? row.new_village : row.old_village;
-    const th = isOldSide ? row.new_house : row.old_house;
-    const dir = isOldSide ? 'forward' : 'backward';
-    savedMap.set(`${dir}|${tv}|${th}`, row);
-    if (row.status === 'confirmed' && !candMap.has(`${dir}|${tv}|${th}`)) {
-      candMap.set(`${dir}|${tv}|${th}`, {
-        village: tv,
-        house: th,
-        direction: dir,
-        score: 100,
-        parentMatches: 0,
-        lifeMatches: 0,
-        reasons: row.note ? [row.note] : ['Підтверджено адміністратором']
-      });
-    }
-  }
-
-  const list = [];
-  for (const [k, c] of candMap.entries()) {
-    const saved = savedMap.get(k);
-    const status = saved ? saved.status : 'auto';
-    list.push({
-      ...c,
-      status,
-      adminNote: saved?.note || '',
-      confidence: status === 'confirmed'
-        ? 'confirmed'
-        : (c.parentMatches >= 2 || c.score >= 10 ? 'high' : (c.parentMatches >= 1 || c.score >= 5 ? 'medium' : 'low'))
-    });
-  }
-
-  list.sort((a, b) => {
-    if (a.status === 'confirmed' && b.status !== 'confirmed') return -1;
-    if (b.status === 'confirmed' && a.status !== 'confirmed') return 1;
-    if (a.status === 'rejected' && b.status !== 'rejected') return 1;
-    if (b.status === 'rejected' && a.status !== 'rejected') return -1;
-    return b.score - a.score;
-  });
-
-  return list.slice(0, 12);
-}
+// [Wave 2] ~1850 house continuity & female surname helpers moved to lib/api/house-1850.mjs
 
 let _memoriesMigrated = false;
 async function ensureMemoriesTable(db) {
