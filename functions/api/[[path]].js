@@ -2905,7 +2905,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         const memText = it.memoryNote && it.memoryNote.text
           ? String(it.memoryNote.text)
           : (!structEvs.length && it.story ? String(it.story) : '');
-        const cleanMem = memText.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 2000);
+        const cleanMem = memText.replace(/<[^>]+>/g, ' ').replace(/<[a-z][^>]*$/gi, ' ').replace(/\s+/g, ' ').trim().slice(0, 2000);
         if (cleanMem) {
           const dedupKey = `${targetId}|${cleanMem.toLowerCase()}`;
           if (existingStoryKeys.has(dedupKey)) {

@@ -248,7 +248,10 @@ try {
     if (!h1Text) throw new Error('Empty profile H1 heading');
     // Also verify married woman heading on a known married woman (#/person/birth/15966 -> Вовк Євдокія (чол. Клебан))
     await page.goto(`${BASE}/#/person/birth/15966`, { waitUntil: 'domcontentloaded', timeout: 30000 });
-    await page.waitForTimeout(1000);
+    await page.waitForFunction(() => {
+      const txt = (document.querySelector('h1')?.innerText || '').trim();
+      return txt.includes('Вовк') && txt.includes('чол.');
+    }, { timeout: 15000 }).catch(() => {});
     const marriedH1 = await page.evaluate(() => (document.querySelector('h1')?.innerText || '').trim());
     if (!marriedH1.includes('Вовк') || !marriedH1.includes('чол. Клебан')) {
       throw new Error(`Married woman heading missing on #/person/birth/15966: got "${marriedH1}"`);
