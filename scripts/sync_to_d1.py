@@ -304,6 +304,7 @@ def main():
             "godfather": gf,
             "godmother": gm,
             "first_child": "Так" if fc_raw in ("true", "1", "так") else "",
+            "alt_scan_url": get_col(row, idx, "Альтернативне посилання (FamilySearch)"),
         })
         stxt = " ".join(x for x in [cid, sur, name, vill, house, fn, mn, ms, ff, fm, fms, mf, mm, mms, gf, gm, bk, dt, nt] if x).lower()
         vals = [cid, name, sur, dt, yr, vill, house, fn, mn, ms, ff, fm, fms, mf, mm, mms, bk, pg, st, nt, u, gu, m_ids, d_ids, g_ids, b_extra, stxt]
