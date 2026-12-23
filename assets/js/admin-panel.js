@@ -1674,6 +1674,7 @@ function renderAdminPage() {
             const evTp = a.peEvType || 'all';
             const evTpC = a.peEvTypeCounts || { all: 0, death: 0, marriage: 0, birth: 0 };
             const evTier = a.peEvTier || 'all';
+            const evSort = a.peEvSort || 'default';
             const evTierC = a.peEvTierCounts || { all: 0, green: 0, yellow: 0, red: 0, dup_metric: 0 };
             const evList = a.personEvents || [];
             const evPage = Number(a.peEvPage || 1);
@@ -1745,6 +1746,16 @@ function renderAdminPage() {
                     <button type="button" data-peev-tier="${k}" class="admin-peev-tier-btn px-2.5 py-1 rounded-full font-semibold border transition-colors ${evTier === k ? actCls : inactCls}">${lab}</button>
                   `).join('')}
                 </div>
+              </div>
+              <div class="flex flex-wrap items-center gap-1.5 text-xs">
+                <span class="text-muted font-medium mr-0.5">Сортування:</span>
+                ${[
+                  ['default', 'За датою (новіші)'],
+                  ['score_desc', 'Ймовірність ↓ (100% → 0%)'],
+                  ['score_asc', 'Ймовірність ↑ (0% → 100%)']
+                ].map(([k, lab]) => `
+                  <button type="button" data-peev-sort="${k}" class="admin-peev-sort-btn px-2.5 py-1 rounded-full font-semibold border border-borderwarm transition-colors ${evSort === k ? 'bg-burgundy text-white border-burgundy' : 'bg-parchment/50 text-ink hover:border-burgundy'}">${lab}</button>
+                `).join('')}
               </div>
 
               <!-- Швидкі пакетні дії модератора -->
@@ -2976,7 +2987,7 @@ function renderAdminPage() {
           apiGetAdmin('admin/person-edits', a.key).catch(() => ({ items: [], counts: { all: 0, pending: 0, approved: 0, rejected: 0 } })),
           apiGetAdmin(`admin/persons?q=${encodeURIComponent(a.personsQuery || '')}&page=${encodeURIComponent(a.personsPage || 1)}&limit=100`, a.key).catch(() => ({ items: [], total: 0, page: 1, limit: 100, totalPages: 1 })),
           apiGetAdmin('admin/person-sources?status=pending', a.key).catch(() => ({ items: [] })),
-          apiGetAdmin(`admin/person-events?status=${encodeURIComponent(a.peEvStatus || 'pending')}&type=${encodeURIComponent(a.peEvType || 'all')}&tier=${encodeURIComponent(a.peEvTier || 'all')}&page=${encodeURIComponent(a.peEvPage || 1)}&limit=50`, a.key).catch(() => ({ items: [], counts: { all: 0, pending: 0, approved: 0, rejected: 0 }, page: 1, totalPages: 1, total: 0 }))
+          apiGetAdmin(`admin/person-events?status=${encodeURIComponent(a.peEvStatus || 'pending')}&type=${encodeURIComponent(a.peEvType || 'all')}&tier=${encodeURIComponent(a.peEvTier || 'all')}&sort=${encodeURIComponent(a.peEvSort || 'default')}&page=${encodeURIComponent(a.peEvPage || 1)}&limit=50`, a.key).catch(() => ({ items: [], counts: { all: 0, pending: 0, approved: 0, rejected: 0 }, page: 1, totalPages: 1, total: 0 }))
         ]);
         a.items = res.items || [];
         a.fbTopics = fbRes?.items || [];
@@ -4442,7 +4453,7 @@ function renderAdminPage() {
         const a = state.admin;
         a.peEvPage = Math.max(1, nextPage);
         try {
-          const res = await apiGetAdmin(`admin/person-events?status=${encodeURIComponent(a.peEvStatus || 'pending')}&type=${encodeURIComponent(a.peEvType || 'all')}&tier=${encodeURIComponent(a.peEvTier || 'all')}&page=${encodeURIComponent(a.peEvPage)}&limit=50`, a.key);
+          const res = await apiGetAdmin(`admin/person-events?status=${encodeURIComponent(a.peEvStatus || 'pending')}&type=${encodeURIComponent(a.peEvType || 'all')}&tier=${encodeURIComponent(a.peEvTier || 'all')}&sort=${encodeURIComponent(a.peEvSort || 'default')}&page=${encodeURIComponent(a.peEvPage)}&limit=50`, a.key);
           a.personEvents = res?.items || [];
           a.personEventsCounts = res?.counts || a.personEventsCounts;
           a.peEvTypeCounts = res?.typeCounts || a.peEvTypeCounts;
@@ -4475,6 +4486,10 @@ function renderAdminPage() {
       }));
       document.querySelectorAll('.admin-peev-tier-btn').forEach(btn => btn.addEventListener('click', () => {
         state.admin.peEvTier = btn.dataset.peevTier || 'all';
+        refreshAdminPersonEventsOnly(1);
+      }));
+      document.querySelectorAll('.admin-peev-sort-btn').forEach(btn => btn.addEventListener('click', () => {
+        state.admin.peEvSort = btn.dataset.peevSort || 'default';
         refreshAdminPersonEventsOnly(1);
       }));
       document.getElementById('admin-peev-approve-green')?.addEventListener('click', async () => {
