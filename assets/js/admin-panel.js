@@ -361,7 +361,7 @@
 
     async function loadAdminAnalytics() {
       const a = state.admin;
-      if (!a.key) return;
+      if (!a.key && !isFullAdmin()) return;
       a.analytics.loading = true;
       a.analytics.error = '';
       if (state.route === 'admin' && a.tab === 'analytics') {
