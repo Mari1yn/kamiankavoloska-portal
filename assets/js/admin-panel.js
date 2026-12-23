@@ -4540,7 +4540,8 @@ function renderAdminPage() {
             String(mc.gedSpouse).split(/[,;]+/).forEach(seg => { const hs = extractSpouseSurnameClient(seg); if (hs) addMs(hs); });
           }
         }
-        const defSurnamesList = [...amsMarriedSurs, ev.person_surname, ev.person_maiden_surname]
+        const amsAltSurs = String(ev.person_alt_surnames || '').split(/[,;]+/).map(x => x.trim()).filter(Boolean);
+        const defSurnamesList = [...amsMarriedSurs, ev.person_surname, ev.person_maiden_surname, ...amsAltSurs]
           .map(x => String(x || '').trim()).filter(Boolean)
           .filter((v, i, a) => a.findIndex(x => x.toLowerCase() === v.toLowerCase()) === i);
         const defSurnamesStr = defSurnamesList.join(', ');
