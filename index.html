@@ -697,7 +697,7 @@
   <script src="/assets/js/name-gender.js?v=25.78.0"></script>
   <script src="/assets/js/gedcom-engine.js?v=25.79.0"></script>
   <script src="/assets/js/house-1850.js?v=25.79.0"></script>
-  <script src="/assets/js/family-tree-ui.js?v=25.82.6"></script>
+  <script src="/assets/js/family-tree-ui.js?v=25.82.7"></script>
   <script src="/assets/js/myheritage-export.js?v=25.81.1"></script>
   <script src="/assets/js/library-ui.js?v=25.81.0"></script>
   <script src="/assets/js/admin-panel.js?v=25.81.2"></script>
@@ -2891,6 +2891,47 @@
 
     // [Wave 3] Visual family tree UI moved to /assets/js/family-tree-ui.js
 
+    // Розрахунок розбіжності між віком у метриці смерті та реальним віком за датою народження
+    function calcDeathAgeDiscrepancy(birthInput, birthYear, deathDateStr, deathYear, metricAgeStr) {
+      const parseD = (ds, yn) => {
+        if (ds && typeof ds === 'object' && ds.y) return ds;
+        const raw = String(ds || '').trim();
+        let m = raw.match(/(\d{1,2})\.(\d{1,2})\.(\d{4})/);
+        if (m) {
+          const d = +m[1], mo = +m[2], y = +m[3];
+          if (y >= 1500 && y <= 2099 && mo >= 1 && mo <= 12 && d >= 1 && d <= 31) return { y, m: mo, d, exact: true };
+        }
+        m = raw.match(/(\d{4})-(\d{1,2})-(\d{1,2})/);
+        if (m) {
+          const y = +m[1], mo = +m[2], d = +m[3];
+          if (y >= 1500 && y <= 2099 && mo >= 1 && mo <= 12 && d >= 1 && d <= 31) return { y, m: mo, d, exact: true };
+        }
+        m = raw.match(/\b(1[5-9]\d{2}|20\d{2})\b/);
+        if (m) return { y: +m[1], m: 0, d: 0, exact: false };
+        const n = Number(yn);
+        if (Number.isFinite(n) && n >= 1500 && n <= 2099) return { y: n, m: 0, d: 0, exact: false };
+        return null;
+      };
+      const bD = parseD(birthInput, birthYear);
+      const eD = parseD(deathDateStr, deathYear);
+      if (!bD || !eD || !bD.y || !eD.y) return null;
+      let calcAge = eD.y - bD.y;
+      if (bD.exact && eD.exact && (eD.m < bD.m || (eD.m === bD.m && eD.d < bD.d))) calcAge -= 1;
+      if (calcAge < 0 || calcAge > 115) return null;
+      const ms = String(metricAgeStr || '').trim();
+      if (!ms) return { calcAge, metricAgeY: null, mismatch: false, exact: !!(bD.exact && eD.exact) };
+      const hasSubYear = /(?:міс|м\.|тиж|дн|год|m\.|d\.|w\.|t\.|mies|dni|tyg)/i.test(ms);
+      const hasYearUnit = /(?:р\.|рок|рік|лет|літ|a\.|l\.|lat|y\.)/i.test(ms);
+      if (hasSubYear && !hasYearUnit) return { calcAge, metricAgeY: null, mismatch: false, exact: !!(bD.exact && eD.exact) };
+      const numM = ms.match(/^(\d{1,3})\b/);
+      if (!numM) return { calcAge, metricAgeY: null, mismatch: false, exact: !!(bD.exact && eD.exact) };
+      const metricAgeY = parseInt(numM[1], 10);
+      const bothExact = !!(bD.exact && eD.exact);
+      const diff = Math.abs(calcAge - metricAgeY);
+      const mismatch = bothExact ? (diff >= 1) : (diff >= 2);
+      return { calcAge, metricAgeY, mismatch, exact: bothExact };
+    }
+
     function renderPersonPage() {
       const pd = state.personData;
       if (!pd || !pd.display) return '<div class="bg-white rounded-2xl p-8 text-center text-muted">Запис не знайдено.</div>';
@@ -3418,7 +3459,11 @@
       if (deaths.length) {
         deaths.forEach(d => {
           const parsedD = parseTlDate(d.death_date, d.year);
-          const ageBadge = makeAgeBadge(parsedD, d.age || '');
+          const dAgeDiff = (birthRef && !birthRef.approx) ? calcDeathAgeDiscrepancy(birthRef, null, parsedD || d.death_date, d.year, d.age) : null;
+          const ageBadge = makeAgeBadge(parsedD, (dAgeDiff && dAgeDiff.mismatch) ? '' : (d.age || ''));
+          const dAgeDiffChip = (dAgeDiff && dAgeDiff.mismatch)
+            ? ` <span class="inline-flex items-center px-1.5 py-0.5 rounded-md bg-ochreLight text-ochre text-[11px] font-semibold ml-1">${tlTr(`за датою народження: ${dAgeDiff.calcAge} р.`, `by birth date: ${dAgeDiff.calcAge} y.`, `wg daty urodzenia: ${dAgeDiff.calcAge} l.`)}</span>`
+            : '';
           const dNoteRaw = String(d.note || '');
           const dCauseM = dNoteRaw.match(/(?:^|[;,\n.])\s*причина(?:\s+смерті)?:\s*([^\n;/]+)/i);
           const dCause = dCauseM ? dCauseM[1].trim() : '';
@@ -3429,7 +3474,7 @@
             metaBadges: ageBadge,
             title: `${pLang === 'pl' ? 'Zgon' : (pLang === 'en' ? 'Death' : 'Смерть')} — ${trFull(d.name, d.surname)}${d.village ? ` (${trV(d.village)})` : ''}`,
             details: [
-              d.age ? `${pLang === 'pl' ? 'Wiek w chwili zgonu:' : (pLang === 'en' ? 'Age at death:' : 'Вік на момент смерті:')} <strong>${esc(trAge(d.age))}</strong>` : '',
+              d.age ? `${pLang === 'pl' ? 'Wiek w chwili zgonu:' : (pLang === 'en' ? 'Age at death:' : 'Вік на момент смерті:')} <strong>${esc(trAge(d.age))}</strong>${dAgeDiffChip}` : '',
               d.village || d.house ? `${pLang === 'pl' ? 'Miejsce:' : (pLang === 'en' ? 'Place:' : 'Місце:')} <strong>${renderHouseChip(d.village, d.house, 'underline decoration-ochre/60 hover:text-burgundy font-bold', d.year || d.death_date)}</strong>` : '',
               dCauseLine,
               dNoteClean ? `${noteLbl} ${renderArchivalNoteHtml(dNoteClean, 'whitespace-pre-line')}` : '',
@@ -6099,11 +6144,20 @@ function renderPersonEventsAndSourcesBlock() {
         const evDeathNoteRaw = String(r.note || '');
         const evDeathCauseM = evDeathNoteRaw.match(/(?:^|[;,\n.])\s*причина(?:\s+смерті)?:\s*([^\n;/]+)/i);
         const evDeathCause = evDeathCauseM ? evDeathCauseM[1].trim() : '';
+        const evLinkedBirth = (links.births || [])[0] || null;
+        const evLinkedGraveB = !evLinkedBirth ? (links.graves || []).find(g => g.birth_date && String(g.birth_date).trim() && !/^[-—–?]+$/.test(String(g.birth_date).trim())) : null;
+        const evExactCalcBirth = (!evLinkedBirth && !evLinkedGraveB && ex.calc_birth_year && /\d{1,2}\.\d{1,2}\.\d{4}/.test(String(ex.calc_birth_year))) ? String(ex.calc_birth_year) : '';
+        const evBirthDateSrc = evLinkedBirth ? (evLinkedBirth.birth_date || '') : (evLinkedGraveB ? evLinkedGraveB.birth_date : evExactCalcBirth);
+        const evBirthYearSrc = evLinkedBirth ? evLinkedBirth.year : null;
+        const evAgeDiff = (evBirthDateSrc || evBirthYearSrc) ? calcDeathAgeDiscrepancy(evBirthDateSrc, evBirthYearSrc, r.death_date, r.year, r.age) : null;
+        const evAgeDiffChip = (evAgeDiff && evAgeDiff.mismatch)
+          ? ` <span class="inline-flex items-center px-1.5 py-0.5 rounded-md bg-ochreLight text-ochre text-[11px] font-semibold ml-1">${eLang === 'pl' ? `wg daty urodzenia: ${evAgeDiff.calcAge} l.` : (eLang === 'en' ? `by birth date: ${evAgeDiff.calcAge} y.` : `за датою народження: ${evAgeDiff.calcAge} р.`)}</span>`
+          : '';
         const deathFields = [
           renderEventField("Ім'я", trN(r.name)),
           renderEventField('Прізвище', trS(r.surname)),
           renderEventField('Дата смерті', r.death_date || (r.year ? String(r.year) : '')),
-          renderEventField('Вік на момент смерті', trAgeE(r.age)),
+          evAgeDiffChip ? renderEventField('Вік на момент смерті', `${esc(trAgeE(r.age))}${evAgeDiffChip}`, { raw: true }) : renderEventField('Вік на момент смерті', trAgeE(r.age)),
           evDeathCause ? renderEventField(eLang === 'pl' ? 'Przyczyna zgonu' : (eLang === 'en' ? 'Cause of death' : 'Причина смерті'), `<span class="inline-flex items-center px-2 py-0.5 rounded-md bg-burgundy/10 text-burgundy text-xs font-semibold">${esc(evDeathCause)}</span>`, { raw: true }) : '',
           renderEventField('Орієнтовний рік народження', ex.calc_birth_year),
           renderEventField('Населений пункт', trV(r.village)),
