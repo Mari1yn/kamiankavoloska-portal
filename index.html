@@ -132,6 +132,9 @@
     .ac-list { position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 40; background: #FFFFFF; border: 1px solid #E5DFD3; border-radius: 12px; box-shadow: 0 10px 28px rgba(30,36,43,0.10); max-height: 210px; overflow-y: auto; }
     .ac-item { width: 100%; text-align: left; padding: 7px 12px; font-size: 13px; display: flex; justify-content: space-between; align-items: center; }
     .ac-item:hover { background: #FAF8F4; color: #8B3A3A; }
+    #adv-panel .tag-box { min-height: 34px; padding: 3px 8px; background: #FFFFFF; }
+    #adv-panel .tag-input { font-size: 12px; min-width: 72px; padding: 2px 2px; }
+    #adv-panel .tag-chip { font-size: 11px; padding: 1px 6px; }
 
     /* === Візуальне родинне дерево (3 покоління вверх + 3 вниз) === */
     .ft-wrap-fullscreen { position: fixed !important; inset: 0 !important; width: 100vw !important; height: 100vh !important; height: 100dvh !important; z-index: 90 !important; background: #FFFFFF !important; padding: 10px 14px !important; display: flex !important; flex-direction: column !important; gap: 6px !important; overflow: hidden !important; overscroll-behavior: contain !important; box-sizing: border-box !important; }
@@ -697,7 +700,7 @@
   <script src="/assets/js/name-gender.js?v=25.78.0"></script>
   <script src="/assets/js/gedcom-engine.js?v=25.79.0"></script>
   <script src="/assets/js/house-1850.js?v=25.79.0"></script>
-  <script src="/assets/js/family-tree-ui.js?v=25.82.7"></script>
+  <script src="/assets/js/family-tree-ui.js?v=25.82.8"></script>
   <script src="/assets/js/myheritage-export.js?v=25.81.1"></script>
   <script src="/assets/js/library-ui.js?v=25.81.0"></script>
   <script src="/assets/js/admin-panel.js?v=25.81.2"></script>
@@ -2279,20 +2282,20 @@
       if (type === 'births') {
         advHtml = `
           <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-            <input data-rf="fatherName" list="dl-male-names" value="${esc(f.fatherName)}" placeholder="Ім'я батька" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
-            <input data-rf="motherName" list="dl-female-names" value="${esc(f.motherName)}" placeholder="Ім'я матері" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
-            <input data-rf="motherMaiden" value="${esc(f.motherMaiden)}" placeholder="Дівоче прізвище матері" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
+            <div id="reg-adv-fatherName-host"></div>
+            <div id="reg-adv-motherName-host"></div>
+            <div id="reg-adv-motherMaiden-host"></div>
             <input data-rf="house" value="${esc(f.house)}" placeholder="Номер будинку" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
 
-            <input data-rf="ffName" list="dl-male-names" value="${esc(f.ffName)}" placeholder="Дід по батьку (ім'я)" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
-            <input data-rf="fmName" list="dl-female-names" value="${esc(f.fmName)}" placeholder="Баба по батьку (ім'я)" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
-            <input data-rf="fmMaiden" value="${esc(f.fmMaiden)}" placeholder="Баба по батьку (дівоче)" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
+            <div id="reg-adv-ffName-host"></div>
+            <div id="reg-adv-fmName-host"></div>
+            <div id="reg-adv-fmMaiden-host"></div>
             <input data-rf="status" value="${esc(f.status)}" placeholder="Вид діяльності / статус" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
 
-            <input data-rf="mfName" list="dl-male-names" value="${esc(f.mfName)}" placeholder="Дід по матері (ім'я)" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
-            <input data-rf="mmName" list="dl-female-names" value="${esc(f.mmName)}" placeholder="Баба по матері (ім'я)" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
-            <input data-rf="mmMaiden" value="${esc(f.mmMaiden)}" placeholder="Баба по матері (дівоче)" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
-            <input data-rf="book" value="${esc(f.book)}" placeholder="Метрична книга" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
+            <div id="reg-adv-mfName-host"></div>
+            <div id="reg-adv-mmName-host"></div>
+            <div id="reg-adv-mmMaiden-host"></div>
+            <div id="reg-adv-book-host"></div>
 
             <input data-rf="bookPage" value="${esc(f.bookPage)}" placeholder="Сторінка" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
             <input data-rf="note" value="${esc(f.note)}" placeholder="Текст у примітці" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
@@ -2303,18 +2306,18 @@
       } else if (type === 'marriages') {
         advHtml = `
           <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-            <input data-rf="groomSurnames" value="${esc(f.groomSurnames)}" placeholder="Прізвище нареченого" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
-            <input data-rf="groomNames" list="dl-male-names" value="${esc(f.groomNames)}" placeholder="Ім'я нареченого" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
-            <input data-rf="groomVillages" value="${esc(f.groomVillages)}" placeholder="Село нареченого" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
+            <div id="reg-adv-groomSurnames-host"></div>
+            <div id="reg-adv-groomNames-host"></div>
+            <div id="reg-adv-groomVillages-host"></div>
             <input data-rf="groomHouse" value="${esc(f.groomHouse)}" placeholder="Будинок нареченого" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
 
-            <input data-rf="brideSurnames" value="${esc(f.brideSurnames)}" placeholder="Дівоче прізв. нареченої" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
-            <input data-rf="brideNames" list="dl-female-names" value="${esc(f.brideNames)}" placeholder="Ім'я нареченої" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
-            <input data-rf="brideVillages" value="${esc(f.brideVillages)}" placeholder="Село нареченої" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
+            <div id="reg-adv-brideSurnames-host"></div>
+            <div id="reg-adv-brideNames-host"></div>
+            <div id="reg-adv-brideVillages-host"></div>
             <input data-rf="brideHouse" value="${esc(f.brideHouse)}" placeholder="Будинок нареченої" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
 
             <input data-rf="witnesses" value="${esc(f.witnesses)}" placeholder="Свідки" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
-            <input data-rf="book" value="${esc(f.book)}" placeholder="Метрична книга" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
+            <div id="reg-adv-book-host"></div>
             <input data-rf="bookPage" value="${esc(f.bookPage)}" placeholder="Сторінка" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
             <input data-rf="note" value="${esc(f.note)}" placeholder="Примітка" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
           </div>
@@ -2324,7 +2327,7 @@
           <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
             <input data-rf="house" value="${esc(f.house)}" placeholder="Номер будинку" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
             <input data-rf="age" value="${esc(f.age)}" placeholder="Вік (напр. 65)" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
-            <input data-rf="book" value="${esc(f.book)}" placeholder="Метрична книга" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
+            <div id="reg-adv-book-host"></div>
             <input data-rf="bookPage" value="${esc(f.bookPage)}" placeholder="Сторінка" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
             <input data-rf="note" value="${esc(f.note)}" placeholder="Текст у примітці" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
             <input data-rf="recordId" value="${esc(f.recordId)}" placeholder="Точний ID" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
@@ -2432,6 +2435,37 @@
       mountTagInput('reg-surnames-host', 'r_sur', f.surnames, 'Прізвище...', () => state.vocab.surnames, (v, i) => { f.surnames = v; trigger(i); });
       mountTagInput('reg-names-host', 'r_nam', f.names, 'Ім\'я...', () => state.vocab.names, (v, i) => { f.names = v; trigger(i); });
       mountTagInput('reg-villages-host', 'r_vil', f.villages, type === 'graves' ? 'Цвинтар...' : 'Село...', () => state.vocab.filters[type] || [], (v, i) => { f.villages = v; trigger(i); });
+
+      Object.keys(tagControllers).forEach(k => { if (k.startsWith('r_adv_')) delete tagControllers[k]; });
+      const toTagList = v => Array.isArray(v) ? v : String(v || '').split(',').map(s => s.trim()).filter(Boolean);
+      const mountAdvTag = (field, ctrlKey, placeholder, optionsGetter) => {
+        mountTagInput(`reg-adv-${field}-host`, ctrlKey, toTagList(f[field]), placeholder, optionsGetter, (v, i) => {
+          f[field] = v.join(',');
+          trigger(i);
+        });
+      };
+      if (type === 'births') {
+        mountAdvTag('fatherName', 'r_adv_nam_father', "Ім'я батька", () => getVocabNamesByGender(state.vocab.names, 'M'));
+        mountAdvTag('motherName', 'r_adv_nam_mother', "Ім'я матері", () => getVocabNamesByGender(state.vocab.names, 'F'));
+        mountAdvTag('motherMaiden', 'r_adv_sur_motherMaiden', 'Дівоче прізвище матері', () => state.vocab.surnames);
+        mountAdvTag('ffName', 'r_adv_nam_ff', "Дід по батьку (ім'я)", () => getVocabNamesByGender(state.vocab.names, 'M'));
+        mountAdvTag('fmName', 'r_adv_nam_fm', "Баба по батьку (ім'я)", () => getVocabNamesByGender(state.vocab.names, 'F'));
+        mountAdvTag('fmMaiden', 'r_adv_sur_fmMaiden', 'Баба по батьку (дівоче)', () => state.vocab.surnames);
+        mountAdvTag('mfName', 'r_adv_nam_mf', "Дід по матері (ім'я)", () => getVocabNamesByGender(state.vocab.names, 'M'));
+        mountAdvTag('mmName', 'r_adv_nam_mm', "Баба по матері (ім'я)", () => getVocabNamesByGender(state.vocab.names, 'F'));
+        mountAdvTag('mmMaiden', 'r_adv_sur_mmMaiden', 'Баба по матері (дівоче)', () => state.vocab.surnames);
+        mountAdvTag('book', 'r_adv_book', 'Метрична книга', () => state.vocab.filters.books || []);
+      } else if (type === 'marriages') {
+        mountAdvTag('groomSurnames', 'r_adv_sur_groom', 'Прізвище нареченого', () => state.vocab.surnames);
+        mountAdvTag('groomNames', 'r_adv_nam_groom', "Ім'я нареченого", () => getVocabNamesByGender(state.vocab.names, 'M'));
+        mountAdvTag('groomVillages', 'r_adv_vil_groom', 'Село нареченого', () => state.vocab.filters.marriages || state.vocab.filters.births || []);
+        mountAdvTag('brideSurnames', 'r_adv_sur_bride', 'Дівоче прізв. нареченої', () => state.vocab.surnames);
+        mountAdvTag('brideNames', 'r_adv_nam_bride', "Ім'я нареченої", () => getVocabNamesByGender(state.vocab.names, 'F'));
+        mountAdvTag('brideVillages', 'r_adv_vil_bride', 'Село нареченої', () => state.vocab.filters.marriages || state.vocab.filters.births || []);
+        mountAdvTag('book', 'r_adv_book', 'Метрична книга', () => state.vocab.filters.books || []);
+      } else if (type === 'deaths') {
+        mountAdvTag('book', 'r_adv_book', 'Метрична книга', () => state.vocab.filters.books || []);
+      }
 
       document.querySelectorAll('.r-mode-btn').forEach(btn => btn.addEventListener('click', () => {
         f.mode = btn.dataset.rmode;

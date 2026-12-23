@@ -7149,10 +7149,17 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
 
       // Спільні розширені поля
       if (recordId) { conds.push('t.id = ?'); binds.push(recordId); }
-      if (book && path !== 'graves') { conds.push('t.book LIKE ?'); binds.push(`%${book}%`); }
+      const booksArr = splitCsv(book);
+      if (booksArr.length && path !== 'graves') {
+        conds.push(`(${booksArr.map(() => 't.book LIKE ?').join(' OR ')})`);
+        booksArr.forEach(b => binds.push(`%${b}%`));
+      }
       if (pageNum && path !== 'graves') { conds.push('t.page = ?'); binds.push(pageNum); }
       if (note) { conds.push('t.note LIKE ?'); binds.push(`%${note}%`); }
-      if (house && (path === 'births' || path === 'deaths')) { conds.push('t.house = ?'); binds.push(house); }
+      const housesArr = splitCsv(house);
+      if (housesArr.length && (path === 'births' || path === 'deaths')) {
+        conds.push(buildInClause('t.house', housesArr, binds));
+      }
 
       // Специфічні розширені поля для кожної таблиці
       if (path === 'births') {
@@ -7160,6 +7167,8 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
           const arr = splitCsv(url.searchParams.get(param));
           if (!arr.length) return;
           const exp = expandTerms(arr, kind, mode, vocab, 12);
+          if (kind === 'surname') expandedNote.surnames.push(...exp.matched);
+          else if (kind === 'name') expandedNote.names.push(...exp.matched);
           conds.push(buildInClause(col, exp.values, binds));
         };
         addFieldExp('fatherName', 't.father_name', 'name');
@@ -7178,6 +7187,8 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
           const arr = splitCsv(url.searchParams.get(param));
           if (!arr.length) return;
           const exp = expandTerms(arr, kind, mode, vocab, 12);
+          if (kind === 'surname') expandedNote.surnames.push(...exp.matched);
+          else if (kind === 'name') expandedNote.names.push(...exp.matched);
           conds.push(buildInClause(col, exp.values, binds));
         };
         addM('groomSurnames', 't.groom_surname', 'surname');
@@ -7188,10 +7199,10 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         if (gv.length) conds.push(buildInClause('t.groom_village', gv, binds));
         const bv = splitCsv(url.searchParams.get('brideVillages'));
         if (bv.length) conds.push(buildInClause('t.bride_village', bv, binds));
-        const gh = (url.searchParams.get('groomHouse') || '').trim();
-        if (gh) { conds.push('t.groom_house = ?'); binds.push(gh); }
-        const bh = (url.searchParams.get('brideHouse') || '').trim();
-        if (bh) { conds.push('t.bride_house = ?'); binds.push(bh); }
+        const ghArr = splitCsv(url.searchParams.get('groomHouse'));
+        if (ghArr.length) conds.push(buildInClause('t.groom_house', ghArr, binds));
+        const bhArr = splitCsv(url.searchParams.get('brideHouse'));
+        if (bhArr.length) conds.push(buildInClause('t.bride_house', bhArr, binds));
         const witnesses = (url.searchParams.get('witnesses') || '').trim();
         if (witnesses) { conds.push('t.witnesses LIKE ?'); binds.push(`%${witnesses}%`); }
       } else if (path === 'deaths') {
