@@ -11122,7 +11122,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       ['софія', 'зофія', 'zofia', 'sofia'],
       ['агафія', 'гафія', 'agafia'],
       ['текля', 'фекла', 'tekla'],
-      ['дарина', 'дар’я', 'дарка', 'daria'],
+      ['дарина', 'дарія', "дар'я", 'дарка', 'одарка', 'одарія', 'daria', 'daryna', 'odarka'],
       ['лука', 'лукаш', 'łukasz', 'lukasz'],
       ['семен', 'симеон', 'szymon', 'semen'],
       ['олексій', 'олекса', 'алексій', 'aleksy', 'oleksa'],
@@ -11147,11 +11147,12 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       ['наталія', 'наталка', 'natalia'],
       ['варвара', 'barbara'],
       ['єва', 'ева', 'ewa'],
-      ['ірина', 'ярина', 'irena']
+      ['ірина', 'ярина', 'орися', 'орина', 'irena', 'iryna'],
+      ['юстина', 'устина', 'устя', 'justyna']
     ];
     const _nameCanonMap = new Map();
     for (let gi = 0; gi < NAME_GROUPS.length; gi++) {
-      for (const v of NAME_GROUPS[gi]) _nameCanonMap.set(v, gi);
+      for (const v of NAME_GROUPS[gi]) _nameCanonMap.set(v.replace(/[’`ʼ]/g, "'"), gi);
     }
     const firstNamesMatch = (a, b) => {
       const na = String(a || '').trim().toLowerCase().replace(/[’`ʼ]/g, "'").split(/[\s(]/)[0];
@@ -11816,7 +11817,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         const set = new Set();
         for (const nt of toks) {
           set.add(capFirst(nt));
-          const grp = NAME_SYNONYM_MAP.get(nt.toLowerCase());
+          const grp = NAME_SYNONYM_MAP.get(nt.toLowerCase().replace(/[’`ʼ]/g, "'"));
           if (Array.isArray(grp)) {
             for (const g of grp) {
               if (/^[а-яіїєґ']/i.test(g)) set.add(capFirst(g));
