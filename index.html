@@ -10222,10 +10222,25 @@ ${_shareCtx.url}`;
         addMarried(sur);
       }
 
+      const altListRaw = parseMarriedSurnamesClient(p?.alt_surnames);
+      const altClean = [];
+      const seenAlt = new Set();
+      for (const aVal of altListRaw) {
+        const low = aVal.toLowerCase();
+        if (primarySur && low === primarySur.toLowerCase()) continue;
+        if (seenM.has(low) || seenM.has(toFemaleSurname(aVal).toLowerCase())) continue;
+        if (seenAlt.has(low)) continue;
+        seenAlt.add(low);
+        altClean.push(aVal);
+      }
+      const altLbl = lang === 'pl' ? 'również:' : (lang === 'en' ? 'also:' : 'також:');
       const marriedHtml = femMarried.length
         ? ` <span class="font-normal text-ink/80">(${mLbl} <span class="font-semibold text-ink">${esc(femMarried.map(x => tS(x)).join(', '))}</span>)</span>`
         : '';
-      return `${[tN(nam), pat ? tN(pat) : '', tS(primarySur)].filter(Boolean).map(esc).join(' ')}${marriedHtml}`;
+      const altHtml = altClean.length
+        ? ` <span class="font-normal text-muted text-[0.88em]">(${altLbl} <span class="font-semibold text-ink/85">${esc(altClean.map(x => tS(x)).join(', '))}</span>)</span>`
+        : '';
+      return `${[tN(nam), pat ? tN(pat) : '', tS(primarySur)].filter(Boolean).map(esc).join(' ')}${marriedHtml}${altHtml}`;
     }
 
     function fmtPersonHeading(display, p) {
@@ -10255,9 +10270,26 @@ ${_shareCtx.url}`;
         addMarried(baseSur);
       }
 
+      const altListRaw = parseMarriedSurnamesClient(cp.alt_surnames || display?.alt_surnames || '');
+      const altClean = [];
+      const seenAlt = new Set();
+      for (const aVal of altListRaw) {
+        const low = aVal.toLowerCase();
+        if (displaySur && low === displaySur.toLowerCase()) continue;
+        if (seenM.has(low) || seenM.has(toFemaleSurname(aVal).toLowerCase())) continue;
+        if (seenAlt.has(low)) continue;
+        seenAlt.add(low);
+        altClean.push(aVal);
+      }
+      const altLbl = lang === 'pl' ? 'również:' : (lang === 'en' ? 'also:' : 'також:');
       const renderBadges = (tS) => {
-        if (!femMarried.length) return '';
-        return ` <span class="font-normal text-ink/80">(${mLbl} <span class="font-bold text-ink">${esc(femMarried.map(x => tS(x)).join(', '))}</span>)</span>`;
+        const mPart = femMarried.length
+          ? ` <span class="font-normal text-ink/80">(${mLbl} <span class="font-bold text-ink">${esc(femMarried.map(x => tS(x)).join(', '))}</span>)</span>`
+          : '';
+        const aPart = altClean.length
+          ? ` <span class="font-normal text-muted text-[0.82em]">(${altLbl} <span class="font-semibold text-ink/85">${esc(altClean.map(x => tS(x)).join(', '))}</span>)</span>`
+          : '';
+        return `${mPart}${aPart}`;
       };
 
       const fullUa = [nam, pat, displaySur].filter(Boolean).join(' ');
@@ -12925,6 +12957,7 @@ ${_shareCtx.url}`;
                 <label class="block"><span class="font-semibold text-muted">${tr('Прізвище', 'Surname', 'Nazwisko')}</span><input id="pe-surname" type="text" value="${esc(cp.surname || '')}" class="mt-1 w-full rounded-xl border border-borderwarm px-3 py-2 text-sm focus:border-burgundy focus:outline-none"></label>
                 <label class="block"><span class="font-semibold text-muted">${tr('Дівоче прізвище', 'Maiden surname', 'Nazwisko panieńskie')}</span><input id="pe-maiden" type="text" value="${esc(cp.maiden_surname || '')}" class="mt-1 w-full rounded-xl border border-borderwarm px-3 py-2 text-sm focus:border-burgundy focus:outline-none"></label>
                 <label class="block"><span class="font-semibold text-muted">${tr('Прізвище(а) у шлюбі', 'Married surname(s)', 'Nazwisko(a) po mężu')}</span><input id="pe-married" type="text" value="${esc(cp.married_surnames || '')}" placeholder="${tr('Через кому, напр.: Вовк, Сохач', 'Comma-separated, e.g. Vovk', 'Po przecinku, np. Wołk')}" class="mt-1 w-full rounded-xl border border-borderwarm px-3 py-2 text-sm focus:border-burgundy focus:outline-none"></label>
+                <label class="block sm:col-span-2"><span class="font-semibold text-muted">${tr('Інші прізвища / vulgo', 'Other surnames / vulgo', 'Inne nazwiska / vulgo')}</span><input id="pe-alt-surnames" type="text" value="${esc(cp.alt_surnames || '')}" placeholder="${tr('Через кому, напр.: Жигайло (подвійні прізвища або прізвиська)', 'Comma-separated, e.g. Zhyhailo (aliases or double surnames)', 'Po przecinku, np. Żyhajło (przydomki lub podwójne nazwiska)')}" class="mt-1 w-full rounded-xl border border-borderwarm px-3 py-2 text-sm focus:border-burgundy focus:outline-none"></label>
                 <label class="block"><span class="font-semibold text-muted">${tr('По батькові', 'Patronymic', 'Imię ojca')}</span><input id="pe-patronymic" type="text" value="${esc(cp.patronymic || '')}" class="mt-1 w-full rounded-xl border border-borderwarm px-3 py-2 text-sm focus:border-burgundy focus:outline-none"></label>
                 <label class="block"><span class="font-semibold text-muted">${tr('Стать', 'Gender', 'Płeć')}</span>
                   <select id="pe-gender" class="mt-1 w-full rounded-xl border border-borderwarm px-3 py-2 text-sm bg-white focus:border-burgundy focus:outline-none">
@@ -12984,6 +13017,7 @@ ${_shareCtx.url}`;
                 surname: document.getElementById('pe-surname')?.value || '',
                 maiden_surname: document.getElementById('pe-maiden')?.value || '',
                 married_surnames: document.getElementById('pe-married')?.value || '',
+                alt_surnames: document.getElementById('pe-alt-surnames')?.value || '',
                 patronymic: document.getElementById('pe-patronymic')?.value || '',
                 gender: document.getElementById('pe-gender')?.value || 'U',
                 village: document.getElementById('pe-village')?.value || '',
