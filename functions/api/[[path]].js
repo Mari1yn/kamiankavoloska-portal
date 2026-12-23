@@ -11297,6 +11297,8 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       const statusF = String(url.searchParams.get('status') || 'pending').trim().toLowerCase();
       const typeF = String(url.searchParams.get('type') || 'all').trim().toLowerCase();
       const tierF = String(url.searchParams.get('tier') || 'all').trim().toLowerCase();
+      const sortRaw = String(url.searchParams.get('sort') || 'default').trim().toLowerCase();
+      const sortF = ['score_desc', 'score_asc'].includes(sortRaw) ? sortRaw : 'default';
       const validTypes = ['birth', 'baptism', 'marriage', 'death', 'burial', 'migration', 'other'];
       const validTiers = ['green', 'yellow', 'red'];
       const hasSt = ['pending', 'approved', 'rejected'].includes(statusF);
@@ -11464,7 +11466,24 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         if (ev.triage_code === 'dup_metric') tierCounts.dup_metric++;
       }
 
-      const filtered = hasTier ? evaluated.filter(ev => ev.triage === tierF) : evaluated;
+      const filtered = hasTier ? evaluated.filter(ev => ev.triage === tierF) : evaluated.slice();
+      if (sortF === 'score_desc' || sortF === 'score_asc') {
+        const getEvScore = (ev) => {
+          const raw = ev?.match_context?.score;
+          if (raw === null || raw === undefined || raw === '') return null;
+          const n = Number(raw);
+          return Number.isFinite(n) ? n : null;
+        };
+        filtered.sort((a, b) => {
+          const sa = getEvScore(a);
+          const sb = getEvScore(b);
+          if (sa === null && sb === null) return Number(b.id || 0) - Number(a.id || 0);
+          if (sa === null) return 1;
+          if (sb === null) return -1;
+          if (sa !== sb) return sortF === 'score_desc' ? (sb - sa) : (sa - sb);
+          return Number(b.id || 0) - Number(a.id || 0);
+        });
+      }
       const totalForTab = filtered.length;
       const pageItems = filtered.slice(offset, offset + limit);
 
