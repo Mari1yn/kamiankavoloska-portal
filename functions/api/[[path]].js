@@ -127,6 +127,7 @@ import {
   parseMarriedSurnamesList,
   mergeMarriedSurnamesStrings,
   mergeAltSurnamesStrings,
+  dedupePersonEventsAfterChange,
   parseAgeNumSimple,
   buildMarriedMatchClause,
   buildMarriedPersonMatchSql,
@@ -12071,12 +12072,18 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
 
       const backfillDeathYears = async (idsList) => {
         if (!idsList || !idsList.length) return;
+        const touchedPids = new Set();
         for (let i = 0; i < idsList.length; i += 60) {
           const chunk = idsList.slice(i, i + 60);
           const ph = chunk.map(() => '?').join(',');
+          const allP = await db.prepare(`SELECT DISTINCT person_id FROM person_events WHERE id IN (${ph}) AND event_type IN ('death', 'marriage')`).bind(...chunk).all();
+          for (const rp of (allP.results || [])) { if (rp.person_id) touchedPids.add(Number(rp.person_id)); }
           const rows = await db.prepare(`SELECT person_id, event_year FROM person_events WHERE id IN (${ph}) AND event_type = 'death' AND event_year IS NOT NULL`).bind(...chunk).all();
           const stmts = (rows.results || []).map(r => db.prepare(`UPDATE persons SET death_year = ? WHERE id = ? AND death_year IS NULL`).bind(Number(r.event_year), Number(r.person_id)));
           if (stmts.length) await db.batch(stmts);
+        }
+        for (const pid of touchedPids) {
+          await dedupePersonEventsAfterChange(db, pid).catch(() => {});
         }
       };
 
@@ -12979,6 +12986,7 @@ ${(() => {
         }
       } catch (_) {}
 
+      await dedupePersonEventsAfterChange(db, tgtPid).catch(() => {});
       await recomputePersonMarriedSurnames(db, tgtPid).catch(() => {});
       return jsonNoCache({ ok: true, mergedFromPersonId, intoPersonId: tgtPid });
     }
