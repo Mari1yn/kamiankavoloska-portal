@@ -5574,6 +5574,55 @@ function renderAdminPage() {
       }));
       document.getElementById('admin-google-login-btn')?.addEventListener('click', () => openAuthModal());
       document.getElementById('admin-audit-refresh')?.addEventListener('click', () => loadAdminAuditLog());
+      document.getElementById('admin-errors-refresh')?.addEventListener('click', () => loadAdminErrors());
+      document.querySelectorAll('.admin-err-status-btn').forEach(btn => btn.addEventListener('click', () => {
+        state.admin.errorLogStatus = btn.dataset.errStatus || 'open';
+        loadAdminErrors();
+      }));
+      document.querySelectorAll('.admin-err-source-btn').forEach(btn => btn.addEventListener('click', () => {
+        state.admin.errorLogSource = btn.dataset.errSource || 'all';
+        loadAdminErrors();
+      }));
+      document.querySelectorAll('.admin-err-toggle-btn').forEach(btn => btn.addEventListener('click', async () => {
+        const id = Number(btn.dataset.errToggleId);
+        const nextRes = Number(btn.dataset.errNextRes) === 1 ? 1 : 0;
+        if (!id) return;
+        btn.disabled = true; btn.classList.add('opacity-60');
+        try {
+          await apiPostAdminJson(`admin/errors/${id}/resolve`, { resolved: nextRes });
+          showToast(nextRes ? 'Помилку позначено вирішеною' : 'Помилку повернуто у відкриті');
+          await loadAdminErrors(true);
+        } catch (err) {
+          showToast(cabText('Помилка: ', 'Error: ', 'Błąd: ') + err.message);
+          btn.disabled = false; btn.classList.remove('opacity-60');
+        }
+      }));
+      document.getElementById('admin-errors-resolve-all')?.addEventListener('click', async (ev) => {
+        const btn = ev.currentTarget;
+        if (!await kvConfirm('Позначити всі відкриті помилки в лозі як вирішені?')) return;
+        btn.disabled = true; btn.classList.add('opacity-60');
+        try {
+          await apiPostAdminJson('admin/errors/bulk', { action: 'resolve_all' });
+          showToast('Усі відкриті помилки позначено вирішеними');
+          await loadAdminErrors(true);
+        } catch (err) {
+          showToast(cabText('Помилка: ', 'Error: ', 'Błąd: ') + err.message);
+          btn.disabled = false; btn.classList.remove('opacity-60');
+        }
+      });
+      document.getElementById('admin-errors-clear-resolved')?.addEventListener('click', async (ev) => {
+        const btn = ev.currentTarget;
+        if (!await kvConfirm('Видалити всі вирішені записи з логу помилок?')) return;
+        btn.disabled = true; btn.classList.add('opacity-60');
+        try {
+          await apiPostAdminJson('admin/errors/bulk', { action: 'clear_resolved' });
+          showToast('Вирішені помилки очищено');
+          await loadAdminErrors(true);
+        } catch (err) {
+          showToast(cabText('Помилка: ', 'Error: ', 'Błąd: ') + err.message);
+          btn.disabled = false; btn.classList.remove('opacity-60');
+        }
+      });
       document.querySelectorAll('.admin-audit-day-btn').forEach(btn => btn.addEventListener('click', () => {
         state.admin.auditDay = btn.dataset.auditDay || '';
         state.admin.auditPage = 1;

@@ -1,5 +1,8 @@
 const I18N = {
   en: {
+    'мертвонароджена': 'stillborn',
+    'мертвонароджений': 'stillborn',
+    'мертвонароджене': 'stillborn',
     "Спільнота": "Community",
     "ЦДІАЛ": "TsDIAL Archive",
     "Довідник": "Reference",
@@ -709,6 +712,9 @@ const I18N = {
 
   },
   pl: {
+    'мертвонароджена': 'martwo urodzona',
+    'мертвонароджений': 'martwo urodzony',
+    'мертвонароджене': 'martwo urodzone',
     "Спільнота": "Społeczność",
     "ЦДІАЛ": "CPAH Lwów",
     "Довідник": "Informator",

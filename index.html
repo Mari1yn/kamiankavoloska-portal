@@ -3519,7 +3519,7 @@
           const dNoteRaw = String(d.note || '');
           const dCauseM = dNoteRaw.match(/(?:^|[;,\n.])\s*причина(?:\s+смерті)?:\s*([^\n;/]+)/i);
           const dCause = dCauseM ? dCauseM[1].trim() : '';
-          const dCauseLine = dCause ? `${tlTr('Причина смерті:', 'Cause of death:', 'Przyczyna zgonu:')} <span class="inline-flex items-center px-2 py-0.5 rounded-md bg-burgundy/10 text-burgundy text-xs font-semibold">${esc(dCause)}</span>` : '';
+          const dCauseLine = dCause ? `${tlTr('Причина смерті:', 'Cause of death:', 'Przyczyna zgonu:')} <span class="inline-flex items-center px-2 py-0.5 rounded-md bg-burgundy/10 text-burgundy text-xs font-semibold">${esc(tUi(dCause))}</span>` : '';
           const dNoteClean = dCause ? dNoteRaw.replace(/(?:^|[;,\n.])\s*причина(?:\s+смерті)?:\s*[^\n;/]+/i, '').replace(/^[;,\s]+|[;,\s]+$/g, '') : dNoteRaw;
           events.push({
             icon: 'flame', color: 'bg-ink text-white', date: d.death_date || d.year || tUi('Смерть'),
@@ -6211,7 +6211,7 @@ function renderPersonEventsAndSourcesBlock() {
           renderEventField('Прізвище', trS(r.surname)),
           renderEventField('Дата смерті', r.death_date || (r.year ? String(r.year) : '')),
           evAgeDiffChip ? renderEventField('Вік на момент смерті', `${esc(trAgeE(r.age))}${evAgeDiffChip}`, { raw: true }) : renderEventField('Вік на момент смерті', trAgeE(r.age)),
-          evDeathCause ? renderEventField(eLang === 'pl' ? 'Przyczyna zgonu' : (eLang === 'en' ? 'Cause of death' : 'Причина смерті'), `<span class="inline-flex items-center px-2 py-0.5 rounded-md bg-burgundy/10 text-burgundy text-xs font-semibold">${esc(evDeathCause)}</span>`, { raw: true }) : '',
+          evDeathCause ? renderEventField(eLang === 'pl' ? 'Przyczyna zgonu' : (eLang === 'en' ? 'Cause of death' : 'Причина смерті'), `<span class="inline-flex items-center px-2 py-0.5 rounded-md bg-burgundy/10 text-burgundy text-xs font-semibold">${esc(tUi(evDeathCause))}</span>`, { raw: true }) : '',
           renderEventField('Орієнтовний рік народження', ex.calc_birth_year),
           renderEventField('Населений пункт', trV(r.village)),
           renderEventField('Номер будинку', (r.village && r.house) ? `<a href="#/${houseHash(r.village, r.house)}" class="underline decoration-borderwarm hover:text-burgundy font-semibold">№${esc(r.house)}</a>${renderHouse1850Hint(r.village, r.house, r.year || r.death_date)}` : esc(r.house ? `№${r.house}` : ''), { raw: true })
@@ -10018,9 +10018,10 @@ ${_shareCtx.url}`;
       return String(s || '').replace(/\s+/g, ' ').replace(/[’ʼ`]/g, "'").trim();
     }
 
+    const I18N_SAFE = (typeof I18N !== 'undefined' && I18N) ? I18N : { en: {}, pl: {} };
     const I18N_NORM = { en: {}, pl: {} };
     ['en', 'pl'].forEach(l => {
-      Object.entries(I18N[l]).forEach(([k, v]) => {
+      Object.entries(I18N_SAFE[l] || {}).forEach(([k, v]) => {
         I18N_NORM[l][normI18nKey(k)] = v;
         I18N_NORM[l][normI18nKey(k).toLowerCase()] = v;
       });
@@ -10030,7 +10031,7 @@ ${_shareCtx.url}`;
       const lang = state.lang || 'ua';
       if (lang === 'ua') return ukText;
       const n = normI18nKey(ukText);
-      return I18N[lang]?.[ukText] || I18N_NORM[lang]?.[n] || I18N_NORM[lang]?.[n.toLowerCase()] || ukText;
+      return I18N_SAFE[lang]?.[ukText] || I18N_NORM[lang]?.[n] || I18N_NORM[lang]?.[n.toLowerCase()] || ukText;
     }
 
     // ================= v17.9: СЛОВНИК ІМЕН, ПРІЗВИЩ І СІЛ (EN / PL) =================
