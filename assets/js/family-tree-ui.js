@@ -1112,7 +1112,7 @@
 
       return `
         <div id="ft-wrapper" class="space-y-3 ${state.treeFullscreen ? 'ft-wrap-fullscreen' : ''} ${state.treeEditMode ? 'ft-edit-mode' : ''}">
-          <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="ft-header-row flex flex-wrap items-center justify-between gap-2">
             <div class="ft-fs-title-block flex flex-wrap items-center gap-2">
               <h3 class="font-serif text-base sm:text-lg font-bold text-ink flex items-center gap-2">
                 <i data-lucide="git-fork" class="w-4 h-4 text-burgundy"></i>
@@ -1122,22 +1122,27 @@
                 ↑ ${tree.depthUp || 0} пок. предків · ↓ ${tree.depthDown || 0} пок. нащадків
               </span>
             </div>
-            <div class="flex flex-wrap items-center gap-1.5">
+            <div class="ft-controls-row flex flex-wrap items-center gap-1.5">
 
-              <div class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-lg border border-borderwarm bg-white">
-                <button type="button" id="ft-zoom-out" class="w-6 h-6 inline-flex items-center justify-center rounded-md text-xs font-bold text-ink hover:bg-parchment hover:text-burgundy" title="Зменшити (Ctrl + колесо миші)">−</button>
-                <input id="ft-zoom-range" type="range" min="35" max="200" step="5" value="${Math.round((state.treeZoom || 1) * 100)}" class="ft-depth-range" title="Масштаб дерева" />
-                <span id="ft-zoom-label" class="text-[11px] font-mono font-semibold text-ink w-10 text-center">${Math.round((state.treeZoom || 1) * 100)}%</span>
-                <button type="button" id="ft-zoom-in" class="w-6 h-6 inline-flex items-center justify-center rounded-md text-xs font-bold text-ink hover:bg-parchment hover:text-burgundy" title="Збільшити (Ctrl + колесо миші)">+</button>
+              <div class="inline-flex items-center gap-0.5 px-1 py-0.5 rounded-lg border border-borderwarm bg-white">
+                <button type="button" id="ft-zoom-out" class="w-7 h-7 sm:w-6 sm:h-6 inline-flex items-center justify-center rounded-md text-xs font-bold text-ink hover:bg-parchment hover:text-burgundy" title="Зменшити (Ctrl + колесо миші)">−</button>
+                <input id="ft-zoom-range" type="range" min="35" max="200" step="5" value="${Math.round((state.treeZoom || 1) * 100)}" class="ft-depth-range ft-zoom-slider-el" title="Масштаб дерева" />
+                <button type="button" id="ft-zoom-label" class="text-[11px] font-mono font-semibold text-ink w-10 h-7 sm:h-6 inline-flex items-center justify-center rounded-md hover:bg-parchment hover:text-burgundy" title="Скинути масштаб на 100%">${Math.round((state.treeZoom || 1) * 100)}%</button>
+                <button type="button" id="ft-zoom-in" class="w-7 h-7 sm:w-6 sm:h-6 inline-flex items-center justify-center rounded-md text-xs font-bold text-ink hover:bg-parchment hover:text-burgundy" title="Збільшити (Ctrl + колесо миші)">+</button>
               </div>
               <button type="button" id="ft-zoom-fit" class="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-borderwarm bg-white text-xs font-semibold text-muted hover:text-ink hover:border-burgundy" title="Вмістити все дерево в екран">
                 <i data-lucide="scan" class="w-3.5 h-3.5"></i>
                 <span class="hidden sm:inline">Вмістити</span>
               </button>
               <button type="button" id="ft-zoom-reset" class="px-2 py-1 rounded-lg border border-borderwarm bg-white text-xs font-semibold text-muted hover:text-ink hover:border-burgundy" title="Скинути масштаб на 100%">100%</button>
+              <button type="button" id="ft-fs-settings-btn" class="ft-fs-settings-btn h-[34px] px-2.5 items-center gap-1.5 rounded-[10px] border text-xs font-semibold transition-colors ${state.treeFsSettingsOpen ? 'border-burgundy bg-burgundyLight text-burgundy' : 'border-borderwarm bg-white text-ink hover:border-burgundy'}" title="${state.lang === 'en' ? 'Tree settings' : (state.lang === 'pl' ? 'Ustawienia drzewa' : 'Налаштування дерева')}">
+                <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5 text-burgundy"></i>
+                <span class="font-mono text-[11px]">↑${state.treeDepthUp || 2} ↓${state.treeDepthDown || 2}</span>
+                ${spouses.length > 1 ? '<span class="w-1.5 h-1.5 rounded-full bg-ochre shrink-0"></span>' : ''}
+              </button>
               <button type="button" id="ft-fullscreen-btn" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-xs font-semibold transition-colors ${state.treeFullscreen ? 'border-burgundy bg-burgundy text-white hover:opacity-90' : 'border-borderwarm bg-parchment text-ink hover:border-burgundy hover:text-burgundy'}" title="${state.treeFullscreen ? 'Згорнути (Esc)' : 'Розгорнути на весь екран'}">
                 <i data-lucide="${state.treeFullscreen ? 'minimize-2' : 'maximize-2'}" class="w-3.5 h-3.5"></i>
-                <span class="${state.treeFullscreen ? 'inline' : 'hidden sm:inline'}">${state.treeFullscreen ? 'Згорнути' : 'На весь екран'}</span>
+                <span class="ft-fs-btn-label ${state.treeFullscreen ? 'inline' : 'hidden sm:inline'}">${state.treeFullscreen ? 'Згорнути' : 'На весь екран'}</span>
               </button>
             </div>
           </div>
@@ -1159,20 +1164,6 @@
             </div>
           ` : ''}
 
-          ${spouses.length > 1 ? `
-            <div class="flex flex-wrap items-center gap-1.5 text-xs">
-              <span class="text-muted font-semibold mr-1">Шлюб / партнер:</span>
-              ${spouses.map((sp, idx) => {
-                const sb = formatSpouseBadge(sp);
-                return `
-                  <button type="button" data-ft-spouse-idx="${idx}" class="ft-spouse-pick-btn inline-flex items-center gap-1.5 px-3 py-1 rounded-xl border text-xs font-semibold transition-colors ${idx === activeIdx ? 'pill-active' : 'bg-white border-borderwarm text-ink hover:border-burgundy'}">
-                    <span>${esc(sp.name || '')} ${esc(sp.surname || '')}</span>
-                    <span class="opacity-80 text-[10.5px]">(${esc(sb.text)}${Number(sp.childrenCount || 0) > 0 ? ` · ${sp.childrenCount} ${state.lang === 'en' ? 'ch.' : (state.lang === 'pl' ? 'dz.' : 'діт.')}` : ''})</span>
-                  </button>
-                `;
-              }).join('')}
-            </div>
-          ` : ''}
 
           <div class="ft-depth-bar flex flex-wrap items-center justify-between gap-2 rounded-xl bg-parchment/70 border border-borderwarm/80 px-3 py-2">
             <div class="flex flex-wrap items-center gap-3 text-xs">
@@ -1213,15 +1204,78 @@
               const isD = sp.relationStatus === 'marriage_not_found' || sp.relationStatus === 'unmarried_partners' || sp.relationStatus === 'divorced' || sp.relationStatus === 'manual_marriage' || sp.isManualMarriage;
               const yrTag = sp.marriageYear ? `♡ ${sp.marriageYear}` : (isD ? '?' : '♡');
               const kCnt = (kidsBySpouse[idx] || []).length;
-              return `<button type="button" data-ft-spouse-idx="${idx}" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border transition-colors ${isAct ? 'bg-burgundy text-white border-burgundy shadow-sm' : 'bg-white text-ink border-borderwarm hover:border-burgundy hover:text-burgundy'}">
+              return `<button type="button" data-ft-spouse-idx="${idx}" class="ft-spouse-pick-btn inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border transition-colors ${isAct ? 'bg-burgundy text-white border-burgundy shadow-sm' : 'bg-white text-ink border-borderwarm hover:border-burgundy hover:text-burgundy'}">
                 <span>${esc(dispNm)}</span>
                 <span class="text-[10.5px] ${isAct ? 'text-white/85' : 'text-ochre'}">${esc(yrTag)}${kCnt ? ` · ${kCnt} ${esc(_kidU)}` : ''}</span>
               </button>`;
             }).join('');
-            return `<div class="flex flex-wrap items-center gap-2 px-3 py-2 mb-2 rounded-xl bg-ivory border border-borderwarm text-xs">
+            return `<div class="ft-spouses-bar flex flex-wrap items-center gap-2 px-3 py-2 mb-2 rounded-xl bg-ivory border border-borderwarm text-xs">
               <span class="font-semibold text-muted">${esc(_barLbl)}</span>
               ${_pills}
             </div>`;
+          })() : ''}
+
+          ${state.treeFullscreen && state.treeFsSettingsOpen ? (() => {
+            const _lg = state.lang === 'en' ? 'en' : (state.lang === 'pl' ? 'pl' : 'ua');
+            const _t = _lg === 'en'
+              ? { title: 'Tree settings', anc: 'Ancestors ↑', desc: 'Descendants ↓', mar: `Active marriage (${spouses.length}):`, kid: 'ch.', lVer: 'Verified', lMet: 'Metric', lAut: 'Auto', lInf: 'Inferred' }
+              : (_lg === 'pl'
+                ? { title: 'Ustawienia drzewa', anc: 'Przodkowie ↑', desc: 'Potomkowie ↓', mar: `Aktywne małżeństwo (${spouses.length}):`, kid: 'dz.', lVer: 'Potwierdz.', lMet: 'Z metryki', lAut: 'Auto', lInf: 'Wg dzieci' }
+                : { title: 'Налаштування дерева', anc: 'Предки ↑', desc: 'Нащадки ↓', mar: `Активний шлюб (${spouses.length}):`, kid: 'діт.', lVer: 'Підтвердж.', lMet: 'З метрики', lAut: 'Автозбіг', lInf: 'Без картки' });
+            const curUp = state.treeDepthUp || 2;
+            const curDn = state.treeDepthDown || 2;
+            const spSec = spouses.length > 1 ? `
+              <div class="pt-2.5 border-t border-borderwarm/70">
+                <div class="text-[11px] font-semibold text-muted mb-1.5">${esc(_t.mar)}</div>
+                <div class="flex flex-wrap gap-1.5">
+                  ${spouses.map((sp, idx) => {
+                    const isAct = idx === activeIdx && partnerOtherIdx < 0;
+                    const nm = `${sp.name || ''} ${sp.surname || ''}`.trim() || '—';
+                    const dispNm = _lg !== 'ua' ? translitCyr(nm) : nm;
+                    const isD = sp.relationStatus === 'marriage_not_found' || sp.relationStatus === 'unmarried_partners' || sp.relationStatus === 'divorced' || sp.relationStatus === 'manual_marriage' || sp.isManualMarriage;
+                    const yrTag = sp.marriageYear ? `♡ ${sp.marriageYear}` : (isD ? '?' : '♡');
+                    const kCnt = (kidsBySpouse[idx] || []).length;
+                    return `<button type="button" data-ft-spouse-idx="${idx}" class="ft-spouse-pick-btn inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-semibold transition-colors ${isAct ? 'bg-burgundy text-white border-burgundy shadow-sm' : 'bg-parchment border-borderwarm text-ink hover:border-burgundy'}">
+                      <span>${esc(dispNm)}</span>
+                      <span class="text-[10.5px] ${isAct ? 'text-white/85' : 'text-ochre'}">${esc(yrTag)}${kCnt ? ` · ${kCnt} ${esc(_t.kid)}` : ''}</span>
+                    </button>`;
+                  }).join('')}
+                </div>
+              </div>` : '';
+            return `
+              <div id="ft-fs-settings-backdrop" class="fixed inset-0 top-[50px] z-[95] bg-ink/20 backdrop-blur-[1px]"></div>
+              <div id="ft-fs-settings-popover" class="ft-fs-popover-card fixed left-2 right-2 sm:left-auto sm:right-3 sm:w-80 top-[52px] z-[100] rounded-2xl bg-white border border-borderwarm shadow-xl p-3 space-y-3">
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-bold text-ink flex items-center gap-1.5">
+                    <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5 text-burgundy"></i>
+                    ${esc(_t.title)}
+                  </span>
+                  <button type="button" id="ft-fs-settings-close" class="w-7 h-7 inline-flex items-center justify-center rounded-lg text-muted hover:bg-ivory hover:text-ink">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                  </button>
+                </div>
+                <div class="grid grid-cols-2 gap-2.5">
+                  <div class="bg-parchment rounded-xl p-2 border border-borderwarm/70">
+                    <div class="text-[11px] font-semibold text-muted mb-1.5">${esc(_t.anc)}</div>
+                    <div class="grid grid-cols-3 gap-1">
+                      ${[1, 2, 3].map(n => `<button type="button" data-ft-depth-up="${n}" class="py-1.5 rounded-lg text-xs font-bold border transition-colors ${curUp === n ? 'bg-burgundy text-white border-burgundy' : 'bg-white border-borderwarm text-ink hover:border-burgundy'}">${n}</button>`).join('')}
+                    </div>
+                  </div>
+                  <div class="bg-parchment rounded-xl p-2 border border-borderwarm/70">
+                    <div class="text-[11px] font-semibold text-muted mb-1.5">${esc(_t.desc)}</div>
+                    <div class="grid grid-cols-3 gap-1">
+                      ${[1, 2, 3].map(n => `<button type="button" data-ft-depth-down="${n}" class="py-1.5 rounded-lg text-xs font-bold border transition-colors ${curDn === n ? 'bg-burgundy text-white border-burgundy' : 'bg-white border-borderwarm text-ink hover:border-burgundy'}">${n}</button>`).join('')}
+                    </div>
+                  </div>
+                </div>
+                ${spSec}
+                <div class="pt-2 border-t border-borderwarm/70 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10.5px] text-muted">
+                  <span class="inline-flex items-center gap-1"><span class="ft-ep-verified inline-flex items-center justify-center w-4 h-4 rounded-full text-[10px] font-bold">✓</span>${esc(_t.lVer)}</span>
+                  <span class="inline-flex items-center gap-1"><span class="ft-ep-metric inline-flex items-center justify-center w-4 h-4 rounded-full text-[10px] font-bold">М</span>${esc(_t.lMet)}</span>
+                  <span class="inline-flex items-center gap-1"><span class="ft-ep-auto inline-flex items-center justify-center w-4 h-4 rounded-full text-[10px] font-bold">~</span>${esc(_t.lAut)}</span>
+                  <span class="inline-flex items-center gap-1"><span class="ft-ep-inferred inline-flex items-center justify-center w-4 h-4 rounded-full text-[10px] font-bold">?</span>${esc(_t.lInf)}</span>
+                </div>
+              </div>`;
           })() : ''}
 
           <div id="ft-viewport" class="ft-viewport">
