@@ -132,13 +132,20 @@
     .ac-list { position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 40; background: #FFFFFF; border: 1px solid #E5DFD3; border-radius: 12px; box-shadow: 0 10px 28px rgba(30,36,43,0.10); max-height: 210px; overflow-y: auto; }
     .ac-item { width: 100%; text-align: left; padding: 7px 12px; font-size: 13px; display: flex; justify-content: space-between; align-items: center; }
     .ac-item:hover { background: #FAF8F4; color: #8B3A3A; }
+    #adv-panel .tag-box { min-height: 34px; padding: 3px 8px; background: #FFFFFF; }
+    #adv-panel .tag-input { font-size: 12px; min-width: 72px; padding: 2px 2px; }
+    #adv-panel .tag-chip { font-size: 11px; padding: 1px 6px; }
 
     /* === Візуальне родинне дерево (3 покоління вверх + 3 вниз) === */
     .ft-wrap-fullscreen { position: fixed !important; inset: 0 !important; width: 100vw !important; height: 100vh !important; height: 100dvh !important; z-index: 90 !important; background: #FFFFFF !important; padding: 10px 14px !important; display: flex !important; flex-direction: column !important; gap: 6px !important; overflow: hidden !important; overscroll-behavior: contain !important; box-sizing: border-box !important; }
     .ft-wrap-fullscreen > * { margin-top: 0 !important; flex-shrink: 0; }
     .ft-wrap-fullscreen .ft-disclaimer,
-    .ft-wrap-fullscreen .ft-fs-hide-mobile { display: none !important; }
+    .ft-wrap-fullscreen .ft-fs-hide-mobile,
+    .ft-wrap-fullscreen #ft-excluded-block { display: none !important; }
+    .ft-fs-settings-btn { display: none !important; }
     .ft-wrap-fullscreen .ft-viewport { flex: 1 1 0% !important; min-height: 0 !important; max-height: none !important; height: 0 !important; border-radius: 12px; touch-action: pan-x pan-y pinch-zoom; -webkit-overflow-scrolling: touch; }
+    @keyframes ftPopIn { from { opacity: 0; transform: translateY(-6px) scale(0.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
+    .ft-fs-popover-card { animation: ftPopIn 0.15s ease-out; }
     @media (max-width: 960px), (max-height: 560px) {
       .ft-wrap-fullscreen { padding: 6px 8px !important; gap: 5px !important; }
       .ft-wrap-fullscreen .ft-edge-inspector,
@@ -147,9 +154,18 @@
       .ft-wrap-fullscreen .ft-depth-bar .ft-depth-range { width: 52px !important; }
       .ft-wrap-fullscreen .ft-viewport { border-radius: 10px; padding: 10px 8px 14px; }
     }
-    @media (max-height: 500px) {
+    @media (max-width: 768px), (max-height: 560px) {
       .ft-wrap-fullscreen .ft-fs-title-block,
-      .ft-wrap-fullscreen .ft-depth-bar { display: none !important; }
+      .ft-wrap-fullscreen .ft-depth-bar,
+      .ft-wrap-fullscreen .ft-spouses-bar,
+      .ft-wrap-fullscreen .ft-zoom-slider-el,
+      .ft-wrap-fullscreen #ft-zoom-reset,
+      .ft-wrap-fullscreen .ft-fs-btn-label { display: none !important; }
+      .ft-wrap-fullscreen .ft-header-row { flex-wrap: nowrap !important; justify-content: space-between !important; min-height: 38px; gap: 6px !important; }
+      .ft-wrap-fullscreen .ft-controls-row { width: 100%; justify-content: space-between !important; flex-wrap: nowrap !important; gap: 6px !important; }
+      .ft-wrap-fullscreen .ft-fs-settings-btn { display: inline-flex !important; }
+      .ft-wrap-fullscreen #ft-fullscreen-btn { padding: 0 !important; width: 34px; height: 34px; justify-content: center; border-radius: 10px; }
+      .ft-wrap-fullscreen #ft-zoom-fit { padding: 0 !important; width: 34px; height: 34px; justify-content: center; border-radius: 10px; }
     }
     .ft-viewport { position: relative; overflow: auto; width: 100%; height: 66vh; min-height: 440px; max-height: 760px; box-sizing: border-box; scrollbar-gutter: stable; padding: 20px 18px 28px; background: radial-gradient(circle at top, #FCFBF8 0%, #F6F1E7 100%); border: 1px solid #E5DFD3; border-radius: 16px; cursor: grab; -webkit-overflow-scrolling: touch; touch-action: pan-x pan-y; }
     .ft-viewport.is-dragging, .ft-viewport.is-dragging * { cursor: grabbing !important; user-select: none !important; }
@@ -697,7 +713,7 @@
   <script src="/assets/js/name-gender.js?v=25.78.0"></script>
   <script src="/assets/js/gedcom-engine.js?v=25.79.0"></script>
   <script src="/assets/js/house-1850.js?v=25.79.0"></script>
-  <script src="/assets/js/family-tree-ui.js?v=25.82.6"></script>
+  <script src="/assets/js/family-tree-ui.js?v=25.82.9"></script>
   <script src="/assets/js/myheritage-export.js?v=25.81.1"></script>
   <script src="/assets/js/library-ui.js?v=25.81.0"></script>
   <script src="/assets/js/admin-panel.js?v=25.81.2"></script>
@@ -720,6 +736,7 @@
       treeKey: '',
       treeZoom: 1,
       treeFullscreen: false,
+      treeFsSettingsOpen: false,
       treeSpouseIdx: null,
       treePartnerOtherIdx: -1,
       treeDescSpouseIdx: {},
@@ -2279,20 +2296,20 @@
       if (type === 'births') {
         advHtml = `
           <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-            <input data-rf="fatherName" list="dl-male-names" value="${esc(f.fatherName)}" placeholder="Ім'я батька" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
-            <input data-rf="motherName" list="dl-female-names" value="${esc(f.motherName)}" placeholder="Ім'я матері" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
-            <input data-rf="motherMaiden" value="${esc(f.motherMaiden)}" placeholder="Дівоче прізвище матері" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
+            <div id="reg-adv-fatherName-host"></div>
+            <div id="reg-adv-motherName-host"></div>
+            <div id="reg-adv-motherMaiden-host"></div>
             <input data-rf="house" value="${esc(f.house)}" placeholder="Номер будинку" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
 
-            <input data-rf="ffName" list="dl-male-names" value="${esc(f.ffName)}" placeholder="Дід по батьку (ім'я)" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
-            <input data-rf="fmName" list="dl-female-names" value="${esc(f.fmName)}" placeholder="Баба по батьку (ім'я)" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
-            <input data-rf="fmMaiden" value="${esc(f.fmMaiden)}" placeholder="Баба по батьку (дівоче)" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
+            <div id="reg-adv-ffName-host"></div>
+            <div id="reg-adv-fmName-host"></div>
+            <div id="reg-adv-fmMaiden-host"></div>
             <input data-rf="status" value="${esc(f.status)}" placeholder="Вид діяльності / статус" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
 
-            <input data-rf="mfName" list="dl-male-names" value="${esc(f.mfName)}" placeholder="Дід по матері (ім'я)" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
-            <input data-rf="mmName" list="dl-female-names" value="${esc(f.mmName)}" placeholder="Баба по матері (ім'я)" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
-            <input data-rf="mmMaiden" value="${esc(f.mmMaiden)}" placeholder="Баба по матері (дівоче)" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
-            <input data-rf="book" value="${esc(f.book)}" placeholder="Метрична книга" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
+            <div id="reg-adv-mfName-host"></div>
+            <div id="reg-adv-mmName-host"></div>
+            <div id="reg-adv-mmMaiden-host"></div>
+            <div id="reg-adv-book-host"></div>
 
             <input data-rf="bookPage" value="${esc(f.bookPage)}" placeholder="Сторінка" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
             <input data-rf="note" value="${esc(f.note)}" placeholder="Текст у примітці" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
@@ -2303,18 +2320,18 @@
       } else if (type === 'marriages') {
         advHtml = `
           <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-            <input data-rf="groomSurnames" value="${esc(f.groomSurnames)}" placeholder="Прізвище нареченого" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
-            <input data-rf="groomNames" list="dl-male-names" value="${esc(f.groomNames)}" placeholder="Ім'я нареченого" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
-            <input data-rf="groomVillages" value="${esc(f.groomVillages)}" placeholder="Село нареченого" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
+            <div id="reg-adv-groomSurnames-host"></div>
+            <div id="reg-adv-groomNames-host"></div>
+            <div id="reg-adv-groomVillages-host"></div>
             <input data-rf="groomHouse" value="${esc(f.groomHouse)}" placeholder="Будинок нареченого" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
 
-            <input data-rf="brideSurnames" value="${esc(f.brideSurnames)}" placeholder="Дівоче прізв. нареченої" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
-            <input data-rf="brideNames" list="dl-female-names" value="${esc(f.brideNames)}" placeholder="Ім'я нареченої" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
-            <input data-rf="brideVillages" value="${esc(f.brideVillages)}" placeholder="Село нареченої" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
+            <div id="reg-adv-brideSurnames-host"></div>
+            <div id="reg-adv-brideNames-host"></div>
+            <div id="reg-adv-brideVillages-host"></div>
             <input data-rf="brideHouse" value="${esc(f.brideHouse)}" placeholder="Будинок нареченої" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
 
             <input data-rf="witnesses" value="${esc(f.witnesses)}" placeholder="Свідки" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
-            <input data-rf="book" value="${esc(f.book)}" placeholder="Метрична книга" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
+            <div id="reg-adv-book-host"></div>
             <input data-rf="bookPage" value="${esc(f.bookPage)}" placeholder="Сторінка" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
             <input data-rf="note" value="${esc(f.note)}" placeholder="Примітка" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
           </div>
@@ -2324,7 +2341,7 @@
           <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
             <input data-rf="house" value="${esc(f.house)}" placeholder="Номер будинку" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
             <input data-rf="age" value="${esc(f.age)}" placeholder="Вік (напр. 65)" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
-            <input data-rf="book" value="${esc(f.book)}" placeholder="Метрична книга" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
+            <div id="reg-adv-book-host"></div>
             <input data-rf="bookPage" value="${esc(f.bookPage)}" placeholder="Сторінка" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
             <input data-rf="note" value="${esc(f.note)}" placeholder="Текст у примітці" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
             <input data-rf="recordId" value="${esc(f.recordId)}" placeholder="Точний ID" class="rf-inp px-3 py-2 rounded-xl border border-borderwarm text-xs bg-white" />
@@ -2432,6 +2449,37 @@
       mountTagInput('reg-surnames-host', 'r_sur', f.surnames, 'Прізвище...', () => state.vocab.surnames, (v, i) => { f.surnames = v; trigger(i); });
       mountTagInput('reg-names-host', 'r_nam', f.names, 'Ім\'я...', () => state.vocab.names, (v, i) => { f.names = v; trigger(i); });
       mountTagInput('reg-villages-host', 'r_vil', f.villages, type === 'graves' ? 'Цвинтар...' : 'Село...', () => state.vocab.filters[type] || [], (v, i) => { f.villages = v; trigger(i); });
+
+      Object.keys(tagControllers).forEach(k => { if (k.startsWith('r_adv_')) delete tagControllers[k]; });
+      const toTagList = v => Array.isArray(v) ? v : String(v || '').split(',').map(s => s.trim()).filter(Boolean);
+      const mountAdvTag = (field, ctrlKey, placeholder, optionsGetter) => {
+        mountTagInput(`reg-adv-${field}-host`, ctrlKey, toTagList(f[field]), placeholder, optionsGetter, (v, i) => {
+          f[field] = v.join(',');
+          trigger(i);
+        });
+      };
+      if (type === 'births') {
+        mountAdvTag('fatherName', 'r_adv_nam_father', "Ім'я батька", () => getVocabNamesByGender(state.vocab.names, 'M'));
+        mountAdvTag('motherName', 'r_adv_nam_mother', "Ім'я матері", () => getVocabNamesByGender(state.vocab.names, 'F'));
+        mountAdvTag('motherMaiden', 'r_adv_sur_motherMaiden', 'Дівоче прізвище матері', () => state.vocab.surnames);
+        mountAdvTag('ffName', 'r_adv_nam_ff', "Дід по батьку (ім'я)", () => getVocabNamesByGender(state.vocab.names, 'M'));
+        mountAdvTag('fmName', 'r_adv_nam_fm', "Баба по батьку (ім'я)", () => getVocabNamesByGender(state.vocab.names, 'F'));
+        mountAdvTag('fmMaiden', 'r_adv_sur_fmMaiden', 'Баба по батьку (дівоче)', () => state.vocab.surnames);
+        mountAdvTag('mfName', 'r_adv_nam_mf', "Дід по матері (ім'я)", () => getVocabNamesByGender(state.vocab.names, 'M'));
+        mountAdvTag('mmName', 'r_adv_nam_mm', "Баба по матері (ім'я)", () => getVocabNamesByGender(state.vocab.names, 'F'));
+        mountAdvTag('mmMaiden', 'r_adv_sur_mmMaiden', 'Баба по матері (дівоче)', () => state.vocab.surnames);
+        mountAdvTag('book', 'r_adv_book', 'Метрична книга', () => state.vocab.filters.books || []);
+      } else if (type === 'marriages') {
+        mountAdvTag('groomSurnames', 'r_adv_sur_groom', 'Прізвище нареченого', () => state.vocab.surnames);
+        mountAdvTag('groomNames', 'r_adv_nam_groom', "Ім'я нареченого", () => getVocabNamesByGender(state.vocab.names, 'M'));
+        mountAdvTag('groomVillages', 'r_adv_vil_groom', 'Село нареченого', () => state.vocab.filters.marriages || state.vocab.filters.births || []);
+        mountAdvTag('brideSurnames', 'r_adv_sur_bride', 'Дівоче прізв. нареченої', () => state.vocab.surnames);
+        mountAdvTag('brideNames', 'r_adv_nam_bride', "Ім'я нареченої", () => getVocabNamesByGender(state.vocab.names, 'F'));
+        mountAdvTag('brideVillages', 'r_adv_vil_bride', 'Село нареченої', () => state.vocab.filters.marriages || state.vocab.filters.births || []);
+        mountAdvTag('book', 'r_adv_book', 'Метрична книга', () => state.vocab.filters.books || []);
+      } else if (type === 'deaths') {
+        mountAdvTag('book', 'r_adv_book', 'Метрична книга', () => state.vocab.filters.books || []);
+      }
 
       document.querySelectorAll('.r-mode-btn').forEach(btn => btn.addEventListener('click', () => {
         f.mode = btn.dataset.rmode;
@@ -2890,6 +2938,47 @@
     }
 
     // [Wave 3] Visual family tree UI moved to /assets/js/family-tree-ui.js
+
+    // Розрахунок розбіжності між віком у метриці смерті та реальним віком за датою народження
+    function calcDeathAgeDiscrepancy(birthInput, birthYear, deathDateStr, deathYear, metricAgeStr) {
+      const parseD = (ds, yn) => {
+        if (ds && typeof ds === 'object' && ds.y) return ds;
+        const raw = String(ds || '').trim();
+        let m = raw.match(/(\d{1,2})\.(\d{1,2})\.(\d{4})/);
+        if (m) {
+          const d = +m[1], mo = +m[2], y = +m[3];
+          if (y >= 1500 && y <= 2099 && mo >= 1 && mo <= 12 && d >= 1 && d <= 31) return { y, m: mo, d, exact: true };
+        }
+        m = raw.match(/(\d{4})-(\d{1,2})-(\d{1,2})/);
+        if (m) {
+          const y = +m[1], mo = +m[2], d = +m[3];
+          if (y >= 1500 && y <= 2099 && mo >= 1 && mo <= 12 && d >= 1 && d <= 31) return { y, m: mo, d, exact: true };
+        }
+        m = raw.match(/\b(1[5-9]\d{2}|20\d{2})\b/);
+        if (m) return { y: +m[1], m: 0, d: 0, exact: false };
+        const n = Number(yn);
+        if (Number.isFinite(n) && n >= 1500 && n <= 2099) return { y: n, m: 0, d: 0, exact: false };
+        return null;
+      };
+      const bD = parseD(birthInput, birthYear);
+      const eD = parseD(deathDateStr, deathYear);
+      if (!bD || !eD || !bD.y || !eD.y) return null;
+      let calcAge = eD.y - bD.y;
+      if (bD.exact && eD.exact && (eD.m < bD.m || (eD.m === bD.m && eD.d < bD.d))) calcAge -= 1;
+      if (calcAge < 0 || calcAge > 115) return null;
+      const ms = String(metricAgeStr || '').trim();
+      if (!ms) return { calcAge, metricAgeY: null, mismatch: false, exact: !!(bD.exact && eD.exact) };
+      const hasSubYear = /(?:міс|м\.|тиж|дн|год|m\.|d\.|w\.|t\.|mies|dni|tyg)/i.test(ms);
+      const hasYearUnit = /(?:р\.|рок|рік|лет|літ|a\.|l\.|lat|y\.)/i.test(ms);
+      if (hasSubYear && !hasYearUnit) return { calcAge, metricAgeY: null, mismatch: false, exact: !!(bD.exact && eD.exact) };
+      const numM = ms.match(/^(\d{1,3})\b/);
+      if (!numM) return { calcAge, metricAgeY: null, mismatch: false, exact: !!(bD.exact && eD.exact) };
+      const metricAgeY = parseInt(numM[1], 10);
+      const bothExact = !!(bD.exact && eD.exact);
+      const diff = Math.abs(calcAge - metricAgeY);
+      const mismatch = bothExact ? (diff >= 1) : (diff >= 2);
+      return { calcAge, metricAgeY, mismatch, exact: bothExact };
+    }
 
     function renderPersonPage() {
       const pd = state.personData;
@@ -3418,7 +3507,11 @@
       if (deaths.length) {
         deaths.forEach(d => {
           const parsedD = parseTlDate(d.death_date, d.year);
-          const ageBadge = makeAgeBadge(parsedD, d.age || '');
+          const dAgeDiff = (birthRef && !birthRef.approx) ? calcDeathAgeDiscrepancy(birthRef, null, parsedD || d.death_date, d.year, d.age) : null;
+          const ageBadge = makeAgeBadge(parsedD, (dAgeDiff && dAgeDiff.mismatch) ? '' : (d.age || ''));
+          const dAgeDiffChip = (dAgeDiff && dAgeDiff.mismatch)
+            ? ` <span class="inline-flex items-center px-1.5 py-0.5 rounded-md bg-ochreLight text-ochre text-[11px] font-semibold ml-1">${tlTr(`за датою народження: ${dAgeDiff.calcAge} р.`, `by birth date: ${dAgeDiff.calcAge} y.`, `wg daty urodzenia: ${dAgeDiff.calcAge} l.`)}</span>`
+            : '';
           const dNoteRaw = String(d.note || '');
           const dCauseM = dNoteRaw.match(/(?:^|[;,\n.])\s*причина(?:\s+смерті)?:\s*([^\n;/]+)/i);
           const dCause = dCauseM ? dCauseM[1].trim() : '';
@@ -3429,7 +3522,7 @@
             metaBadges: ageBadge,
             title: `${pLang === 'pl' ? 'Zgon' : (pLang === 'en' ? 'Death' : 'Смерть')} — ${trFull(d.name, d.surname)}${d.village ? ` (${trV(d.village)})` : ''}`,
             details: [
-              d.age ? `${pLang === 'pl' ? 'Wiek w chwili zgonu:' : (pLang === 'en' ? 'Age at death:' : 'Вік на момент смерті:')} <strong>${esc(trAge(d.age))}</strong>` : '',
+              d.age ? `${pLang === 'pl' ? 'Wiek w chwili zgonu:' : (pLang === 'en' ? 'Age at death:' : 'Вік на момент смерті:')} <strong>${esc(trAge(d.age))}</strong>${dAgeDiffChip}` : '',
               d.village || d.house ? `${pLang === 'pl' ? 'Miejsce:' : (pLang === 'en' ? 'Place:' : 'Місце:')} <strong>${renderHouseChip(d.village, d.house, 'underline decoration-ochre/60 hover:text-burgundy font-bold', d.year || d.death_date)}</strong>` : '',
               dCauseLine,
               dNoteClean ? `${noteLbl} ${renderArchivalNoteHtml(dNoteClean, 'whitespace-pre-line')}` : '',
@@ -6099,11 +6192,20 @@ function renderPersonEventsAndSourcesBlock() {
         const evDeathNoteRaw = String(r.note || '');
         const evDeathCauseM = evDeathNoteRaw.match(/(?:^|[;,\n.])\s*причина(?:\s+смерті)?:\s*([^\n;/]+)/i);
         const evDeathCause = evDeathCauseM ? evDeathCauseM[1].trim() : '';
+        const evLinkedBirth = (links.births || [])[0] || null;
+        const evLinkedGraveB = !evLinkedBirth ? (links.graves || []).find(g => g.birth_date && String(g.birth_date).trim() && !/^[-—–?]+$/.test(String(g.birth_date).trim())) : null;
+        const evExactCalcBirth = (!evLinkedBirth && !evLinkedGraveB && ex.calc_birth_year && /\d{1,2}\.\d{1,2}\.\d{4}/.test(String(ex.calc_birth_year))) ? String(ex.calc_birth_year) : '';
+        const evBirthDateSrc = evLinkedBirth ? (evLinkedBirth.birth_date || '') : (evLinkedGraveB ? evLinkedGraveB.birth_date : evExactCalcBirth);
+        const evBirthYearSrc = evLinkedBirth ? evLinkedBirth.year : null;
+        const evAgeDiff = (evBirthDateSrc || evBirthYearSrc) ? calcDeathAgeDiscrepancy(evBirthDateSrc, evBirthYearSrc, r.death_date, r.year, r.age) : null;
+        const evAgeDiffChip = (evAgeDiff && evAgeDiff.mismatch)
+          ? ` <span class="inline-flex items-center px-1.5 py-0.5 rounded-md bg-ochreLight text-ochre text-[11px] font-semibold ml-1">${eLang === 'pl' ? `wg daty urodzenia: ${evAgeDiff.calcAge} l.` : (eLang === 'en' ? `by birth date: ${evAgeDiff.calcAge} y.` : `за датою народження: ${evAgeDiff.calcAge} р.`)}</span>`
+          : '';
         const deathFields = [
           renderEventField("Ім'я", trN(r.name)),
           renderEventField('Прізвище', trS(r.surname)),
           renderEventField('Дата смерті', r.death_date || (r.year ? String(r.year) : '')),
-          renderEventField('Вік на момент смерті', trAgeE(r.age)),
+          evAgeDiffChip ? renderEventField('Вік на момент смерті', `${esc(trAgeE(r.age))}${evAgeDiffChip}`, { raw: true }) : renderEventField('Вік на момент смерті', trAgeE(r.age)),
           evDeathCause ? renderEventField(eLang === 'pl' ? 'Przyczyna zgonu' : (eLang === 'en' ? 'Cause of death' : 'Причина смерті'), `<span class="inline-flex items-center px-2 py-0.5 rounded-md bg-burgundy/10 text-burgundy text-xs font-semibold">${esc(evDeathCause)}</span>`, { raw: true }) : '',
           renderEventField('Орієнтовний рік народження', ex.calc_birth_year),
           renderEventField('Населений пункт', trV(r.village)),
@@ -10410,7 +10512,7 @@ ${_shareCtx.url}`;
     // [Wave 2] ~1850 house continuity & female surname helpers moved to /assets/js/house-1850.js
 
     async function navigate(route, params) {
-      if (state.treeFullscreen && !(params && params.keepFullscreen)) { state.treeFullscreen = false; document.body.style.overflow = ''; document.documentElement.style.overflow = ''; }
+      if (state.treeFullscreen && !(params && params.keepFullscreen)) { state.treeFullscreen = false; state.treeFsSettingsOpen = false; document.body.style.overflow = ''; document.documentElement.style.overflow = ''; }
       state.treeAnimDir = (params && params.treeDir) ? params.treeDir : '';
       if ((route === 'person' || route === 'event') && state.route !== 'person' && state.route !== 'event') state.prevRoute = state.route;
       state.route = route;
@@ -11133,10 +11235,59 @@ ${_shareCtx.url}`;
       }));
 
       document.getElementById('ft-zoom-reset')?.addEventListener('click', () => { applyTreeZoom(1); syncTreeCanvasSize(true); });
+      document.getElementById('ft-zoom-label')?.addEventListener('click', () => { applyTreeZoom(1); syncTreeCanvasSize(true); });
+      document.getElementById('ft-fs-settings-btn')?.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        state.treeFsSettingsOpen = !state.treeFsSettingsOpen;
+        const vp = document.getElementById('ft-viewport');
+        const prevL = vp ? vp.scrollLeft : null, prevT = vp ? vp.scrollTop : null;
+        const mount = document.getElementById('family-tree-mount');
+        if (mount) {
+          mount.innerHTML = renderFamilyTreeBlock();
+          bindPersonEvents();
+          lucide.createIcons();
+          syncTreeCanvasSize(false);
+          const vp2 = document.getElementById('ft-viewport');
+          if (vp2 && prevL !== null) { vp2.scrollLeft = prevL; vp2.scrollTop = prevT; }
+        }
+      });
+      const closeFsSettings = () => {
+        if (!state.treeFsSettingsOpen) return;
+        state.treeFsSettingsOpen = false;
+        const vp = document.getElementById('ft-viewport');
+        const prevL = vp ? vp.scrollLeft : null, prevT = vp ? vp.scrollTop : null;
+        const mount = document.getElementById('family-tree-mount');
+        if (mount) {
+          mount.innerHTML = renderFamilyTreeBlock();
+          bindPersonEvents();
+          lucide.createIcons();
+          syncTreeCanvasSize(false);
+          const vp2 = document.getElementById('ft-viewport');
+          if (vp2 && prevL !== null) { vp2.scrollLeft = prevL; vp2.scrollTop = prevT; }
+        }
+      };
+      document.getElementById('ft-fs-settings-close')?.addEventListener('click', closeFsSettings);
+      document.getElementById('ft-fs-settings-backdrop')?.addEventListener('click', closeFsSettings);
+      document.querySelectorAll('[data-ft-depth-up]').forEach(btn => btn.addEventListener('click', () => {
+        const v = Math.min(3, Math.max(1, parseInt(btn.dataset.ftDepthUp, 10) || 2));
+        state.treeDepthUp = v;
+        try { localStorage.setItem('kv_tree_depth_up', String(v)); } catch (_) {}
+        const m = document.getElementById('family-tree-mount');
+        if (m) { m.innerHTML = renderFamilyTreeBlock(); bindPersonEvents(); lucide.createIcons(); syncTreeCanvasSize(true); }
+      }));
+      document.querySelectorAll('[data-ft-depth-down]').forEach(btn => btn.addEventListener('click', () => {
+        const v = Math.min(3, Math.max(1, parseInt(btn.dataset.ftDepthDown, 10) || 2));
+        state.treeDepthDown = v;
+        try { localStorage.setItem('kv_tree_depth_down', String(v)); } catch (_) {}
+        const m = document.getElementById('family-tree-mount');
+        if (m) { m.innerHTML = renderFamilyTreeBlock(); bindPersonEvents(); lucide.createIcons(); syncTreeCanvasSize(true); }
+      }));
       document.getElementById('ft-fullscreen-btn')?.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
         state.treeFullscreen = !state.treeFullscreen;
+        state.treeFsSettingsOpen = false;
         document.body.style.overflow = state.treeFullscreen ? 'hidden' : '';
         document.documentElement.style.overflow = state.treeFullscreen ? 'hidden' : '';
         const mount = document.getElementById('family-tree-mount');
@@ -13119,6 +13270,7 @@ ${_shareCtx.url}`;
         closeReportModal();
         if (state.treeFullscreen) {
           state.treeFullscreen = false;
+          state.treeFsSettingsOpen = false;
           document.body.style.overflow = '';
           document.documentElement.style.overflow = '';
           const mount = document.getElementById('family-tree-mount');

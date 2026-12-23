@@ -247,7 +247,7 @@ try {
     capturedProfileHash = await page.evaluate(() => window.location.hash || '');
     if (!h1Text) throw new Error('Empty profile H1 heading');
     // Also verify married woman heading on a known married woman (#/person/birth/15966 -> Вовк Євдокія (чол. Клебан))
-    await page.goto(`${BASE_URL}/#/person/birth/15966`, { waitUntil: 'domcontentloaded', timeout: 30000 });
+    await page.goto(`${BASE}/#/person/birth/15966`, { waitUntil: 'domcontentloaded', timeout: 30000 });
     await page.waitForTimeout(1000);
     const marriedH1 = await page.evaluate(() => (document.querySelector('h1')?.innerText || '').trim());
     if (!marriedH1.includes('Вовк') || !marriedH1.includes('чол. Клебан')) {
