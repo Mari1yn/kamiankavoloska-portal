@@ -2595,12 +2595,15 @@
         };
         const rNameCls = 'text-left font-semibold text-ink underline decoration-borderwarm underline-offset-4 hover:text-burgundy hover:decoration-burgundy transition-colors';
         const rActBtn = (evType, evId, label) => `<button type="button" onclick="event.stopPropagation()" data-ev-type="${evType}" data-ev-id="${esc(evId)}" class="open-event-btn inline-flex items-center px-2 py-1 rounded-lg bg-parchment border border-borderwarm text-muted text-[11px] font-semibold hover:border-burgundy hover:text-burgundy transition-colors whitespace-nowrap" title="${esc(tr('Відкрити картку події (акт)', 'Open event record', 'Otwórz akt zdarzenia'))}">${label}</button>`;
-        const fmtScanCell = (url, label, evType, evId) => {
+        const fmtScanCell = (url, label, evType, evId, altUrl = '') => {
           const scanBtn = url
             ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-burgundyLight text-burgundy text-[11px] font-semibold hover:bg-burgundy hover:text-white transition-colors whitespace-nowrap" title="${esc(rScanTip)}">${label} ↗</a>`
             : '';
+          const altBtn = altUrl
+            ? `<a href="${esc(altUrl)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" class="inline-flex items-center gap-0.5 px-2 py-1 rounded-lg bg-ivory border border-borderwarm text-muted text-[11px] font-semibold hover:border-burgundy hover:text-burgundy transition-colors whitespace-nowrap" title="${esc(tr('Альтернативне посилання на скан (FamilySearch)', 'Alternative scan link (FamilySearch)', 'Alternatywny link do skanu (FamilySearch)'))}">FS ↗</a>`
+            : '';
           const actBtn = rActBtn(evType, evId, tr('Акт', 'Record', 'Akt'));
-          return `<div class="flex flex-wrap items-center gap-1">${scanBtn}${actBtn}</div>`;
+          return `<div class="flex flex-wrap items-center gap-1">${scanBtn}${altBtn}${actBtn}</div>`;
         };
         const extractYearNum = (s) => {
           const m = String(s || '').match(/(1[6-9]\d{2}|20[0-2]\d)/);
@@ -2675,7 +2678,7 @@
                 <span class="text-ink/90">${esc(rN(r.father_name) || '—')} / ${esc(rN(r.mother_name) || '—')} ${r.mother_maiden ? `(${esc(rS(r.mother_maiden))})` : ''}</span>
                 ${gpLine}
               </td>
-              <td class="px-4 py-3">${fmtScanCell(r.scan_url, tr('Скан', 'Scan', 'Skan'), 'birth', r.id)}</td>
+              <td class="px-4 py-3">${fmtScanCell(r.scan_url, tr('Скан', 'Scan', 'Skan'), 'birth', r.id, parseEx(r).alt_scan_url)}</td>
               <td class="px-4 py-3"><div class="flex flex-wrap items-center gap-1">${chips.length ? chips.join('') : '<span class="text-xs text-muted/60">—</span>'}</div></td>
             </tr>`;
           }).join('');
@@ -3228,7 +3231,8 @@
             makeTlReportBtn('birth', b.id, `${tlTr('Народження', 'Birth', 'Urodzenie')} ${b.birth_date || b.year || ''}`.trim(), "Неправильна прив'язка події")
           ].filter(Boolean),
           ref: `${bkLbl} ${b.book || '—'}${b.page ? `, ${pgLbl} ${b.page}` : ''} · ${cdLbl} ${b.id}`,
-          url: b.scan_url, urlLabel: 'Відкрити скан народження'
+          url: b.scan_url, urlLabel: 'Відкрити скан народження',
+          altUrl: (() => { try { return (b.extra_json ? JSON.parse(b.extra_json) : {}).alt_scan_url || ''; } catch { return ''; } })()
         });
       } else {
         const graveWithBirth = graves.find(g => g.birth_date && String(g.birth_date).trim() && !/^[-—–?]+$/.test(String(g.birth_date).trim()));
@@ -3665,6 +3669,7 @@
               <div class="space-y-1 text-sm text-ink/85">${(ev.details || []).map(line => `<p>${line}</p>`).join('')}</div>
               <div class="flex flex-wrap items-center gap-2 pt-1.5">
                 ${ev.url ? `<a href="${esc(ev.url)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-white border border-borderwarm text-xs font-semibold text-burgundy hover:border-burgundy"><i data-lucide="external-link" class="w-3.5 h-3.5"></i>${esc(ev.urlLabel)}</a>` : ''}
+                ${ev.altUrl ? `<a href="${esc(ev.altUrl)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-ivory border border-borderwarm text-xs font-semibold text-muted hover:border-burgundy hover:text-burgundy" title="${esc(tlTr('Альтернативне посилання на скан (FamilySearch)', 'Alternative scan link (FamilySearch)', 'Alternatywny link do skanu (FamilySearch)'))}"><i data-lucide="external-link" class="w-3.5 h-3.5"></i>FamilySearch</a>` : ''}
                 ${(ev.actions || []).join('')}
               </div>
             </div>
@@ -6435,6 +6440,7 @@ function renderPersonEventsAndSourcesBlock() {
               </div>
               <div class="flex flex-wrap gap-2 shrink-0">
                 ${r.scan_url ? `<a href="${esc(r.scan_url)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy/90 shadow-xs"><i data-lucide="external-link" class="w-4 h-4"></i>Відкрити скан метрики</a>` : ''}
+                ${ex.alt_scan_url ? `<a href="${esc(ex.alt_scan_url)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-ivory border border-borderwarm text-ink text-xs font-semibold hover:border-burgundy hover:text-burgundy transition-colors" title="${esc(eLang === 'pl' ? 'Alternatywny link do skanu (FamilySearch)' : (eLang === 'en' ? 'Alternative scan link (FamilySearch)' : 'Альтернативне посилання на скан (FamilySearch)'))}"><i data-lucide="external-link" class="w-3.5 h-3.5"></i>FamilySearch</a>` : ''}
               </div>
             </div>
           </section>
