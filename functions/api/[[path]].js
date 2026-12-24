@@ -704,6 +704,14 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         marriages: (ctx.marriages || []).map(m => ({ id: m.id, date: m.marriage_date, year: m.year, groom: `${m.groom_name} ${m.groom_surname}`, groom_age: m.groom_age, groom_village: m.groom_village, groom_house: m.groom_house, bride: `${m.bride_name} ${m.bride_surname}`, bride_age: m.bride_age, bride_village: m.bride_village, bride_house: m.bride_house, witnesses: m.witnesses, book: m.book, page: m.page, note: m.note })),
         deaths: (ctx.deaths || []).map(d => ({ id: d.id, date: d.death_date, year: d.year, village: d.village, house: d.house, age: d.age, book: d.book, page: d.page, note: d.note })),
         graves: (ctx.graves || []).map(g => ({ id: g.id || g.row_id, cemetery: g.cemetery, birth_date: g.birth_date, death_date: g.death_date, note: g.note })),
+        manual_events: (ctx.manualEvents || []).map(ev => ({
+          type: ev.event_type || '',
+          date: ev.event_date || (ev.event_year ? String(ev.event_year) : ''),
+          place: ev.place || '',
+          house: ev.house || '',
+          spouse: ev.spouse_name_resolved || (ev.spouse_person ? `${ev.spouse_person.name} ${ev.spouse_person.surname}`.trim() : ''),
+          description: ev.description || ''
+        })),
         siblings: (ctx.siblings || []).map(s => `${s.name} ${s.surname} (${s.birth_date || s.year || '?'})`),
         children: (ctx.children || []).map(c => `${c.name} ${c.surname} (${c.birth_date || c.year || '?'})`)
       };
@@ -791,6 +799,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         birth: ctx.birth ? { id: ctx.birth.id, date: ctx.birth.birth_date, year: ctx.birth.year, village: ctx.birth.village, house: ctx.birth.house, father: ctx.birth.father_name, mother: ctx.birth.mother_name, mother_maiden: ctx.birth.mother_maiden, ff: ctx.birth.ff_name, fm_maiden: ctx.birth.fm_maiden, mf: ctx.birth.mf_name, mm_maiden: ctx.birth.mm_maiden } : null,
         existing_marriages: (ctx.marriages || []).map(m => ({ id: m.id, date: m.marriage_date, groom: `${m.groom_name} ${m.groom_surname}`, bride: `${m.bride_name} ${m.bride_surname}` })),
         existing_deaths: (ctx.deaths || []).map(d => ({ id: d.id, date: d.death_date, age: d.age })),
+        manual_events: (ctx.manualEvents || []).map(ev => ({ type: ev.event_type || '', date: ev.event_date || (ev.event_year ? String(ev.event_year) : ''), place: ev.place || '', house: ev.house || '', description: ev.description || '' })),
         candidates
       };
 

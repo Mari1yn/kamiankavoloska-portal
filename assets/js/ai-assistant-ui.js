@@ -58,6 +58,10 @@
         lines.push(``, `Пам'ятники на цвинтарі:`);
         p.graves.forEach(g => lines.push(`- ${g.cemetery || '—'}: ${g.birth_date || '?'} — ${g.death_date || '?'}${g.note ? ` (${g.note})` : ''}${g.photo_url ? `, фото: ${g.photo_url}` : ''}`));
       }
+      if ((p.manualEvents || []).length) {
+        lines.push(``, `Додаткові події (GEDCOM / ручні):`);
+        p.manualEvents.forEach(ev => lines.push(`- ${ev.event_type || 'подія'} (${ev.event_date || ev.event_year || '—'}): ${ev.place || '—'}${ev.house ? `, буд. ${ev.house}` : ''}${ev.description ? ` — ${ev.description}` : ''}`));
+      }
       if ((p.siblings || []).length) lines.push(``, `Брати і сестри: ${p.siblings.map(s => `${s.name} ${s.surname} (${s.birth_date || s.year || '?'})`).join('; ')}`);
       if ((p.children || []).length) lines.push(`Діти: ${p.children.map(c => `${c.name} ${c.surname} (${c.birth_date || c.year || '?'})`).join('; ')}`);
       lines.push(``, `Посилання на картку: ${window.location.href}`);
