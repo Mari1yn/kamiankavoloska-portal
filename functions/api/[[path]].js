@@ -5947,6 +5947,66 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
             `).bind(existing.to_entry_type, existing.to_entry_id).run();
           } catch (_) {}
         }
+        // Smart sibling cascade approval: if parent->child had village_mismatch and moderator approves it,
+        // auto-approve other pending children of the SAME parent in the SAME village whose ONLY warning is village_mismatch.
+        let cascadeIds = [];
+        let cascadeLabels = [];
+        if ((nextRelType === 'father_of' || nextRelType === 'mother_of') && existing.audit_json) {
+          try {
+            const curAudit = JSON.parse(existing.audit_json || '{}');
+            const curChecks = Array.isArray(curAudit.checks) ? curAudit.checks : [];
+            const hasVillageMismatch = curChecks.some(c => c?.code === 'village_mismatch');
+            const extractChildVillage = (auditObj, metaStr) => {
+              const geoRow = (auditObj?.comparison || []).find(row => row?.field === 'Село / будинок');
+              const raw = geoRow?.metric ? String(geoRow.metric).split(',')[0] : (String(metaStr || '').split('·')[1] || '');
+              return raw.toLowerCase().replace(/[’'`]/g, '').trim();
+            };
+            if (hasVillageMismatch) {
+              const targetChildVillage = extractChildVillage(curAudit, existing.to_meta);
+              const sibRes = await db.prepare(`
+                SELECT id, to_label, to_meta, audit_json
+                FROM person_relations
+                WHERE status = 'pending'
+                  AND id != ?
+                  AND from_entry_type = ?
+                  AND from_entry_id = ?
+                  AND relation_type = ?
+                  AND audit_tier = 'yellow'
+                  AND audit_json != ''
+                LIMIT 60
+              `).bind(id, existing.from_entry_type, existing.from_entry_id, nextRelType).all();
+              for (const sib of (sibRes.results || [])) {
+                try {
+                  const sAudit = JSON.parse(sib.audit_json || '{}');
+                  const sChecks = Array.isArray(sAudit.checks) ? sAudit.checks : [];
+                  const nonGreen = sChecks.filter(c => c && c.level !== 'green');
+                  if (nonGreen.length !== 1 || nonGreen[0].code !== 'village_mismatch') continue;
+                  if (targetChildVillage) {
+                    const sibVillage = extractChildVillage(sAudit, sib.to_meta);
+                    if (sibVillage && sibVillage !== targetChildVillage) continue;
+                  }
+                  cascadeIds.push(Number(sib.id));
+                  if (sib.to_label) cascadeLabels.push(String(sib.to_label));
+                } catch (_) {}
+              }
+              if (cascadeIds.length) {
+                const ph = cascadeIds.map(() => '?').join(',');
+                await db.prepare(`
+                  UPDATE person_relations
+                  SET status = 'approved', reviewed_by = ?, reviewed_at = datetime('now')
+                  WHERE id IN (${ph}) AND status = 'pending'
+                `).bind(_staffActor.email || _staffActor.name || 'admin', ...cascadeIds).run();
+                await logAudit(
+                  db, _staffActor, 'relation_cascade_approve', `#${id}`,
+                  `Автоматично схвалено ще ${cascadeIds.length} дітей ${existing.from_label} (та сама причина: інша адреса, село «${targetChildVillage || 'те саме'}»): ${cascadeLabels.slice(0, 5).join(', ')}`
+                );
+              }
+            }
+          } catch (_) {}
+        }
+        existing._cascadeIds = cascadeIds;
+        existing._cascadeLabels = cascadeLabels;
+
         const relHuman = nextRelType === 'father_of' ? 'батько' : (nextRelType === 'mother_of' ? 'мати' : (nextRelStatus === 'divorced' ? 'колишнє подружжя' : (nextRelStatus === 'unmarried_partners' ? 'спільні діти (неодружені)' : 'подружжя')));
         await Promise.all([
           notifyWatchersForCard(db, env, url.origin, {
@@ -5969,7 +6029,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
           })
         ]);
       }
-      return jsonNoCache({ ok: true, status: nextStatus });
+      return jsonNoCache({ ok: true, status: nextStatus, cascadeApproved: (existing._cascadeIds || []).length, cascadeIds: existing._cascadeIds || [], cascadeLabels: existing._cascadeLabels || [] });
     }
 
 

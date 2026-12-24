@@ -4050,8 +4050,19 @@ function renderAdminPage() {
         const note = document.querySelector(`[data-rel-note="${id}"]`)?.value;
         btn.disabled = true; btn.classList.add('opacity-60');
         try {
-          await apiPost('admin/relations/moderate', { id, action, relation_status, event_year, note }, adminHeaders());
-          showToast(action === 'approve' ? 'Зв’язок схвалено й додано до дерева села!' : (action === 'reject' ? 'Зв’язок відхилено' : (action === 'unpublish' ? 'Повернуто в очікування' : (action === 'delete' ? 'Зв’язок видалено' : 'Зміни збережено'))));
+          const modRes = await apiPost('admin/relations/moderate', { id, action, relation_status, event_year, note }, adminHeaders());
+          const cascCnt = Number(modRes?.cascadeApproved || 0);
+          const cascIds = Array.isArray(modRes?.cascadeIds) ? modRes.cascadeIds.map(Number) : [];
+          const cascLabels = Array.isArray(modRes?.cascadeLabels) ? modRes.cascadeLabels : [];
+          if (cascCnt > 0) {
+            showToast(`Зв’язок схвалено + автоматично схвалено ще ${cascCnt} дітей цього батька/матері в тому ж селі!`);
+            state.admin.relUndoBanner = {
+              label: `Автоматично схвалено ще ${cascCnt} дітей за тією ж адресою: ${cascLabels.slice(0, 4).join(', ')}${cascCnt > 4 ? '…' : ''}.`,
+              ids: cascIds
+            };
+          } else {
+            showToast(action === 'approve' ? 'Зв’язок схвалено й додано до дерева села!' : (action === 'reject' ? 'Зв’язок відхилено' : (action === 'unpublish' ? 'Повернуто в очікування' : (action === 'delete' ? 'Зв’язок видалено' : 'Зміни збережено'))));
+          }
           // Smooth local removal without scroll jump when item leaves current status view
           const a = state.admin;
           const idx = (a.relations || []).findIndex(x => Number(x.id) === id);
@@ -4072,10 +4083,16 @@ function renderAdminPage() {
               else if (item.audit_tier === 'yellow') c.yellow_pending = Number(c.yellow_pending || 0) + 1;
               else if (item.audit_tier === 'green') c.green_pending = Number(c.green_pending || 0) + 1;
             }
-            a.relSelectedIds = (a.relSelectedIds || []).filter(x => Number(x) !== id);
+            if (cascCnt > 0) {
+              c.pending = Math.max(0, Number(c.pending || 0) - cascCnt);
+              c.yellow_pending = Math.max(0, Number(c.yellow_pending || 0) - cascCnt);
+              c.approved = Number(c.approved || 0) + cascCnt;
+            }
+            const cascSet = new Set(cascIds);
+            a.relSelectedIds = (a.relSelectedIds || []).filter(x => Number(x) !== id && !cascSet.has(Number(x)));
             if (!newSt || (a.relStatus && a.relStatus !== 'all' && a.relStatus !== newSt)) {
-              a.relations.splice(idx, 1);
-              a.relTotal = Math.max(0, Number(a.relTotal || 1) - 1);
+              a.relations = (a.relations || []).filter(x => Number(x.id) !== id && !cascSet.has(Number(x.id)));
+              a.relTotal = Math.max(0, Number(a.relTotal || 1) - 1 - cascCnt);
               if (a.relations.length === 0 && a.relTotal > 0) {
                 await reloadAdminRelationsOnly(true);
               } else {
@@ -4083,6 +4100,9 @@ function renderAdminPage() {
               }
             } else {
               item.status = newSt;
+              for (const x of (a.relations || [])) {
+                if (cascSet.has(Number(x.id))) x.status = 'approved';
+              }
               rerenderAdminKeepScroll();
             }
           } else {
