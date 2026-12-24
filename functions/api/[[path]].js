@@ -5780,78 +5780,237 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       const rel = await db.prepare('SELECT * FROM person_relations WHERE id = ?').bind(id).first();
       if (!rel) return jsonNoCache({ error: 'Зв’язок не знайдено' }, 404);
 
-      const { entityMap, marriageMap } = await loadEntitiesForRelations(db, [rel]);
-      const ev = evaluateRelationRow(rel, entityMap, marriageMap, null);
-      const fc = entityMap.get(`${rel.from_entry_type || 'birth'}:${rel.from_entry_id}`);
-      const tc = entityMap.get(`${rel.to_entry_type || 'birth'}:${rel.to_entry_id}`);
+      // Layer 1 & 2: Full entity enrichment + complete person AI context (births, marriages, deaths, notes, godparents, scans)
+      const [{ entityMap, marriageMap }, fromFullCtx, toFullCtx, approvedRelsRes] = await Promise.all([
+        loadEntitiesForRelations(db, [rel]),
+        buildPersonAiContext(db, rel.from_entry_type || 'birth', rel.from_entry_id).catch(() => null),
+        buildPersonAiContext(db, rel.to_entry_type || 'birth', rel.to_entry_id).catch(() => null),
+        db.prepare(`
+          SELECT id, from_entry_type, from_entry_id, from_label, to_entry_type, to_entry_id, to_label, relation_type, relation_status, event_year
+          FROM person_relations
+          WHERE status = 'approved'
+            AND ((from_entry_type = ? AND from_entry_id = ?) OR (to_entry_type = ? AND to_entry_id = ?)
+              OR (from_entry_type = ? AND from_entry_id = ?) OR (to_entry_type = ? AND to_entry_id = ?))
+          LIMIT 30
+        `).bind(
+          rel.from_entry_type || 'birth', String(rel.from_entry_id),
+          rel.from_entry_type || 'birth', String(rel.from_entry_id),
+          rel.to_entry_type || 'birth', String(rel.to_entry_id),
+          rel.to_entry_type || 'birth', String(rel.to_entry_id)
+        ).all().catch(() => ({ results: [] }))
+      ]);
 
-      // Fetch real alternative namesake candidates in D1 for the `from` side
-      const altCandidates = [];
-      if (fc || tc) {
-        const searchSurname = (rel.relation_type === 'mother_of' && tc?.mother_maiden)
-          ? tc.mother_maiden
-          : (fc?.surname || tc?.surname || '');
-        const searchName = (rel.relation_type === 'father_of' && tc?.father_name)
-          ? tc.father_name
-          : (rel.relation_type === 'mother_of' && tc?.mother_name ? tc.mother_name : (fc?.name || ''));
-        const refYear = tc?.birth_year || fc?.birth_year || 1890;
+      const ev = evaluateRelationRow(rel, entityMap, marriageMap, null);
+      const fc = entityMap.get(`${rel.from_entry_type || 'birth'}:${rel.from_entry_id}`) || null;
+      const tc = entityMap.get(`${rel.to_entry_type || 'birth'}:${rel.to_entry_id}`) || null;
+      const isCouple = rel.relation_type === 'spouse_of' || rel.relation_type === 'partner_of';
+
+      // Layer 3: Children of this parent pair / siblings in the same household
+      let familyChildren = [];
+      let houseResidents = [];
+      const house1850 = (fc?.village && tc?.village)
+        ? evaluateHouseContinuity(fc.village, fc.house, fc.birth_year, tc.village, tc.house, tc.birth_year)
+        : null;
+
+      try {
+        const famPromises = [];
+        if (!isCouple && tc?.surname && (tc?.father_name || tc?.mother_name)) {
+          famPromises.push(db.prepare(`
+            SELECT id, name, surname, birth_date, year, village, house, father_name, mother_name, mother_maiden, godparents, note
+            FROM births
+            WHERE surname = ? AND COALESCE(father_name,'') = ? AND COALESCE(mother_name,'') = ?
+            ORDER BY COALESCE(year, 9999) ASC LIMIT 16
+          `).bind(tc.surname, tc.father_name || '', tc.mother_name || '').all().catch(() => ({ results: [] })));
+        } else if (isCouple && fc?.name && tc?.name) {
+          const husb = fc.gender === 'F' ? tc : fc;
+          const wife = fc.gender === 'F' ? fc : tc;
+          famPromises.push(db.prepare(`
+            SELECT id, name, surname, birth_date, year, village, house, father_name, mother_name, mother_maiden, godparents, note
+            FROM births
+            WHERE surname = ? AND father_name LIKE ? AND mother_name LIKE ?
+            ORDER BY COALESCE(year, 9999) ASC LIMIT 16
+          `).bind(husb.surname || '', `%${(husb.name || '').slice(0, 4)}%`, `%${(wife.name || '').slice(0, 4)}%`).all().catch(() => ({ results: [] })));
+        } else {
+          famPromises.push(Promise.resolve({ results: [] }));
+        }
+
+        // Layer 4: Other families recorded at the target house (±15 years)
+        const refV = tc?.village || fc?.village || '';
+        const refH = tc?.house || fc?.house || '';
+        const refY = tc?.birth_year || fc?.birth_year || 1890;
+        if (refV && refH) {
+          famPromises.push(db.prepare(`
+            SELECT DISTINCT surname, father_name, mother_name, mother_maiden, MIN(year) AS y_from, MAX(year) AS y_to, COUNT(*) AS cnt
+            FROM births
+            WHERE village = ? AND house = ? AND year BETWEEN ? AND ?
+            GROUP BY surname, father_name, mother_name, mother_maiden
+            ORDER BY cnt DESC LIMIT 10
+          `).bind(refV, String(refH), refY - 15, refY + 15).all().catch(() => ({ results: [] })));
+        } else {
+          famPromises.push(Promise.resolve({ results: [] }));
+        }
+
+        const [chRes, hrRes] = await Promise.all(famPromises);
+        familyChildren = (chRes.results || []).map(b => ({
+          id: b.id, name: b.name, surname: b.surname, birth_date: b.birth_date || String(b.year || ''),
+          village: b.village, house: b.house,
+          parents: `${b.father_name || '?'} + ${b.mother_name || '?'} (${b.mother_maiden || '?'})`,
+          godparents: (b.godparents || '').slice(0, 140),
+          note: (b.note || '').slice(0, 160)
+        }));
+        houseResidents = (hrRes.results || []).map(h => ({
+          family: `${h.surname || ''} (${h.father_name || '?'} + ${h.mother_name || '?'}${h.mother_maiden ? ` / ${h.mother_maiden}` : ''})`,
+          years: `${h.y_from || '?'}–${h.y_to || '?'}`,
+          births_count: Number(h.cnt || 0)
+        }));
+      } catch (_) {}
+
+      // Layer 5: Alternative namesake candidates for BOTH `from` and `to`
+      const fetchSideCands = async (targetCard, anchorCard, sideRole, excludeId) => {
+        const list = [];
+        const seen = new Set();
+        const pushRow = (b, note = '') => {
+          const eid = String(b.id);
+          if (seen.has(eid) || eid === String(excludeId)) return;
+          seen.add(eid);
+          list.push({
+            entry_type: 'birth', entry_id: eid,
+            name: b.name, surname: b.surname,
+            birth_date: b.birth_date || String(b.year || ''),
+            village: b.village, house: b.house,
+            parents: `${b.father_name || '?'} + ${b.mother_name || '?'} (${b.mother_maiden || '?'})`,
+            has_death: !!(b.death_ids && String(b.death_ids).trim()),
+            note
+          });
+        };
+        const searchSurname = (sideRole === 'mother_from' && anchorCard?.mother_maiden)
+          ? anchorCard.mother_maiden
+          : (targetCard?.surname || anchorCard?.surname || '');
+        const refY = anchorCard?.birth_year || targetCard?.birth_year || 1890;
+        const yLo = sideRole === 'parent_from' || sideRole === 'mother_from' ? refY - 62 : refY - 25;
+        const yHi = sideRole === 'parent_from' || sideRole === 'mother_from' ? refY - 13 : refY + 25;
         if (searchSurname) {
-          const altRes = await db.prepare(`
+          const r = await db.prepare(`
             SELECT id, name, surname, birth_date, year, village, house, father_name, mother_name, mother_maiden, death_ids
             FROM births
             WHERE surname LIKE ? AND year BETWEEN ? AND ? AND id != ?
-            ORDER BY CASE WHEN village = ? THEN 0 ELSE 1 END, year ASC LIMIT 18
-          `).bind(`%${searchSurname.slice(0, 5)}%`, refYear - 60, refYear - 12, String(rel.from_entry_id), tc?.village || fc?.village || '').all().catch(() => ({ results: [] }));
-          for (const b of (altRes.results || [])) {
-            altCandidates.push({
-              entry_type: 'birth',
-              entry_id: String(b.id),
-              name: b.name, surname: b.surname,
-              birth_date: b.birth_date || String(b.year || ''),
-              village: b.village, house: b.house,
-              parents: `${b.father_name || '?'} + ${b.mother_name || '?'} (${b.mother_maiden || '?'})`,
-              has_death: !!(b.death_ids && String(b.death_ids).trim())
-            });
-          }
+            ORDER BY CASE WHEN village = ? THEN 0 ELSE 1 END, year ASC LIMIT 14
+          `).bind(`%${searchSurname.slice(0, 5)}%`, yLo, yHi, String(excludeId), anchorCard?.village || targetCard?.village || '').all().catch(() => ({ results: [] }));
+          for (const b of (r.results || [])) pushRow(b);
         }
-        // Also fetch siblings of `from` (to spot younger namesake brother/sister!)
-        if (fc && fc.village && fc.surname && fc.father_name) {
-          const sibRes = await db.prepare(`
+        if (targetCard?.village && targetCard?.surname && targetCard?.father_name) {
+          const sibR = await db.prepare(`
             SELECT id, name, surname, birth_date, year, village, house, father_name, mother_name, mother_maiden, death_ids
             FROM births
             WHERE village = ? AND surname = ? AND father_name = ? AND id != ?
-            ORDER BY year ASC LIMIT 12
-          `).bind(fc.village, fc.surname, fc.father_name, String(fc.id)).all().catch(() => ({ results: [] }));
-          const seen = new Set(altCandidates.map(x => x.entry_id));
-          for (const b of (sibRes.results || [])) {
-            if (seen.has(String(b.id))) continue;
-            seen.add(String(b.id));
-            altCandidates.unshift({
-              entry_type: 'birth',
-              entry_id: String(b.id),
-              name: b.name, surname: b.surname,
-              birth_date: b.birth_date || String(b.year || ''),
-              village: b.village, house: b.house,
-              parents: `${b.father_name || '?'} + ${b.mother_name || '?'} (${b.mother_maiden || '?'})`,
-              has_death: !!(b.death_ids && String(b.death_ids).trim()),
-              note: 'Рідний брат/сестра поточної особи (можливий молодший тезка)'
-            });
-          }
+            ORDER BY year ASC LIMIT 10
+          `).bind(targetCard.village, targetCard.surname, targetCard.father_name, String(targetCard.id)).all().catch(() => ({ results: [] }));
+          for (const b of (sibR.results || [])) pushRow(b, 'Рідний брат/сестра поточної особи (можливий молодший тезка)');
         }
+        return list.slice(0, 15);
+      };
+
+      const [altFrom, altTo] = await Promise.all([
+        fetchSideCands(fc, tc, rel.relation_type === 'mother_of' ? 'mother_from' : (isCouple ? 'spouse' : 'parent_from'), rel.from_entry_id),
+        fetchSideCands(tc, fc, isCouple ? 'spouse' : 'child_to', rel.to_entry_id)
+      ]);
+
+      // Layer 6: Automatically fetch up to 3 key Google Drive scans for Gemini Vision
+      const scanQueue = [];
+      const seenDriveIds = new Set();
+      const addScanUrl = (urlStr, label) => {
+        if (!urlStr || scanQueue.length >= 3) return;
+        const fid = extractDriveFileId(urlStr);
+        if (!fid || seenDriveIds.has(fid)) return;
+        seenDriveIds.add(fid);
+        scanQueue.push({ fid, url: urlStr, label });
+      };
+
+      const pickCtxScans = (ctx, prefix) => {
+        if (!ctx) return;
+        if (ctx.birth?.scan_url) addScanUrl(ctx.birth.scan_url, `${prefix}: Народження ${ctx.birth.book || ''} с.${ctx.birth.page || ''}`.trim());
+        for (const m of (ctx.marriages || [])) {
+          if (m.scan_url) addScanUrl(m.scan_url, `${prefix}: Шлюб ${m.year || ''} (${m.book || ''} с.${m.page || ''})`.trim());
+        }
+        for (const d of (ctx.deaths || [])) {
+          if (d.scan_url) addScanUrl(d.scan_url, `${prefix}: Смерть ${d.year || ''} (${d.book || ''} с.${d.page || ''})`.trim());
+        }
+      };
+
+      if (isCouple) {
+        // Prioritize marriage scan first, then birth/death scans of both spouses
+        for (const m of [...(fromFullCtx?.marriages || []), ...(toFullCtx?.marriages || [])]) {
+          if (m.scan_url) addScanUrl(m.scan_url, `Шлюб ${m.year || ''} (${m.book || ''} с.${m.page || ''})`.trim());
+        }
+        pickCtxScans(fromFullCtx, fc ? `${fc.surname} ${fc.name}` : 'Особа 1');
+        pickCtxScans(toFullCtx, tc ? `${tc.surname} ${tc.name}` : 'Особа 2');
+      } else {
+        // Prioritize child's birth scan first, then parent's death/marriage/birth scans
+        if (toFullCtx?.birth?.scan_url) addScanUrl(toFullCtx.birth.scan_url, `Дитина (${tc?.surname || ''} ${tc?.name || ''}): Народження ${toFullCtx.birth.book || ''} с.${toFullCtx.birth.page || ''}`.trim());
+        for (const d of (fromFullCtx?.deaths || [])) {
+          if (d.scan_url) addScanUrl(d.scan_url, `Батько/Мати (${fc?.surname || ''} ${fc?.name || ''}): Смерть ${d.year || ''}`.trim());
+        }
+        for (const m of (fromFullCtx?.marriages || [])) {
+          if (m.scan_url) addScanUrl(m.scan_url, `Батько/Мати (${fc?.surname || ''} ${fc?.name || ''}): Шлюб ${m.year || ''}`.trim());
+        }
+        if (fromFullCtx?.birth?.scan_url) addScanUrl(fromFullCtx.birth.scan_url, `Батько/Мати (${fc?.surname || ''} ${fc?.name || ''}): Народження ${fromFullCtx.birth.book || ''} с.${fromFullCtx.birth.page || ''}`.trim());
       }
 
-      const candById = new Map(altCandidates.map(c => [String(c.entry_id), c]));
+      const fetchedScans = await Promise.all(scanQueue.map(async (sq) => {
+        try {
+          const img = await fetchDriveScanImage(sq.fid, 1600);
+          return { label: sq.label, url: sq.url, mimeType: img.mimeType, data: arrayBufferToBase64(img.buf) };
+        } catch (_) {
+          return null;
+        }
+      }));
+      const visionImages = fetchedScans.filter(Boolean);
+
+      const slimCtxForPrompt = (ctx) => ctx ? {
+        birth: ctx.birth ? {
+          id: ctx.birth.id, name: ctx.birth.name, surname: ctx.birth.surname,
+          birth_date: ctx.birth.birth_date, year: ctx.birth.year, village: ctx.birth.village, house: ctx.birth.house,
+          father_name: ctx.birth.father_name, mother_name: ctx.birth.mother_name, mother_maiden: ctx.birth.mother_maiden,
+          ff_name: ctx.birth.ff_name, mf_name: ctx.birth.mf_name,
+          godparents: ctx.birth.godparents || '', note: ctx.birth.note || '',
+          book: ctx.birth.book || '', page: ctx.birth.page || ''
+        } : null,
+        marriages: (ctx.marriages || []).slice(0, 6).map(m => ({
+          id: m.id, date: m.marriage_date || m.year, groom: `${m.groom_name || ''} ${m.groom_surname || ''}`.trim(),
+          groom_age: m.groom_age, groom_status: m.groom_status, groom_parents: m.groom_parents, groom_village: m.groom_village, groom_house: m.groom_house,
+          bride: `${m.bride_name || ''} ${m.bride_surname || ''}`.trim(),
+          bride_age: m.bride_age, bride_status: m.bride_status, bride_parents: m.bride_parents, bride_village: m.bride_village, bride_house: m.bride_house,
+          witnesses: m.witnesses || '', note: m.note || ''
+        })),
+        deaths: (ctx.deaths || []).slice(0, 4).map(d => ({
+          id: d.id, date: d.death_date || d.year, age: d.age, cause: d.cause || '',
+          village: d.village, house: d.house, note: d.note || ''
+        }))
+      } : null;
+
+      const candFromMap = new Map(altFrom.map(c => [String(c.entry_id), c]));
+      const candToMap = new Map(altTo.map(c => [String(c.entry_id), c]));
+
       const systemPrompt = `Ти — старший історик-генеалог проєкту «Кам’янка Волоська» (Галичина, 1784–1938).
-Проведи глибокий розбір одного конфліктного родинного зв’язку, спираючись на реальні записи бази D1 та список альтернативних кандидатів.
-БІОЛОГІЧНЕ ПРАВИЛО ПОСМЕРТНОЇ ДИТИНИ: Вагітність триває ~9 місяців (до 295–305 днів / ~10 місяців). Якщо БАТЬКО помер за 0–10 місяців ДО народження дитини (наприклад, за 3, 7 чи 9 місяців) — це абсолютно БІОЛОГІЧНО МОЖЛИВО (посмертна дитина / posthumous child), і це НІКОЛИ не є доказом біологічної неможливості! Біологічно неможливою є лише смерть батька БІЛЬШ ніж за 10 місяців (> 305 днів) до народження дитини, або смерть МАТЕРІ до народження дитини.
-ГАЛИЦЬКА СПЕЦИФІКА: Враховуй варіанти імен (Леонтій = Олексій, Георгій = Юрій, Анастасія = Настасія, Ганна = Анна, Федір = Теодор, Олена = Єлена, Іван = Ян) та часті переїзди після шлюбу між сусідніми присілками Кам’янки Волоської (Криве, Боброїди, Липник, Бишків, Голе тощо). Якщо збігається ім’я діда, це дуже сильний аргумент «ЗА».
-СУВОРЕ ПРАВИЛО: у suggested_candidate_id можна вказати ВИКЛЮЧНО реальний entry_id із переданого масиву alternative_candidates (або null, якщо кращого кандидата немає). Ніколи не вигадуй ID!
+Проведи МАКСИМАЛЬНО ГЛИБОКИЙ архівний розбір одного спірного родинного зв’язку, опираючись на ВСІ передані дані: народження, шлюби, смерті, хресних, примітки, інших дітей пари, склад будинку, спадковість адрес ~1850, уже схвалені зв’язки в дереві, альтернативних тезок ОБОХ сторін ТА прикріплені реальні СКАНИ метричних книг (якщо вони передані).
+
+ОБОВ’ЯЗКОВІ ПРАВИЛА АНАЛІЗУ:
+1. БІОЛОГІЧНЕ ПРАВИЛО ПОСМЕРТНОЇ ДИТИНИ: Вагітність триває ~9 місяців (до 295–305 днів / ~10 місяців). Якщо БАТЬКО помер за 0–10 місяців ДО народження дитини (наприклад, за 3, 7 чи 9 місяців) — це абсолютно БІОЛОГІЧНО МОЖЛИВО (посмертна дитина) і НІКОЛИ не є доказом хибності зв’язку! Біологічно неможливою є лише смерть батька БІЛЬШ ніж за 10 місяців (> 305 днів) до народження, або смерть МАТЕРІ до народження.
+2. ГАЛИЦЬКА СПЕЦИФІКА: Враховуй варіанти імен (Леонтій = Олексій, Георгій = Юрій, Анастасія = Настасія, Ганна = Анна, Федір = Теодор, Олена = Єлена, Іван = Ян, Пелагія = Палагня, Євдокія = Явдоха), переїзди після шлюбу між сусідніми присілками Кам’янки Волоської (Криве, Боброїди, Липник, Бишків, Голе, Пільце, Помлинів, Старе Село), повторні шлюби та традицію називати молодшу дитину ім’ям померлої старшої.
+3. СКАНИ МЕТРИК: Якщо прикріплені зображення сканів — обов’язково знайди відповідний запис на сторінці, перечитай його (латина/польська/кирилиця) і вкажи в scan_findings, чи підтверджує рукописний оригінал дані бази, чи є описка індексації (номер будинку, дата, дівоче прізвище, примітка на полях).
+4. КАНДИДАТ НА ЗАМІНУ: У suggested_candidate_id можна вказати ВИКЛЮЧНО реальний entry_id із alt_candidates_from (тоді suggested_side = "from") або alt_candidates_to (тоді suggested_side = "to"), або null. Ніколи не вигадуй ID!
+
 Поверни ТІЛЬКИ валідний JSON:
 {
   "verdict": "approve" | "replace" | "reject" | "check_scan",
-  "summary": "чіткий висновок 2-3 речення українською",
-  "evidence": ["2-4 конкретні аргументи з датами, будинками, батьками"],
-  "suggested_candidate_id": "entry_id зі списку alternative_candidates або null",
+  "confidence": 0-100,
+  "summary": "чіткий висновок 2-4 речення українською",
+  "scan_findings": ["1-3 конкретні спостереження з прикріплених сканів (або [] якщо сканів немає)"],
+  "evidence_for": ["конкретні аргументи ЗА з датами, шлюбами, дітьми, дідами, будинками"],
+  "evidence_against": ["конкретні аргументи ПРОТИ або зауваження"],
+  "recommended_action": "коротка конкретна рекомендація модератору (1 речення)",
+  "suggested_side": "from" | "to" | null,
+  "suggested_candidate_id": "entry_id зі списку або null",
   "suggested_reason": "чому саме цей кандидат підходить краще (або порожній рядок)"
 }`;
 
@@ -5859,26 +6018,50 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         const aiRes = await callGeminiApi(env, {
           systemPrompt,
           userPrompt: JSON.stringify({
-            relation: { id: rel.id, type: rel.relation_type, event_year: rel.event_year, note: rel.note },
-            from: fc,
-            to: tc,
-            audit: { score: ev.score, tier: ev.tier, warnings: ev.warnings },
-            alternative_candidates: altCandidates.slice(0, 20)
+            relation: { id: rel.id, type: rel.relation_type, status: rel.relation_status, event_year: rel.event_year, note: rel.note },
+            from_card: fc,
+            to_card: tc,
+            from_full_records: slimCtxForPrompt(fromFullCtx),
+            to_full_records: slimCtxForPrompt(toFullCtx),
+            audit: { score: ev.score, tier: ev.tier, checks: ev.checks },
+            house_1850_continuity: house1850,
+            family_children_in_db: familyChildren,
+            house_residents_same_period: houseResidents,
+            already_approved_tree_links: approvedRelsRes.results || [],
+            alt_candidates_from: altFrom,
+            alt_candidates_to: altTo,
+            attached_scans_count: visionImages.length
           }),
+          images: visionImages,
           jsonMode: true,
-          maxTokens: 2000,
+          maxTokens: 2800,
           temperature: 0.15
         });
         const parsed = parseAiJson(aiRes.text);
         const sugId = parsed?.suggested_candidate_id ? String(parsed.suggested_candidate_id).trim() : '';
-        const sugCand = sugId && candById.has(sugId) ? candById.get(sugId) : null;
+        let sugSide = parsed?.suggested_side === 'to' ? 'to' : 'from';
+        let sugCand = null;
+        if (sugId) {
+          if (sugSide === 'to' && candToMap.has(sugId)) sugCand = candToMap.get(sugId);
+          else if (candFromMap.has(sugId)) { sugSide = 'from'; sugCand = candFromMap.get(sugId); }
+          else if (candToMap.has(sugId)) { sugSide = 'to'; sugCand = candToMap.get(sugId); }
+        }
+        const evFor = (Array.isArray(parsed?.evidence_for) ? parsed.evidence_for : []).map(x => String(x || '').trim()).filter(Boolean).slice(0, 6);
+        const evAgainst = (Array.isArray(parsed?.evidence_against) ? parsed.evidence_against : []).map(x => String(x || '').trim()).filter(Boolean).slice(0, 6);
+        const scanFindings = (Array.isArray(parsed?.scan_findings) ? parsed.scan_findings : []).map(x => String(x || '').trim()).filter(Boolean).slice(0, 5);
         return jsonNoCache({
           ok: true,
           analysis: {
             verdict: String(parsed?.verdict || 'check_scan'),
-            summary: String(parsed?.summary || '').slice(0, 800),
-            evidence: (Array.isArray(parsed?.evidence) ? parsed.evidence : []).map(x => String(x || '').trim()).filter(Boolean).slice(0, 6),
-            candidate: sugCand ? { ...sugCand, reason: String(parsed?.suggested_reason || '').slice(0, 300) } : null
+            confidence: Math.max(0, Math.min(100, parseInt(parsed?.confidence, 10) || 0)),
+            summary: String(parsed?.summary || '').slice(0, 1200),
+            scan_findings: scanFindings,
+            scans_analyzed: visionImages.map(v => ({ label: v.label, url: v.url })),
+            evidence_for: evFor,
+            evidence_against: evAgainst,
+            evidence: evFor.length || evAgainst.length ? [] : (Array.isArray(parsed?.evidence) ? parsed.evidence : []).map(x => String(x || '').trim()).filter(Boolean).slice(0, 6),
+            recommended_action: String(parsed?.recommended_action || '').slice(0, 300),
+            candidate: sugCand ? { ...sugCand, side: sugSide, reason: String(parsed?.suggested_reason || '').slice(0, 300) } : null
           },
           model: aiRes.model
         });

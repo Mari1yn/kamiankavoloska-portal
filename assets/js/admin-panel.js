@@ -2659,24 +2659,62 @@ function renderAdminPage() {
                 </div>
               ` : ''}
 
-              ${aiD ? `
-                <div class="rounded-xl border border-sage/35 bg-sageLight/35 p-3.5 text-xs space-y-2">
-                  <span class="font-bold text-sage inline-flex items-center gap-1.5"><i data-lucide="microscope" class="w-4 h-4"></i>Глибокий ШІ-розбір по архіву</span>
+              ${aiD ? (() => {
+                const vLbl = { approve: 'Схвалити', replace: 'Замінити особу', reject: 'Відхилити', check_scan: 'Перевірити скан' }[aiD.verdict] || aiD.verdict;
+                const vCls = aiD.verdict === 'approve' ? 'bg-sage text-white' : (aiD.verdict === 'reject' ? 'bg-burgundy text-white' : 'bg-ochre text-white');
+                return `
+                <div class="rounded-xl border border-sage/40 bg-sageLight/30 p-3.5 text-xs space-y-2.5">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <span class="font-bold text-sage inline-flex items-center gap-1.5"><i data-lucide="microscope" class="w-4 h-4"></i>Глибокий ШІ-розбір по архіву та сканах</span>
+                    <div class="flex flex-wrap items-center gap-1.5">
+                      ${aiD.confidence ? `<span class="px-2 py-0.5 rounded-full bg-white border border-borderwarm font-bold text-ink">Впевненість: ${aiD.confidence}%</span>` : ''}
+                      <span class="px-2.5 py-0.5 rounded-full font-bold ${vCls}">${esc(vLbl)}</span>
+                    </div>
+                  </div>
+                  ${(aiD.scans_analyzed || []).length ? `
+                    <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
+                      <span class="text-muted font-semibold">Переглянуто скани:</span>
+                      ${aiD.scans_analyzed.map(sc => `<a href="${esc(sc.url)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white border border-sage/35 text-sage font-medium hover:bg-sageLight/50"><i data-lucide="eye" class="w-3 h-3"></i>${esc(sc.label)}</a>`).join('')}
+                    </div>
+                  ` : ''}
                   <p class="text-ink leading-relaxed">${esc(aiD.summary || '')}</p>
-                  ${(aiD.evidence || []).length ? `<ul class="list-disc pl-4 space-y-0.5 text-ink/90">${aiD.evidence.map(e => `<li>${esc(e)}</li>`).join('')}</ul>` : ''}
+                  ${(aiD.scan_findings || []).length ? `
+                    <div class="rounded-lg bg-white/85 border border-sage/30 p-2.5 space-y-1">
+                      <p class="text-[11px] font-bold text-sage">Що видно на сканах метрик:</p>
+                      <ul class="list-disc pl-4 space-y-0.5 text-ink/90">${aiD.scan_findings.map(s => `<li>${esc(s)}</li>`).join('')}</ul>
+                    </div>
+                  ` : ''}
+                  ${(aiD.evidence_for || []).length || (aiD.evidence_against || []).length ? `
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
+                      ${(aiD.evidence_for || []).length ? `
+                        <div class="rounded-lg bg-white/75 border border-sage/25 p-2.5 space-y-1">
+                          <p class="text-[11px] font-bold text-sage">Аргументи ЗА:</p>
+                          <ul class="space-y-0.5 text-ink/90">${aiD.evidence_for.map(e => `<li>✓ ${esc(e)}</li>`).join('')}</ul>
+                        </div>
+                      ` : ''}
+                      ${(aiD.evidence_against || []).length ? `
+                        <div class="rounded-lg bg-white/75 border border-burgundy/25 p-2.5 space-y-1">
+                          <p class="text-[11px] font-bold text-burgundy">Зауваження / ПРОТИ:</p>
+                          <ul class="space-y-0.5 text-ink/90">${aiD.evidence_against.map(e => `<li>⚠ ${esc(e)}</li>`).join('')}</ul>
+                        </div>
+                      ` : ''}
+                    </div>
+                  ` : ((aiD.evidence || []).length ? `<ul class="list-disc pl-4 space-y-0.5 text-ink/90">${aiD.evidence.map(e => `<li>${esc(e)}</li>`).join('')}</ul>` : '')}
+                  ${aiD.recommended_action ? `<p class="text-[11.5px] font-semibold text-ink bg-white/70 rounded-lg px-2.5 py-1.5 border border-borderwarm"><strong>Рекомендація:</strong> ${esc(aiD.recommended_action)}</p>` : ''}
                   ${aiD.candidate ? `
                     <div class="rounded-xl bg-white border border-sage/40 p-3 flex flex-wrap items-center justify-between gap-2">
                       <div>
-                        <p class="font-bold text-ink">Знайдено кандидата в базі: ${esc(aiD.candidate.surname)} ${esc(aiD.candidate.name)} (birth:${esc(aiD.candidate.entry_id)})</p>
+                        <p class="font-bold text-ink">Знайдено кандидата в базі (${aiD.candidate.side === 'to' ? 'права сторона' : 'ліва сторона'}): ${esc(aiD.candidate.surname)} ${esc(aiD.candidate.name)} (#${esc(aiD.candidate.entry_id)})</p>
                         <p class="text-[11px] text-muted">Нар. ${esc(aiD.candidate.birth_date || '—')} · ${esc(aiD.candidate.village || '—')}${aiD.candidate.house ? `, буд. №${esc(aiD.candidate.house)}` : ''} · ${esc(aiD.candidate.reason || '')}</p>
                       </div>
-                      <button type="button" data-rel-qswap-id="${r.id}" data-rel-qswap-type="${esc(aiD.candidate.entry_type)}" data-rel-qswap-eid="${esc(aiD.candidate.entry_id)}" class="admin-rel-qswap-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sage text-white font-semibold hover:opacity-90">
+                      <button type="button" data-rel-qswap-id="${r.id}" data-rel-qswap-side="${esc(aiD.candidate.side || 'from')}" data-rel-qswap-type="${esc(aiD.candidate.entry_type)}" data-rel-qswap-eid="${esc(aiD.candidate.entry_id)}" class="admin-rel-qswap-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sage text-white font-semibold hover:opacity-90">
                         <i data-lucide="arrow-left-right" class="w-3.5 h-3.5"></i>Замінити й переперевірити
                       </button>
                     </div>
                   ` : ''}
                 </div>
-              ` : ''}
+                `;
+              })() : ''}
 
               <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                 <div>
@@ -2698,7 +2736,7 @@ function renderAdminPage() {
               <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-borderwarm/70">
                 <div class="flex flex-wrap items-center gap-1.5">
                   <button type="button" data-rel-deep-id="${r.id}" ${aiDeepLoadingId === r.id ? 'disabled' : ''} class="admin-rel-deep-ai-btn inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-parchment border border-borderwarm text-xs font-semibold text-burgundy hover:border-burgundy disabled:opacity-50">
-                    <i data-lucide="microscope" class="w-3.5 h-3.5"></i>${aiDeepLoadingId === r.id ? 'Аналізую...' : 'Глибокий ШІ-аналіз'}
+                    <i data-lucide="microscope" class="w-3.5 h-3.5"></i>${aiDeepLoadingId === r.id ? 'Читаю базу й скани...' : 'Глибокий ШІ-аналіз'}
                   </button>
                   ${r.status !== 'approved' ? `
                     <button type="button" data-rel-replace-id="${r.id}" data-rel-replace-side="from" class="admin-rel-replace-btn inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-parchment border border-borderwarm text-xs font-semibold text-ink hover:border-ochre hover:text-ochre">
@@ -3935,12 +3973,13 @@ function renderAdminPage() {
 
       document.querySelectorAll('.admin-rel-qswap-btn').forEach(btn => btn.addEventListener('click', async () => {
         const id = Number(btn.dataset.relQswapId);
+        const side = btn.dataset.relQswapSide === 'to' ? 'to' : 'from';
         const entry_type = btn.dataset.relQswapType || 'birth';
         const entry_id = btn.dataset.relQswapEid || '';
-        if (!await kvConfirm(`Замінити особу у зв’язку #${id} на ${entry_type}:${entry_id} і переперевірити аномалії?`)) return;
+        if (!await kvConfirm(`Замінити особу у зв’язку #${id} (${side === 'to' ? 'права сторона' : 'ліва сторона'}) на #${entry_id} і переперевірити аномалії?`)) return;
         btn.disabled = true;
         try {
-          const res = await apiPost('admin/relations/replace-entity', { id, side: 'from', entry_type, entry_id }, adminHeaders());
+          const res = await apiPost('admin/relations/replace-entity', { id, side, entry_type, entry_id }, adminHeaders());
           if (state.admin.relAiDeep) delete state.admin.relAiDeep[String(id)];
           showToast(`Особу замінено на ${res.newLabel} — новий рейтинг: ${res.audit_score}%!`);
           await reloadAdminRelationsOnly(true);
