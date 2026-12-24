@@ -5571,7 +5571,16 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
               reasons.push({ ok: true, text: `буд. №${b.house}` });
             }
           } else {
-            reasons.push({ ok: 'warn', text: `Інше село (${b.village})` });
+            const hc = evaluateHouseContinuity(b.village, b.house, b.year, village, house, childYear || yearMax || 1870);
+            if (hc && hc.match) {
+              score += hc.level === 'exact_or_adjacent' ? 18 : 12;
+              reasons.push({ ok: true, text: `Спадковість ~1850 (≈ ${hc.hamlet}${hc.expectedHamletHouse ? ` №${hc.expectedHamletHouse}` : ''})` });
+            } else if (hc && !hc.match && hc.expectedHamlet) {
+              score -= 6;
+              reasons.push({ ok: 'warn', text: `~1850: ${hc.expectedHamlet} №${hc.expectedHamletHouse || '?'} (не ${village})` });
+            } else {
+              reasons.push({ ok: 'warn', text: `Інше село (${b.village})` });
+            }
           }
         }
 
