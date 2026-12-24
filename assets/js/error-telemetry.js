@@ -6,6 +6,8 @@ function reportClientError(message, stack = '', level = 'error') {
     if (_reportedClientErrCount >= 5) return;
     const msg = String(message || '').trim().slice(0, 400);
     if (!msg || /^Script error\.?$/i.test(msg) || /ResizeObserver loop/i.test(msg)) return;
+    const stRaw = String(stack || '');
+    if (/iabjs:\/\//i.test(stRaw) || /Java object is gone/i.test(msg) || /^(chrome|moz|safari)-extension:\/\//i.test(stRaw)) return;
     const route = (window.location.hash || window.location.pathname || '/').slice(0, 180);
     const fp = `${route}:${msg.slice(0, 100)}`;
     if (_reportedClientErrs.has(fp)) return;

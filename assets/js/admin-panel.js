@@ -1125,96 +1125,6 @@ function renderAdminPage() {
           </button>`;
       };
 
-      const similarModalHtml = a.relSimilarModal ? (() => {
-        const sm = a.relSimilarModal;
-        const simItems = sm.items || [];
-        const simSel = new Set((sm.selectedIds || []).map(Number));
-        const pCard = sm.parent;
-        const cCard = sm.approvedChild;
-        const selCnt = simSel.size;
-        return `
-          <div id="admin-rel-similar-modal" class="fixed inset-0 z-50 bg-ink/45 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-4">
-            <div class="bg-white rounded-2xl border border-borderwarm shadow-xl max-w-3xl w-full max-h-[90vh] flex flex-col overflow-hidden">
-              <div class="px-5 py-3.5 border-b border-borderwarm flex items-center justify-between bg-parchment/80">
-                <div>
-                  <h3 class="font-serif text-lg font-bold text-ink">Подібні зв’язки: інші діти цього ${sm.relation_type === 'mother_of' ? 'матері' : 'батька'}</h3>
-                  <p class="text-xs text-muted mt-0.5">Перевірте адреси, номери будинків та зауваження і схваліть потрібні зв’язки однією кнопкою</p>
-                </div>
-                <button type="button" id="admin-rel-sim-close" class="p-1.5 rounded-lg text-muted hover:bg-ivory hover:text-ink"><i data-lucide="x" class="w-4 h-4"></i></button>
-              </div>
-
-              <div class="px-4 py-3 bg-sageLight/35 border-b border-sage/25 grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
-                <div class="rounded-xl bg-white border border-borderwarm p-2.5 space-y-0.5">
-                  <p class="text-[10px] font-bold uppercase tracking-wider text-muted">${sm.relation_type === 'mother_of' ? 'Мати' : 'Батько'}</p>
-                  <p class="font-serif text-sm font-bold text-ink">${esc(pCard ? `${pCard.surname || ''} ${pCard.name || ''}`.trim() : '—')}</p>
-                  <p class="text-[11px] text-muted">Нар. ${esc(pCard?.birth_date || '—')} · ${esc(pCard?.village || '—')}${pCard?.house ? `, буд. №${esc(pCard.house)}` : ''}</p>
-                </div>
-                <div class="rounded-xl bg-white border border-sage/40 p-2.5 space-y-0.5">
-                  <p class="text-[10px] font-bold uppercase tracking-wider text-sage">✓ Щойно схвалена дитина</p>
-                  <p class="font-serif text-sm font-bold text-ink">${esc(cCard ? `${cCard.surname || ''} ${cCard.name || ''}`.trim() : '—')}</p>
-                  <p class="text-[11px] text-muted">Нар. ${esc(cCard?.birth_date || '—')} · ${esc(cCard?.village || '—')}${cCard?.house ? `, буд. №${esc(cCard.house)}` : ''}</p>
-                </div>
-              </div>
-
-              <div class="px-4 py-2 border-b border-borderwarm bg-white flex items-center justify-between text-xs">
-                <span class="text-muted">Знайдено ще <strong>${simItems.length}</strong> очікуючих дітей (попередньо відмічено безпечні збіги в тому ж селі):</span>
-                <div class="flex items-center gap-2">
-                  <button type="button" id="admin-rel-sim-sel-all" class="text-[11px] font-semibold text-burgundy hover:underline">Вибрати всі</button>
-                  <button type="button" id="admin-rel-sim-sel-none" class="text-[11px] font-semibold text-muted hover:text-ink hover:underline">Зняти всі</button>
-                </div>
-              </div>
-
-              <div class="p-4 overflow-y-auto space-y-2.5 flex-1 bg-parchment/20">
-                ${simItems.map(it => {
-                  const tc = it.to_card;
-                  const isChk = simSel.has(Number(it.id));
-                  const tm = tierMeta(it.audit_tier);
-                  const nonGreen = (it.checks || []).filter(c => c.level !== 'green');
-                  const href = profileHref(it.to_entry_type, it.to_entry_id, tc?.person_id);
-                  return `
-                    <label class="block rounded-xl border ${isChk ? 'border-sage bg-white ring-1 ring-sage/40' : 'border-borderwarm bg-white/80'} p-3 cursor-pointer hover:border-sage/70 transition-all">
-                      <div class="flex items-start gap-3">
-                        <input type="checkbox" data-rel-sim-chk="${it.id}" ${isChk ? 'checked' : ''} class="admin-rel-sim-chk mt-1 w-4 h-4 rounded border-borderwarm text-sage focus:ring-sage cursor-pointer shrink-0" />
-                        <div class="min-w-0 flex-1 space-y-1">
-                          <div class="flex flex-wrap items-center justify-between gap-2">
-                            <div class="flex flex-wrap items-center gap-1.5">
-                              <a href="${href}" target="_blank" rel="noopener" onclick="event.stopPropagation()" class="font-serif text-base font-bold text-ink hover:text-burgundy inline-flex items-center gap-1">
-                                ${esc(tc ? `${tc.surname} ${tc.name}`.trim() : it.to_label)} <i data-lucide="external-link" class="w-3 h-3 text-muted"></i>
-                              </a>
-                              <span class="px-2 py-0.5 rounded-full text-[10.5px] font-bold border ${tm.badge}">${it.audit_score}%</span>
-                              <span class="text-[11px] font-mono text-muted">#${it.id}</span>
-                            </div>
-                            ${(tc?.scans || []).length ? `<a href="${esc(tc.scans[0].url)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-parchment border border-borderwarm text-[11px] font-medium text-sage hover:border-sage"><i data-lucide="file-text" class="w-3 h-3"></i>${esc(tc.scans[0].label || 'Скан')}</a>` : ''}
-                          </div>
-                          <p class="text-xs text-ink">
-                            <strong>Нар.:</strong> ${esc(tc?.birth_date || '—')}
-                            ${tc?.death_date ? ` · <span class="text-burgundy font-medium">См.: ${esc(tc.death_date)}${tc.death_age !== null && tc.death_age !== undefined ? ` (${tc.death_age} р.)` : ''}</span>` : ''}
-                            · <strong>Адреса:</strong> ${esc(tc?.village || '—')}${tc?.house ? `, буд. №${esc(tc.house)}` : ''}
-                          </p>
-                          ${tc?.parents ? `<p class="text-[11px] text-muted"><strong class="text-ink/80">Батьки в метриці:</strong> ${esc(tc.parents)}</p>` : ''}
-                          ${nonGreen.length ? `
-                            <div class="flex flex-wrap gap-1 pt-0.5">
-                              ${nonGreen.map(ch => `<span class="px-2 py-0.5 rounded-md border text-[10.5px] font-semibold ${ch.level === 'red' ? 'bg-burgundyLight/70 text-burgundy border-burgundy/30' : 'bg-ochreLight/70 text-ochre border-ochre/30'}">${esc(ch.label)}</span>`).join('')}
-                            </div>
-                          ` : '<span class="inline-block px-2 py-0.5 rounded-md bg-sageLight text-sage text-[10.5px] font-semibold">✓ Без зауважень</span>'}
-                        </div>
-                      </div>
-                    </label>
-                  `;
-                }).join('')}
-              </div>
-
-              <div class="px-5 py-3.5 border-t border-borderwarm bg-white flex flex-wrap items-center justify-between gap-2">
-                <button type="button" id="admin-rel-sim-cancel" class="px-3.5 py-2 rounded-xl border border-borderwarm bg-parchment text-xs font-semibold text-muted hover:text-ink">Закрити без схвалення решти</button>
-                <button type="button" id="admin-rel-sim-approve-btn" ${selCnt === 0 || sm.submitting ? 'disabled' : ''} class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sage text-white text-xs font-bold hover:opacity-90 disabled:opacity-40">
-                  <i data-lucide="check-check" class="w-4 h-4"></i>${sm.submitting ? 'Схвалюю...' : `Схвалити вибрані (${selCnt})`}
-                </button>
-              </div>
-            </div>
-          </div>
-        `;
-      })() : '';
-
       return `
         <div class="space-y-4">
           <!-- Компактна верхня шапка адмінки -->
@@ -2957,6 +2867,96 @@ function renderAdminPage() {
                     `;
                   }).join('')}
                 ` : '<p class="text-xs text-muted text-center py-8">Кандидатів не знайдено. Спробуйте змінити прізвище, розширити роки або прибрати батька/село та натиснути «Знайти».</p>')}
+              </div>
+            </div>
+          </div>
+        `;
+      })() : '';
+
+      const similarModalHtml = a.relSimilarModal ? (() => {
+        const sm = a.relSimilarModal;
+        const simItems = sm.items || [];
+        const simSel = new Set((sm.selectedIds || []).map(Number));
+        const pCard = sm.parent;
+        const cCard = sm.approvedChild;
+        const selCnt = simSel.size;
+        return `
+          <div id="admin-rel-similar-modal" class="fixed inset-0 z-50 bg-ink/45 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-4">
+            <div class="bg-white rounded-2xl border border-borderwarm shadow-xl max-w-3xl w-full max-h-[90vh] flex flex-col overflow-hidden">
+              <div class="px-5 py-3.5 border-b border-borderwarm flex items-center justify-between bg-parchment/80">
+                <div>
+                  <h3 class="font-serif text-lg font-bold text-ink">Подібні зв’язки: інші діти цього ${sm.relation_type === 'mother_of' ? 'матері' : 'батька'}</h3>
+                  <p class="text-xs text-muted mt-0.5">Перевірте адреси, номери будинків та зауваження і схваліть потрібні зв’язки однією кнопкою</p>
+                </div>
+                <button type="button" id="admin-rel-sim-close" class="p-1.5 rounded-lg text-muted hover:bg-ivory hover:text-ink"><i data-lucide="x" class="w-4 h-4"></i></button>
+              </div>
+
+              <div class="px-4 py-3 bg-sageLight/35 border-b border-sage/25 grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                <div class="rounded-xl bg-white border border-borderwarm p-2.5 space-y-0.5">
+                  <p class="text-[10px] font-bold uppercase tracking-wider text-muted">${sm.relation_type === 'mother_of' ? 'Мати' : 'Батько'}</p>
+                  <p class="font-serif text-sm font-bold text-ink">${esc(pCard ? `${pCard.surname || ''} ${pCard.name || ''}`.trim() : '—')}</p>
+                  <p class="text-[11px] text-muted">Нар. ${esc(pCard?.birth_date || '—')} · ${esc(pCard?.village || '—')}${pCard?.house ? `, буд. №${esc(pCard.house)}` : ''}</p>
+                </div>
+                <div class="rounded-xl bg-white border border-sage/40 p-2.5 space-y-0.5">
+                  <p class="text-[10px] font-bold uppercase tracking-wider text-sage">✓ Щойно схвалена дитина</p>
+                  <p class="font-serif text-sm font-bold text-ink">${esc(cCard ? `${cCard.surname || ''} ${cCard.name || ''}`.trim() : '—')}</p>
+                  <p class="text-[11px] text-muted">Нар. ${esc(cCard?.birth_date || '—')} · ${esc(cCard?.village || '—')}${cCard?.house ? `, буд. №${esc(cCard.house)}` : ''}</p>
+                </div>
+              </div>
+
+              <div class="px-4 py-2 border-b border-borderwarm bg-white flex items-center justify-between text-xs">
+                <span class="text-muted">Знайдено ще <strong>${simItems.length}</strong> очікуючих дітей (попередньо відмічено безпечні збіги в тому ж селі):</span>
+                <div class="flex items-center gap-2">
+                  <button type="button" id="admin-rel-sim-sel-all" class="text-[11px] font-semibold text-burgundy hover:underline">Вибрати всі</button>
+                  <button type="button" id="admin-rel-sim-sel-none" class="text-[11px] font-semibold text-muted hover:text-ink hover:underline">Зняти всі</button>
+                </div>
+              </div>
+
+              <div class="p-4 overflow-y-auto space-y-2.5 flex-1 bg-parchment/20">
+                ${simItems.map(it => {
+                  const tc = it.to_card;
+                  const isChk = simSel.has(Number(it.id));
+                  const tm = tierMeta(it.audit_tier);
+                  const nonGreen = (it.checks || []).filter(c => c.level !== 'green');
+                  const href = profileHref(it.to_entry_type, it.to_entry_id, tc?.person_id);
+                  return `
+                    <label class="block rounded-xl border ${isChk ? 'border-sage bg-white ring-1 ring-sage/40' : 'border-borderwarm bg-white/80'} p-3 cursor-pointer hover:border-sage/70 transition-all">
+                      <div class="flex items-start gap-3">
+                        <input type="checkbox" data-rel-sim-chk="${it.id}" ${isChk ? 'checked' : ''} class="admin-rel-sim-chk mt-1 w-4 h-4 rounded border-borderwarm text-sage focus:ring-sage cursor-pointer shrink-0" />
+                        <div class="min-w-0 flex-1 space-y-1">
+                          <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div class="flex flex-wrap items-center gap-1.5">
+                              <a href="${href}" target="_blank" rel="noopener" onclick="event.stopPropagation()" class="font-serif text-base font-bold text-ink hover:text-burgundy inline-flex items-center gap-1">
+                                ${esc(tc ? `${tc.surname} ${tc.name}`.trim() : it.to_label)} <i data-lucide="external-link" class="w-3 h-3 text-muted"></i>
+                              </a>
+                              <span class="px-2 py-0.5 rounded-full text-[10.5px] font-bold border ${tm.badge}">${it.audit_score}%</span>
+                              <span class="text-[11px] font-mono text-muted">#${it.id}</span>
+                            </div>
+                            ${(tc?.scans || []).length ? `<a href="${esc(tc.scans[0].url)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-parchment border border-borderwarm text-[11px] font-medium text-sage hover:border-sage"><i data-lucide="file-text" class="w-3 h-3"></i>${esc(tc.scans[0].label || 'Скан')}</a>` : ''}
+                          </div>
+                          <p class="text-xs text-ink">
+                            <strong>Нар.:</strong> ${esc(tc?.birth_date || '—')}
+                            ${tc?.death_date ? ` · <span class="text-burgundy font-medium">См.: ${esc(tc.death_date)}${tc.death_age !== null && tc.death_age !== undefined ? ` (${tc.death_age} р.)` : ''}</span>` : ''}
+                            · <strong>Адреса:</strong> ${esc(tc?.village || '—')}${tc?.house ? `, буд. №${esc(tc.house)}` : ''}
+                          </p>
+                          ${tc?.parents ? `<p class="text-[11px] text-muted"><strong class="text-ink/80">Батьки в метриці:</strong> ${esc(tc.parents)}</p>` : ''}
+                          ${nonGreen.length ? `
+                            <div class="flex flex-wrap gap-1 pt-0.5">
+                              ${nonGreen.map(ch => `<span class="px-2 py-0.5 rounded-md border text-[10.5px] font-semibold ${ch.level === 'red' ? 'bg-burgundyLight/70 text-burgundy border-burgundy/30' : 'bg-ochreLight/70 text-ochre border-ochre/30'}">${esc(ch.label)}</span>`).join('')}
+                            </div>
+                          ` : '<span class="inline-block px-2 py-0.5 rounded-md bg-sageLight text-sage text-[10.5px] font-semibold">✓ Без зауважень</span>'}
+                        </div>
+                      </div>
+                    </label>
+                  `;
+                }).join('')}
+              </div>
+
+              <div class="px-5 py-3.5 border-t border-borderwarm bg-white flex flex-wrap items-center justify-between gap-2">
+                <button type="button" id="admin-rel-sim-cancel" class="px-3.5 py-2 rounded-xl border border-borderwarm bg-parchment text-xs font-semibold text-muted hover:text-ink">Закрити без схвалення решти</button>
+                <button type="button" id="admin-rel-sim-approve-btn" ${selCnt === 0 || sm.submitting ? 'disabled' : ''} class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sage text-white text-xs font-bold hover:opacity-90 disabled:opacity-40">
+                  <i data-lucide="check-check" class="w-4 h-4"></i>${sm.submitting ? 'Схвалюю...' : `Схвалити вибрані (${selCnt})`}
+                </button>
               </div>
             </div>
           </div>
