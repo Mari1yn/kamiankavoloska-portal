@@ -2615,7 +2615,7 @@ function renderAdminPage() {
               ${comparison.length ? `
                 <div class="rounded-xl border border-borderwarm bg-white overflow-hidden">
                   <div class="px-3.5 py-1.5 bg-ivory/70 border-b border-borderwarm flex items-center justify-between">
-                    <span class="text-[11px] font-bold uppercase tracking-wide text-ink">Звірка фактів із метриками D1</span>
+                    <span class="text-[11px] font-bold uppercase tracking-wide text-ink">Звірка фактів із метриками</span>
                   </div>
                   <div class="divide-y divide-borderwarm/60">
                     ${comparison.map(row => `
@@ -2661,13 +2661,13 @@ function renderAdminPage() {
 
               ${aiD ? `
                 <div class="rounded-xl border border-sage/35 bg-sageLight/35 p-3.5 text-xs space-y-2">
-                  <span class="font-bold text-sage inline-flex items-center gap-1.5"><i data-lucide="microscope" class="w-4 h-4"></i>Глибокий ШІ-розбір по базі D1</span>
+                  <span class="font-bold text-sage inline-flex items-center gap-1.5"><i data-lucide="microscope" class="w-4 h-4"></i>Глибокий ШІ-розбір по архіву</span>
                   <p class="text-ink leading-relaxed">${esc(aiD.summary || '')}</p>
                   ${(aiD.evidence || []).length ? `<ul class="list-disc pl-4 space-y-0.5 text-ink/90">${aiD.evidence.map(e => `<li>${esc(e)}</li>`).join('')}</ul>` : ''}
                   ${aiD.candidate ? `
                     <div class="rounded-xl bg-white border border-sage/40 p-3 flex flex-wrap items-center justify-between gap-2">
                       <div>
-                        <p class="font-bold text-ink">Знайдено кандидата в D1: ${esc(aiD.candidate.surname)} ${esc(aiD.candidate.name)} (birth:${esc(aiD.candidate.entry_id)})</p>
+                        <p class="font-bold text-ink">Знайдено кандидата в базі: ${esc(aiD.candidate.surname)} ${esc(aiD.candidate.name)} (birth:${esc(aiD.candidate.entry_id)})</p>
                         <p class="text-[11px] text-muted">Нар. ${esc(aiD.candidate.birth_date || '—')} · ${esc(aiD.candidate.village || '—')}${aiD.candidate.house ? `, буд. №${esc(aiD.candidate.house)}` : ''} · ${esc(aiD.candidate.reason || '')}</p>
                       </div>
                       <button type="button" data-rel-qswap-id="${r.id}" data-rel-qswap-type="${esc(aiD.candidate.entry_type)}" data-rel-qswap-eid="${esc(aiD.candidate.entry_id)}" class="admin-rel-qswap-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sage text-white font-semibold hover:opacity-90">
@@ -2702,7 +2702,7 @@ function renderAdminPage() {
                   </button>
                   ${r.status !== 'approved' ? `
                     <button type="button" data-rel-replace-id="${r.id}" data-rel-replace-side="from" class="admin-rel-replace-btn inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-parchment border border-borderwarm text-xs font-semibold text-ink hover:border-ochre hover:text-ochre">
-                      <i data-lucide="arrow-left-right" class="w-3.5 h-3.5"></i>Замінити особу в D1
+                      <i data-lucide="arrow-left-right" class="w-3.5 h-3.5"></i>Замінити особу в базі
                     </button>
                   ` : ''}
                 </div>
@@ -2761,44 +2761,111 @@ function renderAdminPage() {
       const replaceModalHtml = a.relReplaceTarget ? (() => {
         const rt = a.relReplaceTarget;
         const cands = a.relReplaceResults || [];
+        const ctx = a.relReplaceContext || null;
         return `
-          <div id="admin-rel-replace-modal" class="fixed inset-0 z-50 bg-ink/40 backdrop-blur-[2px] flex items-center justify-center p-4">
-            <div class="bg-white rounded-2xl border border-borderwarm shadow-xl max-w-2xl w-full max-h-[85vh] flex flex-col overflow-hidden">
-              <div class="px-5 py-4 border-b border-borderwarm flex items-center justify-between bg-parchment/70">
+          <div id="admin-rel-replace-modal" class="fixed inset-0 z-50 bg-ink/45 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-4">
+            <div class="bg-white rounded-2xl border border-borderwarm shadow-xl max-w-3xl w-full max-h-[90vh] flex flex-col overflow-hidden">
+              <div class="px-5 py-3.5 border-b border-borderwarm flex items-center justify-between bg-parchment/80">
                 <div>
                   <h3 class="font-serif text-lg font-bold text-ink">Замінити особу у зв’язку #${rt.id}</h3>
-                  <p class="text-xs text-muted mt-0.5">Пошук правильного кандидата в таблиці народжень D1 (${rt.side === 'from' ? 'ліва сторона' : 'права сторона'})</p>
+                  <p class="text-xs text-muted mt-0.5">Підбір правильної особи в реєстрі народжень (${esc(ctx?.replacingRole || (rt.side === 'from' ? 'ліва сторона' : 'права сторона'))})</p>
                 </div>
                 <button type="button" id="admin-rel-replace-close" class="p-1.5 rounded-lg text-muted hover:bg-ivory hover:text-ink"><i data-lucide="x" class="w-4 h-4"></i></button>
               </div>
-              ${a.relReplaceHint ? `
-                <div class="px-4 py-2.5 bg-sageLight/50 border-b border-sage/25 text-xs text-ink flex flex-wrap items-center justify-between gap-2">
-                  <span><strong class="text-sage">Автопідбір за метрикою дитини:</strong> ${esc(a.relReplaceHint)}</span>
-                  <button type="button" id="admin-rel-replace-reset-btn" class="text-[11px] font-semibold text-burgundy hover:underline">Скинути фільтри</button>
+
+              ${ctx ? `
+                <div class="px-4 py-3 bg-parchment/40 border-b border-borderwarm grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                  <div class="rounded-xl bg-white border border-burgundy/30 p-2.5 space-y-0.5">
+                    <p class="text-[10px] font-bold uppercase tracking-wider text-burgundy">Кого замінюємо (${esc(ctx.replacingRole)})</p>
+                    <p class="font-serif text-sm font-bold text-ink">${esc(ctx.currentName)}</p>
+                    <p class="text-[11px] text-muted">${esc(ctx.currentMeta)}</p>
+                    ${ctx.currentParents ? `<p class="text-[11px] text-muted">Батьки: ${esc(ctx.currentParents)}</p>` : ''}
+                  </div>
+                  <div class="rounded-xl bg-white border border-sage/35 p-2.5 space-y-0.5">
+                    <p class="text-[10px] font-bold uppercase tracking-wider text-sage">Опорна особа (${esc(ctx.anchorRole)})</p>
+                    <p class="font-serif text-sm font-bold text-ink">${esc(ctx.anchorName)}</p>
+                    <p class="text-[11px] text-muted">${esc(ctx.anchorMeta)}</p>
+                    ${ctx.anchorExpected ? `<p class="text-[11px] text-ink font-medium mt-1 pt-1 border-t border-borderwarm/60">У метриці вказано: <span class="text-sage font-bold">${esc(ctx.anchorExpected)}</span></p>` : ''}
+                  </div>
                 </div>
               ` : ''}
-              <div class="p-4 border-b border-borderwarm bg-white grid grid-cols-2 sm:grid-cols-6 gap-2">
-                <input id="admin-rel-replace-q" type="text" value="${esc(a.relReplaceQ || '')}" placeholder="Прізвище, ім’я або ID..." class="col-span-2 px-3 py-2 rounded-xl bg-parchment border border-borderwarm text-xs text-ink" />
-                <input id="admin-rel-replace-father" type="text" value="${esc(a.relReplaceFather || '')}" placeholder="Батько (дід)..." class="col-span-1 px-2.5 py-2 rounded-xl bg-parchment border border-borderwarm text-xs text-ink" />
-                <input id="admin-rel-replace-village" type="text" value="${esc(a.relReplaceVillage || '')}" placeholder="Село..." class="col-span-1 px-2.5 py-2 rounded-xl bg-parchment border border-borderwarm text-xs text-ink" />
-                <input id="admin-rel-replace-house" type="text" value="${esc(a.relReplaceHouse || '')}" placeholder="Буд. №" class="col-span-1 px-2.5 py-2 rounded-xl bg-parchment border border-borderwarm text-xs text-ink" />
-                <button type="button" id="admin-rel-replace-search-btn" class="col-span-1 px-3 py-2 rounded-xl bg-burgundy text-white text-xs font-semibold hover:opacity-90">Знайти</button>
-              </div>
-              <div class="p-4 overflow-y-auto space-y-2.5 flex-1">
-                ${a.relReplaceLoading ? '<p class="text-xs text-muted text-center py-6">Шукаю кандидатів у базі D1...</p>' : (cands.length ? cands.map(c => `
-                  <div class="rounded-xl border border-borderwarm bg-parchment/40 p-3 flex flex-wrap items-center justify-between gap-3">
-                    <div class="space-y-0.5">
-                      <div class="flex flex-wrap items-center gap-2">
-                        <span class="font-serif text-base font-bold text-ink">${esc(c.surname)} ${esc(c.name)}</span>
-                        <span class="text-[11px] text-muted font-mono">birth:${esc(c.entry_id)}</span>
-                        ${c.has_death ? '<span class="px-1.5 py-0.5 rounded bg-burgundyLight text-burgundy text-[10px] font-semibold">Є запис смерті</span>' : ''}
-                      </div>
-                      <p class="text-xs text-ink">Нар.: ${esc(c.birth_date || '—')} · ${esc(c.village || '—')}${c.house ? `, буд. №${esc(c.house)}` : ''}</p>
-                      ${c.parents ? `<p class="text-[11px] text-muted">Батьки: ${esc(c.parents)}</p>` : ''}
-                    </div>
-                    <button type="button" data-rel-pick-type="${esc(c.entry_type)}" data-rel-pick-id="${esc(c.entry_id)}" class="admin-rel-pick-cand-btn px-3.5 py-2 rounded-xl bg-sage text-white text-xs font-semibold hover:opacity-90 shrink-0">Обрати й переперевірити</button>
+
+              <div class="px-4 py-3 border-b border-borderwarm bg-white space-y-2">
+                <div class="grid grid-cols-2 sm:grid-cols-12 gap-2">
+                  <div class="col-span-2 sm:col-span-4">
+                    <label class="block text-[10px] font-semibold uppercase text-muted mb-0.5">Прізвище та ім’я</label>
+                    <input id="admin-rel-replace-q" type="text" value="${esc(a.relReplaceQ || '')}" placeholder="Напр. Луцик Марія" class="w-full px-2.5 py-1.5 rounded-xl bg-parchment border border-borderwarm text-xs text-ink" />
                   </div>
-                `).join('') : '<p class="text-xs text-muted text-center py-6">Кандидатів не знайдено. Спробуйте змінити прізвище, прибрати батька чи село та натиснути «Знайти».</p>')}
+                  <div class="col-span-1 sm:col-span-2">
+                    <label class="block text-[10px] font-semibold uppercase text-muted mb-0.5">Батько (дід)</label>
+                    <input id="admin-rel-replace-father" type="text" value="${esc(a.relReplaceFather || '')}" placeholder="Напр. Прокопій" class="w-full px-2.5 py-1.5 rounded-xl bg-parchment border border-borderwarm text-xs text-ink" />
+                  </div>
+                  <div class="col-span-1 sm:col-span-2">
+                    <label class="block text-[10px] font-semibold uppercase text-muted mb-0.5">Село</label>
+                    <input id="admin-rel-replace-village" type="text" value="${esc(a.relReplaceVillage || '')}" placeholder="Село..." class="w-full px-2.5 py-1.5 rounded-xl bg-parchment border border-borderwarm text-xs text-ink" />
+                  </div>
+                  <div class="col-span-1 sm:col-span-1">
+                    <label class="block text-[10px] font-semibold uppercase text-muted mb-0.5">Буд.</label>
+                    <input id="admin-rel-replace-house" type="text" value="${esc(a.relReplaceHouse || '')}" placeholder="№" class="w-full px-2 py-1.5 rounded-xl bg-parchment border border-borderwarm text-xs text-ink" />
+                  </div>
+                  <div class="col-span-1 sm:col-span-3">
+                    <label class="block text-[10px] font-semibold uppercase text-muted mb-0.5">Роки нар. (від — до)</label>
+                    <div class="flex items-center gap-1">
+                      <input id="admin-rel-replace-ymin" type="number" value="${esc(a.relReplaceYearMin || '')}" placeholder="1860" class="w-1/2 px-2 py-1.5 rounded-xl bg-parchment border border-borderwarm text-xs text-ink" />
+                      <input id="admin-rel-replace-ymax" type="number" value="${esc(a.relReplaceYearMax || '')}" placeholder="1900" class="w-1/2 px-2 py-1.5 rounded-xl bg-parchment border border-borderwarm text-xs text-ink" />
+                    </div>
+                  </div>
+                </div>
+                <div class="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                  <label class="inline-flex items-center gap-1.5 text-[11px] text-ink cursor-pointer select-none">
+                    <input id="admin-rel-replace-smart" type="checkbox" ${a.relReplaceSmart !== false ? 'checked' : ''} class="rounded border-borderwarm text-burgundy" />
+                    <span>М’який підбір <span class="text-muted">(враховує сусідні села й галицькі варіанти імен, ранжує за % збігу)</span></span>
+                  </label>
+                  <div class="flex items-center gap-1.5">
+                    <button type="button" id="admin-rel-replace-reset-btn" class="px-2.5 py-1.5 rounded-xl border border-borderwarm bg-parchment text-xs font-semibold text-muted hover:text-ink">Скинути фільтри</button>
+                    <button type="button" id="admin-rel-replace-search-btn" class="px-3.5 py-1.5 rounded-xl bg-burgundy text-white text-xs font-semibold hover:opacity-90">Знайти</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="p-4 overflow-y-auto space-y-2.5 flex-1 bg-parchment/20">
+                ${a.relReplaceLoading ? '<p class="text-xs text-muted text-center py-8">Шукаю та ранжую кандидатів у реєстрі народжень...</p>' : (cands.length ? `
+                  <p class="text-[11px] text-muted">Показано найкращі збіги (${cands.length}${a.relReplaceTotalScanned ? ` із ${a.relReplaceTotalScanned} переглянутих` : ''}), відсортовані за надійністю:</p>
+                  ${cands.map(c => {
+                    const sc = Number(c.match_score ?? 50);
+                    const scCls = sc >= 75 ? 'bg-sageLight text-sage border-sage/35' : (sc >= 45 ? 'bg-ochreLight text-ochre border-ochre/35' : 'bg-burgundyLight text-burgundy border-burgundy/35');
+                    return `
+                      <div class="rounded-xl border ${c.is_current ? 'border-borderwarm/70 bg-ivory/50 opacity-70' : 'border-borderwarm bg-white hover:border-sage/60'} p-3 flex flex-wrap items-center justify-between gap-3 transition-colors">
+                        <div class="space-y-1 min-w-0 flex-1">
+                          <div class="flex flex-wrap items-center gap-1.5">
+                            <span class="px-2 py-0.5 rounded-full text-[10.5px] font-bold border ${scCls}">${sc}% збіг</span>
+                            <a href="#/person/${encodeURIComponent(c.entry_id)}" target="_blank" rel="noopener" class="font-serif text-base font-bold text-ink hover:text-burgundy inline-flex items-center gap-1">
+                              ${esc(c.surname)} ${esc(c.name)} <i data-lucide="external-link" class="w-3 h-3 text-muted"></i>
+                            </a>
+                            <span class="text-[11px] text-muted font-mono">#${esc(c.entry_id)}</span>
+                            ${c.is_current ? '<span class="px-1.5 py-0.5 rounded bg-ivory border border-borderwarm text-[10px] font-semibold text-muted">Поточна особа</span>' : ''}
+                            ${c.death_date ? `<span class="px-1.5 py-0.5 rounded ${c.death_age !== null && c.death_age < 14 ? 'bg-burgundy text-white' : 'bg-burgundyLight text-burgundy'} text-[10px] font-semibold">См.: ${esc(c.death_date)}${c.death_age !== null ? ` (${c.death_age} р.)` : ''}</span>` : (c.has_death ? '<span class="px-1.5 py-0.5 rounded bg-burgundyLight text-burgundy text-[10px] font-semibold">Є запис смерті</span>' : '')}
+                          </div>
+                          <p class="text-xs text-ink"><strong>Нар.:</strong> ${esc(c.birth_date || '—')} · ${esc(c.village || '—')}${c.house ? `, буд. №${esc(c.house)}` : ''}${c.book ? ` · <span class="text-muted">кн. ${esc(c.book)}${c.page ? `, с. ${esc(c.page)}` : ''}</span>` : ''}</p>
+                          ${c.parents ? `<p class="text-[11px] text-muted"><strong class="text-ink/80">Батьки:</strong> ${esc(c.parents)}</p>` : ''}
+                          ${(c.match_reasons || []).length ? `
+                            <div class="flex flex-wrap gap-1 pt-0.5">
+                              ${c.match_reasons.map(mr => {
+                                const mCls = mr.ok === true ? 'bg-sageLight/70 text-sage border-sage/25' : (mr.ok === 'warn' ? 'bg-ochreLight/70 text-ochre border-ochre/25' : 'bg-burgundyLight/70 text-burgundy border-burgundy/25');
+                                const mark = mr.ok === true ? '✓' : (mr.ok === 'warn' ? '⚠' : '✕');
+                                return `<span class="px-1.5 py-0.5 rounded-md border text-[10px] font-semibold ${mCls}">${mark} ${esc(mr.text)}</span>`;
+                              }).join('')}
+                            </div>
+                          ` : ''}
+                        </div>
+                        <div class="flex flex-col items-end gap-1.5 shrink-0">
+                          ${c.is_current ? '' : `<button type="button" data-rel-pick-type="${esc(c.entry_type)}" data-rel-pick-id="${esc(c.entry_id)}" class="admin-rel-pick-cand-btn px-3.5 py-2 rounded-xl bg-sage text-white text-xs font-semibold hover:opacity-90">Обрати й переперевірити</button>`}
+                          ${c.scan_url ? `<a href="${esc(c.scan_url)}" target="_blank" rel="noopener noreferrer" class="text-[11px] font-medium text-sage hover:underline inline-flex items-center gap-1"><i data-lucide="file-text" class="w-3 h-3"></i>Скан народж.</a>` : ''}
+                        </div>
+                      </div>
+                    `;
+                  }).join('')}
+                ` : '<p class="text-xs text-muted text-center py-8">Кандидатів не знайдено. Спробуйте змінити прізвище, розширити роки або прибрати батька/село та натиснути «Знайти».</p>')}
               </div>
             </div>
           </div>
@@ -3711,7 +3778,7 @@ function renderAdminPage() {
         const totSum = { red: 0, yellow: 0, green: 0 };
         try {
           while (!done) {
-            a.relAuditBanner = `<div class="space-y-1.5"><div class="flex justify-between font-semibold"><span>Виконую 16-точковий аудит зв’язків по базі D1...</span><span>${totalT ? Math.min(100, Math.round((totalProc / totalT) * 100)) : 5}%</span></div><div class="w-full h-2 rounded-full bg-ivory overflow-hidden"><div class="h-full bg-ochre" style="width:${totalT ? Math.min(100, Math.round((totalProc / totalT) * 100)) : 5}%"></div></div></div>`;
+            a.relAuditBanner = `<div class="space-y-1.5"><div class="flex justify-between font-semibold"><span>Виконую 16-точковий аудит зв’язків...</span><span>${totalT ? Math.min(100, Math.round((totalProc / totalT) * 100)) : 5}%</span></div><div class="w-full h-2 rounded-full bg-ivory overflow-hidden"><div class="h-full bg-ochre" style="width:${totalT ? Math.min(100, Math.round((totalProc / totalT) * 100)) : 5}%"></div></div></div>`;
             document.getElementById('app-root').innerHTML = renderAdminPage(); bindAdminEvents(); lucide.createIcons();
             const res = await apiPost('admin/relations/audit', { offset, limit: 300, status: 'pending' }, adminHeaders());
             totalProc += Number(res.processed || 0);
@@ -3798,17 +3865,25 @@ function renderAdminPage() {
         try {
           const qs = new URLSearchParams({
             q: a.relReplaceQ || '',
+            surname: a.relReplaceTargetSurname || '',
+            name: a.relReplaceTargetName || '',
             village: a.relReplaceVillage || '',
             house: a.relReplaceHouse || '',
             father: a.relReplaceFather || '',
             yearMin: a.relReplaceYearMin ? String(a.relReplaceYearMin) : '',
-            yearMax: a.relReplaceYearMax ? String(a.relReplaceYearMax) : ''
+            yearMax: a.relReplaceYearMax ? String(a.relReplaceYearMax) : '',
+            childYear: a.relReplaceChildYear ? String(a.relReplaceChildYear) : '',
+            role: a.relReplaceRole || '',
+            excludeId: a.relReplaceExcludeId ? String(a.relReplaceExcludeId) : '',
+            smart: a.relReplaceSmart !== false ? '1' : '0'
           });
           const res = await apiGetAdmin(`admin/relations/search-candidates?${qs.toString()}`, a.key);
           a.relReplaceResults = res?.items || [];
+          a.relReplaceTotalScanned = Number(res?.totalScanned || 0);
         } catch (err) {
           showToast(cabText('Помилка пошуку: ', 'Search error: ', 'Błąd wyszukiwania: ') + err.message);
           a.relReplaceResults = [];
+          a.relReplaceTotalScanned = 0;
         } finally {
           a.relReplaceLoading = false;
           rerenderAdminKeepScroll();
@@ -3821,37 +3896,81 @@ function renderAdminPage() {
         const r = (state.admin.relations || []).find(x => x.id === id);
         const card = side === 'from' ? r?.from_card : r?.to_card;
         const other = side === 'from' ? r?.to_card : r?.from_card;
+        const isCouple = r?.relation_type === 'spouse_of' || r?.relation_type === 'partner_of';
+        const replacingRole = side === 'from'
+          ? (r?.relation_type === 'father_of' ? 'Батько' : (r?.relation_type === 'mother_of' ? 'Мати' : 'Партнер 1'))
+          : (isCouple ? 'Партнер 2' : 'Дитина');
+        const anchorRole = side === 'from'
+          ? (isCouple ? 'Партнер 2' : 'Дитина')
+          : (r?.relation_type === 'father_of' ? 'Батько' : (r?.relation_type === 'mother_of' ? 'Мати' : 'Партнер 1'));
+
+        const fmtMeta = (c, fallback) => c
+          ? [`Нар. ${c.birth_date || '—'}`, c.death_date ? `См. ${c.death_date}${c.death_age !== null && c.death_age !== undefined ? ` (${c.death_age} р.)` : ''}` : '', `${c.village || '—'}${c.house ? `, буд. №${c.house}` : ''}`].filter(Boolean).join(' · ')
+          : (fallback || '—');
+
+        let anchorExpected = '';
+        let targetSurname = '';
+        let targetName = '';
+        let targetGrandfather = '';
+        let childYear = 0;
+
         state.admin.relReplaceTarget = { id, side };
-        state.admin.relReplaceHint = '';
+        state.admin.relReplaceRole = r?.relation_type || '';
+        state.admin.relReplaceExcludeId = side === 'from' ? (r?.from_entry_id || '') : (r?.to_entry_id || '');
+        state.admin.relReplaceSmart = true;
         state.admin.relReplaceFather = '';
-        state.admin.relReplaceYearMin = 0;
-        state.admin.relReplaceYearMax = 0;
+        state.admin.relReplaceYearMin = '';
+        state.admin.relReplaceYearMax = '';
         state.admin.relReplaceHouse = '';
 
-        // Smart auto-search from child's metric when replacing mother or father
         if (side === 'from' && (r?.relation_type === 'mother_of' || r?.relation_type === 'father_of') && other) {
           const isMom = r.relation_type === 'mother_of';
-          const targetSurname = isMom ? (other.mother_maiden || '') : (other.surname || '');
-          const targetName = isMom ? (other.mother_name || '') : (other.father_name || '');
-          const targetGrandfather = isMom ? (other.mf_name || '') : (other.ff_name || '');
-          const smartQ = [targetSurname, targetName].filter(Boolean).join(' ').trim();
-          state.admin.relReplaceQ = smartQ || card?.surname || '';
+          targetSurname = isMom ? (other.mother_maiden || '') : (other.surname || '');
+          targetName = isMom ? (other.mother_name || '') : (other.father_name || '');
+          targetGrandfather = isMom ? (other.mf_name || '') : (other.ff_name || '');
+          childYear = Number(other.birth_year || 0);
+          const smartQ = [targetSurname || card?.surname || '', targetName || card?.name || ''].filter(Boolean).join(' ').trim();
+          state.admin.relReplaceQ = smartQ;
+          state.admin.relReplaceTargetSurname = targetSurname || card?.surname || '';
+          state.admin.relReplaceTargetName = targetName || card?.name || '';
           state.admin.relReplaceFather = targetGrandfather;
           state.admin.relReplaceVillage = other.village || card?.village || '';
-          if (other.birth_year) {
-            state.admin.relReplaceYearMin = other.birth_year - (isMom ? 50 : 68);
-            state.admin.relReplaceYearMax = other.birth_year - 14;
+          if (childYear > 1700) {
+            state.admin.relReplaceYearMin = String(childYear - (isMom ? 48 : 65));
+            state.admin.relReplaceYearMax = String(childYear - 15);
           }
-          const hintParts = [];
-          if (smartQ) hintParts.push(smartQ);
-          if (targetGrandfather) hintParts.push(`батько ${targetGrandfather}`);
-          if (other.village) hintParts.push(other.village);
-          if (other.birth_year) hintParts.push(`${state.admin.relReplaceYearMin}–${state.admin.relReplaceYearMax} р.н.`);
-          if (hintParts.length) state.admin.relReplaceHint = hintParts.join(' · ');
+          const expParts = [];
+          if (isMom) {
+            if (targetName) expParts.push(`мати ${targetName}`);
+            if (targetSurname) expParts.push(`дівоче ${targetSurname}`);
+            if (targetGrandfather) expParts.push(`дід ${targetGrandfather}`);
+          } else {
+            if (targetName) expParts.push(`батько ${targetName}`);
+            if (targetSurname) expParts.push(`прізвище ${targetSurname}`);
+            if (targetGrandfather) expParts.push(`дід ${targetGrandfather}`);
+          }
+          anchorExpected = expParts.join(', ');
         } else {
-          state.admin.relReplaceQ = card?.surname || '';
+          state.admin.relReplaceQ = [card?.surname || '', card?.name || ''].filter(Boolean).join(' ').trim();
+          state.admin.relReplaceTargetSurname = card?.surname || '';
+          state.admin.relReplaceTargetName = card?.name || '';
           state.admin.relReplaceVillage = card?.village || '';
+          if (isCouple && other?.birth_year) {
+            state.admin.relReplaceYearMin = String(Number(other.birth_year) - 25);
+            state.admin.relReplaceYearMax = String(Number(other.birth_year) + 25);
+          }
         }
+        state.admin.relReplaceChildYear = childYear;
+        state.admin.relReplaceContext = {
+          replacingRole,
+          anchorRole,
+          currentName: card ? `${card.surname} ${card.name}`.trim() : (side === 'from' ? r?.from_label : r?.to_label) || '—',
+          currentMeta: fmtMeta(card, side === 'from' ? r?.from_meta : r?.to_meta),
+          currentParents: card?.parents || '',
+          anchorName: other ? `${other.surname} ${other.name}`.trim() : (side === 'from' ? r?.to_label : r?.from_label) || '—',
+          anchorMeta: fmtMeta(other, side === 'from' ? r?.to_meta : r?.from_meta),
+          anchorExpected
+        };
         state.admin.relReplaceResults = [];
         runReplaceSearch();
       }));
@@ -3863,19 +3982,30 @@ function renderAdminPage() {
         state.admin.relReplaceFather = '';
         state.admin.relReplaceVillage = '';
         state.admin.relReplaceHouse = '';
-        state.admin.relReplaceYearMin = 0;
-        state.admin.relReplaceYearMax = 0;
-        state.admin.relReplaceHint = '';
+        state.admin.relReplaceYearMin = '';
+        state.admin.relReplaceYearMax = '';
+        state.admin.relReplaceTargetSurname = '';
+        state.admin.relReplaceTargetName = '';
+        state.admin.relReplaceSmart = false;
         runReplaceSearch();
       });
-      document.getElementById('admin-rel-replace-search-btn')?.addEventListener('click', () => {
+      const triggerManualReplaceSearch = () => {
         state.admin.relReplaceQ = (document.getElementById('admin-rel-replace-q')?.value || '').trim();
         state.admin.relReplaceFather = (document.getElementById('admin-rel-replace-father')?.value || '').trim();
         state.admin.relReplaceVillage = (document.getElementById('admin-rel-replace-village')?.value || '').trim();
         state.admin.relReplaceHouse = (document.getElementById('admin-rel-replace-house')?.value || '').trim();
-        state.admin.relReplaceYearMin = 0;
-        state.admin.relReplaceYearMax = 0;
+        state.admin.relReplaceYearMin = (document.getElementById('admin-rel-replace-ymin')?.value || '').trim();
+        state.admin.relReplaceYearMax = (document.getElementById('admin-rel-replace-ymax')?.value || '').trim();
+        state.admin.relReplaceSmart = !!document.getElementById('admin-rel-replace-smart')?.checked;
+        state.admin.relReplaceTargetSurname = '';
+        state.admin.relReplaceTargetName = '';
         runReplaceSearch();
+      };
+      document.getElementById('admin-rel-replace-search-btn')?.addEventListener('click', triggerManualReplaceSearch);
+      ['admin-rel-replace-q', 'admin-rel-replace-father', 'admin-rel-replace-village', 'admin-rel-replace-house', 'admin-rel-replace-ymin', 'admin-rel-replace-ymax'].forEach(fid => {
+        document.getElementById(fid)?.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') triggerManualReplaceSearch();
+        });
       });
       document.querySelectorAll('.admin-rel-pick-cand-btn').forEach(btn => btn.addEventListener('click', async () => {
         const rt = state.admin.relReplaceTarget;

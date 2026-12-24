@@ -5406,51 +5406,243 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       const { error: _staffErr } = await requireStaff(request, env, db, 'moderator');
       if (_staffErr) return _staffErr;
       const q = String(url.searchParams.get('q') || '').trim();
+      const targetSurname = String(url.searchParams.get('surname') || '').trim();
+      const targetName = String(url.searchParams.get('name') || '').trim();
       const village = String(url.searchParams.get('village') || '').trim();
       const house = String(url.searchParams.get('house') || '').trim();
       const fatherQ = String(url.searchParams.get('father') || '').trim();
       const yearMin = parseInt(url.searchParams.get('yearMin') || '', 10) || 0;
       const yearMax = parseInt(url.searchParams.get('yearMax') || '', 10) || 0;
-      if (!q && !village && !fatherQ) return jsonNoCache({ items: [] });
+      const childYear = parseInt(url.searchParams.get('childYear') || '', 10) || 0;
+      const role = String(url.searchParams.get('role') || '').trim();
+      const excludeId = String(url.searchParams.get('excludeId') || '').trim();
+      const smartMode = url.searchParams.get('smart') === '1';
+
+      if (!q && !targetSurname && !targetName && !village && !fatherQ) return jsonNoCache({ items: [] });
+
+      const CANON_MAP = {
+        'леонтій': 'олексій', 'леонтий': 'олексій', 'олекса': 'олексій', 'алексій': 'олексій',
+        'настасія': 'анастасія', 'настя': 'анастасія', 'анастазія': 'анастасія',
+        'анна': 'ганна', 'ганя': 'ганна', 'анка': 'ганна',
+        'єлена': 'олена', 'гелена': 'олена', 'ілена': 'олена',
+        'теодор': 'федір', 'феодор': 'федір', 'хведір': 'федір',
+        'георгій': 'юрій', 'юрко': 'юрій', 'єгор': 'юрій',
+        'ян': 'іван', 'іоан': 'іван', 'іоанн': 'іван',
+        'михаїл': 'михайло', 'міхал': 'михайло',
+        'ніколай': 'микола', 'миколай': 'микола', 'нікола': 'микола',
+        'стефан': 'степан', 'штефан': 'степан',
+        'григорій': 'гриць', 'григор': 'гриць',
+        'павел': 'павло', 'пауль': 'павло',
+        'петр': 'петро', 'пьотр': 'петро',
+        'василій': 'василь', 'базилій': 'василь',
+        'дмитрій': 'дмитро', 'димитрій': 'дмитро',
+        'кароліна': 'катерина', 'катарина': 'катерина', 'кася': 'катерина',
+        'параскева': 'параскевія', 'параска': 'параскевія', 'паранька': 'параскевія',
+        'пелагея': 'пелагія', 'палагня': 'пелагія', 'палагна': 'пелагія',
+        'євдокія': 'явдоха', 'авдотья': 'явдоха', 'євдоха': 'явдоха',
+        'маріянна': 'марія', 'маріанна': 'марія', 'мариня': 'марія', 'маруся': 'марія',
+        'єва': 'єва', 'ева': 'єва', 'текла': 'фьокла', 'текля': 'фьокла',
+        'татіана': 'тетяна', 'татьяна': 'тетяна', 'таня': 'тетяна',
+        'софія': 'софія', 'зофія': 'софія', 'зося': 'софія',
+        'ксенія': 'аксенія', 'оксана': 'аксенія', 'ксенька': 'аксенія',
+        'меланія': 'меланка', 'маланка': 'меланка', 'маланія': 'меланка',
+        'юстина': 'устина', 'юстя': 'устина'
+      };
+      const norm = (s) => String(s || '').toLowerCase().replace(/[’'`".,()]/g, '').trim();
+      const canonName = (s) => {
+        const w = norm(s).split(/\s+/)[0] || '';
+        return CANON_MAP[w] || w;
+      };
+      const stem = (s) => {
+        const w = norm(s).split(/\s+/)[0] || '';
+        return w.length >= 5 ? w.slice(0, 5) : w;
+      };
+
+      // Parse q into surname/name tokens if explicit surname/name not given
+      const qTokens = q.split(/\s+/).filter(Boolean).slice(0, 3);
+      const effSurname = targetSurname || (qTokens.length >= 1 && !/^\d+$/.test(qTokens[0]) ? qTokens[0] : '');
+      const effName = targetName || (qTokens.length >= 2 && !/^\d+$/.test(qTokens[1]) ? qTokens[1] : '');
 
       const conds = [];
       const binds = [];
-      if (q) {
-        const parts = q.split(/\s+/).filter(Boolean).slice(0, 3);
-        for (const p of parts) {
-          const like = `%${p}%`;
+      if (smartMode) {
+        // Soft broad SQL query: match by surname stem (or name if no surname) + wide year window
+        if (effSurname) {
+          const st = stem(effSurname);
+          conds.push('(surname LIKE ? OR mother_maiden LIKE ?)');
+          binds.push(`%${st}%`, `%${st}%`);
+        } else if (effName) {
+          conds.push('name LIKE ?');
+          binds.push(`%${effName.slice(0, 4)}%`);
+        } else if (q) {
           conds.push('(surname LIKE ? OR name LIKE ? OR CAST(id AS TEXT) = ?)');
-          binds.push(like, like, p.replace(/^#/, ''));
+          binds.push(`%${q}%`, `%${q}%`, q.replace(/^#/, ''));
         }
+        if (yearMin > 1700) { conds.push('(year IS NULL OR year >= ?)'); binds.push(yearMin - 5); }
+        if (yearMax > 1700) { conds.push('(year IS NULL OR year <= ?)'); binds.push(yearMax + 5); }
+      } else {
+        if (q) {
+          for (const tok of qTokens) {
+            const like = `%${tok}%`;
+            conds.push('(surname LIKE ? OR name LIKE ? OR CAST(id AS TEXT) = ?)');
+            binds.push(like, like, tok.replace(/^#/, ''));
+          }
+        }
+        if (village) { conds.push('village LIKE ?'); binds.push(`%${village}%`); }
+        if (house) { conds.push('house = ?'); binds.push(house); }
+        if (fatherQ) { conds.push('father_name LIKE ?'); binds.push(`%${fatherQ.slice(0, 4)}%`); }
+        if (yearMin > 1700) { conds.push('(year IS NULL OR year >= ?)'); binds.push(yearMin); }
+        if (yearMax > 1700) { conds.push('(year IS NULL OR year <= ?)'); binds.push(yearMax); }
       }
-      if (village) { conds.push('village LIKE ?'); binds.push(`%${village}%`); }
-      if (house) { conds.push('house = ?'); binds.push(house); }
-      if (fatherQ) { conds.push('father_name LIKE ?'); binds.push(`%${fatherQ}%`); }
-      if (yearMin > 1700) { conds.push('(year IS NULL OR year >= ?)'); binds.push(yearMin); }
-      if (yearMax > 1700) { conds.push('(year IS NULL OR year <= ?)'); binds.push(yearMax); }
+
       const where = conds.length ? `WHERE ${conds.join(' AND ')}` : '';
       const bRes = await db.prepare(`
         SELECT id, name, surname, birth_date, year, village, house, father_name, mother_name, mother_maiden, death_ids, book, page, scan_url
         FROM births ${where}
-        ORDER BY COALESCE(year, 9999) ASC LIMIT 30
+        ORDER BY COALESCE(year, 9999) ASC LIMIT 120
       `).bind(...binds).all();
 
-      const items = (bRes.results || []).map(b => ({
-        entry_type: 'birth',
-        entry_id: String(b.id),
-        name: b.name || '',
-        surname: b.surname || '',
-        birth_date: b.birth_date || (b.year ? String(b.year) : ''),
-        year: b.year || null,
-        village: b.village || '',
-        house: b.house || '',
-        parents: [b.father_name, b.mother_name ? `${b.mother_name}${b.mother_maiden ? ` (${b.mother_maiden})` : ''}` : ''].filter(Boolean).join(' + '),
-        has_death: !!(b.death_ids && String(b.death_ids).trim()),
-        book: b.book || '',
-        page: b.page || '',
-        scan_url: b.scan_url || ''
-      }));
-      return jsonNoCache({ items });
+      const rawRows = bRes.results || [];
+      // Fetch death details for candidates that have death_ids
+      const deathIdSet = new Set();
+      for (const b of rawRows) {
+        if (b.death_ids) {
+          for (const did of String(b.death_ids).split(/[,\s;]+/).map(x => parseInt(x, 10)).filter(n => n > 0)) {
+            deathIdSet.add(did);
+          }
+        }
+      }
+      const deathInfoMap = new Map();
+      if (deathIdSet.size > 0) {
+        const dIds = Array.from(deathIdSet).slice(0, 80);
+        const dph = dIds.map(() => '?').join(',');
+        const dRes = await db.prepare(`SELECT id, death_date, year, age FROM deaths WHERE id IN (${dph})`).bind(...dIds).all().catch(() => ({ results: [] }));
+        for (const d of (dRes.results || [])) {
+          deathInfoMap.set(Number(d.id), d);
+        }
+      }
+
+      const wantNameCanon = canonName(effName);
+      const wantSurnameStem = stem(effSurname);
+      const wantFatherCanon = canonName(fatherQ);
+      const wantVillageNorm = norm(village);
+
+      const scored = rawRows.map(b => {
+        let score = 35;
+        const reasons = [];
+        const bNameCanon = canonName(b.name);
+        const bSurnameStem = stem(b.surname);
+        const bFatherCanon = canonName(b.father_name);
+        const bVillageNorm = norm(b.village);
+
+        if (wantSurnameStem && bSurnameStem) {
+          if (norm(b.surname) === norm(effSurname)) {
+            score += 20;
+            reasons.push({ ok: true, text: `Прізвище ${b.surname}` });
+          } else if (bSurnameStem === wantSurnameStem) {
+            score += 14;
+            reasons.push({ ok: true, text: `Схоже прізвище ${b.surname}` });
+          }
+        }
+        if (wantNameCanon && bNameCanon) {
+          if (bNameCanon === wantNameCanon) {
+            score += 25;
+            reasons.push({ ok: true, text: `Ім’я ${b.name}` });
+          } else {
+            score -= 20;
+            reasons.push({ ok: false, text: `Інше ім’я (${b.name})` });
+          }
+        }
+        if (wantFatherCanon) {
+          if (bFatherCanon && bFatherCanon === wantFatherCanon) {
+            score += 25;
+            reasons.push({ ok: true, text: `Батько ${b.father_name}` });
+          } else if (bFatherCanon) {
+            score -= 15;
+            reasons.push({ ok: false, text: `Інший батько (${b.father_name})` });
+          }
+        }
+        if (wantVillageNorm && bVillageNorm) {
+          if (bVillageNorm === wantVillageNorm) {
+            score += 12;
+            reasons.push({ ok: true, text: `с. ${b.village}` });
+            if (house && String(b.house || '').trim() === house) {
+              score += 8;
+              reasons.push({ ok: true, text: `буд. №${b.house}` });
+            }
+          } else {
+            reasons.push({ ok: 'warn', text: `Інше село (${b.village})` });
+          }
+        }
+
+        // Parent age check against childYear
+        if (childYear > 1700 && b.year) {
+          const ageAtBirth = childYear - Number(b.year);
+          const minA = role === 'mother_of' ? 15 : 16;
+          const maxA = role === 'mother_of' ? 48 : 65;
+          if (ageAtBirth >= minA && ageAtBirth <= maxA) {
+            score += 10;
+            reasons.push({ ok: true, text: `Вік при нар. дитини: ${ageAtBirth} р.` });
+          } else {
+            score -= 35;
+            reasons.push({ ok: false, text: `Нереалістичний вік: ${ageAtBirth} р.` });
+          }
+        }
+
+        // Death check
+        let deathDate = '';
+        let deathYear = null;
+        let deathAge = null;
+        if (b.death_ids) {
+          const firstDid = parseInt(String(b.death_ids).split(/[,\s;]+/)[0], 10);
+          const dInfo = deathInfoMap.get(firstDid);
+          if (dInfo) {
+            deathDate = dInfo.death_date || (dInfo.year ? String(dInfo.year) : '');
+            deathYear = dInfo.year ? Number(dInfo.year) : null;
+            const ageNum = parseInt(String(dInfo.age || ''), 10);
+            if (Number.isFinite(ageNum)) deathAge = ageNum;
+            else if (deathYear && b.year) deathAge = deathYear - Number(b.year);
+          }
+        }
+        if (deathAge !== null && deathAge < 14) {
+          score -= 50;
+          reasons.push({ ok: false, text: `Дитяча смерть (${deathAge} р.)` });
+        } else if (childYear > 1700 && deathYear && deathYear < (role === 'father_of' ? childYear - 1 : childYear)) {
+          score -= 45;
+          reasons.push({ ok: false, text: `Помер(ла) у ${deathYear} р. (до нар. дитини)` });
+        }
+
+        const isCurrent = excludeId && String(b.id) === excludeId;
+        const clampedScore = Math.max(0, Math.min(100, Math.round(score)));
+        return {
+          entry_type: 'birth',
+          entry_id: String(b.id),
+          name: b.name || '',
+          surname: b.surname || '',
+          birth_date: b.birth_date || (b.year ? String(b.year) : ''),
+          year: b.year || null,
+          death_date: deathDate,
+          death_age: deathAge,
+          village: b.village || '',
+          house: b.house || '',
+          parents: [b.father_name, b.mother_name ? `${b.mother_name}${b.mother_maiden ? ` (${b.mother_maiden})` : ''}` : ''].filter(Boolean).join(' + '),
+          has_death: !!(b.death_ids && String(b.death_ids).trim()),
+          book: b.book || '',
+          page: b.page || '',
+          scan_url: b.scan_url || '',
+          match_score: clampedScore,
+          match_reasons: reasons,
+          is_current: !!isCurrent
+        };
+      });
+
+      scored.sort((a, b) => {
+        if (a.is_current !== b.is_current) return a.is_current ? 1 : -1;
+        if (b.match_score !== a.match_score) return b.match_score - a.match_score;
+        return (a.year || 9999) - (b.year || 9999);
+      });
+
+      return jsonNoCache({ items: scored.slice(0, 25), totalScanned: rawRows.length });
     }
 
     if (path === 'admin/relations/replace-entity' && request.method === 'POST') {
@@ -5547,8 +5739,9 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
 Для кожного ID визнач вердикт:
 - "approve" — зв’язок імовірно правильний (лише варіант написання імені типу Анна/Ганна, Настасія/Анастасія, Теодор/Федір, Леонтій/Олексій, або типовий переїзд після шлюбу)
 - "replace" — імовірно переплутано тезку (наприклад, старший брат помер у дитинстві, або батько замість сина, або інша гілка)
-- "reject" — однозначна помилка (смерть матері до народження дитини, зовсім інше дівоче прізвище й інша родина, неможливий вік)
+- "reject" — однозначна помилка (смерть матері до народження дитини, смерть батька БІЛЬШ ніж за 10 місяців до народження дитини, зовсім інше дівоче прізвище й інша родина, неможливий вік)
 - "check_scan" — потрібно перевірити оригінальний скан метрики.
+БІОЛОГІЧНЕ ПРАВИЛО ПОСМЕРТНОЇ ДИТИНИ: Вагітність триває ~9 місяців (до 295–305 днів / ~10 місяців). Якщо БАТЬКО помер за 0–10 місяців ДО народження дитини (наприклад, за 3, 7 чи 9 місяців) — це БІОЛОГІЧНО МОЖЛИВО (посмертна дитина) і НЕ є доказом хибності зв’язку! Переїзд між сусідніми присілками Кам’янки Волоської (Криве, Боброїди, Липник, Бишків тощо) після шлюбу — звична практика, а не помилка.
 Поверни ТІЛЬКИ валідний JSON:
 { "verdicts": { "<id>": { "verdict": "approve"|"replace"|"reject"|"check_scan", "label": "короткий бейдж (2-3 слова укр.)", "reason": "чітке пояснення 1-2 речення українською" } } }`;
 
@@ -5641,6 +5834,8 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       const candById = new Map(altCandidates.map(c => [String(c.entry_id), c]));
       const systemPrompt = `Ти — старший історик-генеалог проєкту «Кам’янка Волоська» (Галичина, 1784–1938).
 Проведи глибокий розбір одного конфліктного родинного зв’язку, спираючись на реальні записи бази D1 та список альтернативних кандидатів.
+БІОЛОГІЧНЕ ПРАВИЛО ПОСМЕРТНОЇ ДИТИНИ: Вагітність триває ~9 місяців (до 295–305 днів / ~10 місяців). Якщо БАТЬКО помер за 0–10 місяців ДО народження дитини (наприклад, за 3, 7 чи 9 місяців) — це абсолютно БІОЛОГІЧНО МОЖЛИВО (посмертна дитина / posthumous child), і це НІКОЛИ не є доказом біологічної неможливості! Біологічно неможливою є лише смерть батька БІЛЬШ ніж за 10 місяців (> 305 днів) до народження дитини, або смерть МАТЕРІ до народження дитини.
+ГАЛИЦЬКА СПЕЦИФІКА: Враховуй варіанти імен (Леонтій = Олексій, Георгій = Юрій, Анастасія = Настасія, Ганна = Анна, Федір = Теодор, Олена = Єлена, Іван = Ян) та часті переїзди після шлюбу між сусідніми присілками Кам’янки Волоської (Криве, Боброїди, Липник, Бишків, Голе тощо). Якщо збігається ім’я діда, це дуже сильний аргумент «ЗА».
 СУВОРЕ ПРАВИЛО: у suggested_candidate_id можна вказати ВИКЛЮЧНО реальний entry_id із переданого масиву alternative_candidates (або null, якщо кращого кандидата немає). Ніколи не вигадуй ID!
 Поверни ТІЛЬКИ валідний JSON:
 {
