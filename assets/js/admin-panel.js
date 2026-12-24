@@ -2462,140 +2462,409 @@ function renderAdminPage() {
 
     function renderAdminRelationsHtml() {
       const a = state.admin;
-      const curSt = a.relStatus || 'all';
+      const curSt = a.relStatus || 'pending';
       const curFlt = a.relWarnFilter || 'all';
-      const all = a.relations || [];
-      const list = all.filter(r => {
-        if (curSt !== 'all' && r.status !== curSt) return false;
-        const hasW = Array.isArray(r.warnings) && r.warnings.length > 0;
-        if (curFlt === 'clean' && hasW) return false;
-        if (curFlt === 'warnings' && !hasW) return false;
-        return true;
-      });
-      const cnt = a.relCounts || { all: all.length, pending: 0, approved: 0, rejected: 0, clean_pending: 0, warning_pending: 0 };
+      const curType = a.relTypeFilter || 'all';
+      const curSrc = a.relSourceFilter || 'all';
+      const curSort = a.relSort || 'risk_desc';
+      const curQ = a.relQuery || '';
+      const list = a.relations || [];
+      const cnt = a.relCounts || { all: 0, pending: 0, approved: 0, rejected: 0, red_pending: 0, yellow_pending: 0, green_pending: 0, clean_pending: 0, warning_pending: 0, unaudited_pending: 0 };
+      const relPage = Number(a.relPage || 1);
+      const relTotalPages = Number(a.relTotalPages || 1);
+      const relTotal = Number(a.relTotal ?? list.length);
+      const aiBatchMap = a.relAiBatch || {};
+      const aiDeepMap = a.relAiDeep || {};
+      const aiDeepLoadingId = Number(a.relAiDeepLoadingId || 0);
+
       const relTypeLabels = {
-        father_of: 'Батько → Дитина',
-        mother_of: 'Мати → Дитина',
+        father_of: 'Батько — Дитина',
+        mother_of: 'Мати — Дитина',
         spouse_of: 'Подружжя',
         partner_of: 'Неодружені партнери'
       };
       const stLabels = { pending: 'Очікує', approved: 'Схвалено', rejected: 'Відхилено' };
       const stColors = { pending: 'bg-ochreLight text-ochre', approved: 'bg-sageLight text-sage', rejected: 'bg-ivory text-muted' };
+      const tierMeta = (t) => t === 'red'
+        ? { label: 'Критичний конфлікт', badge: 'bg-burgundyLight text-burgundy border-burgundy/30', border: 'border-burgundy/40' }
+        : (t === 'yellow'
+          ? { label: 'Потребує уваги', badge: 'bg-ochreLight text-ochre border-ochre/30', border: 'border-ochre/40' }
+          : { label: 'Чистий / Підтверджений', badge: 'bg-sageLight text-sage border-sage/30', border: 'border-borderwarm' });
+
+      const profileHref = (etype, eid, pid) => {
+        if (pid) return `#/profile/person/${encodeURIComponent(pid)}`;
+        if (etype === 'person') return `#/profile/person/${encodeURIComponent(eid)}`;
+        if (etype === 'birth') return `#/person/${encodeURIComponent(eid)}`;
+        return `#/profile/${encodeURIComponent(etype || 'birth')}/${encodeURIComponent(eid)}`;
+      };
+
+      const renderPersonCol = (r, side) => {
+        const isFrom = side === 'from';
+        const card = isFrom ? r.from_card : r.to_card;
+        const etype = isFrom ? (r.from_entry_type || 'birth') : (r.to_entry_type || 'birth');
+        const eid = isFrom ? r.from_entry_id : r.to_entry_id;
+        const label = isFrom ? r.from_label : r.to_label;
+        const meta = isFrom ? r.from_meta : r.to_meta;
+        const roleLbl = isFrom
+          ? (r.relation_type === 'father_of' ? 'Батько' : (r.relation_type === 'mother_of' ? 'Мати' : 'Партнер 1'))
+          : ((r.relation_type === 'spouse_of' || r.relation_type === 'partner_of') ? 'Партнер 2' : 'Дитина');
+        const href = profileHref(etype, eid, card?.person_id);
+        const maidenBadge = (card?.maiden && card.maiden !== card.surname)
+          ? `<span class="px-1.5 py-0.5 rounded bg-ivory border border-borderwarm text-[10px] font-medium text-muted">дів. ${esc(card.maiden)}</span>`
+          : '';
+        const deathStr = card?.death_date
+          ? `${esc(card.death_date)}${card.death_age !== null && card.death_age !== undefined ? ` (${card.death_age} р.)` : ''}`
+          : '—';
+        return `
+          <div class="rounded-xl bg-parchment/70 border border-borderwarm p-3.5 space-y-2 flex flex-col justify-between">
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-[10px] font-bold uppercase tracking-wider text-muted">${esc(roleLbl)} · ${esc(etype)}:${esc(eid)}</span>
+                ${r.status !== 'approved' ? `<button type="button" data-rel-replace-id="${r.id}" data-rel-replace-side="${side}" class="admin-rel-replace-btn inline-flex items-center gap-1 text-[11px] font-semibold text-burgundy hover:underline"><i data-lucide="arrow-left-right" class="w-3 h-3"></i>Замінити</button>` : ''}
+              </div>
+              <div class="flex flex-wrap items-center gap-1.5">
+                <a href="${href}" target="_blank" rel="noopener" class="font-serif text-base font-bold text-ink hover:text-burgundy inline-flex items-center gap-1">
+                  ${esc(card ? `${card.surname} ${card.name}`.trim() : label)} <i data-lucide="external-link" class="w-3 h-3 text-muted"></i>
+                </a>
+                ${maidenBadge}
+              </div>
+              ${card ? `
+                <div class="text-xs text-ink/90 flex flex-wrap gap-x-3 gap-y-1">
+                  <span><strong>Нар.:</strong> ${esc(card.birth_date || '—')}</span>
+                  <span class="${card.death_date ? 'text-burgundy font-medium' : 'text-muted'}"><strong>См.:</strong> ${deathStr}</span>
+                </div>
+                <p class="text-xs text-muted">${esc(card.village || '—')}${card.house ? `, буд. №${esc(card.house)}` : ''}</p>
+                ${card.parents ? `<p class="text-[11px] text-muted"><strong class="text-ink/80">Батьки:</strong> ${esc(card.parents)}</p>` : ''}
+              ` : `<p class="text-xs text-muted">${esc(meta || eid)}</p>`}
+            </div>
+            ${card && (card.scans || []).length ? `
+              <div class="pt-2 border-t border-borderwarm/70 flex flex-wrap gap-1.5">
+                ${card.scans.map(sc => `
+                  <a href="${esc(sc.url)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white border border-borderwarm text-[11px] font-medium text-sage hover:border-sage hover:bg-sageLight/40 transition-colors">
+                    <i data-lucide="file-text" class="w-3 h-3"></i>${esc(sc.label || 'Скан')}
+                  </a>
+                `).join('')}
+              </div>
+            ` : ''}
+          </div>
+        `;
+      };
+
+      const replaceModalHtml = a.relReplaceTarget ? (() => {
+        const rt = a.relReplaceTarget;
+        const cands = a.relReplaceResults || [];
+        return `
+          <div id="admin-rel-replace-modal" class="fixed inset-0 z-50 bg-ink/40 backdrop-blur-[2px] flex items-center justify-center p-4">
+            <div class="bg-white rounded-2xl border border-borderwarm shadow-xl max-w-2xl w-full max-h-[85vh] flex flex-col overflow-hidden">
+              <div class="px-5 py-4 border-b border-borderwarm flex items-center justify-between bg-parchment/70">
+                <div>
+                  <h3 class="font-serif text-lg font-bold text-ink">Замінити особу у зв’язку #${rt.id}</h3>
+                  <p class="text-xs text-muted mt-0.5">Пошук правильного кандидата в таблиці народжень D1 (${rt.side === 'from' ? 'ліва сторона' : 'права сторона'})</p>
+                </div>
+                <button type="button" id="admin-rel-replace-close" class="p-1.5 rounded-lg text-muted hover:bg-ivory hover:text-ink"><i data-lucide="x" class="w-4 h-4"></i></button>
+              </div>
+              <div class="p-4 border-b border-borderwarm bg-white flex flex-wrap gap-2">
+                <input id="admin-rel-replace-q" type="text" value="${esc(a.relReplaceQ || '')}" placeholder="Прізвище, ім’я або ID..." class="flex-1 min-w-[160px] px-3 py-2 rounded-xl bg-parchment border border-borderwarm text-xs text-ink" />
+                <input id="admin-rel-replace-village" type="text" value="${esc(a.relReplaceVillage || '')}" placeholder="Село..." class="w-36 px-3 py-2 rounded-xl bg-parchment border border-borderwarm text-xs text-ink" />
+                <input id="admin-rel-replace-house" type="text" value="${esc(a.relReplaceHouse || '')}" placeholder="Буд. №" class="w-24 px-3 py-2 rounded-xl bg-parchment border border-borderwarm text-xs text-ink" />
+                <button type="button" id="admin-rel-replace-search-btn" class="px-3.5 py-2 rounded-xl bg-burgundy text-white text-xs font-semibold hover:opacity-90">Знайти</button>
+              </div>
+              <div class="p-4 overflow-y-auto space-y-2.5 flex-1">
+                ${a.relReplaceLoading ? '<p class="text-xs text-muted text-center py-6">Шукаю кандидатів у базі D1...</p>' : (cands.length ? cands.map(c => `
+                  <div class="rounded-xl border border-borderwarm bg-parchment/40 p-3 flex flex-wrap items-center justify-between gap-3">
+                    <div class="space-y-0.5">
+                      <div class="flex flex-wrap items-center gap-2">
+                        <span class="font-serif text-base font-bold text-ink">${esc(c.surname)} ${esc(c.name)}</span>
+                        <span class="text-[11px] text-muted font-mono">birth:${esc(c.entry_id)}</span>
+                        ${c.has_death ? '<span class="px-1.5 py-0.5 rounded bg-burgundyLight text-burgundy text-[10px] font-semibold">Є запис смерті</span>' : ''}
+                      </div>
+                      <p class="text-xs text-ink">Нар.: ${esc(c.birth_date || '—')} · ${esc(c.village || '—')}${c.house ? `, буд. №${esc(c.house)}` : ''}</p>
+                      ${c.parents ? `<p class="text-[11px] text-muted">Батьки: ${esc(c.parents)}</p>` : ''}
+                    </div>
+                    <button type="button" data-rel-pick-type="${esc(c.entry_type)}" data-rel-pick-id="${esc(c.entry_id)}" class="admin-rel-pick-cand-btn px-3.5 py-2 rounded-xl bg-sage text-white text-xs font-semibold hover:opacity-90 shrink-0">Обрати й переперевірити</button>
+                  </div>
+                `).join('') : '<p class="text-xs text-muted text-center py-6">Введіть прізвище або село та натисніть «Знайти».</p>')}
+              </div>
+            </div>
+          </div>
+        `;
+      })() : '';
 
       return `
         <div class="space-y-4">
-          <div class="flex flex-wrap items-center gap-2">
-            ${[
-              ['all', `Усі (${cnt.all || 0})`],
-              ['pending', `Очікують (${cnt.pending || 0})`],
-              ['approved', `Схвалені (${cnt.approved || 0})`],
-              ['rejected', `Відхилені (${cnt.rejected || 0})`]
-            ].map(([k, lbl]) => `
-              <button type="button" data-rel-st="${k}" class="admin-rel-st-btn px-3 py-1.5 rounded-xl text-xs font-semibold border border-borderwarm ${curSt === k ? 'pill-active' : 'bg-white text-ink hover:border-burgundy'}">${lbl}</button>
-            `).join('')}
-            <span class="mx-1 text-borderwarm">|</span>
-            ${[
-              ['all', 'Усі (з/без попереджень)'],
-              ['clean', `Чисті (${cnt.clean_pending ?? '—'})`],
-              ['warnings', `Із попередженнями (${cnt.warning_pending ?? '—'})`]
-            ].map(([k, lbl]) => `
-              <button type="button" data-rel-wflt="${k}" class="admin-rel-wflt-btn px-3 py-1.5 rounded-xl text-xs font-semibold border border-borderwarm ${curFlt === k ? 'bg-burgundy text-white border-burgundy' : 'bg-white text-ink hover:border-burgundy'}">${lbl}</button>
-            `).join('')}
-            ${(cnt.clean_pending || 0) > 0 ? `
-              <button type="button" id="admin-rel-bulk-approve-btn" class="ml-auto inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-sage text-white text-xs font-semibold hover:opacity-90">
-                <i data-lucide="check-check" class="w-3.5 h-3.5"></i>Схвалити чисті без конфліктів (до 250 із ${cnt.clean_pending})
+          <!-- Top Action Bar -->
+          <div class="bg-white rounded-2xl border border-borderwarm p-4 shadow-sm flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 class="font-serif text-lg font-bold text-ink">Аудит та модерація родинних зв’язків</h3>
+              <p class="text-xs text-muted">16-точкова перевірка хронології, дівочих прізвищ, дідів/бабів, циклів та ШІ-помічник модератора</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <button type="button" id="admin-rel-audit-btn" ${a.relAuditRunning ? 'disabled' : ''} class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-ochre/60 text-ochre text-xs font-semibold hover:bg-ochreLight transition-colors disabled:opacity-50">
+                <i data-lucide="shield-alert" class="w-4 h-4"></i>
+                <span>${a.relAuditRunning ? 'Перевіряю...' : 'Перевірити на аномалії'}</span>
               </button>
-            ` : ''}
+              <button type="button" id="admin-rel-ai-batch-btn" ${a.relAiBatchLoading ? 'disabled' : ''} class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-burgundy text-white text-xs font-semibold hover:opacity-90 transition-colors disabled:opacity-50">
+                <i data-lucide="sparkles" class="w-4 h-4"></i>
+                <span>${a.relAiBatchLoading ? 'ШІ аналізує...' : 'ШІ-аналіз конфліктів'}</span>
+              </button>
+              ${(cnt.green_pending || 0) > 0 ? `
+                <button type="button" id="admin-rel-bulk-approve-btn" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sage text-white text-xs font-semibold hover:opacity-90 transition-colors">
+                  <i data-lucide="check-check" class="w-4 h-4"></i>Схвалити всі чисті (${cnt.green_pending})
+                </button>
+              ` : ''}
+            </div>
+          </div>
+
+          ${a.relAuditBanner ? `
+            <div class="bg-white rounded-2xl border border-borderwarm p-4 shadow-sm text-xs text-ink">
+              ${a.relAuditBanner}
+            </div>
+          ` : ''}
+
+          <!-- KPI Strip -->
+          <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <div class="bg-white rounded-2xl border border-burgundy/25 p-3.5 shadow-sm flex items-center justify-between">
+              <div>
+                <p class="text-[11px] font-semibold uppercase tracking-wide text-muted">🔴 Критичні</p>
+                <p class="font-serif text-2xl font-bold text-burgundy mt-0.5">${cnt.red_pending || 0}</p>
+              </div>
+              <span class="w-9 h-9 rounded-xl bg-burgundyLight text-burgundy flex items-center justify-center"><i data-lucide="alert-octagon" class="w-4 h-4"></i></span>
+            </div>
+            <div class="bg-white rounded-2xl border border-ochre/25 p-3.5 shadow-sm flex items-center justify-between">
+              <div>
+                <p class="text-[11px] font-semibold uppercase tracking-wide text-muted">🟡 Увага</p>
+                <p class="font-serif text-2xl font-bold text-ochre mt-0.5">${cnt.yellow_pending || 0}</p>
+              </div>
+              <span class="w-9 h-9 rounded-xl bg-ochreLight text-ochre flex items-center justify-center"><i data-lucide="alert-triangle" class="w-4 h-4"></i></span>
+            </div>
+            <div class="bg-white rounded-2xl border border-sage/25 p-3.5 shadow-sm flex items-center justify-between">
+              <div>
+                <p class="text-[11px] font-semibold uppercase tracking-wide text-muted">🟢 Чисті</p>
+                <p class="font-serif text-2xl font-bold text-sage mt-0.5">${cnt.green_pending || 0}</p>
+              </div>
+              <span class="w-9 h-9 rounded-xl bg-sageLight text-sage flex items-center justify-center"><i data-lucide="shield-check" class="w-4 h-4"></i></span>
+            </div>
+            <div class="bg-white rounded-2xl border border-borderwarm p-3.5 shadow-sm flex items-center justify-between">
+              <div>
+                <p class="text-[11px] font-semibold uppercase tracking-wide text-muted">Схвалені</p>
+                <p class="font-serif text-2xl font-bold text-ink mt-0.5">${cnt.approved || 0}</p>
+              </div>
+              <span class="w-9 h-9 rounded-xl bg-ivory text-ink flex items-center justify-center"><i data-lucide="check-circle-2" class="w-4 h-4"></i></span>
+            </div>
+          </div>
+
+          <!-- Filters & Sort -->
+          <div class="bg-white rounded-2xl border border-borderwarm p-4 shadow-sm space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex flex-wrap items-center gap-1.5">
+                ${[
+                  ['all', `Усі (${cnt.all || 0})`],
+                  ['pending', `Очікують (${cnt.pending || 0})`],
+                  ['approved', `Схвалені (${cnt.approved || 0})`],
+                  ['rejected', `Відхилені (${cnt.rejected || 0})`]
+                ].map(([k, lbl]) => `
+                  <button type="button" data-rel-st="${k}" class="admin-rel-st-btn px-3 py-1.5 rounded-full text-xs font-semibold border border-borderwarm ${curSt === k ? 'pill-active' : 'bg-white text-ink hover:border-burgundy'}">${lbl}</button>
+                `).join('')}
+              </div>
+              <div class="flex flex-wrap items-center gap-1.5">
+                ${[
+                  ['all', 'Усі рівні'],
+                  ['red', `🔴 Критичні (${cnt.red_pending || 0})`],
+                  ['yellow', `🟡 Увага (${cnt.yellow_pending || 0})`],
+                  ['green', `🟢 Чисті (${cnt.green_pending || 0})`]
+                ].map(([k, lbl]) => `
+                  <button type="button" data-rel-wflt="${k}" class="admin-rel-wflt-btn px-3 py-1.5 rounded-full text-xs font-semibold border ${curFlt === k ? 'bg-ink text-white border-ink' : 'bg-white text-ink border-borderwarm hover:border-burgundy'}">${lbl}</button>
+                `).join('')}
+              </div>
+            </div>
+            <div class="pt-3 border-t border-borderwarm/70 flex flex-wrap items-center gap-2">
+              <div class="relative flex-1 min-w-[200px]">
+                <input id="admin-rel-search-input" type="text" value="${esc(curQ)}" placeholder="Пошук за прізвищем, іменем, селом або #ID..." class="w-full px-3 py-1.5 rounded-xl bg-parchment border border-borderwarm text-xs text-ink" />
+              </div>
+              <select id="admin-rel-type-select" class="px-2.5 py-1.5 rounded-xl bg-parchment border border-borderwarm text-xs font-medium text-ink">
+                <option value="all" ${curType === 'all' ? 'selected' : ''}>Усі типи</option>
+                <option value="father_of" ${curType === 'father_of' ? 'selected' : ''}>Батько — Дитина</option>
+                <option value="mother_of" ${curType === 'mother_of' ? 'selected' : ''}>Мати — Дитина</option>
+                <option value="spouse_of" ${curType === 'spouse_of' ? 'selected' : ''}>Подружжя</option>
+              </select>
+              <select id="admin-rel-source-select" class="px-2.5 py-1.5 rounded-xl bg-parchment border border-borderwarm text-xs font-medium text-ink">
+                <option value="all" ${curSrc === 'all' ? 'selected' : ''}>Усі джерела</option>
+                <option value="gedcom" ${curSrc === 'gedcom' ? 'selected' : ''}>Імпорт GEDCOM</option>
+                <option value="tree_ui" ${curSrc === 'tree_ui' ? 'selected' : ''}>Користувачі (Дерево)</option>
+              </select>
+              <select id="admin-rel-sort-select" class="px-2.5 py-1.5 rounded-xl bg-parchment border border-borderwarm text-xs font-medium text-ink">
+                <option value="risk_desc" ${curSort === 'risk_desc' ? 'selected' : ''}>🔴 Спочатку критичні (0% → 100%)</option>
+                <option value="score_desc" ${curSort === 'score_desc' ? 'selected' : ''}>🟢 Спочатку найнадійніші (100% → 0%)</option>
+                <option value="newest" ${curSort === 'newest' ? 'selected' : ''}>Найновіші (#ID ↓)</option>
+              </select>
+              <button type="button" id="admin-rel-search-btn" class="px-3 py-1.5 rounded-xl bg-burgundy text-white text-xs font-semibold hover:opacity-90">Фільтрувати</button>
+            </div>
           </div>
 
           ${list.length ? `
-            <div class="space-y-3">
+            <div class="space-y-4">
               ${list.map(r => {
                 const isCouple = r.relation_type === 'spouse_of' || r.relation_type === 'partner_of';
                 const statusOpts = isCouple
-                  ? [
-                      ['married', 'Подружжя (у шлюбі)'],
-                      ['divorced', 'Колишнє подружжя (розлучені)'],
-                      ['widowed', 'Подружжя (удівство)'],
-                      ['unmarried_partners', 'Неодружені (спільні діти)']
-                    ]
-                  : [
-                      ['biological', 'Біологічні батьки'],
-                      ['out_of_wedlock', 'Поза шлюбом (неодружені батьки)'],
-                      ['adoptive', 'Прийомні батьки']
-                    ];
-                const warns = Array.isArray(r.warnings) ? r.warnings : [];
+                  ? [['married', 'Подружжя (у шлюбі)'], ['divorced', 'Колишнє подружжя (розлучені)'], ['widowed', 'Подружжя (удівство)'], ['unmarried_partners', 'Неодружені (спільні діти)']]
+                  : [['biological', 'Біологічні батьки'], ['out_of_wedlock', 'Поза шлюбом (неодружені батьки)'], ['adoptive', 'Прийомні батьки']];
+                const score = Number(r.audit_score ?? 90);
+                const tier = r.audit_tier || ((Array.isArray(r.warnings) && r.warnings.length) ? 'yellow' : 'green');
+                const tm = tierMeta(tier);
+                const checks = Array.isArray(r.audit?.checks) ? r.audit.checks : [];
+                const comparison = Array.isArray(r.audit?.comparison) ? r.audit.comparison : [];
+                const aiV = aiBatchMap[String(r.id)] || null;
+                const aiD = aiDeepMap[String(r.id)] || null;
+
                 return `
-                  <article class="bg-white rounded-2xl border ${warns.length ? 'border-ochre/60' : 'border-borderwarm'} p-4 sm:p-5 shadow-sm space-y-3">
-                    <div class="flex flex-wrap items-center justify-between gap-2">
+                  <article class="bg-white rounded-2xl border ${tm.border} shadow-sm overflow-hidden">
+                    <div class="px-4 sm:px-5 py-3 bg-parchment/50 border-b border-borderwarm flex flex-wrap items-center justify-between gap-2">
                       <div class="flex flex-wrap items-center gap-2">
                         <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold ${stColors[r.status] || 'bg-ivory text-muted'}">${stLabels[r.status] || r.status}</span>
                         <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-burgundyLight text-burgundy">${esc(relTypeLabels[r.relation_type] || r.relation_type)}</span>
-                        ${r.confirm_count >= 2 ? `<span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-sageLight text-sage">Підтверджено ${r.confirm_count} деревами</span>` : ''}
+                        <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${tm.badge}">Надійність: ${score}% · ${tm.label}</span>
+                        <span class="px-2 py-0.5 rounded-full bg-white border border-borderwarm text-[11px] text-muted">${r.source === 'gedcom' ? 'GEDCOM' : 'Дерево'}</span>
+                        ${r.confirm_count >= 2 ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-sageLight text-sage">×${r.confirm_count}</span>` : ''}
                       </div>
-                      <span class="text-[11px] text-muted font-mono">#${r.id} · ${esc(String(r.created_at || '').slice(0, 16))}</span>
+                      <span class="text-[11px] text-muted font-mono">#${r.id} · ${esc(String(r.created_at || '').slice(0, 16))} · ${esc(r.submitted_by_name || 'Дослідник')}</span>
                     </div>
 
-                    <div class="grid grid-cols-1 md:grid-cols-[1fr_auto_1fr] items-center gap-2.5 bg-parchment/45 rounded-xl border border-borderwarm/80 p-3">
-                      <div>
-                        <a href="#/person/${encodeURIComponent(r.from_entry_id)}" target="_blank" rel="noopener" class="font-semibold text-sm text-burgundy hover:underline inline-flex items-center gap-1">${esc(r.from_label)} <i data-lucide="external-link" class="w-3 h-3"></i></a>
-                        <p class="text-xs text-muted mt-0.5">${esc(r.from_meta || r.from_entry_id)}</p>
+                    <div class="p-4 sm:p-5 space-y-3.5">
+                      <div class="grid grid-cols-1 lg:grid-cols-[1fr_auto_1fr] gap-3 items-stretch">
+                        ${renderPersonCol(r, 'from')}
+                        <div class="flex lg:flex-col items-center justify-center gap-1 py-1">
+                          <span class="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-ivory border border-borderwarm text-xs font-bold text-ink whitespace-nowrap">
+                            <i data-lucide="${isCouple ? 'heart' : 'arrow-right'}" class="w-3.5 h-3.5 text-burgundy"></i>
+                            ${esc((REL_STATUS_META[r.relation_status]?.short) || relTypeLabels[r.relation_type] || '')}
+                          </span>
+                          ${r.event_year ? `<span class="text-[11px] text-muted">${esc(r.event_year)}</span>` : ''}
+                        </div>
+                        ${renderPersonCol(r, 'to')}
                       </div>
-                      <div class="text-center">
-                        <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-borderwarm text-[11px] font-semibold text-ink">
-                          <i data-lucide="${isCouple ? 'heart' : 'arrow-right'}" class="w-3.5 h-3.5 text-burgundy"></i>
-                          ${esc((REL_STATUS_META[r.relation_status]?.short) || relTypeLabels[r.relation_type] || '')}
-                        </span>
-                      </div>
-                      <div class="md:text-right">
-                        <a href="#/person/${encodeURIComponent(r.to_entry_id)}" target="_blank" rel="noopener" class="font-semibold text-sm text-burgundy hover:underline inline-flex items-center gap-1">${esc(r.to_label)} <i data-lucide="external-link" class="w-3 h-3"></i></a>
-                        <p class="text-xs text-muted mt-0.5">${esc(r.to_meta || r.to_entry_id)}</p>
-                      </div>
-                    </div>
 
-                    ${warns.length ? `
-                      <div class="rounded-xl bg-ochreLight/60 border border-ochre/40 px-3 py-2 text-xs text-ochre font-medium flex items-start gap-2">
-                        <i data-lucide="alert-triangle" class="w-4 h-4 shrink-0 mt-0.5"></i>
-                        <div>${warns.map(w => esc(w)).join(' · ')}</div>
-                      </div>
-                    ` : ''}
+                      ${comparison.length ? `
+                        <div class="rounded-xl border border-borderwarm bg-white overflow-hidden">
+                          <div class="px-3.5 py-1.5 bg-ivory/70 border-b border-borderwarm flex items-center justify-between">
+                            <span class="text-[11px] font-bold uppercase tracking-wide text-ink">Звірка фактів із метриками D1</span>
+                          </div>
+                          <div class="divide-y divide-borderwarm/60">
+                            ${comparison.map(row => `
+                              <div class="px-3.5 py-1.5 grid grid-cols-1 sm:grid-cols-3 gap-1 sm:gap-3 text-xs items-center">
+                                <span class="font-medium text-muted">${esc(row.field)}</span>
+                                <span class="text-ink"><span class="text-[10px] uppercase text-muted mr-1">Метрика:</span>${esc(row.metric)}</span>
+                                <span class="flex items-center gap-1.5 font-semibold ${row.ok === true ? 'text-sage' : (row.ok === 'warn' ? 'text-ochre' : 'text-burgundy')}">
+                                  <i data-lucide="${row.ok === true ? 'check-circle-2' : (row.ok === 'warn' ? 'alert-triangle' : 'x-circle')}" class="w-3.5 h-3.5 shrink-0"></i>
+                                  <span>${esc(row.linked)}</span>
+                                </span>
+                              </div>
+                            `).join('')}
+                          </div>
+                        </div>
+                      ` : ''}
 
-                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                      <div>
-                        <label class="block text-[10.5px] font-semibold text-muted mb-1">Статус зв’язку</label>
-                        <select data-rel-status="${r.id}" class="w-full px-2.5 py-1.5 rounded-xl border border-borderwarm bg-white text-xs font-medium text-ink">
-                          ${statusOpts.map(([k, l]) => `<option value="${k}" ${r.relation_status === k ? 'selected' : ''}>${l}</option>`).join('')}
-                        </select>
-                      </div>
-                      <div>
-                        <label class="block text-[10.5px] font-semibold text-muted mb-1">Роки / подія (напр. 1921 · розл. 1928)</label>
-                        <input type="text" data-rel-year="${r.id}" value="${esc(r.event_year || '')}" placeholder="Рік шлюбу / розлучення" class="w-full px-2.5 py-1.5 rounded-xl border border-borderwarm bg-white text-xs text-ink" />
-                      </div>
-                      <div>
-                        <label class="block text-[10.5px] font-semibold text-muted mb-1">Примітка (відображається в картці)</label>
-                        <input type="text" data-rel-note="${r.id}" value="${esc(r.note || '')}" placeholder="Коротка примітка..." class="w-full px-2.5 py-1.5 rounded-xl border border-borderwarm bg-white text-xs text-ink" />
-                      </div>
-                    </div>
+                      ${checks.length ? `
+                        <div class="space-y-1.5">
+                          ${checks.map(ch => {
+                            const cls = ch.level === 'red'
+                              ? 'bg-burgundyLight/70 border-burgundy/30 text-burgundy'
+                              : (ch.level === 'yellow' ? 'bg-ochreLight/70 border-ochre/30 text-ochre' : 'bg-sageLight/70 border-sage/30 text-sage');
+                            const icon = ch.level === 'red' ? 'alert-octagon' : (ch.level === 'yellow' ? 'alert-triangle' : 'shield-check');
+                            return `
+                              <div class="rounded-xl border px-3.5 py-2 text-xs flex items-start gap-2 ${cls}">
+                                <i data-lucide="${icon}" class="w-4 h-4 shrink-0 mt-0.5"></i>
+                                <div><strong>${esc(ch.label)}:</strong> <span class="text-ink/90">${esc(ch.detail)}</span></div>
+                              </div>
+                            `;
+                          }).join('')}
+                        </div>
+                      ` : ''}
 
-                    <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-borderwarm/70">
-                      <span class="text-xs text-muted">Надіслав: <strong class="text-ink">${esc(r.submitted_by_name || 'Дослідник')}</strong>${r.submitted_by_email ? ` (${esc(r.submitted_by_email)})` : ''}</span>
-                      <div class="flex flex-wrap items-center gap-1.5">
-                        ${r.status !== 'approved' ? `<button type="button" data-rel-act="approve" data-rel-id="${r.id}" class="admin-rel-act-btn inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-sage text-white text-xs font-semibold hover:bg-sage/90"><i data-lucide="check" class="w-3.5 h-3.5"></i>Схвалити</button>` : `<button type="button" data-rel-act="update" data-rel-id="${r.id}" class="admin-rel-act-btn inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundyHover"><i data-lucide="save" class="w-3.5 h-3.5"></i>Зберегти</button>`}
-                        ${r.status === 'approved' ? `<button type="button" data-rel-act="unpublish" data-rel-id="${r.id}" class="admin-rel-act-btn px-3 py-1.5 rounded-xl bg-ochreLight text-ochre text-xs font-semibold hover:opacity-90">Зняти</button>` : ''}
-                        ${r.status !== 'rejected' ? `<button type="button" data-rel-act="reject" data-rel-id="${r.id}" class="admin-rel-act-btn px-3 py-1.5 rounded-xl bg-ivory text-muted hover:text-burgundy text-xs font-semibold">Відхилити</button>` : ''}
-                        <button type="button" data-rel-act="delete" data-rel-id="${r.id}" class="admin-rel-act-btn p-1.5 rounded-xl border border-borderwarm text-muted hover:text-burgundy hover:border-burgundy" title="Видалити"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+                      ${aiV ? `
+                        <div class="rounded-xl border border-burgundy/25 bg-burgundyLight/35 p-3 text-xs space-y-1">
+                          <div class="flex flex-wrap items-center justify-between gap-2">
+                            <span class="font-bold text-burgundy inline-flex items-center gap-1.5"><i data-lucide="sparkles" class="w-3.5 h-3.5"></i>ШІ-вердикт</span>
+                            <span class="px-2 py-0.5 rounded-full font-bold ${aiV.verdict === 'approve' ? 'bg-sage text-white' : 'bg-burgundy text-white'}">${esc(aiV.label || aiV.verdict)}</span>
+                          </div>
+                          <p class="text-ink leading-relaxed">${esc(aiV.reason || '')}</p>
+                        </div>
+                      ` : ''}
+
+                      ${aiD ? `
+                        <div class="rounded-xl border border-sage/35 bg-sageLight/35 p-3.5 text-xs space-y-2">
+                          <span class="font-bold text-sage inline-flex items-center gap-1.5"><i data-lucide="microscope" class="w-4 h-4"></i>Глибокий ШІ-розбір по базі D1</span>
+                          <p class="text-ink leading-relaxed">${esc(aiD.summary || '')}</p>
+                          ${(aiD.evidence || []).length ? `<ul class="list-disc pl-4 space-y-0.5 text-ink/90">${aiD.evidence.map(e => `<li>${esc(e)}</li>`).join('')}</ul>` : ''}
+                          ${aiD.candidate ? `
+                            <div class="rounded-xl bg-white border border-sage/40 p-3 flex flex-wrap items-center justify-between gap-2">
+                              <div>
+                                <p class="font-bold text-ink">Знайдено кандидата в D1: ${esc(aiD.candidate.surname)} ${esc(aiD.candidate.name)} (birth:${esc(aiD.candidate.entry_id)})</p>
+                                <p class="text-[11px] text-muted">Нар. ${esc(aiD.candidate.birth_date || '—')} · ${esc(aiD.candidate.village || '—')}${aiD.candidate.house ? `, буд. №${esc(aiD.candidate.house)}` : ''} · ${esc(aiD.candidate.reason || '')}</p>
+                              </div>
+                              <button type="button" data-rel-qswap-id="${r.id}" data-rel-qswap-type="${esc(aiD.candidate.entry_type)}" data-rel-qswap-eid="${esc(aiD.candidate.entry_id)}" class="admin-rel-qswap-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sage text-white font-semibold hover:opacity-90">
+                                <i data-lucide="arrow-left-right" class="w-3.5 h-3.5"></i>Замінити й переперевірити
+                              </button>
+                            </div>
+                          ` : ''}
+                        </div>
+                      ` : ''}
+
+                      <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                        <div>
+                          <label class="block text-[10.5px] font-semibold text-muted mb-1">Статус зв’язку</label>
+                          <select data-rel-status="${r.id}" class="w-full px-2.5 py-1.5 rounded-xl border border-borderwarm bg-white text-xs font-medium text-ink">
+                            ${statusOpts.map(([k, l]) => `<option value="${k}" ${r.relation_status === k ? 'selected' : ''}>${l}</option>`).join('')}
+                          </select>
+                        </div>
+                        <div>
+                          <label class="block text-[10.5px] font-semibold text-muted mb-1">Роки / подія</label>
+                          <input type="text" data-rel-year="${r.id}" value="${esc(r.event_year || '')}" placeholder="Рік шлюбу / розлучення" class="w-full px-2.5 py-1.5 rounded-xl border border-borderwarm bg-white text-xs text-ink" />
+                        </div>
+                        <div>
+                          <label class="block text-[10.5px] font-semibold text-muted mb-1">Примітка (у картці)</label>
+                          <input type="text" data-rel-note="${r.id}" value="${esc(r.note || '')}" placeholder="Коротка примітка..." class="w-full px-2.5 py-1.5 rounded-xl border border-borderwarm bg-white text-xs text-ink" />
+                        </div>
+                      </div>
+
+                      <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-borderwarm/70">
+                        <div class="flex flex-wrap items-center gap-1.5">
+                          <button type="button" data-rel-deep-id="${r.id}" ${aiDeepLoadingId === r.id ? 'disabled' : ''} class="admin-rel-deep-ai-btn inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-parchment border border-borderwarm text-xs font-semibold text-burgundy hover:border-burgundy disabled:opacity-50">
+                            <i data-lucide="microscope" class="w-3.5 h-3.5"></i>${aiDeepLoadingId === r.id ? 'Аналізую...' : 'Глибокий ШІ-аналіз'}
+                          </button>
+                          ${r.status !== 'approved' ? `
+                            <button type="button" data-rel-replace-id="${r.id}" data-rel-replace-side="from" class="admin-rel-replace-btn inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-parchment border border-borderwarm text-xs font-semibold text-ink hover:border-ochre hover:text-ochre">
+                              <i data-lucide="arrow-left-right" class="w-3.5 h-3.5"></i>Замінити особу в D1
+                            </button>
+                          ` : ''}
+                        </div>
+                        <div class="flex flex-wrap items-center gap-1.5">
+                          ${r.status !== 'approved' ? `<button type="button" data-rel-act="approve" data-rel-id="${r.id}" class="admin-rel-act-btn inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-sage text-white text-xs font-semibold hover:bg-sage/90"><i data-lucide="check" class="w-3.5 h-3.5"></i>Схвалити</button>` : `<button type="button" data-rel-act="update" data-rel-id="${r.id}" class="admin-rel-act-btn inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundyHover"><i data-lucide="save" class="w-3.5 h-3.5"></i>Зберегти</button>`}
+                          ${r.status === 'approved' ? `<button type="button" data-rel-act="unpublish" data-rel-id="${r.id}" class="admin-rel-act-btn px-3 py-1.5 rounded-xl bg-ochreLight text-ochre text-xs font-semibold hover:opacity-90">Зняти</button>` : ''}
+                          ${r.status !== 'rejected' ? `<button type="button" data-rel-act="reject" data-rel-id="${r.id}" class="admin-rel-act-btn px-3 py-1.5 rounded-xl bg-ivory text-muted hover:text-burgundy text-xs font-semibold">Відхилити</button>` : ''}
+                          <button type="button" data-rel-act="delete" data-rel-id="${r.id}" class="admin-rel-act-btn p-1.5 rounded-xl border border-borderwarm text-muted hover:text-burgundy hover:border-burgundy" title="Видалити"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+                        </div>
                       </div>
                     </div>
                   </article>
                 `;
               }).join('')}
             </div>
+
+            ${relTotalPages > 1 ? `
+              <div class="flex items-center justify-between bg-white rounded-2xl border border-borderwarm px-4 py-3 text-xs">
+                <span class="text-muted">Сторінка <strong>${relPage}</strong> із <strong>${relTotalPages}</strong> (усього за фільтром: ${relTotal})</span>
+                <div class="flex items-center gap-2">
+                  <button type="button" id="admin-rel-prev-page" ${relPage <= 1 ? 'disabled' : ''} class="px-3 py-1.5 rounded-xl border border-borderwarm font-semibold text-ink hover:border-burgundy disabled:opacity-40">← Назад</button>
+                  <button type="button" id="admin-rel-next-page" ${relPage >= relTotalPages ? 'disabled' : ''} class="px-3 py-1.5 rounded-xl border border-borderwarm font-semibold text-ink hover:border-burgundy disabled:opacity-40">Далі →</button>
+                </div>
+              </div>
+            ` : ''}
           ` : `
             <div class="bg-white rounded-2xl border border-borderwarm p-10 text-center text-sm text-muted">
-              ${(a.relStatus || 'pending') === 'pending' ? 'Нових родинних зв’язків, які очікують модерації, наразі немає.' : 'Родинних зв’язків у вибраному статусі поки немає.'}
+              ${curSt === 'pending' ? 'Родинних зв’язків за вибраними фільтрами на модерації немає.' : 'Родинних зв’язків у вибраному статусі поки немає.'}
             </div>
           `}
         </div>
+        ${replaceModalHtml}
       `;
     }
 
@@ -2983,7 +3252,7 @@ function renderAdminPage() {
           apiGetAdmin(`messages?status=${encodeURIComponent(a.msgStatus || 'all')}`, a.key),
           apiGetAdmin('admin/fb-topics', a.key).catch(() => ({ items: [] })),
           apiGetAdmin(`admin/memories?status=${encodeURIComponent(a.memStatus || 'all')}&page=${encodeURIComponent(a.memPage || 1)}&limit=50`, a.key).catch(() => ({ items: [], counts: { all: 0, pending: 0, approved: 0, rejected: 0 }, page: 1, totalPages: 1, total: 0 })),
-          apiGetAdmin('admin/relations', a.key).catch(() => ({ items: [], counts: { all: 0, pending: 0, approved: 0, rejected: 0 } })),
+          apiGetAdmin(`admin/relations?status=${encodeURIComponent(a.relStatus || 'pending')}&tier=${encodeURIComponent(a.relWarnFilter || 'all')}&relType=${encodeURIComponent(a.relTypeFilter || 'all')}&source=${encodeURIComponent(a.relSourceFilter || 'all')}&sort=${encodeURIComponent(a.relSort || 'risk_desc')}&q=${encodeURIComponent(a.relQuery || '')}&page=${encodeURIComponent(a.relPage || 1)}&limit=50`, a.key).catch(() => ({ items: [], counts: { all: 0, pending: 0, approved: 0, rejected: 0 }, page: 1, totalPages: 1, total: 0 })),
           apiGetAdmin('admin/person-edits', a.key).catch(() => ({ items: [], counts: { all: 0, pending: 0, approved: 0, rejected: 0 } })),
           apiGetAdmin(`admin/persons?q=${encodeURIComponent(a.personsQuery || '')}&page=${encodeURIComponent(a.personsPage || 1)}&limit=100`, a.key).catch(() => ({ items: [], total: 0, page: 1, limit: 100, totalPages: 1 })),
           apiGetAdmin('admin/person-sources?status=pending', a.key).catch(() => ({ items: [] })),
@@ -2998,6 +3267,9 @@ function renderAdminPage() {
         a.memTotal = Number(memRes?.total ?? a.memories.length);
         a.relations = relRes?.items || [];
         a.relCounts = relRes?.counts || { all: 0, pending: 0, approved: 0, rejected: 0 };
+        a.relPage = Number(relRes?.page || 1);
+        a.relTotalPages = Number(relRes?.totalPages || 1);
+        a.relTotal = Number(relRes?.total ?? a.relations.length);
         a.personEdits = peRes?.items || [];
         a.personEditCounts = peRes?.counts || { all: 0, pending: 0, approved: 0, rejected: 0 };
         a.personsList = pListRes?.items || [];
@@ -3068,27 +3340,228 @@ function renderAdminPage() {
       });
       document.getElementById('admin-refresh')?.addEventListener('click', () => loadAdminReports());
 
-      document.querySelectorAll('.admin-rel-st-btn').forEach(btn => btn.addEventListener('click', () => {
-        state.admin.relStatus = btn.dataset.relSt || 'all';
+      const reloadAdminRelationsOnly = async () => {
+        const a = state.admin;
+        try {
+          const relRes = await apiGetAdmin(`admin/relations?status=${encodeURIComponent(a.relStatus || 'pending')}&tier=${encodeURIComponent(a.relWarnFilter || 'all')}&relType=${encodeURIComponent(a.relTypeFilter || 'all')}&source=${encodeURIComponent(a.relSourceFilter || 'all')}&sort=${encodeURIComponent(a.relSort || 'risk_desc')}&q=${encodeURIComponent(a.relQuery || '')}&page=${encodeURIComponent(a.relPage || 1)}&limit=50`, a.key);
+          a.relations = relRes?.items || [];
+          a.relCounts = relRes?.counts || a.relCounts;
+          a.relPage = Number(relRes?.page || 1);
+          a.relTotalPages = Number(relRes?.totalPages || 1);
+          a.relTotal = Number(relRes?.total ?? a.relations.length);
+        } catch (err) {
+          showToast(cabText('Помилка: ', 'Error: ', 'Błąd: ') + err.message);
+        }
         document.getElementById('app-root').innerHTML = renderAdminPage();
         bindAdminEvents();
         lucide.createIcons();
+      };
+
+      document.querySelectorAll('.admin-rel-st-btn').forEach(btn => btn.addEventListener('click', () => {
+        state.admin.relStatus = btn.dataset.relSt || 'all';
+        state.admin.relPage = 1;
+        reloadAdminRelationsOnly();
       }));
       document.querySelectorAll('.admin-rel-wflt-btn').forEach(btn => btn.addEventListener('click', () => {
         state.admin.relWarnFilter = btn.dataset.relWflt || 'all';
-        document.getElementById('app-root').innerHTML = renderAdminPage();
-        bindAdminEvents();
-        lucide.createIcons();
+        state.admin.relPage = 1;
+        reloadAdminRelationsOnly();
       }));
+      document.getElementById('admin-rel-type-select')?.addEventListener('change', (e) => {
+        state.admin.relTypeFilter = e.target.value || 'all';
+        state.admin.relPage = 1;
+        reloadAdminRelationsOnly();
+      });
+      document.getElementById('admin-rel-source-select')?.addEventListener('change', (e) => {
+        state.admin.relSourceFilter = e.target.value || 'all';
+        state.admin.relPage = 1;
+        reloadAdminRelationsOnly();
+      });
+      document.getElementById('admin-rel-sort-select')?.addEventListener('change', (e) => {
+        state.admin.relSort = e.target.value || 'risk_desc';
+        state.admin.relPage = 1;
+        reloadAdminRelationsOnly();
+      });
+      document.getElementById('admin-rel-search-btn')?.addEventListener('click', () => {
+        state.admin.relQuery = (document.getElementById('admin-rel-search-input')?.value || '').trim();
+        state.admin.relPage = 1;
+        reloadAdminRelationsOnly();
+      });
+      document.getElementById('admin-rel-search-input')?.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          state.admin.relQuery = (e.target.value || '').trim();
+          state.admin.relPage = 1;
+          reloadAdminRelationsOnly();
+        }
+      });
+      document.getElementById('admin-rel-prev-page')?.addEventListener('click', () => {
+        state.admin.relPage = Math.max(1, Number(state.admin.relPage || 1) - 1);
+        reloadAdminRelationsOnly();
+      });
+      document.getElementById('admin-rel-next-page')?.addEventListener('click', () => {
+        state.admin.relPage = Math.min(Number(state.admin.relTotalPages || 1), Number(state.admin.relPage || 1) + 1);
+        reloadAdminRelationsOnly();
+      });
+
+      document.getElementById('admin-rel-audit-btn')?.addEventListener('click', async () => {
+        const a = state.admin;
+        if (a.relAuditRunning) return;
+        a.relAuditRunning = true;
+        let offset = 0;
+        let done = false;
+        let totalProc = 0;
+        let totalT = 0;
+        const totSum = { red: 0, yellow: 0, green: 0 };
+        try {
+          while (!done) {
+            a.relAuditBanner = `<div class="space-y-1.5"><div class="flex justify-between font-semibold"><span>Виконую 16-точковий аудит зв’язків по базі D1...</span><span>${totalT ? Math.min(100, Math.round((totalProc / totalT) * 100)) : 5}%</span></div><div class="w-full h-2 rounded-full bg-ivory overflow-hidden"><div class="h-full bg-ochre" style="width:${totalT ? Math.min(100, Math.round((totalProc / totalT) * 100)) : 5}%"></div></div></div>`;
+            document.getElementById('app-root').innerHTML = renderAdminPage(); bindAdminEvents(); lucide.createIcons();
+            const res = await apiPost('admin/relations/audit', { offset, limit: 300, status: 'pending' }, adminHeaders());
+            totalProc += Number(res.processed || 0);
+            totalT = Number(res.totalTargets || totalProc);
+            totSum.red += Number(res.summary?.red || 0);
+            totSum.yellow += Number(res.summary?.yellow || 0);
+            totSum.green += Number(res.summary?.green || 0);
+            offset = Number(res.nextOffset || (offset + 300));
+            done = !!res.done || Number(res.processed || 0) === 0;
+          }
+          a.relAuditBanner = `<div class="flex flex-wrap items-center justify-between gap-2"><span><strong>Аудит завершено:</strong> перевірено ${totalProc} зв’язків — 🔴 <strong class="text-burgundy">${totSum.red} критичних</strong>, 🟡 <strong class="text-ochre">${totSum.yellow} із зауваженнями</strong>, 🟢 <strong class="text-sage">${totSum.green} чистих</strong>.</span><button type="button" id="admin-rel-audit-close" class="text-muted hover:text-ink font-semibold">Приховати</button></div>`;
+          showToast(`Аудит завершено: ${totSum.red} критичних, ${totSum.yellow} із зауваженнями, ${totSum.green} чистих`);
+        } catch (err) {
+          a.relAuditBanner = `<span class="text-burgundy font-semibold">Помилка аудиту: ${esc(err.message)}</span>`;
+          showToast(cabText('Помилка: ', 'Error: ', 'Błąd: ') + err.message);
+        } finally {
+          a.relAuditRunning = false;
+          await reloadAdminRelationsOnly();
+        }
+      });
+      document.getElementById('admin-rel-audit-close')?.addEventListener('click', () => {
+        state.admin.relAuditBanner = '';
+        document.getElementById('app-root').innerHTML = renderAdminPage(); bindAdminEvents(); lucide.createIcons();
+      });
+
+      document.getElementById('admin-rel-ai-batch-btn')?.addEventListener('click', async () => {
+        const a = state.admin;
+        const targets = (a.relations || []).filter(r => r.status === 'pending' && r.audit_tier !== 'green').slice(0, 12);
+        if (!targets.length) {
+          showToast('На цій сторінці немає конфліктних (🔴/🟡) зв’язків для ШІ-аналізу.');
+          return;
+        }
+        a.relAiBatchLoading = true;
+        document.getElementById('app-root').innerHTML = renderAdminPage(); bindAdminEvents(); lucide.createIcons();
+        try {
+          const res = await apiPost('admin/relations/ai-check', { ids: targets.map(t => t.id) }, adminHeaders());
+          a.relAiBatch = { ...(a.relAiBatch || {}), ...(res.verdicts || {}) };
+          showToast(`ШІ проаналізував ${targets.length} конфліктних зв’язків!`);
+        } catch (err) {
+          showToast(cabText('Помилка ШІ: ', 'AI error: ', 'Błąd AI: ') + err.message);
+        } finally {
+          a.relAiBatchLoading = false;
+          document.getElementById('app-root').innerHTML = renderAdminPage(); bindAdminEvents(); lucide.createIcons();
+        }
+      });
+
+      document.querySelectorAll('.admin-rel-deep-ai-btn').forEach(btn => btn.addEventListener('click', async () => {
+        const id = Number(btn.dataset.relDeepId);
+        state.admin.relAiDeepLoadingId = id;
+        document.getElementById('app-root').innerHTML = renderAdminPage(); bindAdminEvents(); lucide.createIcons();
+        try {
+          const res = await apiPost('admin/relations/deep-ai-check', { id }, adminHeaders());
+          state.admin.relAiDeep = { ...(state.admin.relAiDeep || {}), [String(id)]: res.analysis };
+          showToast(`Глибокий ШІ-аналіз для #${id} готовий`);
+        } catch (err) {
+          showToast(cabText('Помилка ШІ: ', 'AI error: ', 'Błąd AI: ') + err.message);
+        } finally {
+          state.admin.relAiDeepLoadingId = 0;
+          document.getElementById('app-root').innerHTML = renderAdminPage(); bindAdminEvents(); lucide.createIcons();
+        }
+      }));
+
+      document.querySelectorAll('.admin-rel-qswap-btn').forEach(btn => btn.addEventListener('click', async () => {
+        const id = Number(btn.dataset.relQswapId);
+        const entry_type = btn.dataset.relQswapType || 'birth';
+        const entry_id = btn.dataset.relQswapEid || '';
+        if (!await kvConfirm(`Замінити особу у зв’язку #${id} на ${entry_type}:${entry_id} і переперевірити аномалії?`)) return;
+        btn.disabled = true;
+        try {
+          const res = await apiPost('admin/relations/replace-entity', { id, side: 'from', entry_type, entry_id }, adminHeaders());
+          if (state.admin.relAiDeep) delete state.admin.relAiDeep[String(id)];
+          showToast(`Особу замінено на ${res.newLabel} — новий рейтинг: ${res.audit_score}%!`);
+          await reloadAdminRelationsOnly();
+        } catch (err) {
+          showToast(cabText('Помилка: ', 'Error: ', 'Błąd: ') + err.message);
+          btn.disabled = false;
+        }
+      }));
+
+      const runReplaceSearch = async () => {
+        const a = state.admin;
+        a.relReplaceLoading = true;
+        document.getElementById('app-root').innerHTML = renderAdminPage(); bindAdminEvents(); lucide.createIcons();
+        try {
+          const qs = new URLSearchParams({ q: a.relReplaceQ || '', village: a.relReplaceVillage || '', house: a.relReplaceHouse || '' });
+          const res = await apiGetAdmin(`admin/relations/search-candidates?${qs.toString()}`, a.key);
+          a.relReplaceResults = res?.items || [];
+        } catch (err) {
+          showToast(cabText('Помилка пошуку: ', 'Search error: ', 'Błąd wyszukiwania: ') + err.message);
+          a.relReplaceResults = [];
+        } finally {
+          a.relReplaceLoading = false;
+          document.getElementById('app-root').innerHTML = renderAdminPage(); bindAdminEvents(); lucide.createIcons();
+        }
+      };
+
+      document.querySelectorAll('.admin-rel-replace-btn').forEach(btn => btn.addEventListener('click', () => {
+        const id = Number(btn.dataset.relReplaceId);
+        const side = btn.dataset.relReplaceSide === 'to' ? 'to' : 'from';
+        const r = (state.admin.relations || []).find(x => x.id === id);
+        const card = side === 'from' ? r?.from_card : r?.to_card;
+        state.admin.relReplaceTarget = { id, side };
+        state.admin.relReplaceQ = card?.surname || '';
+        state.admin.relReplaceVillage = card?.village || '';
+        state.admin.relReplaceHouse = '';
+        state.admin.relReplaceResults = [];
+        runReplaceSearch();
+      }));
+      document.getElementById('admin-rel-replace-close')?.addEventListener('click', () => {
+        state.admin.relReplaceTarget = null;
+        document.getElementById('app-root').innerHTML = renderAdminPage(); bindAdminEvents(); lucide.createIcons();
+      });
+      document.getElementById('admin-rel-replace-search-btn')?.addEventListener('click', () => {
+        state.admin.relReplaceQ = (document.getElementById('admin-rel-replace-q')?.value || '').trim();
+        state.admin.relReplaceVillage = (document.getElementById('admin-rel-replace-village')?.value || '').trim();
+        state.admin.relReplaceHouse = (document.getElementById('admin-rel-replace-house')?.value || '').trim();
+        runReplaceSearch();
+      });
+      document.querySelectorAll('.admin-rel-pick-cand-btn').forEach(btn => btn.addEventListener('click', async () => {
+        const rt = state.admin.relReplaceTarget;
+        if (!rt) return;
+        const entry_type = btn.dataset.relPickType || 'birth';
+        const entry_id = btn.dataset.relPickId || '';
+        btn.disabled = true;
+        try {
+          const res = await apiPost('admin/relations/replace-entity', { id: rt.id, side: rt.side, entry_type, entry_id }, adminHeaders());
+          state.admin.relReplaceTarget = null;
+          if (state.admin.relAiDeep) delete state.admin.relAiDeep[String(rt.id)];
+          showToast(`Особу замінено на ${res.newLabel} — рейтинг надійності: ${res.audit_score}%!`);
+          await reloadAdminRelationsOnly();
+        } catch (err) {
+          showToast(cabText('Помилка: ', 'Error: ', 'Błąd: ') + err.message);
+          btn.disabled = false;
+        }
+      }));
+
       document.getElementById('admin-rel-bulk-approve-btn')?.addEventListener('click', async (ev) => {
         const btn = ev.currentTarget;
-        const cleanCnt = state.admin.relCounts?.clean_pending || 0;
-        if (!await kvConfirm(`Схвалити пакетно до 250 чистих зв’язків без жодного конфлікту (у черзі чистих: ${cleanCnt})?`)) return;
+        const cleanCnt = state.admin.relCounts?.green_pending || state.admin.relCounts?.clean_pending || 0;
+        const unaud = state.admin.relCounts?.unaudited_pending || 0;
+        const hint = unaud > 0 ? `\n\nУвага: ${unaud} записів ще не проходили 16-точковий аудит. Рекомендується спершу натиснути «Перевірити на аномалії».` : '';
+        if (!await kvConfirm(`Схвалити одразу ВСІ ${cleanCnt} чистих зв’язків без конфліктів?${hint}`)) return;
         btn.disabled = true; btn.classList.add('opacity-60');
         try {
-          const res = await apiPost('admin/relations/bulk-moderate', { action: 'approve_clean', limit: 250 }, adminHeaders());
-          showToast(`Пакетно схвалено чистих зв’язків: ${res.approved || 0}!`);
-          await loadAdminReports();
+          const res = await apiPost('admin/relations/bulk-moderate', { action: 'approve_all_clean' }, adminHeaders());
+          showToast(`Масово схвалено чистих зв’язків: ${res.approved || 0}!`);
+          await reloadAdminRelationsOnly();
         } catch (err) {
           showToast(cabText('Помилка: ', 'Error: ', 'Błąd: ') + err.message);
           btn.disabled = false; btn.classList.remove('opacity-60');
@@ -3105,7 +3578,7 @@ function renderAdminPage() {
         try {
           await apiPost('admin/relations/moderate', { id, action, relation_status, event_year, note }, adminHeaders());
           showToast(action === 'approve' ? 'Зв’язок схвалено й додано до дерева села!' : (action === 'reject' ? 'Зв’язок відхилено' : (action === 'delete' ? 'Зв’язок видалено' : 'Зміни збережено')));
-          await loadAdminReports();
+          await reloadAdminRelationsOnly();
         } catch (err) {
           showToast(cabText('Помилка: ', 'Error: ', 'Błąd: ') + err.message);
           btn.disabled = false; btn.classList.remove('opacity-60');
