@@ -5887,6 +5887,91 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       }
     }
 
+    if (path === 'admin/relations/similar' && request.method === 'GET') {
+      const { error: _staffErr } = await requireStaff(request, env, db, 'moderator');
+      if (_staffErr) return _staffErr;
+      await ensureRelationsTable(db);
+      const id = parseInt(url.searchParams.get('id') || '0', 10) || 0;
+      if (!id) return jsonNoCache({ error: 'Не вказано ID зв’язку' }, 400);
+      const base = await db.prepare('SELECT * FROM person_relations WHERE id = ?').bind(id).first();
+      if (!base) return jsonNoCache({ error: 'Зв’язок не знайдено' }, 404);
+
+      const sibRes = await db.prepare(`
+        SELECT * FROM person_relations
+        WHERE status = 'pending'
+          AND id != ?
+          AND from_entry_type = ?
+          AND from_entry_id = ?
+          AND relation_type = ?
+        ORDER BY id ASC LIMIT 60
+      `).bind(id, base.from_entry_type, base.from_entry_id, base.relation_type).all();
+      const sibRows = sibRes.results || [];
+      if (!sibRows.length) {
+        return jsonNoCache({ ok: true, items: [], base: { id: base.id, from_label: base.from_label, to_label: base.to_label } });
+      }
+
+      const { entityMap, marriageMap } = await loadEntitiesForRelations(db, [base, ...sibRows]);
+      const baseFrom = entityMap.get(`${base.from_entry_type || 'birth'}:${base.from_entry_id}`) || null;
+      const baseTo = entityMap.get(`${base.to_entry_type || 'birth'}:${base.to_entry_id}`) || null;
+      const normV = (s) => String(s || '').toLowerCase().replace(/[’'`]/g, '').trim();
+      const baseToVillage = normV(baseTo?.village || '');
+
+      const slimC = (c) => c ? {
+        id: c.id, type: c.type, person_id: c.person_id || null,
+        name: c.name, surname: c.surname,
+        birth_date: c.birth_date, birth_year: c.birth_year,
+        death_date: c.death_date, death_age: c.death_age,
+        village: c.village, house: c.house,
+        parents: [c.father_name, c.mother_name ? `${c.mother_name}${c.mother_maiden ? ` (${c.mother_maiden})` : ''}` : ''].filter(Boolean).join(' + '),
+        scans: (c.scans || []).slice(0, 2)
+      } : null;
+
+      const items = sibRows.map(r => {
+        let auditObj = null;
+        if (r.audit_json) { try { auditObj = JSON.parse(r.audit_json); } catch (_) {} }
+        let score = r.audit_score !== null && r.audit_score !== undefined ? Number(r.audit_score) : null;
+        let tier = r.audit_tier || '';
+        if (!auditObj || score === null || !tier) {
+          const ev = evaluateRelationRow(r, entityMap, marriageMap, null);
+          score = ev.score; tier = ev.tier; auditObj = { checks: ev.checks, comparison: ev.comparison };
+        }
+        const checks = Array.isArray(auditObj?.checks) ? auditObj.checks : [];
+        const nonGreen = checks.filter(c => c && c.level !== 'green');
+        const tc = entityMap.get(`${r.to_entry_type || 'birth'}:${r.to_entry_id}`) || null;
+        const sibVillage = normV(tc?.village || '');
+        const sameVillageAsApproved = !baseToVillage || !sibVillage || sibVillage === baseToVillage;
+        const onlyVillageWarn = nonGreen.length === 0 || (nonGreen.length === 1 && nonGreen[0].code === 'village_mismatch');
+        const preselect = onlyVillageWarn && sameVillageAsApproved;
+
+        return {
+          id: Number(r.id),
+          relation_type: r.relation_type,
+          to_entry_type: r.to_entry_type,
+          to_entry_id: r.to_entry_id,
+          to_label: r.to_label,
+          audit_score: score,
+          audit_tier: tier,
+          checks,
+          to_card: slimC(tc),
+          same_village: sameVillageAsApproved,
+          preselect
+        };
+      });
+
+      items.sort((a, b) => {
+        if (a.preselect !== b.preselect) return a.preselect ? -1 : 1;
+        return (a.to_card?.birth_year || 9999) - (b.to_card?.birth_year || 9999);
+      });
+
+      return jsonNoCache({
+        ok: true,
+        parent: slimC(baseFrom) || { name: base.from_label, surname: '' },
+        approvedChild: slimC(baseTo) || { name: base.to_label, surname: '' },
+        relation_type: base.relation_type,
+        items
+      });
+    }
+
     if (path === 'admin/relations/moderate' && request.method === 'POST') {
       const { actor: _staffActor, error: _staffErr } = await requireStaff(request, env, db, 'moderator');
       if (_staffErr) return _staffErr;
@@ -5947,66 +6032,6 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
             `).bind(existing.to_entry_type, existing.to_entry_id).run();
           } catch (_) {}
         }
-        // Smart sibling cascade approval: if parent->child had village_mismatch and moderator approves it,
-        // auto-approve other pending children of the SAME parent in the SAME village whose ONLY warning is village_mismatch.
-        let cascadeIds = [];
-        let cascadeLabels = [];
-        if ((nextRelType === 'father_of' || nextRelType === 'mother_of') && existing.audit_json) {
-          try {
-            const curAudit = JSON.parse(existing.audit_json || '{}');
-            const curChecks = Array.isArray(curAudit.checks) ? curAudit.checks : [];
-            const hasVillageMismatch = curChecks.some(c => c?.code === 'village_mismatch');
-            const extractChildVillage = (auditObj, metaStr) => {
-              const geoRow = (auditObj?.comparison || []).find(row => row?.field === 'Село / будинок');
-              const raw = geoRow?.metric ? String(geoRow.metric).split(',')[0] : (String(metaStr || '').split('·')[1] || '');
-              return raw.toLowerCase().replace(/[’'`]/g, '').trim();
-            };
-            if (hasVillageMismatch) {
-              const targetChildVillage = extractChildVillage(curAudit, existing.to_meta);
-              const sibRes = await db.prepare(`
-                SELECT id, to_label, to_meta, audit_json
-                FROM person_relations
-                WHERE status = 'pending'
-                  AND id != ?
-                  AND from_entry_type = ?
-                  AND from_entry_id = ?
-                  AND relation_type = ?
-                  AND audit_tier = 'yellow'
-                  AND audit_json != ''
-                LIMIT 60
-              `).bind(id, existing.from_entry_type, existing.from_entry_id, nextRelType).all();
-              for (const sib of (sibRes.results || [])) {
-                try {
-                  const sAudit = JSON.parse(sib.audit_json || '{}');
-                  const sChecks = Array.isArray(sAudit.checks) ? sAudit.checks : [];
-                  const nonGreen = sChecks.filter(c => c && c.level !== 'green');
-                  if (nonGreen.length !== 1 || nonGreen[0].code !== 'village_mismatch') continue;
-                  if (targetChildVillage) {
-                    const sibVillage = extractChildVillage(sAudit, sib.to_meta);
-                    if (sibVillage && sibVillage !== targetChildVillage) continue;
-                  }
-                  cascadeIds.push(Number(sib.id));
-                  if (sib.to_label) cascadeLabels.push(String(sib.to_label));
-                } catch (_) {}
-              }
-              if (cascadeIds.length) {
-                const ph = cascadeIds.map(() => '?').join(',');
-                await db.prepare(`
-                  UPDATE person_relations
-                  SET status = 'approved', reviewed_by = ?, reviewed_at = datetime('now')
-                  WHERE id IN (${ph}) AND status = 'pending'
-                `).bind(_staffActor.email || _staffActor.name || 'admin', ...cascadeIds).run();
-                await logAudit(
-                  db, _staffActor, 'relation_cascade_approve', `#${id}`,
-                  `Автоматично схвалено ще ${cascadeIds.length} дітей ${existing.from_label} (та сама причина: інша адреса, село «${targetChildVillage || 'те саме'}»): ${cascadeLabels.slice(0, 5).join(', ')}`
-                );
-              }
-            }
-          } catch (_) {}
-        }
-        existing._cascadeIds = cascadeIds;
-        existing._cascadeLabels = cascadeLabels;
-
         const relHuman = nextRelType === 'father_of' ? 'батько' : (nextRelType === 'mother_of' ? 'мати' : (nextRelStatus === 'divorced' ? 'колишнє подружжя' : (nextRelStatus === 'unmarried_partners' ? 'спільні діти (неодружені)' : 'подружжя')));
         await Promise.all([
           notifyWatchersForCard(db, env, url.origin, {
@@ -6029,7 +6054,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
           })
         ]);
       }
-      return jsonNoCache({ ok: true, status: nextStatus, cascadeApproved: (existing._cascadeIds || []).length, cascadeIds: existing._cascadeIds || [], cascadeLabels: existing._cascadeLabels || [] });
+      return jsonNoCache({ ok: true, status: nextStatus });
     }
 
 

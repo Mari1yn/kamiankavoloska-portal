@@ -1125,6 +1125,96 @@ function renderAdminPage() {
           </button>`;
       };
 
+      const similarModalHtml = a.relSimilarModal ? (() => {
+        const sm = a.relSimilarModal;
+        const simItems = sm.items || [];
+        const simSel = new Set((sm.selectedIds || []).map(Number));
+        const pCard = sm.parent;
+        const cCard = sm.approvedChild;
+        const selCnt = simSel.size;
+        return `
+          <div id="admin-rel-similar-modal" class="fixed inset-0 z-50 bg-ink/45 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-4">
+            <div class="bg-white rounded-2xl border border-borderwarm shadow-xl max-w-3xl w-full max-h-[90vh] flex flex-col overflow-hidden">
+              <div class="px-5 py-3.5 border-b border-borderwarm flex items-center justify-between bg-parchment/80">
+                <div>
+                  <h3 class="font-serif text-lg font-bold text-ink">Подібні зв’язки: інші діти цього ${sm.relation_type === 'mother_of' ? 'матері' : 'батька'}</h3>
+                  <p class="text-xs text-muted mt-0.5">Перевірте адреси, номери будинків та зауваження і схваліть потрібні зв’язки однією кнопкою</p>
+                </div>
+                <button type="button" id="admin-rel-sim-close" class="p-1.5 rounded-lg text-muted hover:bg-ivory hover:text-ink"><i data-lucide="x" class="w-4 h-4"></i></button>
+              </div>
+
+              <div class="px-4 py-3 bg-sageLight/35 border-b border-sage/25 grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                <div class="rounded-xl bg-white border border-borderwarm p-2.5 space-y-0.5">
+                  <p class="text-[10px] font-bold uppercase tracking-wider text-muted">${sm.relation_type === 'mother_of' ? 'Мати' : 'Батько'}</p>
+                  <p class="font-serif text-sm font-bold text-ink">${esc(pCard ? `${pCard.surname || ''} ${pCard.name || ''}`.trim() : '—')}</p>
+                  <p class="text-[11px] text-muted">Нар. ${esc(pCard?.birth_date || '—')} · ${esc(pCard?.village || '—')}${pCard?.house ? `, буд. №${esc(pCard.house)}` : ''}</p>
+                </div>
+                <div class="rounded-xl bg-white border border-sage/40 p-2.5 space-y-0.5">
+                  <p class="text-[10px] font-bold uppercase tracking-wider text-sage">✓ Щойно схвалена дитина</p>
+                  <p class="font-serif text-sm font-bold text-ink">${esc(cCard ? `${cCard.surname || ''} ${cCard.name || ''}`.trim() : '—')}</p>
+                  <p class="text-[11px] text-muted">Нар. ${esc(cCard?.birth_date || '—')} · ${esc(cCard?.village || '—')}${cCard?.house ? `, буд. №${esc(cCard.house)}` : ''}</p>
+                </div>
+              </div>
+
+              <div class="px-4 py-2 border-b border-borderwarm bg-white flex items-center justify-between text-xs">
+                <span class="text-muted">Знайдено ще <strong>${simItems.length}</strong> очікуючих дітей (попередньо відмічено безпечні збіги в тому ж селі):</span>
+                <div class="flex items-center gap-2">
+                  <button type="button" id="admin-rel-sim-sel-all" class="text-[11px] font-semibold text-burgundy hover:underline">Вибрати всі</button>
+                  <button type="button" id="admin-rel-sim-sel-none" class="text-[11px] font-semibold text-muted hover:text-ink hover:underline">Зняти всі</button>
+                </div>
+              </div>
+
+              <div class="p-4 overflow-y-auto space-y-2.5 flex-1 bg-parchment/20">
+                ${simItems.map(it => {
+                  const tc = it.to_card;
+                  const isChk = simSel.has(Number(it.id));
+                  const tm = tierMeta(it.audit_tier);
+                  const nonGreen = (it.checks || []).filter(c => c.level !== 'green');
+                  const href = profileHref(it.to_entry_type, it.to_entry_id, tc?.person_id);
+                  return `
+                    <label class="block rounded-xl border ${isChk ? 'border-sage bg-white ring-1 ring-sage/40' : 'border-borderwarm bg-white/80'} p-3 cursor-pointer hover:border-sage/70 transition-all">
+                      <div class="flex items-start gap-3">
+                        <input type="checkbox" data-rel-sim-chk="${it.id}" ${isChk ? 'checked' : ''} class="admin-rel-sim-chk mt-1 w-4 h-4 rounded border-borderwarm text-sage focus:ring-sage cursor-pointer shrink-0" />
+                        <div class="min-w-0 flex-1 space-y-1">
+                          <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div class="flex flex-wrap items-center gap-1.5">
+                              <a href="${href}" target="_blank" rel="noopener" onclick="event.stopPropagation()" class="font-serif text-base font-bold text-ink hover:text-burgundy inline-flex items-center gap-1">
+                                ${esc(tc ? `${tc.surname} ${tc.name}`.trim() : it.to_label)} <i data-lucide="external-link" class="w-3 h-3 text-muted"></i>
+                              </a>
+                              <span class="px-2 py-0.5 rounded-full text-[10.5px] font-bold border ${tm.badge}">${it.audit_score}%</span>
+                              <span class="text-[11px] font-mono text-muted">#${it.id}</span>
+                            </div>
+                            ${(tc?.scans || []).length ? `<a href="${esc(tc.scans[0].url)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-parchment border border-borderwarm text-[11px] font-medium text-sage hover:border-sage"><i data-lucide="file-text" class="w-3 h-3"></i>${esc(tc.scans[0].label || 'Скан')}</a>` : ''}
+                          </div>
+                          <p class="text-xs text-ink">
+                            <strong>Нар.:</strong> ${esc(tc?.birth_date || '—')}
+                            ${tc?.death_date ? ` · <span class="text-burgundy font-medium">См.: ${esc(tc.death_date)}${tc.death_age !== null && tc.death_age !== undefined ? ` (${tc.death_age} р.)` : ''}</span>` : ''}
+                            · <strong>Адреса:</strong> ${esc(tc?.village || '—')}${tc?.house ? `, буд. №${esc(tc.house)}` : ''}
+                          </p>
+                          ${tc?.parents ? `<p class="text-[11px] text-muted"><strong class="text-ink/80">Батьки в метриці:</strong> ${esc(tc.parents)}</p>` : ''}
+                          ${nonGreen.length ? `
+                            <div class="flex flex-wrap gap-1 pt-0.5">
+                              ${nonGreen.map(ch => `<span class="px-2 py-0.5 rounded-md border text-[10.5px] font-semibold ${ch.level === 'red' ? 'bg-burgundyLight/70 text-burgundy border-burgundy/30' : 'bg-ochreLight/70 text-ochre border-ochre/30'}">${esc(ch.label)}</span>`).join('')}
+                            </div>
+                          ` : '<span class="inline-block px-2 py-0.5 rounded-md bg-sageLight text-sage text-[10.5px] font-semibold">✓ Без зауважень</span>'}
+                        </div>
+                      </div>
+                    </label>
+                  `;
+                }).join('')}
+              </div>
+
+              <div class="px-5 py-3.5 border-t border-borderwarm bg-white flex flex-wrap items-center justify-between gap-2">
+                <button type="button" id="admin-rel-sim-cancel" class="px-3.5 py-2 rounded-xl border border-borderwarm bg-parchment text-xs font-semibold text-muted hover:text-ink">Закрити без схвалення решти</button>
+                <button type="button" id="admin-rel-sim-approve-btn" ${selCnt === 0 || sm.submitting ? 'disabled' : ''} class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sage text-white text-xs font-bold hover:opacity-90 disabled:opacity-40">
+                  <i data-lucide="check-check" class="w-4 h-4"></i>${sm.submitting ? 'Схвалюю...' : `Схвалити вибрані (${selCnt})`}
+                </button>
+              </div>
+            </div>
+          </div>
+        `;
+      })() : '';
+
       return `
         <div class="space-y-4">
           <!-- Компактна верхня шапка адмінки -->
@@ -2707,6 +2797,7 @@ function renderAdminPage() {
                   ` : ''}
                 </div>
                 <div class="flex flex-wrap items-center gap-1.5">
+                  ${r.status === 'pending' && !isCouple && checks.some(c => c.code === 'village_mismatch') ? `<button type="button" data-rel-sim-id="${r.id}" class="admin-rel-approve-sim-btn inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-sageLight border border-sage/40 text-sage text-xs font-semibold hover:bg-sage hover:text-white transition-colors"><i data-lucide="users" class="w-3.5 h-3.5"></i>Схвалити і знайти подібні</button>` : ''}
                   ${r.status !== 'approved' ? `<button type="button" data-rel-act="approve" data-rel-id="${r.id}" class="admin-rel-act-btn inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-sage text-white text-xs font-semibold hover:bg-sage/90"><i data-lucide="check" class="w-3.5 h-3.5"></i>Схвалити</button>` : `<button type="button" data-rel-act="update" data-rel-id="${r.id}" class="admin-rel-act-btn inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundyHover"><i data-lucide="save" class="w-3.5 h-3.5"></i>Зберегти</button>`}
                   ${r.status === 'approved' ? `<button type="button" data-rel-act="unpublish" data-rel-id="${r.id}" class="admin-rel-act-btn px-3 py-1.5 rounded-xl bg-ochreLight text-ochre text-xs font-semibold hover:opacity-90">Зняти</button>` : ''}
                   ${r.status === 'rejected' ? `<button type="button" data-rel-act="unpublish" data-rel-id="${r.id}" class="admin-rel-act-btn px-3 py-1.5 rounded-xl bg-ochreLight text-ochre text-xs font-semibold hover:opacity-90">Повернути в очікування</button>` : ''}
@@ -3068,6 +3159,7 @@ function renderAdminPage() {
           `}
         </div>
         ${replaceModalHtml}
+        ${similarModalHtml}
       `;
     }
 
@@ -4050,19 +4142,10 @@ function renderAdminPage() {
         const note = document.querySelector(`[data-rel-note="${id}"]`)?.value;
         btn.disabled = true; btn.classList.add('opacity-60');
         try {
-          const modRes = await apiPost('admin/relations/moderate', { id, action, relation_status, event_year, note }, adminHeaders());
-          const cascCnt = Number(modRes?.cascadeApproved || 0);
-          const cascIds = Array.isArray(modRes?.cascadeIds) ? modRes.cascadeIds.map(Number) : [];
-          const cascLabels = Array.isArray(modRes?.cascadeLabels) ? modRes.cascadeLabels : [];
-          if (cascCnt > 0) {
-            showToast(`Зв’язок схвалено + автоматично схвалено ще ${cascCnt} дітей цього батька/матері в тому ж селі!`);
-            state.admin.relUndoBanner = {
-              label: `Автоматично схвалено ще ${cascCnt} дітей за тією ж адресою: ${cascLabels.slice(0, 4).join(', ')}${cascCnt > 4 ? '…' : ''}.`,
-              ids: cascIds
-            };
-          } else {
-            showToast(action === 'approve' ? 'Зв’язок схвалено й додано до дерева села!' : (action === 'reject' ? 'Зв’язок відхилено' : (action === 'unpublish' ? 'Повернуто в очікування' : (action === 'delete' ? 'Зв’язок видалено' : 'Зміни збережено'))));
-          }
+          await apiPost('admin/relations/moderate', { id, action, relation_status, event_year, note }, adminHeaders());
+          const cascCnt = 0;
+          const cascIds = [];
+          showToast(action === 'approve' ? 'Зв’язок схвалено й додано до дерева села!' : (action === 'reject' ? 'Зв’язок відхилено' : (action === 'unpublish' ? 'Повернуто в очікування' : (action === 'delete' ? 'Зв’язок видалено' : 'Зміни збережено'))));
           // Smooth local removal without scroll jump when item leaves current status view
           const a = state.admin;
           const idx = (a.relations || []).findIndex(x => Number(x.id) === id);
@@ -4113,6 +4196,107 @@ function renderAdminPage() {
           btn.disabled = false; btn.classList.remove('opacity-60');
         }
       }));
+
+      document.querySelectorAll('.admin-rel-approve-sim-btn').forEach(btn => btn.addEventListener('click', async () => {
+        const id = Number(btn.dataset.relSimId);
+        const relation_status = document.querySelector(`[data-rel-status="${id}"]`)?.value;
+        const event_year = document.querySelector(`[data-rel-year="${id}"]`)?.value;
+        const note = document.querySelector(`[data-rel-note="${id}"]`)?.value;
+        btn.disabled = true; btn.classList.add('opacity-60');
+        try {
+          await apiPost('admin/relations/moderate', { id, action: 'approve', relation_status, event_year, note }, adminHeaders());
+          const simRes = await apiGetAdmin(`admin/relations/similar?id=${encodeURIComponent(id)}`, state.admin.key);
+          // Remove the just-approved card smoothly
+          const a = state.admin;
+          const idx = (a.relations || []).findIndex(x => Number(x.id) === id);
+          if (idx >= 0) {
+            const it = a.relations[idx];
+            const c = a.relCounts || {};
+            if (it.status === 'pending') {
+              c.pending = Math.max(0, Number(c.pending || 0) - 1);
+              if (it.audit_tier === 'red') c.red_pending = Math.max(0, Number(c.red_pending || 0) - 1);
+              else if (it.audit_tier === 'yellow') c.yellow_pending = Math.max(0, Number(c.yellow_pending || 0) - 1);
+              else if (it.audit_tier === 'green') c.green_pending = Math.max(0, Number(c.green_pending || 0) - 1);
+              c.approved = Number(c.approved || 0) + 1;
+            }
+            if (a.relStatus && a.relStatus !== 'all' && a.relStatus !== 'approved') {
+              a.relations.splice(idx, 1);
+              a.relTotal = Math.max(0, Number(a.relTotal || 1) - 1);
+            } else {
+              it.status = 'approved';
+            }
+          }
+          const simItems = simRes?.items || [];
+          if (!simItems.length) {
+            showToast('Зв’язок схвалено! Інших очікуючих дітей цього батька/матері не знайдено.');
+            rerenderAdminKeepScroll();
+            return;
+          }
+          a.relSimilarModal = {
+            parent: simRes.parent,
+            approvedChild: simRes.approvedChild,
+            relation_type: simRes.relation_type,
+            items: simItems,
+            selectedIds: simItems.filter(x => x.preselect).map(x => Number(x.id)),
+            submitting: false
+          };
+          showToast(`Зв’язок схвалено! Знайдено ще ${simItems.length} очікуючих дітей — перевірте у вікні.`);
+          rerenderAdminKeepScroll();
+        } catch (err) {
+          showToast(cabText('Помилка: ', 'Error: ', 'Błąd: ') + err.message);
+          btn.disabled = false; btn.classList.remove('opacity-60');
+        }
+      }));
+
+      const closeSimilarModal = () => {
+        state.admin.relSimilarModal = null;
+        rerenderAdminKeepScroll();
+      };
+      document.getElementById('admin-rel-sim-close')?.addEventListener('click', closeSimilarModal);
+      document.getElementById('admin-rel-sim-cancel')?.addEventListener('click', closeSimilarModal);
+      document.getElementById('admin-rel-sim-sel-all')?.addEventListener('click', () => {
+        const sm = state.admin.relSimilarModal;
+        if (!sm) return;
+        sm.selectedIds = (sm.items || []).map(x => Number(x.id));
+        rerenderAdminKeepScroll();
+      });
+      document.getElementById('admin-rel-sim-sel-none')?.addEventListener('click', () => {
+        const sm = state.admin.relSimilarModal;
+        if (!sm) return;
+        sm.selectedIds = [];
+        rerenderAdminKeepScroll();
+      });
+      document.querySelectorAll('.admin-rel-sim-chk').forEach(chk => chk.addEventListener('change', () => {
+        const sm = state.admin.relSimilarModal;
+        if (!sm) return;
+        const id = Number(chk.dataset.relSimChk);
+        const set = new Set((sm.selectedIds || []).map(Number));
+        if (chk.checked) set.add(id); else set.delete(id);
+        sm.selectedIds = Array.from(set);
+        rerenderAdminKeepScroll();
+      }));
+      document.getElementById('admin-rel-sim-approve-btn')?.addEventListener('click', async () => {
+        const sm = state.admin.relSimilarModal;
+        if (!sm || sm.submitting) return;
+        const ids = (sm.selectedIds || []).map(Number).filter(Boolean);
+        if (!ids.length) return;
+        sm.submitting = true;
+        rerenderAdminKeepScroll();
+        try {
+          const res = await apiPost('admin/relations/bulk-moderate', { action: 'approve_selected', ids }, adminHeaders());
+          const ch = Number(res.changed || 0);
+          state.admin.relSimilarModal = null;
+          if (ch > 0) {
+            state.admin.relUndoBanner = { label: `Схвалено ${ch} подібних зв’язків цього батька/матері.`, ids: res.ids || ids };
+          }
+          showToast(`Схвалено подібних зв’язків: ${ch}!`);
+          await reloadAdminRelationsOnly(true);
+        } catch (err) {
+          sm.submitting = false;
+          showToast(cabText('Помилка: ', 'Error: ', 'Błąd: ') + err.message);
+          rerenderAdminKeepScroll();
+        }
+      });
 
       document.querySelectorAll('.admin-pe-st-btn').forEach(btn => btn.addEventListener('click', () => {
         state.admin.personEditStatus = btn.dataset.peSt || 'all';
