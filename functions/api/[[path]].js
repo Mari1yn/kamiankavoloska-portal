@@ -160,6 +160,12 @@ import {
   translateArchivalNotesBatch,
   translateLibraryFields
 } from '../../lib/api/ai-engine.mjs';
+import {
+  loadEntitiesForRelations,
+  buildRelationsGraphContext,
+  evaluateRelationRow,
+  auditRelationsBatch
+} from '../../lib/api/relations-audit.mjs';
 
 /**
  * Cloudflare Pages Functions API v2 для kamiankavoloska.org
@@ -5059,40 +5065,220 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       return jsonNoCache({ ok: true, id: ins.meta?.last_row_id || 0, status: 'pending', warnings });
     }
 
-    // 0a3b4. GET /api/admin/relations & POST /api/admin/relations/moderate
+    // 0a3b4. GET /api/admin/relations, audit, bulk-moderate, search-candidates, replace-entity, ai-check, deep-ai-check
     if (path === 'admin/relations' && request.method === 'GET') {
       const { error: _staffErr } = await requireStaff(request, env, db, 'moderator');
       if (_staffErr) return _staffErr;
       await ensureRelationsTable(db);
       const st = String(url.searchParams.get('status') || 'all').trim();
-      const flt = String(url.searchParams.get('filter') || 'all').trim();
-      const offset = Math.max(0, parseInt(url.searchParams.get('offset') || '0', 10) || 0);
+      const flt = String(url.searchParams.get('filter') || url.searchParams.get('tier') || 'all').trim();
+      const relType = String(url.searchParams.get('relType') || 'all').trim();
+      const sourceF = String(url.searchParams.get('source') || 'all').trim();
+      const sortF = String(url.searchParams.get('sort') || 'risk_desc').trim();
+      const qSearch = String(url.searchParams.get('q') || '').trim();
+      const rawCheckCode = String(url.searchParams.get('checkCode') || 'all').trim();
+      const checkCode = /^[a-z0-9_]+$/.test(rawCheckCode) && rawCheckCode !== 'all' ? rawCheckCode : '';
+      const page = Math.max(1, parseInt(url.searchParams.get('page') || '1', 10) || 1);
+      const limit = Math.min(100, Math.max(10, parseInt(url.searchParams.get('limit') || '50', 10) || 50));
+      const offset = (page - 1) * limit;
+
       const conds = [];
       const binds = [];
       if (['pending', 'approved', 'rejected'].includes(st)) { conds.push('status = ?'); binds.push(st); }
-      if (flt === 'clean') conds.push("(warnings_json IS NULL OR warnings_json = '' OR warnings_json = '[]')");
-      else if (flt === 'warnings') conds.push("(warnings_json IS NOT NULL AND warnings_json != '' AND warnings_json != '[]')");
+      if (flt === 'clean' || flt === 'green') {
+        conds.push("(audit_tier = 'green' OR (audit_tier = '' AND (warnings_json IS NULL OR warnings_json = '' OR warnings_json = '[]')))");
+      } else if (flt === 'warnings') {
+        conds.push("(audit_tier IN ('red', 'yellow') OR (audit_tier = '' AND warnings_json IS NOT NULL AND warnings_json != '' AND warnings_json != '[]'))");
+      } else if (flt === 'red') {
+        conds.push("audit_tier = 'red'");
+      } else if (flt === 'yellow') {
+        conds.push("(audit_tier = 'yellow' OR (audit_tier = '' AND warnings_json IS NOT NULL AND warnings_json != '' AND warnings_json != '[]'))");
+      }
+      if (['father_of', 'mother_of', 'spouse_of', 'partner_of'].includes(relType)) {
+        conds.push('relation_type = ?');
+        binds.push(relType);
+      }
+      if (sourceF === 'gedcom') {
+        conds.push("source = 'gedcom'");
+      } else if (sourceF === 'tree_ui') {
+        conds.push("source != 'gedcom'");
+      }
+      if (checkCode) {
+        conds.push('audit_json LIKE ?');
+        binds.push(`%"code":"${checkCode}"%`);
+      }
+      if (qSearch) {
+        const like = `%${qSearch}%`;
+        conds.push('(from_label LIKE ? OR to_label LIKE ? OR from_meta LIKE ? OR to_meta LIKE ? OR CAST(id AS TEXT) = ?)');
+        binds.push(like, like, like, like, qSearch.replace(/^#/, ''));
+      }
       const where = conds.length ? `WHERE ${conds.join(' AND ')}` : '';
-      const q = db.prepare(`SELECT * FROM person_relations ${where} ORDER BY CASE status WHEN 'pending' THEN 0 WHEN 'approved' THEN 1 ELSE 2 END, confirm_count DESC, id DESC LIMIT 200 OFFSET ?`).bind(...binds, offset);
-      const [rows, cntRows, cleanRow] = await Promise.all([
-        q.all(),
+
+      let orderBy = "CASE status WHEN 'pending' THEN 0 WHEN 'approved' THEN 1 ELSE 2 END, COALESCE(audit_score, CASE WHEN warnings_json IS NOT NULL AND warnings_json != '' AND warnings_json != '[]' THEN 40 ELSE 90 END) ASC, id DESC";
+      if (sortF === 'score_desc') {
+        orderBy = "CASE status WHEN 'pending' THEN 0 WHEN 'approved' THEN 1 ELSE 2 END, COALESCE(audit_score, CASE WHEN warnings_json IS NOT NULL AND warnings_json != '' AND warnings_json != '[]' THEN 40 ELSE 90 END) DESC, id DESC";
+      } else if (sortF === 'newest') {
+        orderBy = "CASE status WHEN 'pending' THEN 0 WHEN 'approved' THEN 1 ELSE 2 END, id DESC";
+      }
+
+      const checkCountStatus = ['pending', 'approved', 'rejected'].includes(st) ? st : 'pending';
+      const [rows, totalRow, cntRows, tierRows, auditCodeRows] = await Promise.all([
+        db.prepare(`SELECT * FROM person_relations ${where} ORDER BY ${orderBy} LIMIT ? OFFSET ?`).bind(...binds, limit, offset).all(),
+        db.prepare(`SELECT COUNT(*) AS c FROM person_relations ${where}`).bind(...binds).first(),
         db.prepare('SELECT status, COUNT(*) AS c FROM person_relations GROUP BY status').all(),
-        db.prepare("SELECT COUNT(*) AS c FROM person_relations WHERE status = 'pending' AND (warnings_json IS NULL OR warnings_json = '' OR warnings_json = '[]')").first()
+        db.prepare(`
+          SELECT
+            SUM(CASE WHEN audit_tier = 'red' THEN 1 ELSE 0 END) AS red_c,
+            SUM(CASE WHEN audit_tier = 'yellow' OR (audit_tier = '' AND warnings_json IS NOT NULL AND warnings_json != '' AND warnings_json != '[]') THEN 1 ELSE 0 END) AS yellow_c,
+            SUM(CASE WHEN audit_tier = 'green' OR (audit_tier = '' AND (warnings_json IS NULL OR warnings_json = '' OR warnings_json = '[]')) THEN 1 ELSE 0 END) AS green_c,
+            SUM(CASE WHEN audit_tier = '' THEN 1 ELSE 0 END) AS unaudited_c
+          FROM person_relations WHERE status = 'pending'
+        `).first(),
+        db.prepare(`SELECT audit_json FROM person_relations WHERE status = ? AND audit_tier IN ('red', 'yellow') AND audit_json != '' LIMIT 2000`).bind(checkCountStatus).all()
       ]);
-      const counts = { all: 0, pending: 0, approved: 0, rejected: 0, clean_pending: Number(cleanRow?.c || 0), warning_pending: 0 };
+
+      const checkCodeMap = new Map();
+      const CHECK_SHORT_LABELS = {
+        mother_dead_before_birth: 'Смерть матері до народження',
+        father_dead_before_birth: 'Смерть батька до народження',
+        parent_childhood_death: 'Дитяча смерть батька/матері',
+        mother_age_impossible: 'Неможливий вік матері',
+        father_age_impossible: 'Неможливий вік батька',
+        mother_age_edge: 'Граничний вік матері',
+        father_age_edge: 'Граничний вік батька',
+        father_name_mismatch: 'Конфлікт імені батька',
+        mother_name_mismatch: 'Конфлікт імені матері',
+        mother_maiden_mismatch: 'Конфлікт дівочого матері',
+        father_surname_mismatch: 'Незбіг прізвища батька',
+        grandparents_conflict: 'Конфлікт діда/баби',
+        village_mismatch: 'Різні села',
+        gender_mismatch: 'Невідповідність статі',
+        duplicate_parent: 'Дубль батька/матері',
+        tree_cycle: 'Цикл у дереві',
+        dual_role_incest: 'Суперечливі ролі',
+        sibling_interval_impossible: 'Неможливий інтервал дітей',
+        spouse_childhood_death: 'Дитяча смерть партнера',
+        spouse_dead_before_birth: 'Смерть партнера до народження',
+        spouse_dead_before_marriage: 'Смерть до року шлюбу',
+        spouse_age_gap_extreme: 'Надмірна різниця віку подружжя',
+        spouse_age_gap_large: 'Велика різниця віку подружжя',
+        underage_marriage: 'Замалий вік при шлюбі',
+        same_gender_spouse: 'Однакова стать подружжя',
+        mirror_spouse_dup: 'Дзеркальний дубль подружжя',
+        posthumous_child: 'Можлива посмертна дитина',
+        self_link: 'Зв’язок сам із собою',
+        merged_from: 'Злита картка (зліва)',
+        merged_to: 'Злита картка (справа)'
+      };
+      for (const ar of (auditCodeRows?.results || [])) {
+        try {
+          const parsed = JSON.parse(ar.audit_json || '{}');
+          const seenInRow = new Set();
+          for (const ch of (parsed.checks || [])) {
+            if (!ch?.code || ch.level === 'green' || seenInRow.has(ch.code)) continue;
+            seenInRow.add(ch.code);
+            const prev = checkCodeMap.get(ch.code);
+            if (prev) {
+              prev.count += 1;
+              if (ch.level === 'red') prev.level = 'red';
+            } else {
+              checkCodeMap.set(ch.code, {
+                code: ch.code,
+                level: ch.level === 'red' ? 'red' : 'yellow',
+                label: CHECK_SHORT_LABELS[ch.code] || ch.label || ch.code,
+                count: 1
+              });
+            }
+          }
+        } catch (_) {}
+      }
+      const checkCounts = Array.from(checkCodeMap.values()).sort((a, b) => {
+        if (a.level !== b.level) return a.level === 'red' ? -1 : 1;
+        return b.count - a.count;
+      });
+
+      const counts = {
+        all: 0, pending: 0, approved: 0, rejected: 0,
+        red_pending: Number(tierRows?.red_c || 0),
+        yellow_pending: Number(tierRows?.yellow_c || 0),
+        green_pending: Number(tierRows?.green_c || 0),
+        unaudited_pending: Number(tierRows?.unaudited_c || 0),
+        clean_pending: Number(tierRows?.green_c || 0),
+        warning_pending: Number(tierRows?.red_c || 0) + Number(tierRows?.yellow_c || 0)
+      };
       for (const cr of (cntRows.results || [])) {
         const k = String(cr.status || '');
         const c = Number(cr.c || 0);
         counts.all += c;
         if (k in counts) counts[k] = c;
       }
-      counts.warning_pending = Math.max(0, counts.pending - counts.clean_pending);
-      const items = (rows.results || []).map(r => {
+
+      const rawItems = rows.results || [];
+      const { entityMap, marriageMap } = rawItems.length
+        ? await loadEntitiesForRelations(db, rawItems)
+        : { entityMap: new Map(), marriageMap: new Map() };
+
+      const items = rawItems.map(r => {
         let warnings = [];
         try { warnings = JSON.parse(r.warnings_json || '[]'); } catch (_) {}
-        return { ...r, warnings };
+        let auditObj = null;
+        if (r.audit_json) {
+          try { auditObj = JSON.parse(r.audit_json); } catch (_) {}
+        }
+        let score = r.audit_score !== null && r.audit_score !== undefined ? Number(r.audit_score) : null;
+        let tier = r.audit_tier || '';
+        if (!auditObj || score === null || !tier) {
+          const liveEv = evaluateRelationRow(r, entityMap, marriageMap, null);
+          score = liveEv.score;
+          tier = liveEv.tier;
+          auditObj = { checks: liveEv.checks, comparison: liveEv.comparison };
+          if (!warnings.length && liveEv.warnings.length) warnings = liveEv.warnings;
+        }
+        const fk = `${r.from_entry_type || 'birth'}:${r.from_entry_id}`;
+        const tk = `${r.to_entry_type || 'birth'}:${r.to_entry_id}`;
+        const fc = entityMap.get(fk) || null;
+        const tc = entityMap.get(tk) || null;
+        const slimCard = (c) => c ? {
+          key: c.key, type: c.type, id: c.id, person_id: c.person_id || null,
+          name: c.name, surname: c.surname, maiden: c.maiden, married: c.married,
+          gender: c.gender, birth_date: c.birth_date, birth_year: c.birth_year,
+          death_date: c.death_date, death_year: c.death_year, death_age: c.death_age,
+          village: c.village, house: c.house,
+          father_name: c.father_name || '',
+          mother_name: c.mother_name || '',
+          mother_maiden: c.mother_maiden || '',
+          ff_name: c.ff_name || '',
+          mf_name: c.mf_name || '',
+          parents: [c.father_name, c.mother_name ? `${c.mother_name}${c.mother_maiden ? ` (${c.mother_maiden})` : ''}` : ''].filter(Boolean).join(' + '),
+          scans: (c.scans || []).slice(0, 3)
+        } : null;
+
+        return {
+          ...r,
+          warnings,
+          audit_score: score,
+          audit_tier: tier,
+          audit: auditObj,
+          from_card: slimCard(fc),
+          to_card: slimCard(tc)
+        };
       });
-      return jsonNoCache({ items, counts, offset });
+
+      const total = Number(totalRow?.c || 0);
+      const totalPages = Math.max(1, Math.ceil(total / limit));
+      return jsonNoCache({ items, counts, checkCounts, page, limit, total, totalPages, offset });
+    }
+
+    if (path === 'admin/relations/audit' && request.method === 'POST') {
+      const { error: _staffErr } = await requireStaff(request, env, db, 'moderator');
+      if (_staffErr) return _staffErr;
+      await ensureRelationsTable(db);
+      const body = await request.json().catch(() => ({}));
+      const offset = Math.max(0, parseInt(body.offset || '0', 10) || 0);
+      const limit = Math.min(400, Math.max(20, parseInt(body.limit || '300', 10) || 300));
+      const statusF = String(body.status || 'pending').trim();
+      const res = await auditRelationsBatch(db, { offset, limit, status: statusF });
+      return jsonNoCache({ ok: true, ...res });
     }
 
     if (path === 'admin/relations/bulk-moderate' && request.method === 'POST') {
@@ -5103,6 +5289,17 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       const action = String(body.action || '').trim();
       const limit = Math.min(500, Math.max(1, parseInt(body.limit || '250', 10) || 250));
       const actorName = _staffActor.email || _staffActor.name || 'admin';
+      if (action === 'approve_all_clean') {
+        const res = await db.prepare(`
+          UPDATE person_relations
+          SET status = 'approved', reviewed_by = ?, reviewed_at = datetime('now')
+          WHERE status = 'pending'
+            AND (audit_tier = 'green' OR (audit_tier = '' AND (warnings_json IS NULL OR warnings_json = '' OR warnings_json = '[]')))
+        `).bind(actorName).run();
+        const changed = Number(res?.meta?.changes || 0);
+        if (changed > 0) await logAudit(db, _staffActor, 'relation_bulk_approve', `all_clean:${changed}`, `Масово схвалено всі ${changed} чистих зв’язків без конфліктів`);
+        return jsonNoCache({ ok: true, approved: changed });
+      }
       if (action === 'approve_clean') {
         const res = await db.prepare(`
           UPDATE person_relations
@@ -5110,7 +5307,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
           WHERE id IN (
             SELECT id FROM person_relations
             WHERE status = 'pending'
-              AND (warnings_json IS NULL OR warnings_json = '' OR warnings_json = '[]')
+              AND (audit_tier = 'green' OR (audit_tier = '' AND (warnings_json IS NULL OR warnings_json = '' OR warnings_json = '[]')))
             ORDER BY id ASC LIMIT ?
           )
         `).bind(actorName, limit).run();
@@ -5125,7 +5322,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
           WHERE id IN (
             SELECT id FROM person_relations
             WHERE status = 'pending'
-              AND (warnings_json IS NOT NULL AND warnings_json != '' AND warnings_json != '[]')
+              AND (audit_tier IN ('red', 'yellow') OR (audit_tier = '' AND warnings_json IS NOT NULL AND warnings_json != '' AND warnings_json != '[]'))
             ORDER BY id ASC LIMIT ?
           )
         `).bind(actorName, limit).run();
@@ -5133,7 +5330,829 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         if (changed > 0) await logAudit(db, _staffActor, 'relation_bulk_reject', `batch:${changed}`, `Пакетно відхилено ${changed} зв’язків із попередженнями`);
         return jsonNoCache({ ok: true, rejected: changed });
       }
+      if (['approve_selected', 'reject_selected', 'restore_selected', 'delete_selected'].includes(action)) {
+        const rawIds = Array.isArray(body.ids) ? body.ids : [];
+        const ids = [...new Set(rawIds.map(x => parseInt(x, 10)).filter(n => Number.isFinite(n) && n > 0))].slice(0, 500);
+        if (!ids.length) return jsonNoCache({ error: 'Не вибрано жодного зв’язку' }, 400);
+        let changed = 0;
+        const CHUNK = 80;
+        for (let i = 0; i < ids.length; i += CHUNK) {
+          const part = ids.slice(i, i + CHUNK);
+          const ph = part.map(() => '?').join(',');
+          if (action === 'delete_selected') {
+            const res = await db.prepare(`DELETE FROM person_relations WHERE id IN (${ph})`).bind(...part).run();
+            changed += Number(res?.meta?.changes || 0);
+          } else {
+            const newSt = action === 'approve_selected' ? 'approved' : (action === 'reject_selected' ? 'rejected' : 'pending');
+            const res = await db.prepare(`UPDATE person_relations SET status = ?, reviewed_by = ?, reviewed_at = datetime('now') WHERE id IN (${ph})`).bind(newSt, actorName, ...part).run();
+            changed += Number(res?.meta?.changes || 0);
+          }
+        }
+        if (changed > 0) {
+          const lblMap = {
+            approve_selected: `Масово схвалено вибраних зв’язків: ${changed}`,
+            reject_selected: `Масово відхилено вибраних зв’язків: ${changed}`,
+            restore_selected: `Повернуто в очікування зв’язків: ${changed}`,
+            delete_selected: `Масово видалено вибраних зв’язків: ${changed}`
+          };
+          await logAudit(db, _staffActor, `relation_bulk_${action}`, `selected:${changed}`, lblMap[action]);
+        }
+        return jsonNoCache({ ok: true, changed, ids });
+      }
+      if (action === 'reject_by_filter') {
+        const tierF = String(body.tier || 'all').trim();
+        const rawCC = String(body.checkCode || 'all').trim();
+        const checkC = /^[a-z0-9_]+$/.test(rawCC) && rawCC !== 'all' ? rawCC : '';
+        const relTypeF = String(body.relType || 'all').trim();
+        const sourceF = String(body.source || 'all').trim();
+        const qF = String(body.q || '').trim();
+        // Safety guard: require at least one concrete filter (tier red/yellow, checkCode, or search)
+        if (!['red', 'yellow'].includes(tierF) && !checkC && !qF) {
+          return jsonNoCache({ error: 'Для масового відхилення за фільтром оберіть рівень (Критичні/Увага), тип аномалії або пошуковий запит.' }, 400);
+        }
+        const fConds = ["status = 'pending'"];
+        const fBinds = [];
+        if (tierF === 'red') fConds.push("audit_tier = 'red'");
+        else if (tierF === 'yellow') fConds.push("(audit_tier = 'yellow' OR (audit_tier = '' AND warnings_json IS NOT NULL AND warnings_json != '' AND warnings_json != '[]'))");
+        if (checkC) { fConds.push('audit_json LIKE ?'); fBinds.push(`%"code":"${checkC}"%`); }
+        if (['father_of', 'mother_of', 'spouse_of', 'partner_of'].includes(relTypeF)) { fConds.push('relation_type = ?'); fBinds.push(relTypeF); }
+        if (sourceF === 'gedcom') fConds.push("source = 'gedcom'");
+        else if (sourceF === 'tree_ui') fConds.push("source != 'gedcom'");
+        if (qF) {
+          const like = `%${qF}%`;
+          fConds.push('(from_label LIKE ? OR to_label LIKE ? OR from_meta LIKE ? OR to_meta LIKE ? OR CAST(id AS TEXT) = ?)');
+          fBinds.push(like, like, like, like, qF.replace(/^#/, ''));
+        }
+        const fWhere = `WHERE ${fConds.join(' AND ')}`;
+        const idRows = await db.prepare(`SELECT id FROM person_relations ${fWhere} LIMIT 2000`).bind(...fBinds).all();
+        const targetIds = (idRows.results || []).map(r => Number(r.id)).filter(Boolean);
+        let changed = 0;
+        const CHUNK = 80;
+        for (let i = 0; i < targetIds.length; i += CHUNK) {
+          const part = targetIds.slice(i, i + CHUNK);
+          const ph = part.map(() => '?').join(',');
+          const res = await db.prepare(`UPDATE person_relations SET status = 'rejected', reviewed_by = ?, reviewed_at = datetime('now') WHERE id IN (${ph})`).bind(actorName, ...part).run();
+          changed += Number(res?.meta?.changes || 0);
+        }
+        if (changed > 0) {
+          await logAudit(db, _staffActor, 'relation_bulk_reject_filter', `filter:${tierF}:${checkC || 'any'}:${changed}`, `Масово відхилено ${changed} зв’язків за фільтром (${tierF}${checkC ? `, ${checkC}` : ''})`);
+        }
+        return jsonNoCache({ ok: true, rejected: changed, ids: targetIds.slice(0, 500) });
+      }
       return jsonNoCache({ error: 'Невідома пакетна дія' }, 400);
+    }
+
+    if (path === 'admin/relations/search-candidates' && request.method === 'GET') {
+      const { error: _staffErr } = await requireStaff(request, env, db, 'moderator');
+      if (_staffErr) return _staffErr;
+      const q = String(url.searchParams.get('q') || '').trim();
+      const targetSurname = String(url.searchParams.get('surname') || '').trim();
+      const targetName = String(url.searchParams.get('name') || '').trim();
+      const village = String(url.searchParams.get('village') || '').trim();
+      const house = String(url.searchParams.get('house') || '').trim();
+      const fatherQ = String(url.searchParams.get('father') || '').trim();
+      const yearMin = parseInt(url.searchParams.get('yearMin') || '', 10) || 0;
+      const yearMax = parseInt(url.searchParams.get('yearMax') || '', 10) || 0;
+      const childYear = parseInt(url.searchParams.get('childYear') || '', 10) || 0;
+      const role = String(url.searchParams.get('role') || '').trim();
+      const excludeId = String(url.searchParams.get('excludeId') || '').trim();
+      const smartMode = url.searchParams.get('smart') === '1';
+
+      if (!q && !targetSurname && !targetName && !village && !fatherQ) return jsonNoCache({ items: [] });
+
+      const CANON_MAP = {
+        'леонтій': 'олексій', 'леонтий': 'олексій', 'олекса': 'олексій', 'алексій': 'олексій',
+        'настасія': 'анастасія', 'настя': 'анастасія', 'анастазія': 'анастасія',
+        'анна': 'ганна', 'ганя': 'ганна', 'анка': 'ганна',
+        'єлена': 'олена', 'гелена': 'олена', 'ілена': 'олена',
+        'теодор': 'федір', 'феодор': 'федір', 'хведір': 'федір',
+        'георгій': 'юрій', 'юрко': 'юрій', 'єгор': 'юрій',
+        'ян': 'іван', 'іоан': 'іван', 'іоанн': 'іван',
+        'михаїл': 'михайло', 'міхал': 'михайло',
+        'ніколай': 'микола', 'миколай': 'микола', 'нікола': 'микола',
+        'стефан': 'степан', 'штефан': 'степан',
+        'григорій': 'гриць', 'григор': 'гриць',
+        'павел': 'павло', 'пауль': 'павло',
+        'петр': 'петро', 'пьотр': 'петро',
+        'василій': 'василь', 'базилій': 'василь',
+        'дмитрій': 'дмитро', 'димитрій': 'дмитро',
+        'кароліна': 'катерина', 'катарина': 'катерина', 'кася': 'катерина',
+        'параскева': 'параскевія', 'параска': 'параскевія', 'паранька': 'параскевія',
+        'пелагея': 'пелагія', 'палагня': 'пелагія', 'палагна': 'пелагія',
+        'євдокія': 'явдоха', 'авдотья': 'явдоха', 'євдоха': 'явдоха',
+        'маріянна': 'марія', 'маріанна': 'марія', 'мариня': 'марія', 'маруся': 'марія',
+        'єва': 'єва', 'ева': 'єва', 'текла': 'фьокла', 'текля': 'фьокла',
+        'татіана': 'тетяна', 'татьяна': 'тетяна', 'таня': 'тетяна',
+        'софія': 'софія', 'зофія': 'софія', 'зося': 'софія',
+        'ксенія': 'аксенія', 'оксана': 'аксенія', 'ксенька': 'аксенія',
+        'меланія': 'меланка', 'маланка': 'меланка', 'маланія': 'меланка',
+        'юстина': 'устина', 'юстя': 'устина'
+      };
+      const norm = (s) => String(s || '').toLowerCase().replace(/[’'`".,()]/g, '').trim();
+      const canonName = (s) => {
+        const w = norm(s).split(/\s+/)[0] || '';
+        return CANON_MAP[w] || w;
+      };
+      const stem = (s) => {
+        const w = norm(s).split(/\s+/)[0] || '';
+        return w.length >= 5 ? w.slice(0, 5) : w;
+      };
+
+      // Parse q into surname/name tokens if explicit surname/name not given
+      const qTokens = q.split(/\s+/).filter(Boolean).slice(0, 3);
+      const effSurname = targetSurname || (qTokens.length >= 1 && !/^\d+$/.test(qTokens[0]) ? qTokens[0] : '');
+      const effName = targetName || (qTokens.length >= 2 && !/^\d+$/.test(qTokens[1]) ? qTokens[1] : '');
+
+      const conds = [];
+      const binds = [];
+      if (smartMode) {
+        // Soft broad SQL query: match by surname stem (or name if no surname) + wide year window
+        if (effSurname) {
+          const st = stem(effSurname);
+          conds.push('(surname LIKE ? OR mother_maiden LIKE ?)');
+          binds.push(`%${st}%`, `%${st}%`);
+        } else if (effName) {
+          conds.push('name LIKE ?');
+          binds.push(`%${effName.slice(0, 4)}%`);
+        } else if (q) {
+          conds.push('(surname LIKE ? OR name LIKE ? OR CAST(id AS TEXT) = ?)');
+          binds.push(`%${q}%`, `%${q}%`, q.replace(/^#/, ''));
+        }
+        if (yearMin > 1700) { conds.push('(year IS NULL OR year >= ?)'); binds.push(yearMin - 5); }
+        if (yearMax > 1700) { conds.push('(year IS NULL OR year <= ?)'); binds.push(yearMax + 5); }
+      } else {
+        if (q) {
+          for (const tok of qTokens) {
+            const like = `%${tok}%`;
+            conds.push('(surname LIKE ? OR name LIKE ? OR CAST(id AS TEXT) = ?)');
+            binds.push(like, like, tok.replace(/^#/, ''));
+          }
+        }
+        if (village) { conds.push('village LIKE ?'); binds.push(`%${village}%`); }
+        if (house) { conds.push('house = ?'); binds.push(house); }
+        if (fatherQ) { conds.push('father_name LIKE ?'); binds.push(`%${fatherQ.slice(0, 4)}%`); }
+        if (yearMin > 1700) { conds.push('(year IS NULL OR year >= ?)'); binds.push(yearMin); }
+        if (yearMax > 1700) { conds.push('(year IS NULL OR year <= ?)'); binds.push(yearMax); }
+      }
+
+      const where = conds.length ? `WHERE ${conds.join(' AND ')}` : '';
+      const bRes = await db.prepare(`
+        SELECT id, name, surname, birth_date, year, village, house, father_name, mother_name, mother_maiden, death_ids, book, page, scan_url
+        FROM births ${where}
+        ORDER BY COALESCE(year, 9999) ASC LIMIT 120
+      `).bind(...binds).all();
+
+      const rawRows = bRes.results || [];
+      // Fetch death details for candidates that have death_ids
+      const deathIdSet = new Set();
+      for (const b of rawRows) {
+        if (b.death_ids) {
+          for (const did of String(b.death_ids).split(/[,\s;]+/).map(x => parseInt(x, 10)).filter(n => n > 0)) {
+            deathIdSet.add(did);
+          }
+        }
+      }
+      const deathInfoMap = new Map();
+      if (deathIdSet.size > 0) {
+        const dIds = Array.from(deathIdSet).slice(0, 80);
+        const dph = dIds.map(() => '?').join(',');
+        const dRes = await db.prepare(`SELECT id, death_date, year, age FROM deaths WHERE id IN (${dph})`).bind(...dIds).all().catch(() => ({ results: [] }));
+        for (const d of (dRes.results || [])) {
+          deathInfoMap.set(Number(d.id), d);
+        }
+      }
+
+      const wantNameCanon = canonName(effName);
+      const wantSurnameStem = stem(effSurname);
+      const wantFatherCanon = canonName(fatherQ);
+      const wantVillageNorm = norm(village);
+
+      const scored = rawRows.map(b => {
+        let score = 35;
+        const reasons = [];
+        const bNameCanon = canonName(b.name);
+        const bSurnameStem = stem(b.surname);
+        const bFatherCanon = canonName(b.father_name);
+        const bVillageNorm = norm(b.village);
+
+        if (wantSurnameStem && bSurnameStem) {
+          if (norm(b.surname) === norm(effSurname)) {
+            score += 20;
+            reasons.push({ ok: true, text: `Прізвище ${b.surname}` });
+          } else if (bSurnameStem === wantSurnameStem) {
+            score += 14;
+            reasons.push({ ok: true, text: `Схоже прізвище ${b.surname}` });
+          }
+        }
+        if (wantNameCanon && bNameCanon) {
+          if (bNameCanon === wantNameCanon) {
+            score += 25;
+            reasons.push({ ok: true, text: `Ім’я ${b.name}` });
+          } else {
+            score -= 20;
+            reasons.push({ ok: false, text: `Інше ім’я (${b.name})` });
+          }
+        }
+        if (wantFatherCanon) {
+          if (bFatherCanon && bFatherCanon === wantFatherCanon) {
+            score += 25;
+            reasons.push({ ok: true, text: `Батько ${b.father_name}` });
+          } else if (bFatherCanon) {
+            score -= 15;
+            reasons.push({ ok: false, text: `Інший батько (${b.father_name})` });
+          }
+        }
+        if (wantVillageNorm && bVillageNorm) {
+          if (bVillageNorm === wantVillageNorm) {
+            score += 12;
+            reasons.push({ ok: true, text: `с. ${b.village}` });
+            if (house && String(b.house || '').trim() === house) {
+              score += 8;
+              reasons.push({ ok: true, text: `буд. №${b.house}` });
+            }
+          } else {
+            const hc = evaluateHouseContinuity(b.village, b.house, b.year, village, house, childYear || yearMax || 1870);
+            if (hc && hc.match) {
+              score += hc.level === 'exact_or_adjacent' ? 18 : 12;
+              reasons.push({ ok: true, text: `Спадковість ~1850 (≈ ${hc.hamlet}${hc.expectedHamletHouse ? ` №${hc.expectedHamletHouse}` : ''})` });
+            } else if (hc && !hc.match && hc.expectedHamlet) {
+              score -= 6;
+              reasons.push({ ok: 'warn', text: `~1850: ${hc.expectedHamlet} №${hc.expectedHamletHouse || '?'} (не ${village})` });
+            } else {
+              reasons.push({ ok: 'warn', text: `Інше село (${b.village})` });
+            }
+          }
+        }
+
+        // Parent age check against childYear
+        if (childYear > 1700 && b.year) {
+          const ageAtBirth = childYear - Number(b.year);
+          const minA = role === 'mother_of' ? 15 : 16;
+          const maxA = role === 'mother_of' ? 48 : 65;
+          if (ageAtBirth >= minA && ageAtBirth <= maxA) {
+            score += 10;
+            reasons.push({ ok: true, text: `Вік при нар. дитини: ${ageAtBirth} р.` });
+          } else {
+            score -= 35;
+            reasons.push({ ok: false, text: `Нереалістичний вік: ${ageAtBirth} р.` });
+          }
+        }
+
+        // Death check
+        let deathDate = '';
+        let deathYear = null;
+        let deathAge = null;
+        if (b.death_ids) {
+          const firstDid = parseInt(String(b.death_ids).split(/[,\s;]+/)[0], 10);
+          const dInfo = deathInfoMap.get(firstDid);
+          if (dInfo) {
+            deathDate = dInfo.death_date || (dInfo.year ? String(dInfo.year) : '');
+            deathYear = dInfo.year ? Number(dInfo.year) : null;
+            const ageNum = parseInt(String(dInfo.age || ''), 10);
+            if (Number.isFinite(ageNum)) deathAge = ageNum;
+            else if (deathYear && b.year) deathAge = deathYear - Number(b.year);
+          }
+        }
+        if (deathAge !== null && deathAge < 14) {
+          score -= 50;
+          reasons.push({ ok: false, text: `Дитяча смерть (${deathAge} р.)` });
+        } else if (childYear > 1700 && deathYear && deathYear < (role === 'father_of' ? childYear - 1 : childYear)) {
+          score -= 45;
+          reasons.push({ ok: false, text: `Помер(ла) у ${deathYear} р. (до нар. дитини)` });
+        }
+
+        const isCurrent = excludeId && String(b.id) === excludeId;
+        const clampedScore = Math.max(0, Math.min(100, Math.round(score)));
+        return {
+          entry_type: 'birth',
+          entry_id: String(b.id),
+          name: b.name || '',
+          surname: b.surname || '',
+          birth_date: b.birth_date || (b.year ? String(b.year) : ''),
+          year: b.year || null,
+          death_date: deathDate,
+          death_age: deathAge,
+          village: b.village || '',
+          house: b.house || '',
+          parents: [b.father_name, b.mother_name ? `${b.mother_name}${b.mother_maiden ? ` (${b.mother_maiden})` : ''}` : ''].filter(Boolean).join(' + '),
+          has_death: !!(b.death_ids && String(b.death_ids).trim()),
+          book: b.book || '',
+          page: b.page || '',
+          scan_url: b.scan_url || '',
+          match_score: clampedScore,
+          match_reasons: reasons,
+          is_current: !!isCurrent
+        };
+      });
+
+      scored.sort((a, b) => {
+        if (a.is_current !== b.is_current) return a.is_current ? 1 : -1;
+        if (b.match_score !== a.match_score) return b.match_score - a.match_score;
+        return (a.year || 9999) - (b.year || 9999);
+      });
+
+      return jsonNoCache({ items: scored.slice(0, 25), totalScanned: rawRows.length });
+    }
+
+    if (path === 'admin/relations/replace-entity' && request.method === 'POST') {
+      const { actor: _staffActor, error: _staffErr } = await requireStaff(request, env, db, 'moderator');
+      if (_staffErr) return _staffErr;
+      await ensureRelationsTable(db);
+      const body = await request.json().catch(() => ({}));
+      const id = parseInt(body.id, 10) || 0;
+      const side = body.side === 'to' ? 'to' : 'from';
+      const entryType = String(body.entry_type || 'birth').trim().toLowerCase();
+      const entryId = String(body.entry_id || '').trim();
+      if (!id || !entryId || !['birth', 'person', 'marriage', 'death'].includes(entryType)) {
+        return jsonNoCache({ error: 'Некоректні параметри заміни' }, 400);
+      }
+      const existing = await db.prepare('SELECT * FROM person_relations WHERE id = ?').bind(id).first();
+      if (!existing) return jsonNoCache({ error: 'Зв’язок не знайдено' }, 404);
+
+      // Load label/meta for the new entity
+      const probeRel = side === 'from'
+        ? { ...existing, from_entry_type: entryType, from_entry_id: entryId }
+        : { ...existing, to_entry_type: entryType, to_entry_id: entryId };
+      const { entityMap, marriageMap } = await loadEntitiesForRelations(db, [probeRel]);
+      const newCard = entityMap.get(`${entryType}:${entryId}`);
+      if (!newCard) return jsonNoCache({ error: 'Нову картку особи не знайдено в базі D1' }, 404);
+
+      const newLabel = `${newCard.surname} ${newCard.name}`.trim() || `#${entryId}`;
+      const newMeta = [newCard.birth_date || newCard.birth_year, newCard.village, newCard.house ? `буд. №${newCard.house}` : ''].filter(Boolean).join(' · ');
+
+      const updatedRel = side === 'from'
+        ? { ...existing, from_entry_type: entryType, from_entry_id: entryId, from_label: newLabel, from_meta: newMeta }
+        : { ...existing, to_entry_type: entryType, to_entry_id: entryId, to_label: newLabel, to_meta: newMeta };
+
+      const allActiveRes = await db.prepare("SELECT id, from_entry_type, from_entry_id, from_label, to_entry_type, to_entry_id, to_label, relation_type, relation_status, event_year, status FROM person_relations WHERE status != 'rejected'").all();
+      const allActive = (allActiveRes.results || []).map(x => x.id === id ? updatedRel : x);
+      const graphCtx = buildRelationsGraphContext(allActive, entityMap);
+      const ev = evaluateRelationRow(updatedRel, entityMap, marriageMap, graphCtx);
+      const auditPayload = JSON.stringify({ checks: ev.checks, comparison: ev.comparison, audited_at: new Date().toISOString() });
+
+      try {
+        if (side === 'from') {
+          await db.prepare(`
+            UPDATE person_relations
+            SET from_entry_type = ?, from_entry_id = ?, from_label = ?, from_meta = ?,
+                audit_score = ?, audit_tier = ?, audit_json = ?, warnings_json = ?
+            WHERE id = ?
+          `).bind(entryType, entryId, newLabel, newMeta, ev.score, ev.tier, auditPayload, JSON.stringify(ev.warnings), id).run();
+        } else {
+          await db.prepare(`
+            UPDATE person_relations
+            SET to_entry_type = ?, to_entry_id = ?, to_label = ?, to_meta = ?,
+                audit_score = ?, audit_tier = ?, audit_json = ?, warnings_json = ?
+            WHERE id = ?
+          `).bind(entryType, entryId, newLabel, newMeta, ev.score, ev.tier, auditPayload, JSON.stringify(ev.warnings), id).run();
+        }
+      } catch (e) {
+        return jsonNoCache({ error: 'Такий самий зв’язок уже існує в базі (конфлікт унікальності).' }, 409);
+      }
+
+      await logAudit(db, _staffActor, 'relation_replace_entity', `#${id}`, `Замінено ${side} на ${newLabel} (${entryType}:${entryId}), новий рейтинг: ${ev.score}% (${ev.tier})`);
+      return jsonNoCache({ ok: true, id, audit_score: ev.score, audit_tier: ev.tier, warnings: ev.warnings, newLabel });
+    }
+
+    if (path === 'admin/relations/ai-check' && request.method === 'POST') {
+      const { error: _staffErr } = await requireStaff(request, env, db, 'moderator');
+      if (_staffErr) return _staffErr;
+      await ensureRelationsTable(db);
+      const body = await request.json().catch(() => ({}));
+      const ids = (Array.isArray(body.ids) ? body.ids : []).map(x => parseInt(String(x), 10)).filter(n => n > 0).slice(0, 12);
+      if (!ids.length) return jsonNoCache({ error: 'Не передано жодного ID для ШІ-перевірки' }, 400);
+
+      const ph = ids.map(() => '?').join(',');
+      const relRes = await db.prepare(`SELECT * FROM person_relations WHERE id IN (${ph})`).bind(...ids).all();
+      const rels = relRes.results || [];
+      if (!rels.length) return jsonNoCache({ verdicts: {} });
+
+      const { entityMap, marriageMap } = await loadEntitiesForRelations(db, rels);
+      const payloadItems = rels.map(r => {
+        const ev = evaluateRelationRow(r, entityMap, marriageMap, null);
+        const fc = entityMap.get(`${r.from_entry_type || 'birth'}:${r.from_entry_id}`);
+        const tc = entityMap.get(`${r.to_entry_type || 'birth'}:${r.to_entry_id}`);
+        return {
+          id: r.id,
+          relation_type: r.relation_type,
+          event_year: r.event_year || '',
+          from: fc ? { id: fc.id, name: fc.name, surname: fc.surname, maiden: fc.maiden, birth: fc.birth_date, death: fc.death_date, death_age: fc.death_age, village: fc.village, house: fc.house, parents: `${fc.father_name} + ${fc.mother_name} (${fc.mother_maiden})` } : { label: r.from_label },
+          to: tc ? { id: tc.id, name: tc.name, surname: tc.surname, birth: tc.birth_date, death: tc.death_date, village: tc.village, house: tc.house, father_in_metric: tc.father_name, mother_in_metric: tc.mother_name, mother_maiden_in_metric: tc.mother_maiden, ff: tc.ff_name, mf: tc.mf_name } : { label: r.to_label },
+          audit_score: ev.score,
+          audit_warnings: ev.warnings
+        };
+      });
+
+      const systemPrompt = `Ти — експерт-генеалог по галицьких метричних книгах Кам’янки Волоської (1784–1938).
+Проаналізуй список спірних родинних зв’язків із черги модерації.
+Для кожного ID визнач вердикт:
+- "approve" — зв’язок імовірно правильний (лише варіант написання імені типу Анна/Ганна, Настасія/Анастасія, Теодор/Федір, Леонтій/Олексій, або типовий переїзд після шлюбу)
+- "replace" — імовірно переплутано тезку (наприклад, старший брат помер у дитинстві, або батько замість сина, або інша гілка)
+- "reject" — однозначна помилка (смерть матері до народження дитини, смерть батька БІЛЬШ ніж за 10 місяців до народження дитини, зовсім інше дівоче прізвище й інша родина, неможливий вік)
+- "check_scan" — потрібно перевірити оригінальний скан метрики.
+БІОЛОГІЧНЕ ПРАВИЛО ПОСМЕРТНОЇ ДИТИНИ: Вагітність триває ~9 місяців (до 295–305 днів / ~10 місяців). Якщо БАТЬКО помер за 0–10 місяців ДО народження дитини (наприклад, за 3, 7 чи 9 місяців) — це БІОЛОГІЧНО МОЖЛИВО (посмертна дитина) і НЕ є доказом хибності зв’язку! Переїзд між сусідніми присілками Кам’янки Волоської (Криве, Боброїди, Липник, Бишків тощо) після шлюбу — звична практика, а не помилка.
+Поверни ТІЛЬКИ валідний JSON:
+{ "verdicts": { "<id>": { "verdict": "approve"|"replace"|"reject"|"check_scan", "label": "короткий бейдж (2-3 слова укр.)", "reason": "чітке пояснення 1-2 речення українською" } } }`;
+
+      try {
+        const aiRes = await callGeminiApi(env, {
+          systemPrompt,
+          userPrompt: JSON.stringify(payloadItems),
+          jsonMode: true,
+          maxTokens: 2400,
+          temperature: 0.15
+        });
+        const parsed = parseAiJson(aiRes.text);
+        return jsonNoCache({ ok: true, verdicts: parsed?.verdicts || {}, model: aiRes.model });
+      } catch (e) {
+        return jsonNoCache({ error: e.message || 'Помилка пакетної ШІ-перевірки' }, e.status || 500);
+      }
+    }
+
+    if (path === 'admin/relations/deep-ai-check' && request.method === 'POST') {
+      const { error: _staffErr } = await requireStaff(request, env, db, 'moderator');
+      if (_staffErr) return _staffErr;
+      await ensureRelationsTable(db);
+      const body = await request.json().catch(() => ({}));
+      const id = parseInt(body.id, 10) || 0;
+      if (!id) return jsonNoCache({ error: 'Не вказано ID зв’язку' }, 400);
+
+      const rel = await db.prepare('SELECT * FROM person_relations WHERE id = ?').bind(id).first();
+      if (!rel) return jsonNoCache({ error: 'Зв’язок не знайдено' }, 404);
+
+      // Layer 1 & 2: Full entity enrichment + complete person AI context (births, marriages, deaths, notes, godparents, scans)
+      const [{ entityMap, marriageMap }, fromFullCtx, toFullCtx, approvedRelsRes] = await Promise.all([
+        loadEntitiesForRelations(db, [rel]),
+        buildPersonAiContext(db, rel.from_entry_type || 'birth', rel.from_entry_id).catch(() => null),
+        buildPersonAiContext(db, rel.to_entry_type || 'birth', rel.to_entry_id).catch(() => null),
+        db.prepare(`
+          SELECT id, from_entry_type, from_entry_id, from_label, to_entry_type, to_entry_id, to_label, relation_type, relation_status, event_year
+          FROM person_relations
+          WHERE status = 'approved'
+            AND ((from_entry_type = ? AND from_entry_id = ?) OR (to_entry_type = ? AND to_entry_id = ?)
+              OR (from_entry_type = ? AND from_entry_id = ?) OR (to_entry_type = ? AND to_entry_id = ?))
+          LIMIT 30
+        `).bind(
+          rel.from_entry_type || 'birth', String(rel.from_entry_id),
+          rel.from_entry_type || 'birth', String(rel.from_entry_id),
+          rel.to_entry_type || 'birth', String(rel.to_entry_id),
+          rel.to_entry_type || 'birth', String(rel.to_entry_id)
+        ).all().catch(() => ({ results: [] }))
+      ]);
+
+      const ev = evaluateRelationRow(rel, entityMap, marriageMap, null);
+      const fc = entityMap.get(`${rel.from_entry_type || 'birth'}:${rel.from_entry_id}`) || null;
+      const tc = entityMap.get(`${rel.to_entry_type || 'birth'}:${rel.to_entry_id}`) || null;
+      const isCouple = rel.relation_type === 'spouse_of' || rel.relation_type === 'partner_of';
+
+      // Layer 3: Children of this parent pair / siblings in the same household
+      let familyChildren = [];
+      let houseResidents = [];
+      const house1850 = (fc?.village && tc?.village)
+        ? evaluateHouseContinuity(fc.village, fc.house, fc.birth_year, tc.village, tc.house, tc.birth_year)
+        : null;
+
+      try {
+        const famPromises = [];
+        if (!isCouple && tc?.surname && (tc?.father_name || tc?.mother_name)) {
+          famPromises.push(db.prepare(`
+            SELECT id, name, surname, birth_date, year, village, house, father_name, mother_name, mother_maiden, godparents, note
+            FROM births
+            WHERE surname = ? AND COALESCE(father_name,'') = ? AND COALESCE(mother_name,'') = ?
+            ORDER BY COALESCE(year, 9999) ASC LIMIT 16
+          `).bind(tc.surname, tc.father_name || '', tc.mother_name || '').all().catch(() => ({ results: [] })));
+        } else if (isCouple && fc?.name && tc?.name) {
+          const husb = fc.gender === 'F' ? tc : fc;
+          const wife = fc.gender === 'F' ? fc : tc;
+          famPromises.push(db.prepare(`
+            SELECT id, name, surname, birth_date, year, village, house, father_name, mother_name, mother_maiden, godparents, note
+            FROM births
+            WHERE surname = ? AND father_name LIKE ? AND mother_name LIKE ?
+            ORDER BY COALESCE(year, 9999) ASC LIMIT 16
+          `).bind(husb.surname || '', `%${(husb.name || '').slice(0, 4)}%`, `%${(wife.name || '').slice(0, 4)}%`).all().catch(() => ({ results: [] })));
+        } else {
+          famPromises.push(Promise.resolve({ results: [] }));
+        }
+
+        // Layer 4: Other families recorded at the target house (±15 years)
+        const refV = tc?.village || fc?.village || '';
+        const refH = tc?.house || fc?.house || '';
+        const refY = tc?.birth_year || fc?.birth_year || 1890;
+        if (refV && refH) {
+          famPromises.push(db.prepare(`
+            SELECT DISTINCT surname, father_name, mother_name, mother_maiden, MIN(year) AS y_from, MAX(year) AS y_to, COUNT(*) AS cnt
+            FROM births
+            WHERE village = ? AND house = ? AND year BETWEEN ? AND ?
+            GROUP BY surname, father_name, mother_name, mother_maiden
+            ORDER BY cnt DESC LIMIT 10
+          `).bind(refV, String(refH), refY - 15, refY + 15).all().catch(() => ({ results: [] })));
+        } else {
+          famPromises.push(Promise.resolve({ results: [] }));
+        }
+
+        const [chRes, hrRes] = await Promise.all(famPromises);
+        familyChildren = (chRes.results || []).map(b => ({
+          id: b.id, name: b.name, surname: b.surname, birth_date: b.birth_date || String(b.year || ''),
+          village: b.village, house: b.house,
+          parents: `${b.father_name || '?'} + ${b.mother_name || '?'} (${b.mother_maiden || '?'})`,
+          godparents: (b.godparents || '').slice(0, 140),
+          note: (b.note || '').slice(0, 160)
+        }));
+        houseResidents = (hrRes.results || []).map(h => ({
+          family: `${h.surname || ''} (${h.father_name || '?'} + ${h.mother_name || '?'}${h.mother_maiden ? ` / ${h.mother_maiden}` : ''})`,
+          years: `${h.y_from || '?'}–${h.y_to || '?'}`,
+          births_count: Number(h.cnt || 0)
+        }));
+      } catch (_) {}
+
+      // Layer 5: Alternative namesake candidates for BOTH `from` and `to`
+      const fetchSideCands = async (targetCard, anchorCard, sideRole, excludeId) => {
+        const list = [];
+        const seen = new Set();
+        const pushRow = (b, note = '') => {
+          const eid = String(b.id);
+          if (seen.has(eid) || eid === String(excludeId)) return;
+          seen.add(eid);
+          list.push({
+            entry_type: 'birth', entry_id: eid,
+            name: b.name, surname: b.surname,
+            birth_date: b.birth_date || String(b.year || ''),
+            village: b.village, house: b.house,
+            parents: `${b.father_name || '?'} + ${b.mother_name || '?'} (${b.mother_maiden || '?'})`,
+            has_death: !!(b.death_ids && String(b.death_ids).trim()),
+            note
+          });
+        };
+        const searchSurname = (sideRole === 'mother_from' && anchorCard?.mother_maiden)
+          ? anchorCard.mother_maiden
+          : (targetCard?.surname || anchorCard?.surname || '');
+        const refY = anchorCard?.birth_year || targetCard?.birth_year || 1890;
+        const yLo = sideRole === 'parent_from' || sideRole === 'mother_from' ? refY - 62 : refY - 25;
+        const yHi = sideRole === 'parent_from' || sideRole === 'mother_from' ? refY - 13 : refY + 25;
+        if (searchSurname) {
+          const r = await db.prepare(`
+            SELECT id, name, surname, birth_date, year, village, house, father_name, mother_name, mother_maiden, death_ids
+            FROM births
+            WHERE surname LIKE ? AND year BETWEEN ? AND ? AND id != ?
+            ORDER BY CASE WHEN village = ? THEN 0 ELSE 1 END, year ASC LIMIT 14
+          `).bind(`%${searchSurname.slice(0, 5)}%`, yLo, yHi, String(excludeId), anchorCard?.village || targetCard?.village || '').all().catch(() => ({ results: [] }));
+          for (const b of (r.results || [])) pushRow(b);
+        }
+        if (targetCard?.village && targetCard?.surname && targetCard?.father_name) {
+          const sibR = await db.prepare(`
+            SELECT id, name, surname, birth_date, year, village, house, father_name, mother_name, mother_maiden, death_ids
+            FROM births
+            WHERE village = ? AND surname = ? AND father_name = ? AND id != ?
+            ORDER BY year ASC LIMIT 10
+          `).bind(targetCard.village, targetCard.surname, targetCard.father_name, String(targetCard.id)).all().catch(() => ({ results: [] }));
+          for (const b of (sibR.results || [])) pushRow(b, 'Рідний брат/сестра поточної особи (можливий молодший тезка)');
+        }
+        return list.slice(0, 15);
+      };
+
+      const [altFrom, altTo] = await Promise.all([
+        fetchSideCands(fc, tc, rel.relation_type === 'mother_of' ? 'mother_from' : (isCouple ? 'spouse' : 'parent_from'), rel.from_entry_id),
+        fetchSideCands(tc, fc, isCouple ? 'spouse' : 'child_to', rel.to_entry_id)
+      ]);
+
+      // Layer 6: Automatically fetch up to 3 key Google Drive scans for Gemini Vision
+      const scanQueue = [];
+      const seenDriveIds = new Set();
+      const addScanUrl = (urlStr, label) => {
+        if (!urlStr || scanQueue.length >= 3) return;
+        const fid = extractDriveFileId(urlStr);
+        if (!fid || seenDriveIds.has(fid)) return;
+        seenDriveIds.add(fid);
+        scanQueue.push({ fid, url: urlStr, label });
+      };
+
+      const pickCtxScans = (ctx, prefix) => {
+        if (!ctx) return;
+        if (ctx.birth?.scan_url) addScanUrl(ctx.birth.scan_url, `${prefix}: Народження ${ctx.birth.book || ''} с.${ctx.birth.page || ''}`.trim());
+        for (const m of (ctx.marriages || [])) {
+          if (m.scan_url) addScanUrl(m.scan_url, `${prefix}: Шлюб ${m.year || ''} (${m.book || ''} с.${m.page || ''})`.trim());
+        }
+        for (const d of (ctx.deaths || [])) {
+          if (d.scan_url) addScanUrl(d.scan_url, `${prefix}: Смерть ${d.year || ''} (${d.book || ''} с.${d.page || ''})`.trim());
+        }
+      };
+
+      if (isCouple) {
+        // Prioritize marriage scan first, then birth/death scans of both spouses
+        for (const m of [...(fromFullCtx?.marriages || []), ...(toFullCtx?.marriages || [])]) {
+          if (m.scan_url) addScanUrl(m.scan_url, `Шлюб ${m.year || ''} (${m.book || ''} с.${m.page || ''})`.trim());
+        }
+        pickCtxScans(fromFullCtx, fc ? `${fc.surname} ${fc.name}` : 'Особа 1');
+        pickCtxScans(toFullCtx, tc ? `${tc.surname} ${tc.name}` : 'Особа 2');
+      } else {
+        // Prioritize child's birth scan first, then parent's death/marriage/birth scans
+        if (toFullCtx?.birth?.scan_url) addScanUrl(toFullCtx.birth.scan_url, `Дитина (${tc?.surname || ''} ${tc?.name || ''}): Народження ${toFullCtx.birth.book || ''} с.${toFullCtx.birth.page || ''}`.trim());
+        for (const d of (fromFullCtx?.deaths || [])) {
+          if (d.scan_url) addScanUrl(d.scan_url, `Батько/Мати (${fc?.surname || ''} ${fc?.name || ''}): Смерть ${d.year || ''}`.trim());
+        }
+        for (const m of (fromFullCtx?.marriages || [])) {
+          if (m.scan_url) addScanUrl(m.scan_url, `Батько/Мати (${fc?.surname || ''} ${fc?.name || ''}): Шлюб ${m.year || ''}`.trim());
+        }
+        if (fromFullCtx?.birth?.scan_url) addScanUrl(fromFullCtx.birth.scan_url, `Батько/Мати (${fc?.surname || ''} ${fc?.name || ''}): Народження ${fromFullCtx.birth.book || ''} с.${fromFullCtx.birth.page || ''}`.trim());
+      }
+
+      const fetchedScans = await Promise.all(scanQueue.map(async (sq) => {
+        try {
+          const img = await fetchDriveScanImage(sq.fid, 1600);
+          return { label: sq.label, url: sq.url, mimeType: img.mimeType, data: arrayBufferToBase64(img.buf) };
+        } catch (_) {
+          return null;
+        }
+      }));
+      const visionImages = fetchedScans.filter(Boolean);
+
+      const slimCtxForPrompt = (ctx) => ctx ? {
+        birth: ctx.birth ? {
+          id: ctx.birth.id, name: ctx.birth.name, surname: ctx.birth.surname,
+          birth_date: ctx.birth.birth_date, year: ctx.birth.year, village: ctx.birth.village, house: ctx.birth.house,
+          father_name: ctx.birth.father_name, mother_name: ctx.birth.mother_name, mother_maiden: ctx.birth.mother_maiden,
+          ff_name: ctx.birth.ff_name, mf_name: ctx.birth.mf_name,
+          godparents: ctx.birth.godparents || '', note: ctx.birth.note || '',
+          book: ctx.birth.book || '', page: ctx.birth.page || ''
+        } : null,
+        marriages: (ctx.marriages || []).slice(0, 6).map(m => ({
+          id: m.id, date: m.marriage_date || m.year, groom: `${m.groom_name || ''} ${m.groom_surname || ''}`.trim(),
+          groom_age: m.groom_age, groom_status: m.groom_status, groom_parents: m.groom_parents, groom_village: m.groom_village, groom_house: m.groom_house,
+          bride: `${m.bride_name || ''} ${m.bride_surname || ''}`.trim(),
+          bride_age: m.bride_age, bride_status: m.bride_status, bride_parents: m.bride_parents, bride_village: m.bride_village, bride_house: m.bride_house,
+          witnesses: m.witnesses || '', note: m.note || ''
+        })),
+        deaths: (ctx.deaths || []).slice(0, 4).map(d => ({
+          id: d.id, date: d.death_date || d.year, age: d.age, cause: d.cause || '',
+          village: d.village, house: d.house, note: d.note || ''
+        }))
+      } : null;
+
+      const candFromMap = new Map(altFrom.map(c => [String(c.entry_id), c]));
+      const candToMap = new Map(altTo.map(c => [String(c.entry_id), c]));
+
+      const systemPrompt = `Ти — старший історик-генеалог проєкту «Кам’янка Волоська» (Галичина, 1784–1938).
+Проведи МАКСИМАЛЬНО ГЛИБОКИЙ архівний розбір одного спірного родинного зв’язку, опираючись на ВСІ передані дані: народження, шлюби, смерті, хресних, примітки, інших дітей пари, склад будинку, спадковість адрес ~1850, уже схвалені зв’язки в дереві, альтернативних тезок ОБОХ сторін ТА прикріплені реальні СКАНИ метричних книг (якщо вони передані).
+
+ОБОВ’ЯЗКОВІ ПРАВИЛА АНАЛІЗУ:
+1. БІОЛОГІЧНЕ ПРАВИЛО ПОСМЕРТНОЇ ДИТИНИ: Вагітність триває ~9 місяців (до 295–305 днів / ~10 місяців). Якщо БАТЬКО помер за 0–10 місяців ДО народження дитини (наприклад, за 3, 7 чи 9 місяців) — це абсолютно БІОЛОГІЧНО МОЖЛИВО (посмертна дитина) і НІКОЛИ не є доказом хибності зв’язку! Біологічно неможливою є лише смерть батька БІЛЬШ ніж за 10 місяців (> 305 днів) до народження, або смерть МАТЕРІ до народження.
+2. ГАЛИЦЬКА СПЕЦИФІКА: Враховуй варіанти імен (Леонтій = Олексій, Георгій = Юрій, Анастасія = Настасія, Ганна = Анна, Федір = Теодор, Олена = Єлена, Іван = Ян, Пелагія = Палагня, Євдокія = Явдоха), переїзди після шлюбу між сусідніми присілками Кам’янки Волоської (Криве, Боброїди, Липник, Бишків, Голе, Пільце, Помлинів, Старе Село), повторні шлюби та традицію називати молодшу дитину ім’ям померлої старшої.
+3. СКАНИ МЕТРИК: Якщо прикріплені зображення сканів — обов’язково знайди відповідний запис на сторінці, перечитай його (латина/польська/кирилиця) і вкажи в scan_findings, чи підтверджує рукописний оригінал дані бази, чи є описка індексації (номер будинку, дата, дівоче прізвище, примітка на полях).
+4. КАНДИДАТ НА ЗАМІНУ: У suggested_candidate_id можна вказати ВИКЛЮЧНО реальний entry_id із alt_candidates_from (тоді suggested_side = "from") або alt_candidates_to (тоді suggested_side = "to"), або null. Ніколи не вигадуй ID!
+
+Поверни ТІЛЬКИ валідний JSON:
+{
+  "verdict": "approve" | "replace" | "reject" | "check_scan",
+  "confidence": 0-100,
+  "summary": "чіткий висновок 2-4 речення українською",
+  "scan_findings": ["1-3 конкретні спостереження з прикріплених сканів (або [] якщо сканів немає)"],
+  "evidence_for": ["конкретні аргументи ЗА з датами, шлюбами, дітьми, дідами, будинками"],
+  "evidence_against": ["конкретні аргументи ПРОТИ або зауваження"],
+  "recommended_action": "коротка конкретна рекомендація модератору (1 речення)",
+  "suggested_side": "from" | "to" | null,
+  "suggested_candidate_id": "entry_id зі списку або null",
+  "suggested_reason": "чому саме цей кандидат підходить краще (або порожній рядок)"
+}`;
+
+      try {
+        const aiRes = await callGeminiApi(env, {
+          systemPrompt,
+          userPrompt: JSON.stringify({
+            relation: { id: rel.id, type: rel.relation_type, status: rel.relation_status, event_year: rel.event_year, note: rel.note },
+            from_card: fc,
+            to_card: tc,
+            from_full_records: slimCtxForPrompt(fromFullCtx),
+            to_full_records: slimCtxForPrompt(toFullCtx),
+            audit: { score: ev.score, tier: ev.tier, checks: ev.checks },
+            house_1850_continuity: house1850,
+            family_children_in_db: familyChildren,
+            house_residents_same_period: houseResidents,
+            already_approved_tree_links: approvedRelsRes.results || [],
+            alt_candidates_from: altFrom,
+            alt_candidates_to: altTo,
+            attached_scans_count: visionImages.length
+          }),
+          images: visionImages,
+          jsonMode: true,
+          maxTokens: 2800,
+          temperature: 0.15
+        });
+        const parsed = parseAiJson(aiRes.text);
+        const sugId = parsed?.suggested_candidate_id ? String(parsed.suggested_candidate_id).trim() : '';
+        let sugSide = parsed?.suggested_side === 'to' ? 'to' : 'from';
+        let sugCand = null;
+        if (sugId) {
+          if (sugSide === 'to' && candToMap.has(sugId)) sugCand = candToMap.get(sugId);
+          else if (candFromMap.has(sugId)) { sugSide = 'from'; sugCand = candFromMap.get(sugId); }
+          else if (candToMap.has(sugId)) { sugSide = 'to'; sugCand = candToMap.get(sugId); }
+        }
+        const evFor = (Array.isArray(parsed?.evidence_for) ? parsed.evidence_for : []).map(x => String(x || '').trim()).filter(Boolean).slice(0, 6);
+        const evAgainst = (Array.isArray(parsed?.evidence_against) ? parsed.evidence_against : []).map(x => String(x || '').trim()).filter(Boolean).slice(0, 6);
+        const scanFindings = (Array.isArray(parsed?.scan_findings) ? parsed.scan_findings : []).map(x => String(x || '').trim()).filter(Boolean).slice(0, 5);
+        return jsonNoCache({
+          ok: true,
+          analysis: {
+            verdict: String(parsed?.verdict || 'check_scan'),
+            confidence: Math.max(0, Math.min(100, parseInt(parsed?.confidence, 10) || 0)),
+            summary: String(parsed?.summary || '').slice(0, 1200),
+            scan_findings: scanFindings,
+            scans_analyzed: visionImages.map(v => ({ label: v.label, url: v.url })),
+            evidence_for: evFor,
+            evidence_against: evAgainst,
+            evidence: evFor.length || evAgainst.length ? [] : (Array.isArray(parsed?.evidence) ? parsed.evidence : []).map(x => String(x || '').trim()).filter(Boolean).slice(0, 6),
+            recommended_action: String(parsed?.recommended_action || '').slice(0, 300),
+            candidate: sugCand ? { ...sugCand, side: sugSide, reason: String(parsed?.suggested_reason || '').slice(0, 300) } : null
+          },
+          model: aiRes.model
+        });
+      } catch (e) {
+        return jsonNoCache({ error: e.message || 'Помилка глибокого ШІ-аналізу' }, e.status || 500);
+      }
+    }
+
+    if (path === 'admin/relations/similar' && request.method === 'GET') {
+      const { error: _staffErr } = await requireStaff(request, env, db, 'moderator');
+      if (_staffErr) return _staffErr;
+      await ensureRelationsTable(db);
+      const id = parseInt(url.searchParams.get('id') || '0', 10) || 0;
+      if (!id) return jsonNoCache({ error: 'Не вказано ID зв’язку' }, 400);
+      const base = await db.prepare('SELECT * FROM person_relations WHERE id = ?').bind(id).first();
+      if (!base) return jsonNoCache({ error: 'Зв’язок не знайдено' }, 404);
+
+      const sibRes = await db.prepare(`
+        SELECT * FROM person_relations
+        WHERE status = 'pending'
+          AND id != ?
+          AND from_entry_type = ?
+          AND from_entry_id = ?
+          AND relation_type = ?
+        ORDER BY id ASC LIMIT 60
+      `).bind(id, base.from_entry_type, base.from_entry_id, base.relation_type).all();
+      const sibRows = sibRes.results || [];
+      if (!sibRows.length) {
+        return jsonNoCache({ ok: true, items: [], base: { id: base.id, from_label: base.from_label, to_label: base.to_label } });
+      }
+
+      const { entityMap, marriageMap } = await loadEntitiesForRelations(db, [base, ...sibRows]);
+      const baseFrom = entityMap.get(`${base.from_entry_type || 'birth'}:${base.from_entry_id}`) || null;
+      const baseTo = entityMap.get(`${base.to_entry_type || 'birth'}:${base.to_entry_id}`) || null;
+      const normV = (s) => String(s || '').toLowerCase().replace(/[’'`]/g, '').trim();
+      const baseToVillage = normV(baseTo?.village || '');
+
+      const slimC = (c) => c ? {
+        id: c.id, type: c.type, person_id: c.person_id || null,
+        name: c.name, surname: c.surname,
+        birth_date: c.birth_date, birth_year: c.birth_year,
+        death_date: c.death_date, death_age: c.death_age,
+        village: c.village, house: c.house,
+        parents: [c.father_name, c.mother_name ? `${c.mother_name}${c.mother_maiden ? ` (${c.mother_maiden})` : ''}` : ''].filter(Boolean).join(' + '),
+        scans: (c.scans || []).slice(0, 2)
+      } : null;
+
+      const items = sibRows.map(r => {
+        let auditObj = null;
+        if (r.audit_json) { try { auditObj = JSON.parse(r.audit_json); } catch (_) {} }
+        let score = r.audit_score !== null && r.audit_score !== undefined ? Number(r.audit_score) : null;
+        let tier = r.audit_tier || '';
+        if (!auditObj || score === null || !tier) {
+          const ev = evaluateRelationRow(r, entityMap, marriageMap, null);
+          score = ev.score; tier = ev.tier; auditObj = { checks: ev.checks, comparison: ev.comparison };
+        }
+        const checks = Array.isArray(auditObj?.checks) ? auditObj.checks : [];
+        const nonGreen = checks.filter(c => c && c.level !== 'green');
+        const tc = entityMap.get(`${r.to_entry_type || 'birth'}:${r.to_entry_id}`) || null;
+        const sibVillage = normV(tc?.village || '');
+        const sameVillageAsApproved = !baseToVillage || !sibVillage || sibVillage === baseToVillage;
+        const onlyVillageWarn = nonGreen.length === 0 || (nonGreen.length === 1 && nonGreen[0].code === 'village_mismatch');
+        const preselect = onlyVillageWarn && sameVillageAsApproved;
+
+        return {
+          id: Number(r.id),
+          relation_type: r.relation_type,
+          to_entry_type: r.to_entry_type,
+          to_entry_id: r.to_entry_id,
+          to_label: r.to_label,
+          audit_score: score,
+          audit_tier: tier,
+          checks,
+          to_card: slimC(tc),
+          same_village: sameVillageAsApproved,
+          preselect
+        };
+      });
+
+      items.sort((a, b) => {
+        if (a.preselect !== b.preselect) return a.preselect ? -1 : 1;
+        return (a.to_card?.birth_year || 9999) - (b.to_card?.birth_year || 9999);
+      });
+
+      return jsonNoCache({
+        ok: true,
+        parent: slimC(baseFrom) || { name: base.from_label, surname: '' },
+        approvedChild: slimC(baseTo) || { name: base.to_label, surname: '' },
+        relation_type: base.relation_type,
+        items
+      });
     }
 
     if (path === 'admin/relations/moderate' && request.method === 'POST') {
@@ -12094,6 +13113,35 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         for (const pid of touchedPids) {
           await dedupePersonEventsAfterChange(db, pid).catch(() => {});
         }
+        // Автосинхронізація шлюбів (п. 2): якщо схвалено шлюбну подію зі spouse_person_id, автоматично схвалюємо парний pending spouse_of у person_relations
+        try {
+          await ensureRelationsTable(db);
+          const actorStr = _staffActor.email || _staffActor.name || 'admin';
+          for (let i = 0; i < idsList.length; i += 60) {
+            const chunk = idsList.slice(i, i + 60);
+            const ph = chunk.map(() => '?').join(',');
+            const mRows = await db.prepare(`SELECT person_id, meta_json FROM person_events WHERE id IN (${ph}) AND event_type = 'marriage' AND status = 'approved'`).bind(...chunk).all();
+            for (const mr of (mRows.results || [])) {
+              let meta = {};
+              try { meta = mr.meta_json ? JSON.parse(mr.meta_json) : {}; } catch (_) {}
+              const spPid = Number(meta?.spouse_person_id || 0);
+              const p1 = Number(mr.person_id || 0);
+              if (!p1 || !spPid || p1 === spPid) continue;
+              // Collect both person IDs and their linked birth IDs
+              const sRes = await db.prepare("SELECT person_id, entry_type, entry_id FROM person_sources WHERE person_id IN (?, ?) AND entry_type = 'birth' AND status = 'approved'").bind(p1, spPid).all();
+              const k1 = [String(p1), ...(sRes.results || []).filter(x => Number(x.person_id) === p1).map(x => String(x.entry_id))];
+              const k2 = [String(spPid), ...(sRes.results || []).filter(x => Number(x.person_id) === spPid).map(x => String(x.entry_id))];
+              const ph1 = k1.map(() => '?').join(',');
+              const ph2 = k2.map(() => '?').join(',');
+              await db.prepare(`
+                UPDATE person_relations
+                SET status = 'approved', reviewed_by = ?, reviewed_at = datetime('now')
+                WHERE status = 'pending' AND relation_type IN ('spouse_of', 'partner_of')
+                  AND ((from_entry_id IN (${ph1}) AND to_entry_id IN (${ph2})) OR (from_entry_id IN (${ph2}) AND to_entry_id IN (${ph1})))
+              `).bind(actorStr, ...k1, ...k2, ...k2, ...k1).run();
+            }
+          }
+        } catch (_) {}
       };
 
       if (body.all_pending === true) {
