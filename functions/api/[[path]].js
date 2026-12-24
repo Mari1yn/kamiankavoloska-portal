@@ -5076,6 +5076,8 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       const sourceF = String(url.searchParams.get('source') || 'all').trim();
       const sortF = String(url.searchParams.get('sort') || 'risk_desc').trim();
       const qSearch = String(url.searchParams.get('q') || '').trim();
+      const rawCheckCode = String(url.searchParams.get('checkCode') || 'all').trim();
+      const checkCode = /^[a-z0-9_]+$/.test(rawCheckCode) && rawCheckCode !== 'all' ? rawCheckCode : '';
       const page = Math.max(1, parseInt(url.searchParams.get('page') || '1', 10) || 1);
       const limit = Math.min(100, Math.max(10, parseInt(url.searchParams.get('limit') || '50', 10) || 50));
       const offset = (page - 1) * limit;
@@ -5101,6 +5103,10 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       } else if (sourceF === 'tree_ui') {
         conds.push("source != 'gedcom'");
       }
+      if (checkCode) {
+        conds.push('audit_json LIKE ?');
+        binds.push(`%"code":"${checkCode}"%`);
+      }
       if (qSearch) {
         const like = `%${qSearch}%`;
         conds.push('(from_label LIKE ? OR to_label LIKE ? OR from_meta LIKE ? OR to_meta LIKE ? OR CAST(id AS TEXT) = ?)');
@@ -5115,7 +5121,8 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         orderBy = "CASE status WHEN 'pending' THEN 0 WHEN 'approved' THEN 1 ELSE 2 END, id DESC";
       }
 
-      const [rows, totalRow, cntRows, tierRows] = await Promise.all([
+      const checkCountStatus = ['pending', 'approved', 'rejected'].includes(st) ? st : 'pending';
+      const [rows, totalRow, cntRows, tierRows, auditCodeRows] = await Promise.all([
         db.prepare(`SELECT * FROM person_relations ${where} ORDER BY ${orderBy} LIMIT ? OFFSET ?`).bind(...binds, limit, offset).all(),
         db.prepare(`SELECT COUNT(*) AS c FROM person_relations ${where}`).bind(...binds).first(),
         db.prepare('SELECT status, COUNT(*) AS c FROM person_relations GROUP BY status').all(),
@@ -5126,8 +5133,69 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
             SUM(CASE WHEN audit_tier = 'green' OR (audit_tier = '' AND (warnings_json IS NULL OR warnings_json = '' OR warnings_json = '[]')) THEN 1 ELSE 0 END) AS green_c,
             SUM(CASE WHEN audit_tier = '' THEN 1 ELSE 0 END) AS unaudited_c
           FROM person_relations WHERE status = 'pending'
-        `).first()
+        `).first(),
+        db.prepare(`SELECT audit_json FROM person_relations WHERE status = ? AND audit_tier IN ('red', 'yellow') AND audit_json != '' LIMIT 2000`).bind(checkCountStatus).all()
       ]);
+
+      const checkCodeMap = new Map();
+      const CHECK_SHORT_LABELS = {
+        mother_dead_before_birth: 'Смерть матері до народження',
+        father_dead_before_birth: 'Смерть батька до народження',
+        parent_childhood_death: 'Дитяча смерть батька/матері',
+        mother_age_impossible: 'Неможливий вік матері',
+        father_age_impossible: 'Неможливий вік батька',
+        mother_age_edge: 'Граничний вік матері',
+        father_age_edge: 'Граничний вік батька',
+        father_name_mismatch: 'Конфлікт імені батька',
+        mother_name_mismatch: 'Конфлікт імені матері',
+        mother_maiden_mismatch: 'Конфлікт дівочого матері',
+        father_surname_mismatch: 'Незбіг прізвища батька',
+        grandparents_conflict: 'Конфлікт діда/баби',
+        village_mismatch: 'Різні села',
+        gender_mismatch: 'Невідповідність статі',
+        duplicate_parent: 'Дубль батька/матері',
+        tree_cycle: 'Цикл у дереві',
+        dual_role_incest: 'Суперечливі ролі',
+        sibling_interval_impossible: 'Неможливий інтервал дітей',
+        spouse_childhood_death: 'Дитяча смерть партнера',
+        spouse_dead_before_birth: 'Смерть партнера до народження',
+        spouse_dead_before_marriage: 'Смерть до року шлюбу',
+        spouse_age_gap_extreme: 'Надмірна різниця віку подружжя',
+        spouse_age_gap_large: 'Велика різниця віку подружжя',
+        underage_marriage: 'Замалий вік при шлюбі',
+        same_gender_spouse: 'Однакова стать подружжя',
+        mirror_spouse_dup: 'Дзеркальний дубль подружжя',
+        posthumous_child: 'Можлива посмертна дитина',
+        self_link: 'Зв’язок сам із собою',
+        merged_from: 'Злита картка (зліва)',
+        merged_to: 'Злита картка (справа)'
+      };
+      for (const ar of (auditCodeRows?.results || [])) {
+        try {
+          const parsed = JSON.parse(ar.audit_json || '{}');
+          const seenInRow = new Set();
+          for (const ch of (parsed.checks || [])) {
+            if (!ch?.code || ch.level === 'green' || seenInRow.has(ch.code)) continue;
+            seenInRow.add(ch.code);
+            const prev = checkCodeMap.get(ch.code);
+            if (prev) {
+              prev.count += 1;
+              if (ch.level === 'red') prev.level = 'red';
+            } else {
+              checkCodeMap.set(ch.code, {
+                code: ch.code,
+                level: ch.level === 'red' ? 'red' : 'yellow',
+                label: CHECK_SHORT_LABELS[ch.code] || ch.label || ch.code,
+                count: 1
+              });
+            }
+          }
+        } catch (_) {}
+      }
+      const checkCounts = Array.from(checkCodeMap.values()).sort((a, b) => {
+        if (a.level !== b.level) return a.level === 'red' ? -1 : 1;
+        return b.count - a.count;
+      });
 
       const counts = {
         all: 0, pending: 0, approved: 0, rejected: 0,
@@ -5176,6 +5244,11 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
           gender: c.gender, birth_date: c.birth_date, birth_year: c.birth_year,
           death_date: c.death_date, death_year: c.death_year, death_age: c.death_age,
           village: c.village, house: c.house,
+          father_name: c.father_name || '',
+          mother_name: c.mother_name || '',
+          mother_maiden: c.mother_maiden || '',
+          ff_name: c.ff_name || '',
+          mf_name: c.mf_name || '',
           parents: [c.father_name, c.mother_name ? `${c.mother_name}${c.mother_maiden ? ` (${c.mother_maiden})` : ''}` : ''].filter(Boolean).join(' + '),
           scans: (c.scans || []).slice(0, 3)
         } : null;
@@ -5193,7 +5266,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
 
       const total = Number(totalRow?.c || 0);
       const totalPages = Math.max(1, Math.ceil(total / limit));
-      return jsonNoCache({ items, counts, page, limit, total, totalPages, offset });
+      return jsonNoCache({ items, counts, checkCounts, page, limit, total, totalPages, offset });
     }
 
     if (path === 'admin/relations/audit' && request.method === 'POST') {
@@ -5257,6 +5330,75 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         if (changed > 0) await logAudit(db, _staffActor, 'relation_bulk_reject', `batch:${changed}`, `Пакетно відхилено ${changed} зв’язків із попередженнями`);
         return jsonNoCache({ ok: true, rejected: changed });
       }
+      if (['approve_selected', 'reject_selected', 'restore_selected', 'delete_selected'].includes(action)) {
+        const rawIds = Array.isArray(body.ids) ? body.ids : [];
+        const ids = [...new Set(rawIds.map(x => parseInt(x, 10)).filter(n => Number.isFinite(n) && n > 0))].slice(0, 500);
+        if (!ids.length) return jsonNoCache({ error: 'Не вибрано жодного зв’язку' }, 400);
+        let changed = 0;
+        const CHUNK = 80;
+        for (let i = 0; i < ids.length; i += CHUNK) {
+          const part = ids.slice(i, i + CHUNK);
+          const ph = part.map(() => '?').join(',');
+          if (action === 'delete_selected') {
+            const res = await db.prepare(`DELETE FROM person_relations WHERE id IN (${ph})`).bind(...part).run();
+            changed += Number(res?.meta?.changes || 0);
+          } else {
+            const newSt = action === 'approve_selected' ? 'approved' : (action === 'reject_selected' ? 'rejected' : 'pending');
+            const res = await db.prepare(`UPDATE person_relations SET status = ?, reviewed_by = ?, reviewed_at = datetime('now') WHERE id IN (${ph})`).bind(newSt, actorName, ...part).run();
+            changed += Number(res?.meta?.changes || 0);
+          }
+        }
+        if (changed > 0) {
+          const lblMap = {
+            approve_selected: `Масово схвалено вибраних зв’язків: ${changed}`,
+            reject_selected: `Масово відхилено вибраних зв’язків: ${changed}`,
+            restore_selected: `Повернуто в очікування зв’язків: ${changed}`,
+            delete_selected: `Масово видалено вибраних зв’язків: ${changed}`
+          };
+          await logAudit(db, _staffActor, `relation_bulk_${action}`, `selected:${changed}`, lblMap[action]);
+        }
+        return jsonNoCache({ ok: true, changed, ids });
+      }
+      if (action === 'reject_by_filter') {
+        const tierF = String(body.tier || 'all').trim();
+        const rawCC = String(body.checkCode || 'all').trim();
+        const checkC = /^[a-z0-9_]+$/.test(rawCC) && rawCC !== 'all' ? rawCC : '';
+        const relTypeF = String(body.relType || 'all').trim();
+        const sourceF = String(body.source || 'all').trim();
+        const qF = String(body.q || '').trim();
+        // Safety guard: require at least one concrete filter (tier red/yellow, checkCode, or search)
+        if (!['red', 'yellow'].includes(tierF) && !checkC && !qF) {
+          return jsonNoCache({ error: 'Для масового відхилення за фільтром оберіть рівень (Критичні/Увага), тип аномалії або пошуковий запит.' }, 400);
+        }
+        const fConds = ["status = 'pending'"];
+        const fBinds = [];
+        if (tierF === 'red') fConds.push("audit_tier = 'red'");
+        else if (tierF === 'yellow') fConds.push("(audit_tier = 'yellow' OR (audit_tier = '' AND warnings_json IS NOT NULL AND warnings_json != '' AND warnings_json != '[]'))");
+        if (checkC) { fConds.push('audit_json LIKE ?'); fBinds.push(`%"code":"${checkC}"%`); }
+        if (['father_of', 'mother_of', 'spouse_of', 'partner_of'].includes(relTypeF)) { fConds.push('relation_type = ?'); fBinds.push(relTypeF); }
+        if (sourceF === 'gedcom') fConds.push("source = 'gedcom'");
+        else if (sourceF === 'tree_ui') fConds.push("source != 'gedcom'");
+        if (qF) {
+          const like = `%${qF}%`;
+          fConds.push('(from_label LIKE ? OR to_label LIKE ? OR from_meta LIKE ? OR to_meta LIKE ? OR CAST(id AS TEXT) = ?)');
+          fBinds.push(like, like, like, like, qF.replace(/^#/, ''));
+        }
+        const fWhere = `WHERE ${fConds.join(' AND ')}`;
+        const idRows = await db.prepare(`SELECT id FROM person_relations ${fWhere} LIMIT 2000`).bind(...fBinds).all();
+        const targetIds = (idRows.results || []).map(r => Number(r.id)).filter(Boolean);
+        let changed = 0;
+        const CHUNK = 80;
+        for (let i = 0; i < targetIds.length; i += CHUNK) {
+          const part = targetIds.slice(i, i + CHUNK);
+          const ph = part.map(() => '?').join(',');
+          const res = await db.prepare(`UPDATE person_relations SET status = 'rejected', reviewed_by = ?, reviewed_at = datetime('now') WHERE id IN (${ph})`).bind(actorName, ...part).run();
+          changed += Number(res?.meta?.changes || 0);
+        }
+        if (changed > 0) {
+          await logAudit(db, _staffActor, 'relation_bulk_reject_filter', `filter:${tierF}:${checkC || 'any'}:${changed}`, `Масово відхилено ${changed} зв’язків за фільтром (${tierF}${checkC ? `, ${checkC}` : ''})`);
+        }
+        return jsonNoCache({ ok: true, rejected: changed, ids: targetIds.slice(0, 500) });
+      }
       return jsonNoCache({ error: 'Невідома пакетна дія' }, 400);
     }
 
@@ -5266,7 +5408,10 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       const q = String(url.searchParams.get('q') || '').trim();
       const village = String(url.searchParams.get('village') || '').trim();
       const house = String(url.searchParams.get('house') || '').trim();
-      if (!q && !village) return jsonNoCache({ items: [] });
+      const fatherQ = String(url.searchParams.get('father') || '').trim();
+      const yearMin = parseInt(url.searchParams.get('yearMin') || '', 10) || 0;
+      const yearMax = parseInt(url.searchParams.get('yearMax') || '', 10) || 0;
+      if (!q && !village && !fatherQ) return jsonNoCache({ items: [] });
 
       const conds = [];
       const binds = [];
@@ -5280,6 +5425,9 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       }
       if (village) { conds.push('village LIKE ?'); binds.push(`%${village}%`); }
       if (house) { conds.push('house = ?'); binds.push(house); }
+      if (fatherQ) { conds.push('father_name LIKE ?'); binds.push(`%${fatherQ}%`); }
+      if (yearMin > 1700) { conds.push('(year IS NULL OR year >= ?)'); binds.push(yearMin); }
+      if (yearMax > 1700) { conds.push('(year IS NULL OR year <= ?)'); binds.push(yearMax); }
       const where = conds.length ? `WHERE ${conds.join(' AND ')}` : '';
       const bRes = await db.prepare(`
         SELECT id, name, surname, birth_date, year, village, house, father_name, mother_name, mother_maiden, death_ids, book, page, scan_url
