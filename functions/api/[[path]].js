@@ -134,7 +134,8 @@ import {
   recomputePersonMarriedSurnames,
   mergePersonsSafe,
   resolveCanonicalPersonId,
-  loadCanonicalPersonBundle
+  loadCanonicalPersonBundle,
+  seedMissingMetricPersons
 } from '../../lib/api/persons.mjs';
 import {
   LIB_TR_LANG_NAMES,
@@ -4700,6 +4701,16 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       return jsonNoCache({ ok: true, mergedId: srcPid, intoId: tgtPid, ...bundle });
     }
 
+    // 0a3b2a. POST /api/admin/persons/seed — створити базові картки persons + person_sources для нових метрик
+    if (path === 'admin/persons/seed' && request.method === 'POST') {
+      const { actor: _staffActor, error: _staffErr } = await requireStaff(request, env, db, 'moderator');
+      if (_staffErr) return _staffErr;
+      const body = await request.json().catch(() => ({}));
+      const limit = Math.min(Math.max(parseInt(body?.limit, 10) || 250, 10), 400);
+      const res = await seedMissingMetricPersons(db, _staffActor, { limit });
+      return jsonNoCache({ ok: true, ...res });
+    }
+
     // 0a3b2b. POST /api/admin/dedup/marriage-death — пакетна дедуплікація шлюбів (М1-А, М1-Б ±3 р.) та смертей (М2)
     if (path === 'admin/dedup/marriage-death' && request.method === 'POST') {
       const { actor: _staffActor, error: _staffErr } = await requireStaff(request, env, db, 'moderator');
@@ -4708,7 +4719,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       await ensureRelationsTable(db);
       const body = await request.json().catch(() => ({}));
       const mode = body?.mode === 'apply' ? 'apply' : 'dry_run';
-      const ALLOWED_RULES = ['b0', 'd1', 'd2', 'm1a', 'm1b', 'm3', 'b1', 'b2', 'm2', 'g2', 'g1'];
+      const ALLOWED_RULES = ['b0', 'd1', 'd2', 'm1a', 'm1b', 'm3', 'b1', 'b2', 'b1n', 'm2', 'e1', 'e2', 'g2', 'g1'];
       const rawRules = Array.isArray(body?.rules) ? body.rules.map(r => String(r).toLowerCase().trim()) : ALLOWED_RULES;
       const ruleSet = new Set(rawRules.filter(r => ALLOWED_RULES.includes(r)));
       if (!ruleSet.size) return jsonNoCache({ error: 'Оберіть хоча б одне правило дедуплікації' }, 400);
@@ -4723,7 +4734,10 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         enableM3: ruleSet.has('m3'),
         enableB1: ruleSet.has('b1'),
         enableB2: ruleSet.has('b2'),
+        enableB1N: ruleSet.has('b1n'),
         enableM2: ruleSet.has('m2'),
+        enableE1: ruleSet.has('e1'),
+        enableE2: ruleSet.has('e2'),
         enableG2: ruleSet.has('g2'),
         enableG1: ruleSet.has('g1'),
       });
@@ -4734,9 +4748,12 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         ...dedupPlan.m1a,
         ...dedupPlan.m1b,
         ...dedupPlan.m3,
+        ...dedupPlan.e1,
         ...dedupPlan.b1,
+        ...dedupPlan.b1n,
         ...dedupPlan.b2,
         ...dedupPlan.m2,
+        ...dedupPlan.e2,
         ...dedupPlan.d2,
         ...dedupPlan.g2,
         ...dedupPlan.g1,
@@ -4750,7 +4767,10 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         m3: dedupPlan.m3.length,
         b1: dedupPlan.b1.length,
         b2: dedupPlan.b2.length,
+        b1n: dedupPlan.b1n.length,
         m2: dedupPlan.m2.length,
+        e1: dedupPlan.e1.length,
+        e2: dedupPlan.e2.length,
         g2: dedupPlan.g2.length,
         g1: dedupPlan.g1.length,
         total: allOps.length,
