@@ -3168,8 +3168,12 @@
         return `${(ev.is_approx && !hasQual) ? '~' : ''}${raw}`;
       };
       const fmtManualSrcBtn = (ev) => {
-        const st = String(ev.source_entry_type || '').toLowerCase();
-        const sid = String(ev.source_entry_id || '').trim();
+        let st = String(ev.source_entry_type || '').toLowerCase();
+        let sid = String(ev.source_entry_id || '').trim();
+        if ((!sid || !['birth', 'marriage', 'death', 'grave'].includes(st)) && ev._meta?.confirmed_birth_id) {
+          st = 'birth';
+          sid = String(ev._meta.confirmed_birth_id).trim();
+        }
         if (!sid || !['birth', 'marriage', 'death', 'grave'].includes(st)) return '';
         const lblMap = {
           birth: tlTr('народження', 'birth', 'urodzenie'),
@@ -3181,15 +3185,24 @@
       };
       const fmtManualLine = (ev, isEnrich = false) => {
         const isEnr = Boolean(isEnrich || ev._meta?.isEnrichment);
+        const isGed = String(ev.source_entry_type || '').toLowerCase() === 'gedcom';
         const dt = fmtManualEventDate(ev);
         const pl = ev.place ? `${dt ? ' · ' : ''}${esc(trV(ev.place))}${ev.house ? `, ${hPref}${esc(ev.house)}` : ''}` : '';
-        const cleanDesc = String(ev.description || '').replace(/\s*\(?(?:із родинного дерева\s*\(?GEDCOM\)?|from GEDCOM|z GEDCOM)\)?/gi, '').trim();
-        const ds = cleanDesc ? ` — ${esc(cleanDesc)}` : '';
+        const cleanDesc = String(ev.description || '')
+          .replace(/\s*\(?(?:із родинного дерева\s*\(?GEDCOM\)?|from GEDCOM|z GEDCOM)\)?/gi, '')
+          .replace(/^[\s;:,—–·-]+/, '')
+          .trim();
         const srcBtn = fmtManualSrcBtn(ev);
         const attr = fmtManualAttribution(ev, isEnr);
         const editBtn = isStaffTl ? ` <button type="button" data-edit-ev="${esc(ev.id)}" class="person-edit-ev-btn text-muted hover:text-burgundy font-semibold ml-1 text-[11px]" title="${esc(tlTr('Редагувати', 'Edit', 'Edytuj'))}">✏️</button>` : '';
         const delBtn = isStaffTl ? ` <button type="button" data-del-ev="${esc(ev.id)}" class="person-del-ev-btn text-muted hover:text-red-600 font-bold ml-0.5" title="${esc(tlTr('Видалити', 'Delete', 'Usuń'))}">&times;</button>` : '';
-        return `<span class="inline-flex items-center px-1.5 py-0.5 rounded bg-burgundy/10 text-burgundy text-[11px] font-bold uppercase mr-1">${isEnr ? tlTr('Доповнено вручну', 'Manual addition', 'Uzupełnienie ręczne') : tlTr('Внесено вручну', 'Manual entry', 'Wpis ręczny')}</span>${dt ? `<strong>${esc(dt)}</strong>` : ''}${pl}${ds}${srcBtn} <span class="text-[11px] text-muted italic">(${esc(attr)})</span>${editBtn}${delBtn}`;
+        const badge = `<span class="inline-flex items-center px-1.5 py-0.5 rounded bg-burgundy/10 text-burgundy text-[11px] font-bold uppercase mr-1">${isEnr ? tlTr('Доповнено вручну', 'Manual addition', 'Uzupełnienie ręczne') : tlTr('Внесено вручну', 'Manual entry', 'Wpis ręczny')}</span>`;
+        if (isGed) {
+          const noteTail = cleanDesc ? `; ${esc(cleanDesc)}` : '';
+          return `${badge}${dt ? `<strong>${esc(dt)}</strong>` : ''}${pl} — <span class="text-muted">${esc(attr)}${noteTail}</span>${srcBtn}${editBtn}${delBtn}`;
+        }
+        const ds = cleanDesc ? ` — ${esc(cleanDesc)}` : '';
+        return `${badge}${dt ? `<strong>${esc(dt)}</strong>` : ''}${pl}${ds}${srcBtn} <span class="text-muted">(${esc(attr)})</span>${editBtn}${delBtn}`;
       };
 
       const makeTlReportBtn = (evType, evId, evTitle, defCat = "Неправильна прив'язка події") => {
@@ -3552,12 +3565,39 @@
         const parsedHintD = parseTlDate(deathHintDate, null);
         const ageBadge = makeAgeBadge(parsedHintD, '');
         const deathDetails = [];
+        const normDeathCmp = (s) => String(s || '').trim().replace(/^0(\d)\./, '$1.').replace(/\.0(\d)\./, '.$1.');
+        let remainingManualDeaths = manualDeathEvents;
         if (deathFromGrave) {
-          deathDetails.push(`${pLang === 'pl' ? 'Data zgonu:' : (pLang === 'en' ? 'Date of death:' : 'Дата смерті:')} <strong>${esc(graveDeathDate)}</strong> <span class="inline-flex items-center px-1.5 py-0.5 rounded bg-ochreLight text-ochre text-[10.5px] font-semibold ml-1">${pLang === 'pl' ? 'data z nagrobka' : (pLang === 'en' ? 'from gravestone' : 'дата взята з пам’ятника')}</span>`);
-        } else if (cpDeathDate) {
+          const matchedEvs = [];
+          remainingManualDeaths = [];
+          for (const ev of manualDeathEvents) {
+            const evDt = fmtManualEventDate(ev);
+            if (evDt && normDeathCmp(evDt) === normDeathCmp(graveDeathDate)) {
+              matchedEvs.push(ev);
+            } else {
+              remainingManualDeaths.push(ev);
+            }
+          }
+          let graveLine = `${pLang === 'pl' ? 'Data zgonu:' : (pLang === 'en' ? 'Date of death:' : 'Дата смерті:')} <strong>${esc(graveDeathDate)}</strong> <span class="inline-flex items-center px-1.5 py-0.5 rounded bg-ochreLight text-ochre text-[10.5px] font-semibold ml-1">${pLang === 'pl' ? 'data z nagrobka' : (pLang === 'en' ? 'from gravestone' : 'дата взята з пам’ятника')}</span>`;
+          if (matchedEvs.length) {
+            const confirmParts = matchedEvs.map(ev => {
+              const st = String(ev.source_entry_type || '').toLowerCase();
+              const sid = String(ev.source_entry_id || '').trim();
+              const srcBtn = fmtManualSrcBtn(ev);
+              const editBtn = isStaffTl ? ` <button type="button" data-edit-ev="${esc(ev.id)}" class="person-edit-ev-btn text-muted hover:text-burgundy font-semibold ml-1 text-[11px]" title="${esc(tlTr('Редагувати', 'Edit', 'Edytuj'))}">✏️</button>` : '';
+              const delBtn = isStaffTl ? ` <button type="button" data-del-ev="${esc(ev.id)}" class="person-del-ev-btn text-muted hover:text-red-600 font-bold ml-0.5" title="${esc(tlTr('Видалити', 'Delete', 'Usuń'))}">&times;</button>` : '';
+              if (st === 'birth' && sid) {
+                return `<span class="text-muted">${tlTr('також підтверджується приміткою в метриці народження', 'also confirmed by birth record note', 'potwierdzone również uwagą w akcie urodzenia')}</span>${srcBtn}${editBtn}${delBtn}`;
+              }
+              return `<span class="text-muted">${esc(fmtManualAttribution(ev))}</span>${srcBtn}${editBtn}${delBtn}`;
+            });
+            graveLine += ` · ${confirmParts.join(' · ')}`;
+          }
+          deathDetails.push(graveLine);
+        } else if (cpDeathDate && !manualDeathEvents.length) {
           deathDetails.push(`${pLang === 'pl' ? 'Data zgonu:' : (pLang === 'en' ? 'Date of death:' : 'Дата смерті:')} <strong>${esc(cpDeathDate)}</strong>`);
         }
-        manualDeathEvents.forEach(ev => deathDetails.push(fmtManualLine(ev)));
+        remainingManualDeaths.forEach(ev => deathDetails.push(fmtManualLine(ev)));
         deathDetails.push(`<span class="text-muted italic">${pLang === 'pl' ? 'Brak powiązanego aktu zgonu w archiwum.' : (pLang === 'en' ? 'No archival death record linked yet.' : 'Запису про смерть ще не прив’язано.')}</span>`);
         events.push({
           icon: 'flame',
