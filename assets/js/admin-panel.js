@@ -2259,7 +2259,7 @@ function renderAdminPage() {
                 <h3 class="font-serif text-lg font-bold text-ink">${esc(tr('Автоматична дедуплікація карток', 'Automatic Record Deduplication', 'Automatyczna deduplikacja kart'))}</h3>
                 <p class="text-xs text-muted">${esc(tr('Гарантовані правила об’єднання дублів і незв’язаних подій (народження, шлюби, смерті, пам’ятники) через безпечний механізм злиття.', 'High-confidence rules for merging duplicates and unlinked events (births, marriages, deaths, graves) via safe canonical merging.', 'Pewne reguły łączenia duplikatów i niepowiązanych zdarzeń (urodzenia, małżeństwa, zgony, nagrobki) przez bezpieczne scalanie.'))}</p>
               </div>
-              <span class="px-2.5 py-1 rounded-full bg-amber-50 border border-amber-200 text-[11px] font-semibold text-amber-800 whitespace-nowrap">v25.71 · 11 ${esc(tr('правил · якорі ~1850', 'rules · ~1850 anchors', 'reguł · kotwice ~1850'))}</span>
+              <span class="px-2.5 py-1 rounded-full bg-amber-50 border border-amber-200 text-[11px] font-semibold text-amber-800 whitespace-nowrap">v25.82 · 14 ${esc(tr('правил · GEDCOM/ручні події + якорі ~1850', 'rules · GEDCOM/manual events + ~1850 anchors', 'reguł · zdarzenia GEDCOM/ręczne + kotwice ~1850'))}</span>
             </div>
             <div class="grid grid-cols-1 md:grid-cols-2 gap-2 text-xs text-ink">
               <label class="inline-flex items-start gap-1.5 cursor-pointer">
@@ -2306,8 +2306,23 @@ function renderAdminPage() {
                 <input id="admin-dedup-b0" type="checkbox" ${(a.dedupRules?.b0 ?? true) ? 'checked' : ''} class="mt-0.5 rounded border-borderwarm text-burgundy">
                 <span><strong>B0</strong>: ${esc(tr('точні дублі народжень (повна дата + буд. №, без близнюків)', 'exact duplicate births (full date + house #, excluding twins)', 'dokładne duplikaty urodzeń (pełna data + nr domu, bez bliźniąt)'))}</span>
               </label>
+              <label class="inline-flex items-start gap-1.5 cursor-pointer">
+                <input id="admin-dedup-e1" type="checkbox" ${(a.dedupRules?.e1 ?? true) ? 'checked' : ''} class="mt-0.5 rounded border-borderwarm text-burgundy">
+                <span><strong>E1</strong>: ${esc(tr('метрика смерті → картка зі схваленою GEDCOM/ручною подією смерті (1-до-1)', 'death metric → card with approved GEDCOM/manual death event (1-to-1)', 'akt zgonu → karta z zatwierdzonym zdarzeniem zgonu GEDCOM/ręcznym (1-do-1)'))}</span>
+              </label>
+              <label class="inline-flex items-start gap-1.5 cursor-pointer">
+                <input id="admin-dedup-e2" type="checkbox" ${(a.dedupRules?.e2 ?? true) ? 'checked' : ''} class="mt-0.5 rounded border-borderwarm text-burgundy">
+                <span><strong>E2</strong>: ${esc(tr('смерть заміжньої особи → GEDCOM/ручний шлюб або зв’язок spouse_of (1-до-1)', 'married person’s death → GEDCOM/manual marriage or spouse_of link (1-to-1)', 'zgon osoby zamężnej → małżeństwo GEDCOM/ręczne lub relacja spouse_of (1-do-1)'))}</span>
+              </label>
+              <label class="inline-flex items-start gap-1.5 cursor-pointer">
+                <input id="admin-dedup-b1n" type="checkbox" ${(a.dedupRules?.b1n ?? true) ? 'checked' : ''} class="mt-0.5 rounded border-borderwarm text-burgundy">
+                <span><strong>B1N</strong>: ${esc(tr('смерть із приміткою про батьків → народження (працює і при зміні буд. №, 1-до-1)', 'death with parent note → birth (works across house # changes, 1-to-1)', 'zgon z adnotacją o rodzicach → urodzenie (działa przy zmianie nr domu, 1-do-1)'))}</span>
+              </label>
             </div>
             <div class="flex flex-wrap items-center gap-2">
+              <button type="button" id="admin-dedup-seed-btn" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-borderwarm text-xs font-semibold text-ink hover:border-burgundy" title="${esc(tr('Створити картки осіб для щойно доданих метрик перед дедуплікацією', 'Create person cards for newly added metrics before deduplication', 'Utwórz karty osób dla nowo dodanych metryk przed deduplikacją'))}">
+                <i data-lucide="user-plus" class="w-3.5 h-3.5"></i>${esc(tr('Синхронізувати нові картки', 'Sync New Cards', 'Synchronizuj nowe karty'))}
+              </button>
               <button type="button" id="admin-dedup-dry-btn" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-parchment border border-borderwarm text-xs font-semibold text-ink hover:border-burgundy">
                 <i data-lucide="search-check" class="w-3.5 h-3.5"></i>${esc(tr('Перевірити (Dry-run)', 'Preview (Dry-run)', 'Sprawdź (Dry-run)'))}
               </button>
@@ -2340,7 +2355,7 @@ function renderAdminPage() {
               ${a.dedupReport ? `
                 <div class="rounded-xl border border-borderwarm/80 bg-parchment/30 p-3 space-y-2.5 text-xs">
                   <div class="flex flex-wrap items-center gap-1.5 font-semibold">
-                    ${['d1','d2','b1','m3','b2','m1a','m1b','m2','g1','g2','b0'].filter(k => Number(a.dedupReport.counts?.[k] || 0) > 0).map(k => `<span class="px-2 py-0.5 rounded-lg bg-white border border-borderwarm uppercase">${esc(k)}: ${Number(a.dedupReport.counts[k])}</span>`).join('')}
+                    ${['d1','e1','d2','e2','b1','b1n','m3','b2','m1a','m1b','m2','g1','g2','b0'].filter(k => Number(a.dedupReport.counts?.[k] || 0) > 0).map(k => `<span class="px-2 py-0.5 rounded-lg bg-white border border-borderwarm uppercase">${esc(k)}: ${Number(a.dedupReport.counts[k])}</span>`).join('')}
                     <span class="px-2 py-0.5 rounded-lg bg-burgundy/10 text-burgundy border border-burgundy/20">${esc(tr('Разом', 'Total', 'Razem'))}: ${Number(a.dedupReport.counts?.total || 0)}</span>
                     ${a.dedupReport.appliedTotal ? `<span class="px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200">${esc(tr('Об’єднано', 'Merged', 'Scalono'))}: ${Number(a.dedupReport.appliedTotal)}</span>` : ''}
                   </div>
@@ -2350,7 +2365,7 @@ function renderAdminPage() {
                         <div class="px-3 py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
                           <div class="space-y-0.5">
                             <div class="flex flex-wrap items-center gap-1.5">
-                              <span class="px-1.5 py-0.5 rounded text-[11px] font-bold uppercase ${['b0','d1','m1a','g1','g2'].includes(it.rule) ? 'bg-emerald-50 text-emerald-800' : (['m1b','m3','b1','b2'].includes(it.rule) ? 'bg-amber-50 text-amber-800' : 'bg-sky-50 text-sky-800')}">${esc(it.rule)}</span>
+                              <span class="px-1.5 py-0.5 rounded text-[11px] font-bold uppercase ${['b0','d1','e1','m1a','g1','g2'].includes(it.rule) ? 'bg-emerald-50 text-emerald-800' : (['m1b','m3','b1','b1n','b2'].includes(it.rule) ? 'bg-amber-50 text-amber-800' : 'bg-sky-50 text-sky-800')}">${esc(it.rule)}</span>
                               <span class="font-semibold text-ink">${esc(it.label || '')}</span>
                             </div>
                             <p class="text-[11px] text-muted">${esc(it.reason || '')}${it.source_info ? ` · ${esc(it.source_info)}` : ''}</p>
@@ -5438,7 +5453,7 @@ function renderAdminPage() {
         refreshAdminPersonsOnly((state.admin.personsPage || 1) + 1);
       });
 
-      const DEDUP_RULE_KEYS = ['d1', 'd2', 'b1', 'm3', 'b2', 'm1a', 'm1b', 'm2', 'g1', 'g2', 'b0'];
+      const DEDUP_RULE_KEYS = ['d1', 'e1', 'd2', 'e2', 'b1', 'b1n', 'm3', 'b2', 'm1a', 'm1b', 'm2', 'g1', 'g2', 'b0'];
       const readDedupRules = () => {
         const obj = {};
         const arr = [];
@@ -5458,6 +5473,28 @@ function renderAdminPage() {
           if (el) el.checked = nextVal;
         }
         readDedupRules();
+      });
+      document.getElementById('admin-dedup-seed-btn')?.addEventListener('click', async () => {
+        const stEl = document.getElementById('admin-dedup-status');
+        const btn = document.getElementById('admin-dedup-seed-btn');
+        if (btn) btn.disabled = true;
+        let totalCreated = 0;
+        try {
+          for (let round = 1; round <= 30; round++) {
+            if (stEl) stEl.textContent = `${tr('Створюю картки для нових метрик… Пакет', 'Creating cards for new metrics… Batch', 'Tworzę karty dla nowych metryk… Pakiet')} #${round} (${totalCreated})…`;
+            const res = await apiPost('admin/persons/seed', { limit: 250 }, adminHeaders());
+            totalCreated += Number(res?.created || 0);
+            if (!Number(res?.remaining?.total || 0) || Number(res?.created || 0) === 0) break;
+          }
+          state.admin.dedupStatus = `${tr('Створено нових карток', 'New cards created', 'Utworzono nowych kart')}: ${totalCreated}`;
+          if (stEl) stEl.textContent = state.admin.dedupStatus;
+          showToast(state.admin.dedupStatus);
+        } catch (err) {
+          if (stEl) stEl.textContent = '';
+          showToast(tr('Помилка: ', 'Error: ', 'Błąd: ') + err.message);
+        } finally {
+          if (btn) btn.disabled = false;
+        }
       });
       document.getElementById('admin-dedup-dry-btn')?.addEventListener('click', async () => {
         const rules = readDedupRules();
@@ -5505,7 +5542,7 @@ function renderAdminPage() {
         const selected = readDedupRules();
         if (!selected.length) { showToast(tr('Оберіть хоча б одне правило', 'Select at least one rule', 'Wybierz co najmniej jedną regułę')); return; }
         // Оптимальний порядок виконання: спочатку точні дублі й М1-А/М1-Б, потім прив'язки й М2
-        const EXEC_ORDER = ['b0', 'd1', 'm1a', 'm1b', 'm3', 'b1', 'b2', 'm2', 'd2', 'g2', 'g1'];
+        const EXEC_ORDER = ['b0', 'd1', 'e1', 'm1a', 'm1b', 'm3', 'b1', 'b1n', 'b2', 'm2', 'e2', 'd2', 'g2', 'g1'];
         const orderedRules = EXEC_ORDER.filter(r => selected.includes(r));
         if (!await kvConfirm(tr(
           'Запустити автоматичне пакетне злиття за обраними правилами (' + orderedRules.join(', ').toUpperCase() + ')? Усі джерела та зв’язки будуть безпечно перенесені.',
