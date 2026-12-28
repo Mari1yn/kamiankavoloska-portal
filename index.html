@@ -416,6 +416,7 @@
       <button type="button" data-route="villages" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium">Села і статистика</button>
       <button type="button" data-route="library" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium">Бібліотека</button>
       <button type="button" data-route="about" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium">Про проєкт</button>
+      <button type="button" id="mobile-admin-btn" data-route="admin" class="nav-btn hidden w-full text-left px-3 py-2 rounded-lg text-sm font-semibold text-burgundy bg-burgundyLight/60 mt-1.5 items-center gap-2"><i data-lucide="shield" class="w-4 h-4"></i><span>Панель адміністратора</span></button>
     </div>
   </header>
 
@@ -7138,6 +7139,14 @@ ${_shareCtx.url}`;
     }
 
     function renderAuthHeader() {
+      const mobAdminBtn = document.getElementById('mobile-admin-btn');
+      if (mobAdminBtn) {
+        const showMobAdmin = isStaff();
+        mobAdminBtn.classList.toggle('hidden', !showMobAdmin);
+        mobAdminBtn.classList.toggle('flex', showMobAdmin);
+        const sp = mobAdminBtn.querySelector('span');
+        if (sp) sp.textContent = cabText('Панель адміністратора', 'Admin panel', 'Panel administratora');
+      }
       const slot = document.getElementById('auth-header-slot');
       if (!slot) return;
       const u = state.auth.user;
@@ -7154,7 +7163,7 @@ ${_shareCtx.url}`;
               </button>
             ` : ''}
             ${isStaff() ? `
-              <button id="hdr-admin-btn" type="button" title="${cabText('Панель адміністратора', 'Admin panel', 'Panel administratora')}" aria-label="${cabText('Панель адміністратора', 'Admin panel', 'Panel administratora')}" class="inline-flex items-center justify-center w-9 h-9 sm:w-8 sm:h-8 rounded-full sm:rounded-xl border ${state.route === 'admin' ? 'border-burgundy bg-burgundyLight text-burgundy' : 'border-borderwarm bg-white hover:border-burgundy text-muted hover:text-burgundy'} transition-colors shrink-0">
+              <button id="hdr-admin-btn" type="button" title="${cabText('Панель адміністратора', 'Admin panel', 'Panel administratora')}" aria-label="${cabText('Панель адміністратора', 'Admin panel', 'Panel administratora')}" class="hidden sm:inline-flex items-center justify-center w-8 h-8 rounded-xl border ${state.route === 'admin' ? 'border-burgundy bg-burgundyLight text-burgundy' : 'border-borderwarm bg-white hover:border-burgundy text-muted hover:text-burgundy'} transition-colors shrink-0">
                 <i data-lucide="shield" class="w-4 h-4"></i>
               </button>
             ` : ''}
