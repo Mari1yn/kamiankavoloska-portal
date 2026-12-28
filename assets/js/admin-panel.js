@@ -1160,7 +1160,7 @@ function renderAdminPage() {
               <div class="pt-2.5 border-t border-borderwarm/70 space-y-1">
                 <div class="px-2.5 text-[11px] font-bold uppercase tracking-wider text-muted/80">База осіб</div>
                 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-1">
-                  ${navBtn('dedup', 'git-merge', 'Дедуплікація та злиття', { meta: '11 правил' })}
+                  ${navBtn('dedup', 'git-merge', 'Дедуплікація та злиття', { meta: '14 правил' })}
                   ${navBtn('registry', 'users-round', 'Реєстр осіб', { meta: Number(a.personsTotal || 0) ? Number(a.personsTotal).toLocaleString('uk-UA') : '' })}
                 </div>
               </div>
@@ -2259,7 +2259,7 @@ function renderAdminPage() {
                 <h3 class="font-serif text-lg font-bold text-ink">${esc(tr('Автоматична дедуплікація карток', 'Automatic Record Deduplication', 'Automatyczna deduplikacja kart'))}</h3>
                 <p class="text-xs text-muted">${esc(tr('Гарантовані правила об’єднання дублів і незв’язаних подій (народження, шлюби, смерті, пам’ятники) через безпечний механізм злиття.', 'High-confidence rules for merging duplicates and unlinked events (births, marriages, deaths, graves) via safe canonical merging.', 'Pewne reguły łączenia duplikatów i niepowiązanych zdarzeń (urodzenia, małżeństwa, zgony, nagrobki) przez bezpieczne scalanie.'))}</p>
               </div>
-              <span class="px-2.5 py-1 rounded-full bg-amber-50 border border-amber-200 text-[11px] font-semibold text-amber-800 whitespace-nowrap">v25.82 · 14 ${esc(tr('правил · GEDCOM/ручні події + якорі ~1850', 'rules · GEDCOM/manual events + ~1850 anchors', 'reguł · zdarzenia GEDCOM/ręczne + kotwice ~1850'))}</span>
+              <span class="px-2.5 py-1 rounded-full bg-amber-50 border border-amber-200 text-[11px] font-semibold text-amber-800 whitespace-nowrap">v25.83 · 14 ${esc(tr('правил · GEDCOM/примітки + точні дати + блок-лист', 'rules · GEDCOM/notes + exact dates + blocklist', 'reguł · GEDCOM/notatki + dokładne daty + blokady'))}</span>
             </div>
             <div class="grid grid-cols-1 md:grid-cols-2 gap-2 text-xs text-ink">
               <label class="inline-flex items-start gap-1.5 cursor-pointer">
