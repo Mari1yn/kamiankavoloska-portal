@@ -8343,9 +8343,12 @@ ${_shareCtx.url}`;
             </details>
 
             ${!g.totalIndis && !g.processing && lastSummary && lastSummary.fileName ? `
-              <div class="rounded-xl border border-borderwarm bg-parchment/50 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
-                <span>${gedText('Останній імпорт:', 'Last import:', 'Ostatni import:')} <strong class="text-ink">${esc(lastSummary.fileName)}</strong> (${new Date(lastSummary.at).toLocaleDateString(state.lang === 'en' ? 'en-US' : (state.lang === 'pl' ? 'pl-PL' : 'uk-UA'))}) · ${gedText('точних збігів:', 'exact matches:', 'dokładnych:')} <strong class="text-sage">${lastSummary.highCount}</strong>, ${gedText('нових родичів:', 'new relatives:', 'nowych krewnych:')} <strong>${lastSummary.discCount}</strong></span>
-                <span class="text-[11px]">${gedText('Повторне завантаження покаже лише нові зміни', 'Re-uploading highlights only new changes', 'Ponowne przesłanie wskaże tylko zmiany')}</span>
+              <div class="rounded-xl border border-ochre/35 bg-ochreLight/35 px-4 py-3 space-y-1 text-xs text-muted">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <span>${gedText('Останній імпорт:', 'Last import:', 'Ostatni import:')} <strong class="text-ink">${esc(lastSummary.fileName)}</strong> (${new Date(lastSummary.at).toLocaleDateString(state.lang === 'en' ? 'en-US' : (state.lang === 'pl' ? 'pl-PL' : 'uk-UA'))}) · ${gedText('точних збігів:', 'exact matches:', 'dokładnych:')} <strong class="text-sage">${lastSummary.highCount}</strong>, ${gedText('нових родичів:', 'new relatives:', 'nowych krewnych:')} <strong>${lastSummary.discCount}</strong></span>
+                  <span class="text-[11px] font-medium text-ochre">${gedText('Повторне завантаження покаже лише нові зміни', 'Re-uploading highlights only new changes', 'Ponowne przesłanie wskaże tylko zmiany')}</span>
+                </div>
+                <p class="text-[11.5px] text-ink/85 leading-relaxed">${gedText('Заради приватності файл GEDCOM не зберігається на сервері — списки збігів очищаються після оновлення сторінки. Щоб знову переглянути або прив’язати знайдених предків, просто оберіть ваш .ged-файл ще раз нижче (уже прив’язані картки назавжди збережені у вкладці «Обрані картки»).', 'For privacy, your GEDCOM file is never stored on the server — match lists clear when you reload the page. To view or link matched ancestors again, simply select your .ged file below (already linked cards stay permanently in the “Bookmarks” tab).', 'Dla zachowania prywatności plik GEDCOM nie jest zapisywany na serwerze — listy dopasowań znikają po odświeżeniu strony. Aby ponownie przejrzeć lub powiązać przodków, wybierz swój plik .ged jeszcze raz poniżej (powiązane karty są na stałe zapisane w zakładce „Ulubione karty”).')}</p>
               </div>
             ` : ''}
 
