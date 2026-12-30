@@ -1,4 +1,5 @@
 import { LIBRARY_SEED, ensureLibraryTable } from '../../lib/api/library-seed.mjs';
+import { fetchPermitsForMarriage, handlePermitsList, handlePermitDetail } from '../../lib/api/permits.mjs';
 import { ensureErrorLogsSchema, recordErrorLog } from '../../lib/api/error-logs.mjs';
 import {
   splitCsv,
@@ -8346,6 +8347,16 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
 
     // 6. GET /api/event?type=birth|marriage|death|grave&id=...
     // Повна картка події з усіма полями відповідної таблиці, прив'язаними канонічними особами, зв'язками та сусідніми записами
+    if (path === 'permits' && request.method === 'GET') {
+      const data = await handlePermitsList(db, url);
+      return jsonResp(data);
+    }
+
+    if (path.startsWith('permits/') && request.method === 'GET') {
+      const res = await handlePermitDetail(db, path.slice('permits/'.length));
+      return res ? jsonResp(res) : jsonResp({ error: 'Дозвіл не знайдено' }, 404);
+    }
+
     if (path === 'event' && request.method === 'GET') {
       const evType = (url.searchParams.get('type') || 'birth').toLowerCase().trim();
       const evId = (url.searchParams.get('id') || '').trim();
@@ -8497,7 +8508,8 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         samePage = spRes.results || [];
       }
 
-      return jsonResp({ type: evType, record, extra, links, linkedPersons, samePage });
+      const permits = evType === 'marriage' ? await fetchPermitsForMarriage(db, row.id) : [];
+      return jsonResp({ type: evType, record, extra, links, linkedPersons, samePage, permits });
     }
 
 

@@ -373,6 +373,7 @@
         <button type="button" data-route="family" class="nav-btn px-2.5 py-2 rounded-lg text-sm font-medium transition-colors">Пошук сім'ї</button>
         <button type="button" data-route="births" class="nav-btn px-2.5 py-2 rounded-lg text-sm font-medium transition-colors">Народження</button>
         <button type="button" data-route="marriages" class="nav-btn px-2.5 py-2 rounded-lg text-sm font-medium transition-colors">Шлюби</button>
+        <button type="button" data-route="permits" class="nav-btn px-2.5 py-2 rounded-lg text-sm font-medium transition-colors">Дозволи</button>
         <button type="button" data-route="deaths" class="nav-btn px-2.5 py-2 rounded-lg text-sm font-medium transition-colors">Смерті</button>
         <button type="button" data-route="graves" class="nav-btn px-2.5 py-2 rounded-lg text-sm font-medium transition-colors">Цвинтарі</button>
         <button type="button" data-route="villages" class="nav-btn px-2.5 py-2 rounded-lg text-sm font-medium transition-colors">Села</button>
@@ -411,6 +412,7 @@
       <button type="button" data-route="family" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium">Пошук сім'ї</button>
       <button type="button" data-route="births" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium">Народження</button>
       <button type="button" data-route="marriages" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium">Шлюби</button>
+      <button type="button" data-route="permits" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium">Дозволи на шлюб (490)</button>
       <button type="button" data-route="deaths" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium">Смерті</button>
       <button type="button" data-route="graves" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium">Цвинтарі</button>
       <button type="button" data-route="villages" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium">Села і статистика</button>
@@ -713,6 +715,7 @@
   <script src="/assets/js/name-gender.js?v=25.78.0"></script>
   <script src="/assets/js/gedcom-engine.js?v=25.79.0"></script>
   <script src="/assets/js/house-1850.js?v=25.79.0"></script>
+  <script src="/assets/js/permits-ui.js?v=25.80.0"></script>
   <script src="/assets/js/family-tree-ui.js?v=25.82.9"></script>
   <script src="/assets/js/myheritage-export.js?v=25.81.1"></script>
   <script src="/assets/js/library-ui.js?v=25.81.0"></script>
@@ -720,6 +723,7 @@
   <script src="/assets/js/ai-assistant-ui.js?v=25.81.0"></script>
 
   <script>
+    window.kvGetLang = () => state.lang;
     const state = {
       route: 'home',
       stats: null,
@@ -1384,6 +1388,7 @@
                 <p class="text-xs text-muted">Прізвище та ім'я шукаються в межах <strong>однієї людини</strong>. Можна додавати кілька прізвищ, імен і сіл одночасно.</p>
               </div>
               <div class="flex flex-wrap items-center gap-2">
+                <button type="button" id="goto-permits-from-search" class="px-3 py-1.5 rounded-xl bg-ochreLight text-ochre text-xs font-semibold hover:bg-ochre hover:text-white transition-colors">📜 ${state.lang === 'pl' ? 'Pozwolenia (490)' : (state.lang === 'en' ? 'Permits (490)' : 'Дозволи (490)')}</button>
                 <button type="button" id="goto-family-from-search" class="px-3 py-1.5 rounded-xl bg-sageLight text-sage text-xs font-semibold hover:bg-sage hover:text-white transition-colors">Пошук сім'ї →</button>
                 <button type="button" id="search-reset-btn" class="text-xs font-semibold text-muted hover:text-burgundy">Скинути</button>
               </div>
@@ -1511,6 +1516,7 @@
       document.getElementById('s-sort')?.addEventListener('change', e => { state.search.sort = e.target.value; trigger(true); });
       document.getElementById('s-multi-only')?.addEventListener('change', e => { state.search.multiOnly = e.target.checked; trigger(true); });
       document.getElementById('s-submit-btn').addEventListener('click', () => trigger(true));
+      document.getElementById('goto-permits-from-search')?.addEventListener('click', () => navigate('permits'));
       document.getElementById('goto-family-from-search').addEventListener('click', () => navigate('family'));
       const runAiSearch = async () => {
         const inp = document.getElementById('ai-search-input');
@@ -1672,6 +1678,7 @@
           if (st === 'marriage') return `<span class="px-1.5 py-0.5 rounded text-[11px] font-semibold bg-burgundyLight text-burgundy">${sLang === 'pl' ? 'Ślub' : (sLang === 'en' ? 'Marriage' : 'Шлюб')}</span>`;
           if (st === 'death') return `<span class="px-1.5 py-0.5 rounded text-[11px] font-semibold bg-ivory text-ink">${sLang === 'pl' ? 'Zgon' : (sLang === 'en' ? 'Death' : 'Смерть')}</span>`;
           if (st === 'grave') return `<span class="px-1.5 py-0.5 rounded text-[11px] font-semibold bg-ochreLight text-ochre">${sLang === 'pl' ? 'Grób' : (sLang === 'en' ? 'Grave' : 'Могила')}</span>`;
+          if (st === 'marriage_permit') return `<span class="px-1.5 py-0.5 rounded text-[11px] font-semibold bg-amber-100 text-amber-900">📜 ${sLang === 'pl' ? 'Pozwolenie' : (sLang === 'en' ? 'Permit' : 'Дозвіл')}</span>`;
           return '';
         };
         const showEventBlocks = (sp.scope === 'fulltext' || sp.scope === 'person_or_parents');
@@ -3465,6 +3472,7 @@
       // 2c) Ручні події (Хрещення, Шлюб вручну, Переїзд, Інше) — у тій самій хронології
       const manualMetaMap = {
         baptism: { icon: 'droplets', color: 'bg-sage/85 text-white', order: 1, label: tlTr('Хрещення', 'Baptism', 'Chrzest') },
+        marriage_permit: { icon: 'scroll-text', color: 'bg-ochre text-white', order: 1.5, label: tlTr('Дозвіл на шлюб', 'Marriage permit', 'Pozwolenie na ślub') },
         marriage: { icon: 'heart', color: 'bg-burgundy/85 text-white', order: 2, label: tlTr('Шлюб', 'Marriage', 'Ślub') },
         migration: { icon: 'map-pin', color: 'bg-ochre text-white', order: 4, label: tlTr('Переїзд', 'Migration', 'Migracja') },
         other: { icon: 'bookmark', color: 'bg-ink/75 text-white', order: 4, label: tlTr('Подія життя', 'Life event', 'Wydarzenie') }
@@ -3474,7 +3482,10 @@
         const parsed = parseTlDate(ev.event_date, ev.event_year);
         const dtStr = fmtManualEventDate(ev) || tlTr('Дата невідома', 'Date unknown', 'Data nieznana');
         const ageBadge = makeAgeBadge(parsed, '');
-        const manualBadge = `<span class="inline-flex items-center px-1.5 py-0.5 rounded-md bg-burgundy/10 text-burgundy text-[11px] font-bold uppercase">${tlTr('Внесено вручну', 'Manual', 'Ręczny')}</span>`;
+        const isPermitEv = ev.event_type === 'marriage_permit';
+        const manualBadge = isPermitEv
+          ? `<span class="inline-flex items-center px-1.5 py-0.5 rounded-md bg-ochreLight text-ochre text-[11px] font-bold uppercase">📜 ${tlTr('ЛМУМ · Рл 709', 'LMUM · Rl 709', 'LMUM · Rl 709')}</span>`
+          : `<span class="inline-flex items-center px-1.5 py-0.5 rounded-md bg-burgundy/10 text-burgundy text-[11px] font-bold uppercase">${tlTr('Внесено вручну', 'Manual', 'Ręczny')}</span>`;
         const cleanMidDesc = String(ev.description || '').replace(/\s*\(?(?:із родинного дерева\s*\(?GEDCOM\)?|from GEDCOM|z GEDCOM)\)?/gi, '').trim();
         const midAttr = fmtManualAttribution(ev, Boolean(ev._meta?.isEnrichment));
         const spObj = ev.event_type === 'marriage' ? (ev.spouse_person || null) : null;
@@ -3505,6 +3516,7 @@
             `<span class="text-xs text-muted italic">${esc(midAttr)}</span>`
           ].filter(Boolean),
           actions: [
+            ...(isPermitEv && ev.source_entry_id ? [`<button type="button" data-kv-open-permit="${esc(ev.source_entry_id)}" class="kv-tl-open-permit-btn inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-ochreLight text-ochre text-xs font-semibold hover:bg-ochre hover:text-white transition-colors">📜 ${tlTr('Відкрити дозвіл →', 'Open permit →', 'Otwórz pozwolenie →')}</button>`] : []),
             fmtManualSrcBtn(ev).trim(),
             ...(isStaffTl ? [
               `<button type="button" data-edit-ev="${esc(ev.id)}" class="person-edit-ev-btn px-2.5 py-1 rounded-lg bg-white border border-borderwarm text-ink hover:border-burgundy hover:text-burgundy text-xs font-semibold transition-colors">✏️ ${tlTr('Редагувати', 'Edit', 'Edytuj')}</button>`,
@@ -6351,6 +6363,7 @@ function renderPersonEventsAndSourcesBlock() {
         if (st === 'marriage') return `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-burgundyLight text-burgundy">${eLang === 'pl' ? 'Ślub' : (eLang === 'en' ? 'Marriage' : 'Шлюб')}</span>`;
         if (st === 'death') return `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-ivory text-ink">${eLang === 'pl' ? 'Zgon' : (eLang === 'en' ? 'Death' : 'Смерть')}</span>`;
         if (st === 'grave') return `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-ochreLight text-ochre">${eLang === 'pl' ? 'Grób' : (eLang === 'en' ? 'Grave' : 'Могила')}</span>`;
+        if (st === 'marriage_permit') return `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-900">📜 ${eLang === 'pl' ? 'Pozwolenie' : (eLang === 'en' ? 'Permit' : 'Дозвіл')}</span>`;
         return '';
       };
       const linkedPersonsHtml = linkedPersons.length ? `
@@ -6393,9 +6406,13 @@ function renderPersonEventsAndSourcesBlock() {
           </section>
       ` : '';
 
+      const permitsSectionHtml = (type === 'marriage' && Array.isArray(d.permits) && d.permits.length && typeof window.kvRenderPermitsSection === 'function')
+        ? window.kvRenderPermitsSection(d.permits)
+        : '';
       const evDetailsBody = `
           ${linkedPersonsHtml}
           ${sectionsHtml}
+          ${permitsSectionHtml}
 
           <!-- Архівне джерело та примітки -->
           <section class="bg-white rounded-2xl border border-borderwarm p-5 sm:p-6 shadow-sm space-y-3">
@@ -6502,6 +6519,7 @@ function renderPersonEventsAndSourcesBlock() {
     function bindEventPageEvents() {
       const root = document.getElementById('app-root');
       bindResultClicks(root);
+      if (typeof window.kvBindPermitInteractions === 'function') window.kvBindPermitInteractions(root);
       document.getElementById('ev-back-btn')?.addEventListener('click', () => {
         if (window.history.length > 1) window.history.back();
         else navigate(state.prevRoute || 'home');
@@ -10700,6 +10718,9 @@ ${_shareCtx.url}`;
         } else if (state.route === 'search') {
           root.innerHTML = renderSearchShell();
           bindSearchShell();
+        } else if (state.route === 'permits') {
+          root.innerHTML = typeof window.kvRenderPermitsShell === 'function' ? window.kvRenderPermitsShell() : '';
+          if (typeof window.kvBindPermitsShell === 'function') window.kvBindPermitsShell();
         } else if (state.route === 'family') {
           root.innerHTML = renderFamilyShell();
           bindFamilyShell();
@@ -10985,6 +11006,10 @@ ${_shareCtx.url}`;
 
 
     function bindPersonEvents() {
+      document.querySelectorAll('.kv-tl-open-permit-btn').forEach(btn => btn.addEventListener('click', () => {
+        const fid = btn.getAttribute('data-kv-open-permit');
+        if (fid && typeof window.kvOpenPermitModal === 'function') window.kvOpenPermitModal(fid);
+      }));
       document.getElementById('back-prev-btn')?.addEventListener('click', () => navigate(state.prevRoute || 'births'));
       document.querySelectorAll('.sw-role-btn').forEach(btn => btn.addEventListener('click', () => {
         if (state.personData && state.personData.primaryMarriage) {
@@ -13448,6 +13473,27 @@ ${_shareCtx.url}`;
       else if (!h && typeof window !== 'undefined' && window.location.search && new URLSearchParams(window.location.search).get('q')) {
         state.route = 'search';
         state.search.q = (new URLSearchParams(window.location.search).get('q') || '').trim();
+      }
+      else if (h === 'permits' || h.startsWith('permits?')) {
+        state.route = 'permits';
+        if (typeof window.kvApplyPermitsParams === 'function') {
+          if (h.startsWith('permits?')) {
+            try {
+              const sp = new URLSearchParams(h.slice('permits?'.length));
+              window.kvApplyPermitsParams({
+                reset: true,
+                q: sp.get('q') || '',
+                tag: sp.get('tag') || '',
+                unlinked: sp.get('unlinked') || '',
+                doc_type: sp.get('doc_type') || '',
+                page: sp.get('page') || '1',
+                doc: sp.get('doc') || ''
+              });
+            } catch (_) {}
+          } else {
+            window.kvApplyPermitsParams({ reset: true, q: '' });
+          }
+        }
       }
       else if (['home', 'search', 'family', 'people', 'births', 'marriages', 'deaths', 'graves', 'villages', 'library', 'about', 'admin', 'cabinet'].includes(h)) {
         state.route = h;
