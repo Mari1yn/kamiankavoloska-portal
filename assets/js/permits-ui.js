@@ -136,10 +136,14 @@
     const tags = Array.isArray(permit.tags) ? permit.tags : [];
     const diffs = Array.isArray(permit.diffs) ? permit.diffs : [];
 
+    const getTagTitle = (tg) => tg === 'military'
+      ? pTr('Абшит (нім. Abschied) — офіційне свідоцтво про відставку з австрійської військової служби, без якого солдатам заборонялося одружуватися.', 'Abszet / Abschied — official discharge certificate from Austrian military service, required before soldiers could marry.', 'Abszyt (niem. Abschied) — oficjalne swiadectwo zwolnienia ze sluzby w armii austriackiej, wymagane do zawarcia slubu.')
+      : '';
     const tagsHtml = tags.length
-      ? `<div class="flex flex-wrap gap-1.5">${tags.map(tg =>
-          `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium border ${getTagClass(tg)}">${pEsc(getTagLabel(tg))}</span>`
-        ).join('')}</div>`
+      ? `<div class="flex flex-wrap gap-1.5">${tags.map(tg => {
+          const ttl = getTagTitle(tg);
+          return `<span${ttl ? ` title="${pEsc(ttl)}"` : ''} class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium border ${getTagClass(tg)}">${pEsc(getTagLabel(tg))}</span>`;
+        }).join('')}</div>`
       : '';
 
     const diffsHtml = diffs.length

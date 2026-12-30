@@ -715,7 +715,7 @@
   <script src="/assets/js/name-gender.js?v=25.78.0"></script>
   <script src="/assets/js/gedcom-engine.js?v=25.79.0"></script>
   <script src="/assets/js/house-1850.js?v=25.79.0"></script>
-  <script src="/assets/js/permits-ui.js?v=25.82.0"></script>
+  <script src="/assets/js/permits-ui.js?v=25.83.0"></script>
   <script src="/assets/js/family-tree-ui.js?v=25.82.9"></script>
   <script src="/assets/js/myheritage-export.js?v=25.81.1"></script>
   <script src="/assets/js/library-ui.js?v=25.81.0"></script>
@@ -1304,12 +1304,13 @@
             </div>
           </section>
 
-          <section class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <section class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
             ${[
               ['births', 'baby', 'bg-sageLight text-sage', s.totals.births, 'Народження'],
               ['marriages', 'heart', 'bg-burgundyLight text-burgundy', s.totals.marriages, 'Шлюби'],
               ['deaths', 'flame', 'bg-ivory text-ink', s.totals.deaths, 'Смерті'],
-              ['graves', 'camera', 'bg-ochreLight text-ochre', s.totals.graves, 'Фото пам\'ятників']
+              ['graves', 'camera', 'bg-ochreLight text-ochre', s.totals.graves, 'Фото пам\'ятників'],
+              ['permits', 'scroll-text', 'bg-amber-100 text-amber-900', s.totals.otherDocs || 490, 'Інші документи']
             ].map(([r, ic, cls, num, lab]) => `
               <button type="button" data-goto="${r}" class="kpi-btn text-left bg-white rounded-2xl border border-borderwarm p-5 shadow-sm card-hover">
                 <div class="flex items-center justify-between mb-3">
@@ -3509,7 +3510,9 @@
           ? `<span class="inline-flex items-center px-1.5 py-0.5 rounded-md bg-ochreLight text-ochre text-[11px] font-bold uppercase">📜 ${tlTr('ЛМУМ · Рл 709', 'LMUM · Rl 709', 'LMUM · Rl 709')}</span>`
           : `<span class="inline-flex items-center px-1.5 py-0.5 rounded-md bg-burgundy/10 text-burgundy text-[11px] font-bold uppercase">${tlTr('Внесено вручну', 'Manual', 'Ręczny')}</span>`;
         const cleanMidDesc = String(ev.description || '').replace(/\s*\(?(?:із родинного дерева\s*\(?GEDCOM\)?|from GEDCOM|z GEDCOM)\)?/gi, '').trim();
-        const midAttr = fmtManualAttribution(ev, Boolean(ev._meta?.isEnrichment));
+        const midAttr = isPermitEv
+          ? `${tlTr('Архівний документ · ЛМУМ, шифр Рл 709', 'Archival document · LMUM, Call No. Rl 709', 'Dokument archiwalny · LMUM, sygn. Rl 709')}${ev.source_entry_id ? ` (${ev.source_entry_id})` : ''}`
+          : fmtManualAttribution(ev, Boolean(ev._meta?.isEnrichment));
         const spObj = ev.event_type === 'marriage' ? (ev.spouse_person || null) : null;
         const spDescM = ev.event_type === 'marriage' ? cleanMidDesc.match(/(?:Подружжя|Spouse|Małżonek):\s*([^;]+)/i) : null;
         const spRawName = ev.event_type === 'marriage'

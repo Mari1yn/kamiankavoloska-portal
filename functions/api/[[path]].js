@@ -7503,7 +7503,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       const cacheKey = `${url.origin}/api/stats`;
       const hit = await edgeCacheGet(cacheKey);
       if (hit) return hit;
-      const [row, featuredRes, { filters }] = await Promise.all([
+      const [row, featuredRes, { filters }, permitsCntRow] = await Promise.all([
         db.prepare('SELECT value_json FROM portal_stats WHERE key = ?').bind('main').first(),
         db.prepare(`
           SELECT b.id, b.name, b.surname, b.birth_date, b.year, b.village, b.house, b.death_ids,
@@ -7513,9 +7513,17 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
           ORDER BY RANDOM()
           LIMIT 40
         `).all(),
-        getVocabAndFilters(db)
+        getVocabAndFilters(db),
+        db.prepare('SELECT COUNT(*) AS c FROM marriage_permits').first().catch(() => ({ c: 0 }))
       ]);
       const stats = row ? JSON.parse(row.value_json) : null;
+      const otherDocsCnt = Number(permitsCntRow?.c || 0);
+      if (stats && stats.totals) {
+        stats.totals.otherDocs = otherDocsCnt;
+        if (otherDocsCnt > 0 && Number.isFinite(Number(stats.totals.all))) {
+          stats.totals.all = Number(stats.totals.all) + otherDocsCnt;
+        }
+      }
       return await edgeCachePut(cacheKey, { stats, featured: featuredRes.results || [], filters }, 300, context);
     }
 
