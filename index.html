@@ -1669,6 +1669,7 @@
         const sMarHdr = sLang === 'pl' ? 'Małżeństwa' : (sLang === 'en' ? 'Marriages' : 'Шлюби');
         const sDeathHdr = sLang === 'pl' ? 'Zgony' : (sLang === 'en' ? 'Deaths' : 'Смерті');
         const sGraveHdr = sLang === 'pl' ? 'Nagrobki' : (sLang === 'en' ? 'Gravestones' : "Пам'ятники");
+        const sPermitHdr = sLang === 'pl' ? 'Pozwolenia' : (sLang === 'en' ? 'Permits' : 'Дозволи');
         const sHousePref = sLang === 'pl' ? ', dom nr ' : (sLang === 'en' ? ', house #' : ', буд. №');
         const sParentsLbl = sLang === 'pl' ? 'rodzice:' : (sLang === 'en' ? 'parents:' : 'батьки:');
         const sAnd = sLang === 'pl' ? 'i' : (sLang === 'en' ? 'and' : 'і');
@@ -1682,7 +1683,8 @@
           return '';
         };
         const showEventBlocks = (sp.scope === 'fulltext' || sp.scope === 'person_or_parents');
-        const totalEvCount = (c.births || 0) + (c.marriages || 0) + (c.deaths || 0) + (c.graves || 0);
+        const rPermits = Array.isArray(r.permits) ? r.permits : [];
+        const totalEvCount = (c.births || 0) + (c.marriages || 0) + (c.deaths || 0) + (c.graves || 0) + (c.permits || rPermits.length || 0);
         mount.innerHTML = `
           ${renderExpandedBanner(r.expanded)}
           <div class="flex flex-wrap items-center gap-2 text-xs text-muted px-1">
@@ -1692,7 +1694,8 @@
                  <span class="px-2 py-0.5 rounded-full bg-sageLight text-sage font-semibold">${sBirthsHdr}: ${fmtNum(c.births)}</span>
                  <span class="px-2 py-0.5 rounded-full bg-burgundyLight text-burgundy font-semibold">${sMarHdr}: ${fmtNum(c.marriages)}</span>
                  <span class="px-2 py-0.5 rounded-full bg-ivory text-ink font-semibold">${sDeathHdr}: ${fmtNum(c.deaths)}</span>
-                 <span class="px-2 py-0.5 rounded-full bg-ochreLight text-ochre font-semibold">${sGraveHdr}: ${fmtNum(c.graves)}</span>`
+                 <span class="px-2 py-0.5 rounded-full bg-ochreLight text-ochre font-semibold">${sGraveHdr}: ${fmtNum(c.graves)}</span>
+                 <span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 font-semibold">📜 ${sPermitHdr}: ${fmtNum(c.permits ?? rPermits.length)}</span>`
             }
           </div>
 
@@ -1840,6 +1843,24 @@
                   </div>
                 </div>
               </div>
+              ${rPermits.length ? `
+                <div class="rounded-xl border border-amber-200/80 p-3.5 bg-amber-50/35">
+                  <h3 class="text-xs font-bold uppercase tracking-wider text-ochre mb-2">📜 ${sPermitHdr} (${fmtNum(c.permits ?? rPermits.length)})</h3>
+                  <div class="divide-y divide-borderwarm/70">
+                    ${rPermits.map(pm => {
+                      const dStr = /^\d{4}-\d{2}-\d{2}$/.test(String(pm.doc_date || '')) ? String(pm.doc_date).replace(/^(\d{4})-(\d{2})-(\d{2})$/, '$3.$2.$1') : (pm.doc_date || pm.year || '—');
+                      return `
+                      <a href="#/permit/${encodeURIComponent(pm.file_name)}" target="_blank" rel="noopener noreferrer" class="block py-2 px-1.5 hover:bg-parchment rounded-lg transition-colors">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                          <p class="text-sm font-semibold text-ink">${esc(sN(pm.groom_name))} ${esc(sS(pm.groom_surname))} × ${esc(sN(pm.bride_name))} ${esc(sS(pm.bride_surname))}</p>
+                          <span class="text-xs font-mono text-ochre">${esc(dStr)} · ${esc(pm.file_name)} ↗</span>
+                        </div>
+                        ${pm.translation_uk ? `<p class="text-xs text-muted line-clamp-1 mt-0.5">${esc(pm.translation_uk)}</p>` : ''}
+                      </a>`;
+                    }).join('')}
+                  </div>
+                </div>
+              ` : ''}
             </div>
           </details>` : ''}
         `;
