@@ -30,7 +30,7 @@ const I18N = {
     "Олена": "Olena",
     // Navigation & Header
     'Головна': 'Home', 'Пошук': 'Search', 'Пошук особи': 'Person Search',
-    "Пошук сім'ї": 'Family Search', 'Народження': 'Births', 'Шлюби': 'Marriages', 'Дозволи': 'Permits', 'Дозволи на шлюб (490)': 'Marriage Permits (490)', 'Інші документи': 'Other documents',
+    "Пошук сім'ї": 'Family Search', 'Народження': 'Births', 'Шлюби': 'Marriages', 'Дозволи': 'Permits', 'Дозволи на шлюб': 'Marriage Permits', 'Дозволи на шлюб (490)': 'Marriage Permits (490)', 'Метрики': 'Metrics', 'Документи': 'Documents', 'Інші документи': 'Other documents',
     'Смерті': 'Deaths', 'Цвинтарі': 'Cemeteries', 'Села': 'Villages',
     'Села і статистика': 'Villages & Stats', 'Бібліотека': 'Library', 'Про проєкт': 'About',
     'Увійти': 'Sign in', 'Увійти через Google': 'Sign in with Google', 'Вийти': 'Sign out',
@@ -742,7 +742,7 @@ const I18N = {
     "Олена": "Olena",
     // Navigation & Header
     'Головна': 'Start', 'Пошук': 'Szukaj', 'Пошук особи': 'Szukaj osoby',
-    "Пошук сім'ї": 'Szukaj rodziny', 'Народження': 'Urodzenia', 'Шлюби': 'Małżeństwa', 'Дозволи': 'Pozwolenia', 'Дозволи на шлюб (490)': 'Pozwolenia na ślub (490)', 'Інші документи': 'Inne dokumenty',
+    "Пошук сім'ї": 'Szukaj rodziny', 'Народження': 'Urodzenia', 'Шлюби': 'Małżeństwa', 'Дозволи': 'Pozwolenia', 'Дозволи на шлюб': 'Pozwolenia na ślub', 'Дозволи на шлюб (490)': 'Pozwolenia na ślub (490)', 'Метрики': 'Metryki', 'Документи': 'Dokumenty', 'Інші документи': 'Inne dokumenty',
     'Смерті': 'Zgony', 'Цвинтарі': 'Cmentarze', 'Села': 'Wsie',
     'Села і статистика': 'Wsie i statystyki', 'Бібліотека': 'Biblioteka', 'Про проєкт': 'O projekcie',
     'Увійти': 'Zaloguj', 'Увійти через Google': 'Zaloguj przez Google', 'Вийти': 'Wyloguj',

@@ -357,7 +357,7 @@
 <body class="font-sans min-h-screen flex flex-col">
   <header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-borderwarm">
     <div class="max-w-[1440px] mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-2 sm:gap-3">
-      <button id="brand-home-btn" type="button" class="flex items-center gap-2 sm:gap-2.5 min-w-0 text-left group">
+      <button id="brand-home-btn" type="button" class="flex items-center gap-2 sm:gap-2.5 min-w-0 lg:shrink-0 text-left group">
         <div class="w-9 h-9 rounded-xl bg-burgundy text-white flex items-center justify-center shrink-0 shadow-sm group-hover:bg-burgundy/90 transition-colors">
           <i data-lucide="book-open" class="w-4 h-4"></i>
         </div>
@@ -367,18 +367,49 @@
         </div>
       </button>
 
-      <nav class="hidden lg:flex items-center gap-0.5 xl:gap-1" aria-label="Головне меню">
-        <button type="button" data-route="home" class="nav-btn whitespace-nowrap px-2 xl:px-2.5 py-1.5 rounded-lg text-[13px] xl:text-sm font-medium transition-colors">Головна</button>
-        <button type="button" data-route="search" class="nav-btn whitespace-nowrap px-2 xl:px-2.5 py-1.5 rounded-lg text-[13px] xl:text-sm font-medium transition-colors">Пошук</button>
-        <button type="button" data-route="family" class="nav-btn whitespace-nowrap px-2 xl:px-2.5 py-1.5 rounded-lg text-[13px] xl:text-sm font-medium transition-colors">Пошук сім'ї</button>
-        <button type="button" data-route="births" class="nav-btn whitespace-nowrap px-2 xl:px-2.5 py-1.5 rounded-lg text-[13px] xl:text-sm font-medium transition-colors">Народження</button>
-        <button type="button" data-route="marriages" class="nav-btn whitespace-nowrap px-2 xl:px-2.5 py-1.5 rounded-lg text-[13px] xl:text-sm font-medium transition-colors">Шлюби</button>
-        <button type="button" data-route="permits" class="nav-btn whitespace-nowrap px-2 xl:px-2.5 py-1.5 rounded-lg text-[13px] xl:text-sm font-medium transition-colors">Дозволи</button>
-        <button type="button" data-route="deaths" class="nav-btn whitespace-nowrap px-2 xl:px-2.5 py-1.5 rounded-lg text-[13px] xl:text-sm font-medium transition-colors">Смерті</button>
-        <button type="button" data-route="graves" class="nav-btn whitespace-nowrap px-2 xl:px-2.5 py-1.5 rounded-lg text-[13px] xl:text-sm font-medium transition-colors">Цвинтарі</button>
-        <button type="button" data-route="villages" class="nav-btn whitespace-nowrap px-2 xl:px-2.5 py-1.5 rounded-lg text-[13px] xl:text-sm font-medium transition-colors">Села</button>
-        <button type="button" data-route="library" class="nav-btn whitespace-nowrap px-2 xl:px-2.5 py-1.5 rounded-lg text-[13px] xl:text-sm font-medium transition-colors">Бібліотека</button>
-        <button type="button" data-route="about" class="nav-btn whitespace-nowrap px-2 xl:px-2.5 py-1.5 rounded-lg text-[13px] xl:text-sm font-medium transition-colors">Про проєкт</button>
+      <nav class="hidden lg:flex items-center gap-1" aria-label="Головне меню">
+        <button type="button" data-route="home" class="nav-btn whitespace-nowrap px-3 py-2 rounded-lg text-sm font-medium transition-colors">Головна</button>
+
+        <div class="nav-dd relative group">
+          <button type="button" data-routes="search,family" class="nav-dd-trigger whitespace-nowrap inline-flex items-center gap-1 px-3 py-2 rounded-lg text-sm font-medium text-muted hover:text-ink transition-colors" aria-haspopup="true" aria-expanded="false">
+            <span>Пошук</span><i data-lucide="chevron-down" class="w-3.5 h-3.5 opacity-65 transition-transform group-hover:rotate-180"></i>
+          </button>
+          <div class="nav-dd-panel hidden group-hover:block absolute left-0 top-full pt-1.5 z-40 min-w-[200px]">
+            <div class="bg-white rounded-xl border border-borderwarm shadow-lg p-1.5 space-y-0.5">
+              <button type="button" data-route="search" class="nav-btn w-full text-left flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-colors hover:bg-parchment/70"><i data-lucide="search" class="w-3.5 h-3.5 text-burgundy/80 shrink-0"></i><span>Пошук особи</span></button>
+              <button type="button" data-route="family" class="nav-btn w-full text-left flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-colors hover:bg-parchment/70"><i data-lucide="users" class="w-3.5 h-3.5 text-sage shrink-0"></i><span>Пошук сім'ї</span></button>
+            </div>
+          </div>
+        </div>
+
+        <div class="nav-dd relative group">
+          <button type="button" data-routes="births,marriages,deaths,graves" class="nav-dd-trigger whitespace-nowrap inline-flex items-center gap-1 px-3 py-2 rounded-lg text-sm font-medium text-muted hover:text-ink transition-colors" aria-haspopup="true" aria-expanded="false">
+            <span>Метрики</span><i data-lucide="chevron-down" class="w-3.5 h-3.5 opacity-65 transition-transform group-hover:rotate-180"></i>
+          </button>
+          <div class="nav-dd-panel hidden group-hover:block absolute left-0 top-full pt-1.5 z-40 min-w-[200px]">
+            <div class="bg-white rounded-xl border border-borderwarm shadow-lg p-1.5 space-y-0.5">
+              <button type="button" data-route="births" class="nav-btn w-full text-left flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-colors hover:bg-parchment/70"><i data-lucide="baby" class="w-3.5 h-3.5 text-sage shrink-0"></i><span>Народження</span></button>
+              <button type="button" data-route="marriages" class="nav-btn w-full text-left flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-colors hover:bg-parchment/70"><i data-lucide="heart" class="w-3.5 h-3.5 text-burgundy shrink-0"></i><span>Шлюби</span></button>
+              <button type="button" data-route="deaths" class="nav-btn w-full text-left flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-colors hover:bg-parchment/70"><i data-lucide="flame" class="w-3.5 h-3.5 text-ink/70 shrink-0"></i><span>Смерті</span></button>
+              <button type="button" data-route="graves" class="nav-btn w-full text-left flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-colors hover:bg-parchment/70"><i data-lucide="camera" class="w-3.5 h-3.5 text-ochre shrink-0"></i><span>Цвинтарі</span></button>
+            </div>
+          </div>
+        </div>
+
+        <div class="nav-dd relative group">
+          <button type="button" data-routes="permits,library" class="nav-dd-trigger whitespace-nowrap inline-flex items-center gap-1 px-3 py-2 rounded-lg text-sm font-medium text-muted hover:text-ink transition-colors" aria-haspopup="true" aria-expanded="false">
+            <span>Документи</span><i data-lucide="chevron-down" class="w-3.5 h-3.5 opacity-65 transition-transform group-hover:rotate-180"></i>
+          </button>
+          <div class="nav-dd-panel hidden group-hover:block absolute left-0 top-full pt-1.5 z-40 min-w-[230px]">
+            <div class="bg-white rounded-xl border border-borderwarm shadow-lg p-1.5 space-y-0.5">
+              <button type="button" data-route="permits" class="nav-btn w-full text-left flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-colors hover:bg-parchment/70"><i data-lucide="scroll-text" class="w-3.5 h-3.5 text-ochre shrink-0"></i><span>Дозволи на шлюб</span></button>
+              <button type="button" data-route="library" class="nav-btn w-full text-left flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-colors hover:bg-parchment/70"><i data-lucide="library" class="w-3.5 h-3.5 text-burgundy/80 shrink-0"></i><span>Бібліотека</span></button>
+            </div>
+          </div>
+        </div>
+
+        <button type="button" data-route="villages" class="nav-btn whitespace-nowrap px-3 py-2 rounded-lg text-sm font-medium transition-colors">Села</button>
+        <button type="button" data-route="about" class="nav-btn whitespace-nowrap px-3 py-2 rounded-lg text-sm font-medium transition-colors">Про проєкт</button>
       </nav>
 
       <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
@@ -1083,11 +1114,19 @@
     }
 
     function updateNavHighlight() {
+      const effRoute = state.route === 'permit' ? 'permits' : state.route;
       document.querySelectorAll('.nav-btn').forEach(btn => {
-        const active = btn.dataset.route === state.route;
+        const active = btn.dataset.route === effRoute;
         btn.classList.toggle('nav-active', active);
         btn.classList.toggle('text-muted', !active);
         btn.classList.toggle('hover:text-ink', !active);
+      });
+      document.querySelectorAll('.nav-dd-trigger').forEach(tr => {
+        const rts = String(tr.dataset.routes || '').split(',');
+        const active = rts.includes(effRoute);
+        tr.classList.toggle('nav-active', active);
+        tr.classList.toggle('text-muted', !active);
+        tr.classList.toggle('hover:text-ink', !active);
       });
     }
 
@@ -13464,7 +13503,31 @@ ${_shareCtx.url}`;
     document.getElementById('brand-home-btn').addEventListener('click', () => navigate('home'));
     document.getElementById('header-search-btn').addEventListener('click', () => navigate('search'));
     document.getElementById('mobile-menu-btn').addEventListener('click', () => document.getElementById('mobile-menu').classList.toggle('hidden'));
-    document.querySelectorAll('.nav-btn').forEach(b => b.addEventListener('click', () => navigate(b.dataset.route)));
+    const closeNavDropdowns = () => {
+      document.querySelectorAll('.nav-dd-panel').forEach(p => p.classList.add('hidden'));
+      document.querySelectorAll('.nav-dd-trigger').forEach(t => t.setAttribute('aria-expanded', 'false'));
+    };
+    document.querySelectorAll('.nav-dd-trigger').forEach(t => t.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const panel = t.parentElement?.querySelector('.nav-dd-panel');
+      if (!panel) return;
+      const isOpen = !panel.classList.contains('hidden');
+      closeNavDropdowns();
+      if (!isOpen) {
+        panel.classList.remove('hidden');
+        t.setAttribute('aria-expanded', 'true');
+      }
+    }));
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('.nav-dd')) closeNavDropdowns();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closeNavDropdowns();
+    });
+    document.querySelectorAll('.nav-btn').forEach(b => b.addEventListener('click', () => {
+      closeNavDropdowns();
+      navigate(b.dataset.route);
+    }));
     document.getElementById('modal-close').addEventListener('click', () => closeModal(false));
     document.getElementById('detail-modal').addEventListener('click', e => {
       if (e.target.id === 'detail-modal' && !modalLockBackdrop) closeModal(false);
