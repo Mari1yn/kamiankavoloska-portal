@@ -7627,7 +7627,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
           db.prepare('SELECT m.id, m.marriage_date, m.year, m.groom_name, m.groom_surname, m.groom_age, m.bride_name, m.bride_surname, m.bride_age, m.groom_village, m.bride_village, m.book FROM marriages_fts f JOIN marriages m ON m.id = f.id WHERE marriages_fts MATCH ? LIMIT 30').bind(fts).all(),
           db.prepare('SELECT d.id, d.name, d.surname, d.death_date, d.year, d.village, d.age, d.birth_ids FROM deaths_fts f JOIN deaths d ON d.id = f.id WHERE deaths_fts MATCH ? LIMIT 30').bind(fts).all(),
           db.prepare('SELECT g.row_id, g.id, g.surname, g.name, g.patronymic, g.birth_date, g.death_date, g.cemetery, g.photo_file, g.birth_ids FROM graves_fts f JOIN graves g ON g.row_id = f.row_id WHERE graves_fts MATCH ? LIMIT 30').bind(fts).all(),
-          db.prepare('SELECT p.file_name, p.doc_type, p.doc_date, p.year, p.groom_name, p.groom_surname, p.bride_name, p.bride_surname, p.groom_village, p.bride_village, p.d1_marriage_id, p.translation_uk FROM marriage_permits_fts f JOIN marriage_permits p ON p.id = f.rowid WHERE marriage_permits_fts MATCH ? LIMIT 30').bind(fts).all().catch(() => ({ results: [] }))
+          db.prepare('SELECT p.file_name, p.doc_type, p.doc_date, p.year, p.groom_name, p.groom_surname, p.bride_name, p.bride_surname, p.groom_village, p.bride_village, p.d1_marriage_id, p.translation_uk FROM marriage_permits_fts f JOIN marriage_permits p ON p.file_name = f.file_name WHERE marriage_permits_fts MATCH ? LIMIT 30').bind(fts).all().catch(() => ({ results: [] }))
         ]);
         const pmRows = pm.results || [];
         return jsonResp({
@@ -7795,7 +7795,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         if (q && q.length >= 2) {
           const pFts = buildFtsQuery(q);
           if (pFts) {
-            parts.push(`id IN (SELECT groom_person_id FROM marriage_permits_fts f JOIN marriage_permits mp ON mp.id = f.rowid WHERE marriage_permits_fts MATCH ? AND mp.groom_person_id IS NOT NULL UNION SELECT bride_person_id FROM marriage_permits_fts f JOIN marriage_permits mp ON mp.id = f.rowid WHERE marriage_permits_fts MATCH ? AND mp.bride_person_id IS NOT NULL)`);
+            parts.push(`id IN (SELECT groom_person_id FROM marriage_permits_fts f JOIN marriage_permits mp ON mp.file_name = f.file_name WHERE marriage_permits_fts MATCH ? AND mp.groom_person_id IS NOT NULL UNION SELECT bride_person_id FROM marriage_permits_fts f JOIN marriage_permits mp ON mp.file_name = f.file_name WHERE marriage_permits_fts MATCH ? AND mp.bride_person_id IS NOT NULL)`);
             pBinds.push(pFts, pFts);
           }
         }
