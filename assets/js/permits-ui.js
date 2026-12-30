@@ -29,6 +29,16 @@
       .replace(/'/g, '&#39;');
   }
 
+  function fmtPermitDate(rawDate, fallbackYear) {
+    const s = String(rawDate || '').trim();
+    if (!s) return fallbackYear ? String(fallbackYear) : '—';
+    const mFull = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (mFull) return `${mFull[3]}.${mFull[2]}.${mFull[1]}`;
+    const mYm = s.match(/^(\d{4})-(\d{2})$/);
+    if (mYm) return `${mYm[2]}.${mYm[1]}`;
+    return s;
+  }
+
   function pTr(ua, en, pl) {
     const l = getLang();
     if (l === 'en') return en;
@@ -200,7 +210,7 @@
               ${versoHtml}
             </div>
             <div class="text-xs text-muted flex flex-wrap items-center gap-x-3 gap-y-1">
-              <span><strong class="text-ink">${pEsc(pTr('Дата:', 'Date:', 'Data:'))}</strong> ${pEsc(permit.doc_date || String(permit.year || '—'))}</span>
+              <span><strong class="text-ink">${pEsc(pTr('Дата:', 'Date:', 'Data:'))}</strong> ${pEsc(fmtPermitDate(permit.doc_date, permit.year))}</span>
               ${permit.issuer ? `<span><strong class="text-ink">${pEsc(pTr('Видавник:', 'Issuer:', 'Wystawca:'))}</strong> ${pEsc(permit.issuer)}</span>` : ''}
               <span><strong class="text-ink">${pEsc(pTr('Мова:', 'Language:', 'Jezyk:'))}</strong> ${pEsc(getDocLangLabel(permit.language))}</span>
             </div>
@@ -364,7 +374,7 @@
       const p = data.permit;
       const m = data.marriage || null;
       permitCache.set(String(p.file_name || key).toUpperCase(), p);
-      document.title = `${p.file_name} (${p.doc_date || p.year || ''}) — ${p.groom_surname || ''} × ${p.bride_surname || ''} | kamiankavoloska.org`;
+      document.title = `${p.file_name} (${fmtPermitDate(p.doc_date, p.year)}) — ${p.groom_surname || ''} × ${p.bride_surname || ''} | kamiankavoloska.org`;
 
       const marriageCardHtml = m
         ? `<section class="bg-white rounded-2xl border border-borderwarm p-5 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -377,7 +387,7 @@
                 ${pEsc(m.groom_name)} ${pEsc(m.groom_surname)} × ${pEsc(m.bride_name)} ${pEsc(m.bride_surname)}
               </div>
               <div class="text-xs text-muted">
-                ${pEsc(m.marriage_date || String(m.year || ''))}${m.book ? ` · ${pEsc(pTr('Кн.', 'Book', 'Ks.'))} ${pEsc(m.book)}${m.page ? `, ${pEsc(pTr('стор.', 'p.', 'str.'))} ${pEsc(m.page)}` : ''}` : ''}
+                ${pEsc(fmtPermitDate(m.marriage_date, m.year))}${m.book ? ` · ${pEsc(pTr('Кн.', 'Book', 'Ks.'))} ${pEsc(m.book)}${m.page ? `, ${pEsc(pTr('стор.', 'p.', 'str.'))} ${pEsc(m.page)}` : ''}` : ''}
               </div>
             </div>
             <a href="#/event/marriage/${pEsc(m.id)}" class="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy/90 transition-colors shrink-0">
@@ -405,7 +415,7 @@
               ${pEsc(p.bride_name)} ${pEsc(p.bride_surname)}
             </h1>
             <p class="text-sm text-muted">
-              <strong class="text-burgundy">${pEsc(p.doc_date || String(p.year || '—'))}</strong>
+              <strong class="text-burgundy">${pEsc(fmtPermitDate(p.doc_date, p.year))}</strong>
               ${p.issuer ? ` · ${pEsc(p.issuer)}` : ''}
             </p>
           </div>
@@ -586,7 +596,7 @@
           <a href="#/permit/${encodeURIComponent(p.file_name)}" target="_blank" rel="noopener noreferrer" class="block bg-white rounded-2xl border border-borderwarm p-4 sm:p-5 hover:border-ochre hover:shadow-md transition-all space-y-2">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div class="flex flex-wrap items-center gap-2">
-                <span class="text-xs font-mono font-bold text-ochre bg-ochreLight/70 px-2 py-0.5 rounded-md">${pEsc(p.doc_date || String(p.year || '—'))}</span>
+                <span class="text-xs font-mono font-bold text-ochre bg-ochreLight/70 px-2 py-0.5 rounded-md">${pEsc(fmtPermitDate(p.doc_date, p.year))}</span>
                 <span class="text-xs font-semibold text-muted">${pEsc(getDocTypeLabel(p.doc_type))}</span>
                 <span class="text-xs font-mono text-muted">${pEsc(p.file_name)}</span>
               </div>
