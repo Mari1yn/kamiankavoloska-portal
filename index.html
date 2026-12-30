@@ -3506,13 +3506,62 @@
         const dtStr = /^\d{4}-\d{2}-\d{2}$/.test(rawDtStr) ? rawDtStr.replace(/^(\d{4})-(\d{2})-(\d{2})$/, '$3.$2.$1') : rawDtStr;
         const ageBadge = makeAgeBadge(parsed, '');
         const isPermitEv = ev.event_type === 'marriage_permit';
-        const manualBadge = isPermitEv
-          ? `<span class="inline-flex items-center px-1.5 py-0.5 rounded-md bg-ochreLight text-ochre text-[11px] font-bold uppercase">📜 ${tlTr('ЛМУМ · Рл 709', 'LMUM · Rl 709', 'LMUM · Rl 709')}</span>`
-          : `<span class="inline-flex items-center px-1.5 py-0.5 rounded-md bg-burgundy/10 text-burgundy text-[11px] font-bold uppercase">${tlTr('Внесено вручну', 'Manual', 'Ręczny')}</span>`;
+        if (isPermitEv) {
+          const gFull = trFull(ev.permit_groom_name || '', ev.permit_groom_surname || '').trim();
+          const bFull = trFull(ev.permit_bride_name || '', ev.permit_bride_surname || '').trim();
+          const curPid = Number(pd.canonicalPerson?.id || 0);
+          const gpId = Number(ev.permit_groom_person_id || 0);
+          const bpId = Number(ev.permit_bride_person_id || 0);
+          const otherSpouseBtn = (bpId && bpId !== curPid)
+            ? `<button type="button" data-open-canonical-person="${esc(bpId)}" class="open-canonical-person-btn px-2.5 py-1 rounded-lg bg-burgundyLight text-burgundy text-xs font-semibold hover:bg-burgundy hover:text-white transition-colors">${tlTr('Картка нареченої →', 'Bride card →', 'Karta panny młodej →')}</button>`
+            : ((gpId && gpId !== curPid)
+              ? `<button type="button" data-open-canonical-person="${esc(gpId)}" class="open-canonical-person-btn px-2.5 py-1 rounded-lg bg-sageLight text-sage text-xs font-semibold hover:bg-sage hover:text-white transition-colors">${tlTr('Картка нареченого →', 'Groom card →', 'Karta pana młodego →')}</button>`
+              : '');
+          const pTitle = (gFull && bFull)
+            ? `${meta.label}: ${gFull} + ${bFull}`
+            : `${meta.label}${ev.place ? ` — ${trV(ev.place)}` : ''}`;
+          const gLoc = (ev.permit_groom_village || ev.permit_groom_house)
+            ? `, ${renderHouseChip(ev.permit_groom_village, ev.permit_groom_house, '', ev.event_year || ev.event_date)}`
+            : '';
+          const bLoc = (ev.permit_bride_village || ev.permit_bride_house)
+            ? `, ${renderHouseChip(ev.permit_bride_village, ev.permit_bride_house, '', ev.event_year || ev.event_date)}`
+            : '';
+          const pDetails = (gFull || bFull)
+            ? [
+                gFull ? `${tlTr('Наречений:', 'Groom:', 'Pan młody:')} <strong>${esc(gFull)}</strong>${ev.permit_groom_status ? ` (${esc(trStatus(ev.permit_groom_status))})` : ''}${gLoc}` : '',
+                bFull ? `${tlTr('Наречена:', 'Bride:', 'Panna młoda:')} <strong>${esc(bFull)}</strong>${ev.permit_bride_status ? ` (${esc(trStatus(ev.permit_bride_status))})` : ''}${bLoc}` : '',
+                ev.permit_issuer ? `${tlTr('Видавник:', 'Issuer:', 'Wystawca:')} ${esc(pLang !== 'ua' ? translitCyr(ev.permit_issuer, pLang) : ev.permit_issuer)}` : ''
+              ].filter(Boolean)
+            : [
+                ev.place || ev.house ? `${tlTr('Місце:', 'Place:', 'Miejsce:')} <strong>${esc(trV(ev.place) || '—')}${ev.house ? `, ${hPref}${esc(ev.house)}` : ''}</strong>` : '',
+                ev.description ? esc(ev.description) : ''
+              ].filter(Boolean);
+          const pRef = `${tlTr('ЛМУМ, шифр Рл 709', 'LMUM, Call No. Rl 709', 'LMUM, sygn. Rl 709')}${ev.source_entry_id ? ` · ${ev.source_entry_id}` : ''}`;
+          middleEvents.push({
+            _sortVal: parsed ? parsed.sortVal : (99998000 + idx),
+            _kindOrder: meta.order,
+            _seq: idx,
+            icon: meta.icon,
+            color: meta.color,
+            date: dtStr,
+            metaBadges: ageBadge,
+            title: pTitle,
+            details: pDetails,
+            actions: [
+              ...(ev.source_entry_id ? [`<a href="#/permit/${encodeURIComponent(ev.source_entry_id)}" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1 rounded-lg bg-ochreLight text-ochre text-xs font-semibold hover:bg-ochre hover:text-white transition-colors">${tlTr('Картка події дозволу →', 'Permit event card →', 'Karta pozwolenia →')}</a>`] : []),
+              otherSpouseBtn,
+              ...(isStaffTl ? [`<button type="button" data-del-ev="${esc(ev.id)}" class="person-del-ev-btn inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-red-200 text-xs font-semibold text-burgundy hover:bg-red-50 transition-colors">✂️ ${tlTr('Відділити', 'Detach', 'Odłącz')}</button>`] : []),
+              makeTlReportBtn('marriage_permit', ev.source_entry_id || ev.id, `${meta.label} ${dtStr}`.trim(), "Неправильна прив'язка події")
+            ].filter(Boolean),
+            ref: pRef,
+            url: ev.permit_scan_url || '',
+            urlLabel: tlTr('Відкрити скан дозволу', 'Open permit scan', 'Otwórz skan pozwolenia')
+          });
+          return;
+        }
+        const manualBadge = `<span class="inline-flex items-center px-1.5 py-0.5 rounded-md bg-burgundy/10 text-burgundy text-[11px] font-bold uppercase">${tlTr('Внесено вручну', 'Manual', 'Ręczny')}</span>`;
         const cleanMidDesc = String(ev.description || '').replace(/\s*\(?(?:із родинного дерева\s*\(?GEDCOM\)?|from GEDCOM|z GEDCOM)\)?/gi, '').trim();
-        const midAttr = isPermitEv
-          ? `${tlTr('Архівний документ · ЛМУМ, шифр Рл 709', 'Archival document · LMUM, Call No. Rl 709', 'Dokument archiwalny · LMUM, sygn. Rl 709')}${ev.source_entry_id ? ` (${ev.source_entry_id})` : ''}`
-          : fmtManualAttribution(ev, Boolean(ev._meta?.isEnrichment));
+        const midAttr = fmtManualAttribution(ev, Boolean(ev._meta?.isEnrichment));
         const spObj = ev.event_type === 'marriage' ? (ev.spouse_person || null) : null;
         const spDescM = ev.event_type === 'marriage' ? cleanMidDesc.match(/(?:Подружжя|Spouse|Małżonek):\s*([^;]+)/i) : null;
         const spRawName = ev.event_type === 'marriage'
@@ -3541,7 +3590,6 @@
             `<span class="text-xs text-muted italic">${esc(midAttr)}</span>`
           ].filter(Boolean),
           actions: [
-            ...(isPermitEv && ev.source_entry_id ? [`<a href="#/permit/${encodeURIComponent(ev.source_entry_id)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-ochreLight text-ochre text-xs font-semibold hover:bg-ochre hover:text-white transition-colors">📜 ${tlTr('Відкрити дозвіл ↗', 'Open permit ↗', 'Otwórz pozwolenie ↗')}</a>`] : []),
             fmtManualSrcBtn(ev).trim(),
             ...(isStaffTl ? [
               `<button type="button" data-edit-ev="${esc(ev.id)}" class="person-edit-ev-btn px-2.5 py-1 rounded-lg bg-white border border-borderwarm text-ink hover:border-burgundy hover:text-burgundy text-xs font-semibold transition-colors">✏️ ${tlTr('Редагувати', 'Edit', 'Edytuj')}</button>`,
