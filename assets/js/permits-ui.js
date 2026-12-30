@@ -9,16 +9,10 @@
     docType: 'all',
     page: 1,
     pageSize: 25,
-    loading: false,
     data: null,
-    error: '',
     openOriginals: {},
-    modalOpen: false,
-    modalPermit: null,
-    modalMarriage: null,
-    modalLoading: false,
-    modalError: '',
-    reqSeq: 0
+    reqSeq: 0,
+    detailReqSeq: 0
   };
 
   function getLang() {
@@ -127,7 +121,8 @@
     if (!permit) return '';
     const options = opts || {};
     const origKey = `${contextKey}:${permit.file_name}`;
-    const isOrigOpen = Boolean(permitState.openOriginals[origKey]);
+    const defaultOpen = Boolean(options.expandOriginalByDefault);
+    const isOrigOpen = origKey in permitState.openOriginals ? Boolean(permitState.openOriginals[origKey]) : defaultOpen;
     const tags = Array.isArray(permit.tags) ? permit.tags : [];
     const diffs = Array.isArray(permit.diffs) ? permit.diffs : [];
 
@@ -177,17 +172,21 @@
       : '';
 
     const groomNameHtml = permit.groom_person_id
-      ? `<a href="#/profile/person/${pEsc(permit.groom_person_id)}" class="kv-permit-nav-link font-bold text-burgundy hover:underline text-sm">${pEsc(permit.groom_name)} ${pEsc(permit.groom_surname)}</a>`
+      ? `<a href="#/profile/person/${pEsc(permit.groom_person_id)}" class="font-bold text-burgundy hover:underline text-sm">${pEsc(permit.groom_name)} ${pEsc(permit.groom_surname)}</a>`
       : `<div class="font-bold text-ink text-sm">${pEsc(permit.groom_name)} ${pEsc(permit.groom_surname)}</div>`;
 
     const brideNameHtml = permit.bride_person_id
-      ? `<a href="#/profile/person/${pEsc(permit.bride_person_id)}" class="kv-permit-nav-link font-bold text-burgundy hover:underline text-sm">${pEsc(permit.bride_name)} ${pEsc(permit.bride_surname)}</a>`
+      ? `<a href="#/profile/person/${pEsc(permit.bride_person_id)}" class="font-bold text-burgundy hover:underline text-sm">${pEsc(permit.bride_name)} ${pEsc(permit.bride_surname)}</a>`
       : `<div class="font-bold text-ink text-sm">${pEsc(permit.bride_name)} ${pEsc(permit.bride_surname)}</div>`;
 
     const marriageLinkHtml = (options.showMarriageLink && permit.d1_marriage_id)
-      ? `<a href="#/event/marriage/${pEsc(permit.d1_marriage_id)}" class="kv-permit-nav-link inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-burgundyLight/60 text-burgundy border border-burgundy/25 hover:bg-burgundy hover:text-white transition-colors">
+      ? `<a href="#/event/marriage/${pEsc(permit.d1_marriage_id)}" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-burgundyLight/60 text-burgundy border border-burgundy/25 hover:bg-burgundy hover:text-white transition-colors">
           <span>💍 ${pEsc(pTr('Картка шлюбу', 'Marriage card', 'Karta slubu'))} #${pEsc(permit.d1_marriage_id)}</span>
         </a>`
+      : '';
+
+    const popoutLinkHtml = options.showPopoutLink
+      ? `<a href="#/permit/${encodeURIComponent(permit.file_name)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-white text-ink border border-borderwarm hover:border-burgundy hover:text-burgundy transition-colors">${pEsc(pTr('Окрема сторінка', 'Full page', 'Pelna strona'))} ↗</a>`
       : '';
 
     return `
@@ -208,7 +207,8 @@
           </div>
           <div class="flex flex-wrap items-center gap-2 shrink-0">
             ${marriageLinkHtml}
-            ${permit.scan_url ? `<a href="${pEsc(permit.scan_url)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-white text-ochre border border-ochre/40 hover:bg-ochre hover:text-white transition-colors">${pEsc(pTr('Відкрити скан', 'Open scan', 'Otworz skan'))} ↗</a>` : ''}
+            ${popoutLinkHtml}
+            ${permit.scan_url ? `<a href="${pEsc(permit.scan_url)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-ochre text-white hover:bg-ochre/90 transition-colors">${pEsc(pTr('Відкрити скан', 'Open scan', 'Otworz skan'))} ↗</a>` : ''}
           </div>
         </div>
 
@@ -236,7 +236,7 @@
         ${permit.translation_uk ? `
           <div class="space-y-1">
             <div class="text-[11px] font-bold uppercase tracking-wider text-muted">${pEsc(pTr('Український переклад', 'Ukrainian translation', 'Tlumaczenie ukrainskie'))}</div>
-            <p class="text-sm text-ink leading-relaxed bg-white/90 rounded-xl border border-borderwarm p-3">${pEsc(permit.translation_uk)}</p>
+            <p class="text-sm text-ink leading-relaxed bg-white/90 rounded-xl border border-borderwarm p-3.5">${pEsc(permit.translation_uk)}</p>
           </div>
         ` : ''}
 
@@ -248,7 +248,7 @@
               <span>${isOrigOpen ? '▾' : '▸'}</span>
               <span>${pEsc(isOrigOpen ? pTr('Сховати оригінал тексту', 'Hide original archival text', 'Ukryj tekst oryginalny') : pTr('Показати оригінал тексту', 'Show original archival text', 'Pokaz tekst oryginalny'))}</span>
             </button>
-            <div data-kv-orig-box="${pEsc(origKey)}" class="${isOrigOpen ? '' : 'hidden'} rounded-r-xl p-3 text-xs sm:text-sm text-ink leading-relaxed italic font-serif bg-[#F4EFE4] border-l-4 border-ochre">${pEsc(permit.original_text)}</div>
+            <div data-kv-orig-box="${pEsc(origKey)}" class="${isOrigOpen ? '' : 'hidden'} rounded-r-xl p-3.5 text-xs sm:text-sm text-ink leading-relaxed italic font-serif bg-[#F4EFE4] border-l-4 border-ochre">${pEsc(permit.original_text)}</div>
           </div>
         ` : ''}
 
@@ -270,7 +270,7 @@
           <span class="text-xs font-medium px-2.5 py-1 rounded-full bg-sageLight text-sage">${pEsc(pTr('Оригінал метрики збережено без перезапису', 'Original metric preserved without overwrite', 'Oryginal metryki zachowany bez nadpisywania'))}</span>
         </div>
         <div class="space-y-4">
-          ${permits.map(p => renderPermitBlock(p, 'event', { showMarriageLink: false })).join('')}
+          ${permits.map(p => renderPermitBlock(p, 'event', { showMarriageLink: false, showPopoutLink: true })).join('')}
         </div>
       </section>
     `;
@@ -282,14 +282,15 @@
       btn.addEventListener('click', () => {
         const key = btn.getAttribute('data-kv-toggle-orig');
         if (!key) return;
-        permitState.openOriginals[key] = !permitState.openOriginals[key];
-        const open = Boolean(permitState.openOriginals[key]);
         const box = container.querySelector(`[data-kv-orig-box="${CSS.escape(key)}"]`);
-        if (box) box.classList.toggle('hidden', !open);
+        const isCurrentlyHidden = box ? box.classList.contains('hidden') : true;
+        const nextOpen = isCurrentlyHidden;
+        permitState.openOriginals[key] = nextOpen;
+        if (box) box.classList.toggle('hidden', !nextOpen);
         const spans = btn.querySelectorAll('span');
         if (spans.length >= 2) {
-          spans[0].textContent = open ? '▾' : '▸';
-          spans[1].textContent = open
+          spans[0].textContent = nextOpen ? '▾' : '▸';
+          spans[1].textContent = nextOpen
             ? pTr('Сховати оригінал тексту', 'Hide original archival text', 'Ukryj tekst oryginalny')
             : pTr('Показати оригінал тексту', 'Show original archival text', 'Pokaz tekst oryginalny');
         }
@@ -297,101 +298,127 @@
     });
   };
 
-  // ===========================================================================
-  // IN-PAGE PERMIT DETAIL MODAL
-  // ===========================================================================
-  function ensurePermitModalDom() {
-    let el = document.getElementById('kv-permit-modal');
-    if (el) return el;
-    el = document.createElement('div');
-    el.id = 'kv-permit-modal';
-    el.className = 'fixed inset-0 z-50 hidden items-center justify-center bg-ink/50 backdrop-blur-[2px] p-3 sm:p-5';
-    el.setAttribute('role', 'dialog');
-    el.setAttribute('aria-modal', 'true');
-    el.innerHTML = `
-      <div class="bg-white rounded-2xl border border-borderwarm shadow-2xl max-w-3xl w-full max-h-[90vh] flex flex-col overflow-hidden">
-        <div class="px-5 py-3.5 bg-parchment/80 border-b border-borderwarm flex items-center justify-between gap-3 shrink-0">
-          <h2 id="kv-permit-modal-title" class="font-serif text-base sm:text-lg font-bold text-ink truncate"></h2>
-          <button type="button" id="kv-permit-modal-close" class="px-2.5 py-1 rounded-lg border border-borderwarm bg-white text-xs font-semibold text-muted hover:text-ink hover:border-burgundy transition-colors">✕</button>
-        </div>
-        <div id="kv-permit-modal-body" class="p-4 sm:p-5 overflow-y-auto space-y-4"></div>
-      </div>
-    `;
-    document.body.appendChild(el);
-    el.addEventListener('click', (e) => {
-      if (e.target === el || e.target.closest('#kv-permit-modal-close')) {
-        window.kvClosePermitModal();
-      } else if (e.target.closest('.kv-permit-nav-link')) {
-        window.kvClosePermitModal();
-      }
-    });
-    document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && permitState.modalOpen) window.kvClosePermitModal();
-    });
-    return el;
-  }
-
-  function renderPermitModalContent() {
-    const el = ensurePermitModalDom();
-    const titleEl = document.getElementById('kv-permit-modal-title');
-    const bodyEl = document.getElementById('kv-permit-modal-body');
-    if (!permitState.modalOpen) {
-      el.classList.add('hidden');
-      el.classList.remove('flex');
-      return;
-    }
-    el.classList.remove('hidden');
-    el.classList.add('flex');
-
-    if (permitState.modalLoading) {
-      titleEl.textContent = pTr('Завантаження дозволу...', 'Loading permit...', 'Ladowanie pozwolenia...');
-      bodyEl.innerHTML = `<div class="py-10 text-center text-sm text-muted">${pEsc(pTr('Завантажуємо архівний документ...', 'Loading archival document...', 'Ladowanie dokumentu archiwalnego...'))}</div>`;
-      return;
-    }
-    if (permitState.modalError || !permitState.modalPermit) {
-      titleEl.textContent = pTr('Документ не знайдено', 'Document not found', 'Nie znaleziono dokumentu');
-      bodyEl.innerHTML = `<div class="py-8 text-center text-sm text-burgundy">${pEsc(permitState.modalError || pTr('Не вдалося завантажити дозвіл.', 'Failed to load permit.', 'Nie udalo sie zaladowac pozwolenia.'))}</div>`;
-      return;
-    }
-    const p = permitState.modalPermit;
-    titleEl.textContent = `${pTr('Архівний документ', 'Archival Document', 'Dokument archiwalny')} · ${p.file_name} (${p.doc_date || p.year || ''})`;
-    bodyEl.innerHTML = renderPermitBlock(p, 'modal', { showMarriageLink: true });
-    window.kvBindPermitInteractions(bodyEl);
-  }
-
-  window.kvClosePermitModal = function () {
-    permitState.modalOpen = false;
-    renderPermitModalContent();
-  };
-
-  window.kvOpenPermitModal = async function (fileOrId) {
+  // Backwards-compatible helper: opens dedicated permit page in a new tab
+  window.kvOpenPermitModal = function (fileOrId) {
     const key = String(fileOrId || '').trim();
     if (!key) return;
-    permitState.modalOpen = true;
-    permitState.modalError = '';
-    const cached = permitCache.get(key.toUpperCase());
-    if (cached) {
-      permitState.modalLoading = false;
-      permitState.modalPermit = cached;
-      renderPermitModalContent();
+    const url = `#/permit/${encodeURIComponent(key)}`;
+    window.open(url, '_blank', 'noopener');
+  };
+
+  // ===========================================================================
+  // DEDICATED FULL-PAGE PERMIT VIEW (#/permit/:fileOrId)
+  // ===========================================================================
+  window.kvRenderPermitPageShell = function (fileOrId) {
+    return `
+      <div class="max-w-4xl mx-auto space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <a href="#/permits" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-borderwarm text-xs font-semibold text-ink hover:border-burgundy hover:text-burgundy transition-colors">
+            ← ${pEsc(pTr('Усі дозволи (490)', 'All permits (490)', 'Wszystkie pozwolenia (490)'))}
+          </a>
+          <button type="button" id="kv-permit-copy-url" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-borderwarm text-xs font-semibold text-ink hover:border-burgundy hover:text-burgundy transition-colors">
+            🔗 ${pEsc(pTr('Копіювати посилання', 'Copy link', 'Kopiuj link'))}
+          </button>
+        </div>
+
+        <div id="kv-permit-page-mount" class="bg-white rounded-2xl border border-borderwarm p-8 text-center text-sm text-muted">
+          ${pEsc(pTr('Завантаження архівного документа...', 'Loading archival document...', 'Ladowanie dokumentu archiwalnego...'))} (${pEsc(fileOrId || '')})
+        </div>
+      </div>
+    `;
+  };
+
+  window.kvBindPermitPage = async function (fileOrId) {
+    const mount = document.getElementById('kv-permit-page-mount');
+    const copyBtn = document.getElementById('kv-permit-copy-url');
+    if (copyBtn) {
+      copyBtn.addEventListener('click', () => {
+        const href = window.location.href;
+        const done = () => {
+          copyBtn.textContent = `✓ ${pTr('Скопійовано', 'Copied', 'Skopiowano')}`;
+          setTimeout(() => {
+            copyBtn.textContent = `🔗 ${pTr('Копіювати посилання', 'Copy link', 'Kopiuj link')}`;
+          }, 2000);
+        };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(href).then(done).catch(() => done());
+        } else {
+          done();
+        }
+      });
+    }
+    if (!mount) return;
+    const key = String(fileOrId || '').trim();
+    if (!key) {
+      mount.innerHTML = `<div class="text-burgundy font-semibold">${pEsc(pTr('Не вказано номер документа.', 'Document ID is missing.', 'Brak numeru dokumentu.'))}</div>`;
       return;
     }
-    permitState.modalLoading = true;
-    permitState.modalPermit = null;
-    renderPermitModalContent();
+
+    const mySeq = ++permitState.detailReqSeq;
     try {
       const resp = await fetch(`/api/permits/${encodeURIComponent(key)}`);
       const data = await resp.json();
+      if (mySeq !== permitState.detailReqSeq) return;
       if (!resp.ok || !data.permit) throw new Error(data.error || 'Not found');
-      permitCache.set(String(data.permit.file_name || key).toUpperCase(), data.permit);
-      permitState.modalPermit = data.permit;
-      permitState.modalMarriage = data.marriage || null;
-      permitState.modalLoading = false;
-      renderPermitModalContent();
+
+      const p = data.permit;
+      const m = data.marriage || null;
+      permitCache.set(String(p.file_name || key).toUpperCase(), p);
+      document.title = `${p.file_name} (${p.doc_date || p.year || ''}) — ${p.groom_surname || ''} × ${p.bride_surname || ''} | kamiankavoloska.org`;
+
+      const marriageCardHtml = m
+        ? `<section class="bg-white rounded-2xl border border-borderwarm p-5 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div class="space-y-1">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-burgundyLight text-burgundy">💍 ${pEsc(pTr('Пов’язаний запис у метриці шлюбів', 'Linked metric book marriage record', 'Powiazany wpis w ksiedze slubow'))}</span>
+                <span class="text-xs font-mono text-muted">#${pEsc(m.id)}</span>
+              </div>
+              <div class="font-serif text-lg font-bold text-ink">
+                ${pEsc(m.groom_name)} ${pEsc(m.groom_surname)} × ${pEsc(m.bride_name)} ${pEsc(m.bride_surname)}
+              </div>
+              <div class="text-xs text-muted">
+                ${pEsc(m.marriage_date || String(m.year || ''))}${m.book ? ` · ${pEsc(pTr('Кн.', 'Book', 'Ks.'))} ${pEsc(m.book)}${m.page ? `, ${pEsc(pTr('стор.', 'p.', 'str.'))} ${pEsc(m.page)}` : ''}` : ''}
+              </div>
+            </div>
+            <a href="#/event/marriage/${pEsc(m.id)}" class="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy/90 transition-colors shrink-0">
+              ${pEsc(pTr('Відкрити картку шлюбу →', 'Open marriage card →', 'Otworz karte slubu →'))}
+            </a>
+          </section>`
+        : `<section class="bg-ochreLight/40 rounded-2xl border border-ochre/30 p-4 text-xs sm:text-sm text-ink">
+            <strong>${pEsc(pTr('Немає в метричних книгах:', 'Not in metric books:', 'Brak w ksiegach metrykalnych:'))}</strong>
+            ${pEsc(pTr('Цей шлюб зберігся лише в архівній справі дозволів на одруження (ЛМУМ, шифр Рл 709).', 'This marriage is preserved only in the archival marriage permits collection (LMUM, Rl 709).', 'Ten slub zachowal sie wylacznie w archiwalnym zbiorze pozwolen na slub (LMUM, Rl 709).'))}
+          </section>`;
+
+      mount.className = 'space-y-5';
+      mount.innerHTML = `
+        <section class="bg-white rounded-2xl border border-borderwarm shadow-sm overflow-hidden">
+          <div class="h-1.5 bg-gradient-to-r from-ochre via-burgundy to-sage"></div>
+          <div class="p-5 sm:p-6 space-y-2">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-ochreLight text-ochre">${pEsc(getDocTypeLabel(p.doc_type))}</span>
+              <span class="px-2.5 py-0.5 rounded-full text-xs font-mono font-semibold bg-ivory text-muted">${pEsc(p.file_name)}</span>
+              ${p.verso_file ? `<span class="px-2 py-0.5 rounded-full text-xs font-mono bg-ivory text-muted">${pEsc(pTr('Зворот', 'Verso', 'Rewers'))}: ${pEsc(p.verso_file)}</span>` : ''}
+            </div>
+            <h1 class="font-serif text-2xl sm:text-3xl font-bold text-ink leading-tight">
+              ${pEsc(p.groom_name)} ${pEsc(p.groom_surname)}
+              <span class="text-muted font-sans font-normal mx-1">×</span>
+              ${pEsc(p.bride_name)} ${pEsc(p.bride_surname)}
+            </h1>
+            <p class="text-sm text-muted">
+              <strong class="text-burgundy">${pEsc(p.doc_date || String(p.year || '—'))}</strong>
+              ${p.issuer ? ` · ${pEsc(p.issuer)}` : ''}
+            </p>
+          </div>
+        </section>
+
+        ${renderPermitBlock(p, 'fullpage', { showMarriageLink: false, showPopoutLink: false, expandOriginalByDefault: true })}
+
+        ${marriageCardHtml}
+      `;
+      window.kvBindPermitInteractions(mount);
     } catch (err) {
-      permitState.modalLoading = false;
-      permitState.modalError = err.message || 'Error';
-      renderPermitModalContent();
+      if (mySeq !== permitState.detailReqSeq) return;
+      mount.innerHTML = `<div class="text-burgundy font-semibold">${pEsc(err.message || pTr('Документ не знайдено.', 'Document not found.', 'Nie znaleziono dokumentu.'))}</div>`;
     }
   };
 
@@ -408,9 +435,6 @@
     else if (params.reset) permitState.docType = 'all';
     if (params.page) permitState.page = Math.max(1, parseInt(params.page, 10) || 1);
     else if (params.reset) permitState.page = 1;
-    if (params.doc) {
-      setTimeout(() => window.kvOpenPermitModal(params.doc), 60);
-    }
   };
 
   window.kvRenderPermitsShell = function () {
@@ -559,7 +583,7 @@
           ? `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-amber-50 text-amber-900 border border-amber-200">${pEsc(pTr('Уточнень:', 'Clarifications:', 'Uzupelnien:'))} ${diffCount}</span>`
           : '';
         return `
-          <article data-kv-open-permit="${pEsc(p.file_name)}" role="button" tabindex="0" class="kv-permit-card bg-white rounded-2xl border border-borderwarm p-4 sm:p-5 hover:border-ochre hover:shadow-md transition-all cursor-pointer space-y-2">
+          <a href="#/permit/${encodeURIComponent(p.file_name)}" target="_blank" rel="noopener noreferrer" class="block bg-white rounded-2xl border border-borderwarm p-4 sm:p-5 hover:border-ochre hover:shadow-md transition-all space-y-2">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div class="flex flex-wrap items-center gap-2">
                 <span class="text-xs font-mono font-bold text-ochre bg-ochreLight/70 px-2 py-0.5 rounded-md">${pEsc(p.doc_date || String(p.year || '—'))}</span>
@@ -579,9 +603,9 @@
             ${p.translation_uk ? `<p class="text-xs sm:text-sm text-ink/85 line-clamp-2">${pEsc(p.translation_uk)}</p>` : ''}
             <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
               <div class="flex flex-wrap gap-1.5">${tagChips}${diffChip}</div>
-              <span class="text-xs font-semibold text-burgundy">${pEsc(pTr('Детальніше →', 'View details →', 'Szczegoly →'))}</span>
+              <span class="text-xs font-semibold text-burgundy">${pEsc(pTr('Відкрити в новій вкладці ↗', 'Open in new tab ↗', 'Otworz w nowej karcie ↗'))}</span>
             </div>
-          </article>
+          </a>
         `;
       }).join('');
 
@@ -596,19 +620,11 @@
       resMount.innerHTML = `
         <div class="flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-muted">
           <span class="font-semibold text-ink">${pEsc(pTr('Знайдено документів:', 'Documents found:', 'Znaleziono dokumentow:'))} ${total}</span>
-          <span>${pEsc(pTr('Натисніть на картку, щоб переглянути переклад, оригінал та diff_json', 'Click a card to view translation, original text and clarifications', 'Kliknij karte, aby zobaczyc tlumaczenie, oryginal i uzupelnienia'))}</span>
+          <span>${pEsc(pTr('Кожен документ відкривається на окремій сторінці в новій вкладці', 'Each document opens on a full page in a new tab', 'Kazdy dokument otwiera sie na pelnej stronie w nowej karcie'))}</span>
         </div>
         <div class="space-y-3">${cardsHtml}</div>
         ${pagerHtml}
       `;
-
-      resMount.querySelectorAll('.kv-permit-card').forEach(card => {
-        const open = () => window.kvOpenPermitModal(card.getAttribute('data-kv-open-permit'));
-        card.addEventListener('click', open);
-        card.addEventListener('keydown', (e) => {
-          if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); }
-        });
-      });
 
       document.getElementById('kv-permits-prev')?.addEventListener('click', () => {
         if (permitState.page > 1) { permitState.page--; fetchAndRenderPermits(); window.scrollTo({ top: 0, behavior: 'smooth' }); }

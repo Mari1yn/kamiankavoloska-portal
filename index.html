@@ -715,7 +715,7 @@
   <script src="/assets/js/name-gender.js?v=25.78.0"></script>
   <script src="/assets/js/gedcom-engine.js?v=25.79.0"></script>
   <script src="/assets/js/house-1850.js?v=25.79.0"></script>
-  <script src="/assets/js/permits-ui.js?v=25.80.0"></script>
+  <script src="/assets/js/permits-ui.js?v=25.81.0"></script>
   <script src="/assets/js/family-tree-ui.js?v=25.82.9"></script>
   <script src="/assets/js/myheritage-export.js?v=25.81.1"></script>
   <script src="/assets/js/library-ui.js?v=25.81.0"></script>
@@ -3516,7 +3516,7 @@
             `<span class="text-xs text-muted italic">${esc(midAttr)}</span>`
           ].filter(Boolean),
           actions: [
-            ...(isPermitEv && ev.source_entry_id ? [`<button type="button" data-kv-open-permit="${esc(ev.source_entry_id)}" class="kv-tl-open-permit-btn inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-ochreLight text-ochre text-xs font-semibold hover:bg-ochre hover:text-white transition-colors">📜 ${tlTr('Відкрити дозвіл →', 'Open permit →', 'Otwórz pozwolenie →')}</button>`] : []),
+            ...(isPermitEv && ev.source_entry_id ? [`<a href="#/permit/${encodeURIComponent(ev.source_entry_id)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-ochreLight text-ochre text-xs font-semibold hover:bg-ochre hover:text-white transition-colors">📜 ${tlTr('Відкрити дозвіл ↗', 'Open permit ↗', 'Otwórz pozwolenie ↗')}</a>`] : []),
             fmtManualSrcBtn(ev).trim(),
             ...(isStaffTl ? [
               `<button type="button" data-edit-ev="${esc(ev.id)}" class="person-edit-ev-btn px-2.5 py-1 rounded-lg bg-white border border-borderwarm text-ink hover:border-burgundy hover:text-burgundy text-xs font-semibold transition-colors">✏️ ${tlTr('Редагувати', 'Edit', 'Edytuj')}</button>`,
@@ -10721,6 +10721,9 @@ ${_shareCtx.url}`;
         } else if (state.route === 'permits') {
           root.innerHTML = typeof window.kvRenderPermitsShell === 'function' ? window.kvRenderPermitsShell() : '';
           if (typeof window.kvBindPermitsShell === 'function') window.kvBindPermitsShell();
+        } else if (state.route === 'permit') {
+          root.innerHTML = typeof window.kvRenderPermitPageShell === 'function' ? window.kvRenderPermitPageShell(state.permitTarget) : '';
+          if (typeof window.kvBindPermitPage === 'function') window.kvBindPermitPage(state.permitTarget);
         } else if (state.route === 'family') {
           root.innerHTML = renderFamilyShell();
           bindFamilyShell();
@@ -13474,25 +13477,35 @@ ${_shareCtx.url}`;
         state.route = 'search';
         state.search.q = (new URLSearchParams(window.location.search).get('q') || '').trim();
       }
+      else if (h.startsWith('permit/')) {
+        state.route = 'permit';
+        state.permitTarget = decodeURIComponent(h.slice('permit/'.length) || '').trim();
+      }
       else if (h === 'permits' || h.startsWith('permits?')) {
-        state.route = 'permits';
-        if (typeof window.kvApplyPermitsParams === 'function') {
-          if (h.startsWith('permits?')) {
-            try {
-              const sp = new URLSearchParams(h.slice('permits?'.length));
+        let docRedirect = '';
+        if (h.startsWith('permits?')) {
+          try {
+            const sp = new URLSearchParams(h.slice('permits?'.length));
+            docRedirect = (sp.get('doc') || '').trim();
+            if (!docRedirect && typeof window.kvApplyPermitsParams === 'function') {
               window.kvApplyPermitsParams({
                 reset: true,
                 q: sp.get('q') || '',
                 tag: sp.get('tag') || '',
                 unlinked: sp.get('unlinked') || '',
                 doc_type: sp.get('doc_type') || '',
-                page: sp.get('page') || '1',
-                doc: sp.get('doc') || ''
+                page: sp.get('page') || '1'
               });
-            } catch (_) {}
-          } else {
-            window.kvApplyPermitsParams({ reset: true, q: '' });
-          }
+            }
+          } catch (_) {}
+        } else if (typeof window.kvApplyPermitsParams === 'function') {
+          window.kvApplyPermitsParams({ reset: true, q: '' });
+        }
+        if (docRedirect) {
+          state.route = 'permit';
+          state.permitTarget = docRedirect;
+        } else {
+          state.route = 'permits';
         }
       }
       else if (['home', 'search', 'family', 'people', 'births', 'marriages', 'deaths', 'graves', 'villages', 'library', 'about', 'admin', 'cabinet'].includes(h)) {
