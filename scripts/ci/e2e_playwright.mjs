@@ -250,7 +250,7 @@ try {
     await page.goto(`${BASE}/#/person/birth/15966`, { waitUntil: 'domcontentloaded', timeout: 30000 });
     await page.waitForFunction(() => {
       const txt = (document.querySelector('h1')?.innerText || '').trim();
-      return txt.includes('Вовк') && txt.includes('чол.');
+      return txt.includes('Вовк') && txt.includes('чол. Клебан');
     }, { timeout: 15000 }).catch(() => {});
     const marriedH1 = await page.evaluate(() => (document.querySelector('h1')?.innerText || '').trim());
     if (!marriedH1.includes('Вовк') || !marriedH1.includes('чол. Клебан')) {
