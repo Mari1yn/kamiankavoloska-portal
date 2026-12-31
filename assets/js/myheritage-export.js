@@ -364,7 +364,7 @@
         rows.push({ label: 'Тип події в MyHeritage', val: _l === 'pl' ? 'Urodzenie (Birth)' : (_l === 'en' ? 'Birth' : 'Народження (Birth)') });
         if (bGed) rows.push({ label: 'Дата народження (формат MyHeritage)', val: bGed, hint: r.birth_date && r.birth_date !== bGed ? `${_origLbl} ${r.birth_date}` : '' });
         if (bapGed) rows.push({ label: 'Дата хрещення', val: bapGed, hint: bapRaw !== bapGed ? `${_origLbl} ${bapRaw}` : '' });
-        rows.push({ label: 'Місце народження', val: place, hint: r.house ? `${_houseLbl}${r.house}` : '' });
+        rows.push({ label: 'Місце народження', val: r.house ? `${place}, ${_hShort}${r.house}` : place });
         if (fullName) rows.push({ label: "Ім'я та прізвище дитини", val: fullName });
 
         noteLines.push(`${_l === 'pl' ? 'Akt: Urodzenie' : (_l === 'en' ? 'Event: Birth' : 'Подія: Народження')} — ${fullName || '#' + r.id}`);
@@ -403,7 +403,7 @@
         const place = _fmtPlace(r.village);
         rows.push({ label: 'Тип події в MyHeritage', val: _l === 'pl' ? 'Zgon (Death)' : (_l === 'en' ? 'Death' : 'Смерть (Death)') });
         if (dGed) rows.push({ label: 'Дата смерті (формат MyHeritage)', val: dGed, hint: r.death_date && r.death_date !== dGed ? `${_origLbl} ${r.death_date}` : '' });
-        rows.push({ label: 'Місце смерті', val: place, hint: r.house ? `${_houseLbl}${r.house}` : '' });
+        rows.push({ label: 'Місце смерті', val: r.house ? `${place}, ${_hShort}${r.house}` : place });
         if (r.age) rows.push({ label: 'Вік на момент смерті', val: r.age });
         if (fullName) rows.push({ label: 'Особа', val: fullName });
 
@@ -520,7 +520,9 @@
         const dGed = toGedcomDate(deaths[0]?.death_date || deaths[0]?.year || display.deathDate);
         const m0 = marriages[0];
         const mGed = m0 ? toGedcomDate(m0.marriage_date || m0.year) : '';
-        const placeStr = formatPlaceForMyHeritage(b?.village || display.village, _ml);
+        const bHouse = b?.house || display.house;
+        const _hShortP = _ml === 'pl' ? 'dom nr ' : (_ml === 'en' ? 'house #' : 'буд. №');
+        const placeStr = formatPlaceForMyHeritage(b?.village || display.village, _ml) + (bHouse ? `, ${_hShortP}${bHouse}` : '');
         const rows = [
           { label: _ml === 'pl' ? 'Imię' : (_ml === 'en' ? 'First name' : "Ім'я"), val: _trN(display.name) },
           { label: _ml === 'pl' ? 'Nazwisko' : (_ml === 'en' ? 'Surname' : 'Прізвище'), val: _trS(display.surname) },
