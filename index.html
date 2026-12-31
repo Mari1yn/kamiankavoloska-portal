@@ -6531,8 +6531,8 @@ function renderPersonEventsAndSourcesBlock() {
           </section>
       ` : '';
 
-      const permitsSectionHtml = (type === 'marriage' && Array.isArray(d.permits) && d.permits.length && typeof window.kvRenderPermitsSection === 'function')
-        ? window.kvRenderPermitsSection(d.permits)
+      const permitsSectionHtml = (type === 'marriage' && Array.isArray(data.permits) && data.permits.length && typeof window.kvRenderPermitsSection === 'function')
+        ? window.kvRenderPermitsSection(data.permits)
         : '';
       const evDetailsBody = `
           ${linkedPersonsHtml}
