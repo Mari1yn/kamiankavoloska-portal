@@ -7709,7 +7709,7 @@ ${_shareCtx.url}`;
         box.innerHTML = '';
         return;
       }
-      const typeLab = { birth: 'Народження', marriage: 'Шлюб', death: 'Смерть', grave: "Пам'ятник" };
+      const typeLab = { person: 'Особа', birth: 'Народження', marriage: 'Шлюб', marriage_permit: 'Дозвіл на шлюб', death: 'Смерть', grave: "Пам'ятник" };
       const stInfo = {
         fixed: { label: 'Виправлено', cls: 'bg-sageLight text-sage', defNote: 'Помилку виправлено в базі даних. Дякуємо за допомогу!' },
         rejected: { label: 'Розглянуто (без змін)', cls: 'bg-ivory text-muted', defNote: 'Звернення розглянуто адміністратором, зміни наразі не внесені.' },
@@ -8074,8 +8074,10 @@ ${_shareCtx.url}`;
       const q = (c.noteQuery || '').toLowerCase().trim();
       const filteredNotes = q ? c.notes.filter(n => (n.note_text || '').toLowerCase().includes(q) || (n.person_label || '').toLowerCase().includes(q)) : c.notes;
       const typeLab = {
+        person: cabText('Особа', 'Person', 'Osoba'),
         birth: cabText('Народження', 'Birth', 'Urodzenie'),
         marriage: cabText('Шлюб', 'Marriage', 'Ślub'),
+        marriage_permit: cabText('Дозвіл на шлюб', 'Marriage permit', 'Zezwolenie na ślub'),
         death: cabText('Смерть', 'Death', 'Zgon'),
         grave: cabText("Пам'ятник", 'Gravestone', 'Nagrobek')
       };
@@ -8658,6 +8660,7 @@ ${_shareCtx.url}`;
                           <div class="space-y-1 min-w-0">
                             <div class="flex flex-wrap items-center gap-2">
                               <span class="px-2 py-0.5 rounded-full text-[10.5px] font-bold ${m.confidence === 'high' ? 'bg-sage text-white' : 'bg-ochreLight text-ochre'}">${m.score}%</span>
+                              ${(m.source_permit || m.entry_type === 'marriage_permit') ? `<span class="px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-amber-50 border border-amber-300/70 text-amber-800">${gedText('Дозвіл на шлюб', 'Marriage permit', 'Zezwolenie na ślub')}</span>` : ''}
                               ${existingStatus ? `<span class="px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-white border border-sage/40 text-sage">${existingStatus === 'in_tree' ? gedText('Уже в дереві', 'Already in tree', 'Już w drzewie') : gedText('Уже в закладках', 'Already saved', 'Już w zakładkach')}</span>` : ''}
                               <a href="${m.hash}" target="_blank" rel="noopener" class="font-semibold text-sm text-burgundy hover:underline">${esc(gedTr(m.person_label))} (${m.year || '—'})</a>
                               <span class="text-xs text-muted">← GEDCOM: ${esc(gedTr(m.gedLabel))} (${esc(m.gedBirth || m.gedDeath || '—')})</span>
@@ -9740,7 +9743,13 @@ ${_shareCtx.url}`;
         if (inp) { inp.focus(); inp.setSelectionRange(pos, pos); }
       });
       document.querySelectorAll('.open-cab-card-btn').forEach(b => b.addEventListener('click', () => {
-        navigate('person', { type: b.dataset.openCabType || 'birth', id: b.dataset.openCabId, tab: b.dataset.openCabTab || 'timeline' });
+        const t = b.dataset.openCabType || 'birth';
+        const id = b.dataset.openCabId;
+        if (t === 'marriage_permit' && id) {
+          window.location.hash = `#/permit/${encodeURIComponent(id)}`;
+          return;
+        }
+        navigate('person', { type: t, id, tab: b.dataset.openCabTab || 'timeline' });
       }));
       document.querySelectorAll('.cab-rm-bm-btn').forEach(b => b.addEventListener('click', async () => {
         await apiPost('cabinet/bookmark', { entryType: b.dataset.rmBmType, entryId: b.dataset.rmBmId, action: 'remove' });
