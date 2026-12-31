@@ -7532,6 +7532,57 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       }
       const onlineList = Array.from(onlineMap.values());
 
+      // Resolve real labels & exact routes for topPersons (handles birth, canonical person, marriage, death)
+      const rawTopPersons = personsRes.results || [];
+      const topIds = [...new Set(rawTopPersons.map(r => String(r.id || '').trim()).filter(Boolean))];
+      const topBirthMap = new Map();
+      const topPersonMap = new Map();
+      const topMarrMap = new Map();
+      const topDeathMap = new Map();
+      if (topIds.length) {
+        const ph = topIds.map(() => '?').join(',');
+        const numIds = topIds.filter(x => /^\d+$/.test(x)).map(Number);
+        const numPh = numIds.map(() => '?').join(',');
+        const [tbRes, tpRes, tmRes, tdRes] = await Promise.all([
+          db.prepare(`SELECT id, name, surname FROM births WHERE id IN (${ph})`).bind(...topIds).all().catch(() => ({ results: [] })),
+          numIds.length ? db.prepare(`SELECT id, name, surname FROM persons WHERE id IN (${numPh})`).bind(...numIds).all().catch(() => ({ results: [] })) : Promise.resolve({ results: [] }),
+          db.prepare(`SELECT id, groom_name, groom_surname, bride_name, bride_surname FROM marriages WHERE id IN (${ph})`).bind(...topIds).all().catch(() => ({ results: [] })),
+          db.prepare(`SELECT id, name, surname FROM deaths WHERE id IN (${ph})`).bind(...topIds).all().catch(() => ({ results: [] }))
+        ]);
+        for (const r of (tbRes.results || [])) topBirthMap.set(String(r.id), r);
+        for (const r of (tpRes.results || [])) topPersonMap.set(String(r.id), r);
+        for (const r of (tmRes.results || [])) topMarrMap.set(String(r.id), r);
+        for (const r of (tdRes.results || [])) topDeathMap.set(String(r.id), r);
+      }
+      const topPersons = rawTopPersons.map(r => {
+        const id = String(r.id || '').trim();
+        const rawLabel = String(r.label || '').trim();
+        const isHashFallback = !rawLabel || rawLabel.startsWith('#');
+        const b = topBirthMap.get(id);
+        const p = topPersonMap.get(id);
+        const m = topMarrMap.get(id);
+        const d = topDeathMap.get(id);
+        const full = x => x ? `${x.name || ''} ${x.surname || ''}`.trim() : '';
+        const marrFull = x => x ? [ `${x.groom_name || ''} ${x.groom_surname || ''}`.trim(), `${x.bride_name || ''} ${x.bride_surname || ''}`.trim() ].filter(Boolean).join(' + ') : '';
+        let type = 'birth';
+        let label = rawLabel || `#${id}`;
+        if (isHashFallback) {
+          if (m) { type = 'marriage'; label = marrFull(m) || `#${id}`; }
+          else if (p) { type = 'person'; label = full(p) || `#${id}`; }
+          else if (b) { type = 'birth'; label = full(b) || `#${id}`; }
+          else if (d) { type = 'death'; label = full(d) || `#${id}`; }
+        } else {
+          if (b && (!p || full(b).toLowerCase() === rawLabel.toLowerCase())) { type = 'birth'; }
+          else if (p) { type = 'person'; }
+          else if (m) { type = 'marriage'; }
+          else if (d) { type = 'death'; }
+        }
+        const hash = type === 'birth'
+          ? `#/person/${encodeURIComponent(id)}`
+          : `#/profile/${type}/${encodeURIComponent(id)}`;
+        return { id, type, hash, label, count: Number(r.cnt || 0) };
+      });
+
       return jsonNoCache({
         onlineNow: Number(onlineRow?.cnt || 0),
         onlineList,
@@ -7544,7 +7595,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         daily: (dailyRes.results || []).map(r => ({ day: r.day, views: Number(r.views || 0), sessions: Number(r.sessions || 0) })),
         topPages: (pagesRes.results || []).map(r => ({ page: r.page, views: Number(r.views || 0), sessions: Number(r.sessions || 0) })),
         topSearches: (searchesRes.results || []).map(r => ({ query: r.query, count: Number(r.cnt || 0) })),
-        topPersons: (personsRes.results || []).map(r => ({ id: r.id, label: r.label || `#${r.id}`, count: Number(r.cnt || 0) })),
+        topPersons,
         sources: (sourcesRes.results || []).map(r => ({ source: r.source, sessions: Number(r.sessions || 0), views: Number(r.views || 0) })),
         devices: (devicesRes.results || []).map(r => ({ device: r.device, sessions: Number(r.sessions || 0) })),
         cabinet: {
