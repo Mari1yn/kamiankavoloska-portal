@@ -10822,7 +10822,7 @@ ${_shareCtx.url}`;
           const pt = state.profileTarget;
           const qs = new URLSearchParams({ type: pt.type || 'birth', id: pt.id, role: pt.role || '' });
           state.personData = await apiGet(`profile?${qs.toString()}`);
-          const pInfo = state.personData.birth || state.personData.death || state.personData.grave;
+          const pInfo = state.personData.person || state.personData.birth || state.personData.death || state.personData.grave;
           const pLabel = pInfo ? `${pInfo.name || ''} ${pInfo.surname || ''}`.trim() : (state.personData.marriage ? `${state.personData.marriage.groom_surname || ''} / ${state.personData.marriage.bride_surname || ''}` : `#${pt.id}`);
           trackEvent('person', { page: 'person', targetId: String(pt.id), targetLabel: pLabel });
           await loadCardCabinet();

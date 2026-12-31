@@ -153,7 +153,7 @@
               <h3 class="font-serif text-base font-bold text-ink flex items-center gap-2"><i data-lucide="user-check" class="w-4 h-4 text-ochre"></i>Найпопулярніші картки предків (30 днів)</h3>
               ${(d.topPersons || []).length ? `<div class="space-y-1.5">${d.topPersons.map(p => `
                 <div class="flex items-center justify-between text-xs py-1.5 border-b border-borderwarm/50 last:border-0">
-                  <button type="button" data-open-person="${esc(p.id)}" class="open-person-btn font-semibold text-burgundy hover:underline text-left">${esc(p.label)}</button>
+                  <a href="${esc(p.hash || `#/person/${encodeURIComponent(p.id)}`)}" class="font-semibold text-burgundy hover:underline text-left truncate">${esc(p.label)}</a>
                   <span class="px-2 py-0.5 rounded-full bg-ochreLight text-ochre font-semibold">${fmtNum(p.count)}</span>
                 </div>`).join('')}</div>` : '<p class="text-xs text-muted">Ще немає відкритих карток.</p>'}
             </div>
