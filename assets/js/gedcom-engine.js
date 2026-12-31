@@ -561,7 +561,7 @@
     }
 
     function gedMatchKey(m) {
-      if (m.entry_type === 'marriage' && m.entry_role) return `marriage:${m.entry_id}:${m.entry_role}`;
+      if ((m.entry_type === 'marriage' || m.entry_type === 'marriage_permit') && m.entry_role) return `${m.entry_type}:${m.entry_id}:${m.entry_role}`;
       return `${m.entry_type || 'birth'}:${m.entry_id}`;
     }
 

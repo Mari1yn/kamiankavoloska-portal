@@ -1935,7 +1935,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         deathYr: 'death year', marrYr: 'marriage year',
         eExactBirth: 'Exact birth date:', eVillage: 'Village:', eMaiden: "Mother's maiden surname:",
         eFather: 'Father:', eHasDeath: 'Death record exists in DB', eHasGrave: 'Grave photo exists in DB',
-        eDeathDate: 'Death date:', eAge: 'Age:', eMarrDate: 'Marriage date:',
+        eDeathDate: 'Death date:', eAge: 'Age:', eMarrDate: 'Marriage date:', permitYr: 'marriage permit', ePermitDate: 'Marriage permit:', ePermitFather: 'Father (from permit):',
         fDeath: 'Death:', fMarr: 'Marriage:', fSpouse: 'spouse', fBirth: 'Exact birth date:',
         fNote: 'Family note:', fPrefix: 'From family tree (GEDCOM):',
         sibFor: 'Sibling of', sibFa: 'father:', sibMo: 'mother:'
@@ -1945,7 +1945,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         deathYr: 'rok zgonu', marrYr: 'rok ślubu',
         eExactBirth: 'Dokładna data ur.:', eVillage: 'Wieś:', eMaiden: 'Nazwisko panieńskie matki:',
         eFather: 'Ojciec:', eHasDeath: 'W bazie jest akt zgonu', eHasGrave: 'W bazie jest zdjęcie nagrobka',
-        eDeathDate: 'Data zgonu:', eAge: 'Wiek:', eMarrDate: 'Data ślubu:',
+        eDeathDate: 'Data zgonu:', eAge: 'Wiek:', eMarrDate: 'Data ślubu:', permitYr: 'zezwolenie na ślub', ePermitDate: 'Zezwolenie na ślub:', ePermitFather: 'Ojciec (z zezwolenia):',
         fDeath: 'Zgon:', fMarr: 'Ślub:', fSpouse: 'małżonek', fBirth: 'Dokładna data ur.:',
         fNote: 'Notatka rodzinna:', fPrefix: 'Z drzewa rodzinnego (GEDCOM):',
         sibFor: 'Rodzeństwo dla', sibFa: 'ojciec:', sibMo: 'matka:'
@@ -1955,7 +1955,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         deathYr: 'рік смерті', marrYr: 'рік шлюбу',
         eExactBirth: 'Точна дата нар.:', eVillage: 'Село:', eMaiden: 'Дівоче прізвище матері:',
         eFather: 'Батько:', eHasDeath: 'Є запис про смерть у базі', eHasGrave: 'Є фото пам’ятника на цвинтарі',
-        eDeathDate: 'Дата смерті:', eAge: 'Вік:', eMarrDate: 'Дата шлюбу:',
+        eDeathDate: 'Дата смерті:', eAge: 'Вік:', eMarrDate: 'Дата шлюбу:', permitYr: 'дозвіл на шлюб', ePermitDate: 'Дозвіл на шлюб:', ePermitFather: 'Батько (із дозволу):',
         fDeath: 'Смерть:', fMarr: 'Шлюб:', fSpouse: 'подружжя', fBirth: 'Точна дата народження:',
         fNote: 'Родинна примітка:', fPrefix: 'Із родинного дерева (GEDCOM):',
         sibFor: 'Брат/сестра для', sibFa: 'батько:', sibMo: 'мати:'
@@ -2008,16 +2008,60 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       const birthsBySur = new Map();
       const deathsBySur = new Map();
       const marriagesBySur = new Map();
+      const permitsBySur = new Map();
+      const permitsByMarriageId = new Map();
       const addToMap = (map, key, row) => {
         if (!key) return;
         let arr = map.get(key);
         if (!arr) { arr = []; map.set(key, arr); }
         arr.push(row);
       };
+      const extractAnyYr = (v) => {
+        const m = String(v || '').match(/(1[7-9]\d{2}|20[0-2]\d)/);
+        return m ? parseInt(m[1], 10) : 0;
+      };
+      const cleanPermitName = s => String(s || '').replace(/\[[^\]]*\]/g, ' ').replace(/\([^)]*\)/g, ' ').replace(/\?/g, '').replace(/\s+/g, ' ').trim();
+      const cleanPermitFather = s => String(s || '')
+        .replace(/\[[^\]]*\]/g, ' ')
+        .replace(/\([^)]*\)/g, ' ')
+        .replace(/^(?:пок\.?|покійний|покійного|с\.?\s*п\.?|s\.?\s*p\.?|†)\s*/i, '')
+        .replace(/\?/g, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+      const fmtPermitDate = s => {
+        const m = String(s || '').trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+        return m ? `${m[3]}.${m[2]}.${m[1]}` : String(s || '').trim();
+      };
+      const PERMIT_SUR_STOP = new Set(['з', 'дому', 'або', 'вдова', 'вдівець', 'по', 'уродж', 'уроджена', 'alias', 'vel', 'recte', 'dictus', 'dicta', 'de', 'domo', 'на', 'від', 'при']);
+      const extractPermitSurnameTokens = raw => {
+        const s = cleanHomoglyphs(String(raw || ''))
+          .replace(/\[[^\]]*\]/g, ' ')
+          .replace(/[()?.,;:!?"'«»]/g, ' ')
+          .replace(/\s+/g, ' ')
+          .trim();
+        if (!s) return [];
+        const out = [];
+        for (const tok of s.split(/[\s/]+/)) {
+          const t = tok.trim();
+          const low = norm(t);
+          if (low.length < 2 || PERMIT_SUR_STOP.has(low)) continue;
+          if (!out.includes(t)) out.push(t);
+        }
+        return out;
+      };
 
       // 2. Batch SQL queries in chunks of <= 60 params (safe under D1's 100-param limit)
       const needsDeaths = normalizedPersons.some(x => Number(x.gp.deathYear || 0) > 1750 && Number(x.gp.deathYear || 0) < 1960);
       const needsMarriages = normalizedPersons.some(x => Number(x.gp.marriageYear || 0) > 1750 && Number(x.gp.marriageYear || 0) < 1960);
+      const needsPermits = normalizedPersons.some(({ gp }) => {
+        const my = Number(gp.marriageYear || 0) || extractAnyYr(gp.marriageDate);
+        const by = Number(gp.birthYear || 0) || extractAnyYr(gp.birthDate) || Number(gp.estBirthYear || 0);
+        const dy = Number(gp.deathYear || 0) || extractAnyYr(gp.deathDate);
+        if (my >= 1802 && my <= 1848) return true;
+        if (by >= 1740 && by <= 1832) return true;
+        if (!my && !by && dy >= 1806 && dy <= 1920) return true;
+        return false;
+      });
 
       for (let i = 0; i < querySurnames.length; i += 60) {
         const chunk = querySurnames.slice(i, i + 60);
@@ -2065,14 +2109,38 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         }
       }
 
+      if (needsPermits) {
+        try {
+          const pr = await db.prepare(`
+            SELECT id, file_name, doc_date, year,
+                   groom_name, groom_surname, groom_father, groom_village, groom_house, groom_person_id,
+                   bride_name, bride_surname, bride_father, bride_village, bride_house, bride_person_id,
+                   d1_marriage_id
+            FROM marriage_permits
+          `).all();
+          for (const r of (pr.results || [])) {
+            if (r.d1_marriage_id) permitsByMarriageId.set(String(r.d1_marriage_id), r);
+            const gSeen = new Set();
+            for (const tok of extractPermitSurnameTokens(r.groom_surname)) {
+              for (const gv of expandSurnameGenderForms(tok)) {
+                const k = norm(gv);
+                if (k && !gSeen.has(k)) { gSeen.add(k); addToMap(permitsBySur, k, { ...r, _role: 'groom' }); }
+              }
+            }
+            const bSeen = new Set();
+            for (const tok of extractPermitSurnameTokens(r.bride_surname)) {
+              for (const gv of expandSurnameGenderForms(tok)) {
+                const k = norm(gv);
+                if (k && !bSeen.has(k)) { bSeen.add(k); addToMap(permitsBySur, k, { ...r, _role: 'bride' }); }
+              }
+            }
+          }
+        } catch (_) {}
+      }
+
       const matches = [];
       const discoveriesMap = new Map();
       const reverseSuggestions = [];
-
-      const extractAnyYr = (v) => {
-        const m = String(v || '').match(/(1[7-9]\d{2}|20[0-2]\d)/);
-        return m ? parseInt(m[1], 10) : 0;
-      };
 
       // 3. Score each GEDCOM person against in-memory candidate buckets
       for (const { gp, variants, postMarrVariants } of normalizedPersons) {
@@ -2324,12 +2392,120 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
           }
         }
 
+        // 3d. Fallback to marriage_permits (1806–1844): catches unlinked permits, permit-only alias surnames, and extra father names
+        const birthUnbridgedForPermit = Boolean(best && best.entry_type === 'birth' && !best.hasBridge);
+        const permitYearEligible = (mYear >= 1804 && mYear <= 1846)
+          || (!mYear && bYear >= 1740 && bYear <= 1832)
+          || (!mYear && !bYear && estYear >= 1740 && estYear <= 1832);
+        if (needsPermits && permitYearEligible && (!best || best.score < 78 || birthUnbridgedForPermit)) {
+          const gSex = String(gp.sex || '').toUpperCase();
+          const gSpouseRaw = String(gp.spouseName || '').trim();
+          const gSpouseWords = gSpouseRaw ? norm(gSpouseRaw).split(/\s+/).filter(w => w.length >= 2) : [];
+          const seenPermitIds = new Set();
+          for (const v of (postMarrVariants || variants)) {
+            const bucket = permitsBySur.get(norm(v)) || [];
+            for (const row of bucket) {
+              const pk = `${row.id}:${row._role}`;
+              if (seenPermitIds.has(pk)) continue;
+              seenPermitIds.add(pk);
+              if ((gSex === 'M' && row._role === 'bride') || (gSex === 'F' && row._role === 'groom')) continue;
+              const isGroom = row._role === 'groom';
+              const rName = cleanPermitName(isGroom ? row.groom_name : row.bride_name);
+              const rSurRaw = isGroom ? row.groom_surname : row.bride_surname;
+              const rSur = stripParens(rSurRaw).replace(/\?/g, '').trim() || String(rSurRaw || '').trim();
+              const rVil = isGroom ? row.groom_village : row.bride_village;
+              const rHouse = isGroom ? row.groom_house : row.bride_house;
+              const rFaClean = cleanPermitFather(isGroom ? row.groom_father : row.bride_father);
+              const rPid = isGroom ? row.groom_person_id : row.bride_person_id;
+              const otherName = cleanPermitName(isGroom ? row.bride_name : row.groom_name);
+              const otherSurTokens = extractPermitSurnameTokens(isGroom ? row.bride_surname : row.groom_surname);
+
+              const nSc = nameMatches(gName, rName);
+              if (!nSc) continue;
+              const ry = Number(row.year || 0);
+              if (!ry) continue;
+              if (dYear && dYear < ry) continue;
+              if (mYear) {
+                if (Math.abs(ry - mYear) > 2) continue;
+              } else if (bYear) {
+                if (ry - bYear < 14 || ry - bYear > 60) continue;
+              } else if (estYear) {
+                if (ry - estYear < 12 || ry - estYear > 62) continue;
+              }
+
+              let spouseMatched = false;
+              if (gSpouseWords.length && (otherName || otherSurTokens.length)) {
+                const hitName = Boolean(otherName && gSpouseWords.some(w => nameMatches(w, otherName) >= 22));
+                const hitSur = Boolean(otherSurTokens.length && gSpouseWords.some(w => otherSurTokens.some(os => surnameMatches([w], os) >= 30)));
+                if (otherName ? !hitName : !hitSur) continue;
+                spouseMatched = hitName || hitSur;
+              }
+
+              let fatherMatched = false;
+              let fatherPenalty = 0;
+              if (gFather && rFaClean) {
+                if (nameMatches(gFather, rFaClean) >= 22) {
+                  fatherMatched = true;
+                } else {
+                  fatherPenalty = 20;
+                }
+              }
+
+              // Without an explicit marriage year in GEDCOM, require spouse or father bridge to prevent false positives
+              if (!mYear && !spouseMatched && !fatherMatched) continue;
+
+              let sc = 40 + nSc + (mYear ? (ry === mYear ? 20 : 12) : 10) - fatherPenalty;
+              const reasons = [L.nameSur, `${L.permitYr} (${ry})`];
+              if (spouseMatched) { sc += 10; reasons.push(`${L.fSpouse} ${otherName || otherSurTokens[0] || ''}`.trim()); }
+              if (fatherMatched) { sc += 12; reasons.push(`${L.father} ${rFaClean}`); }
+              const directVilMatchP = Boolean(gVillage && rVil && norm(rVil).includes(norm(gVillage).slice(0, 4)));
+              if (directVilMatchP) {
+                sc += 8; reasons.push(rVil);
+                if (gHouse && rHouse && gHouse === String(rHouse).trim()) { sc += 6; reasons.push(`${L.house}${rHouse}`); }
+              } else if (gVillage && rVil) {
+                const hcP = evaluateHouseContinuity(gVillage, gHouse, mYear || bYear || dYear, rVil, rHouse, ry);
+                if (hcP?.level === 'exact_or_adjacent') { sc += 12; reasons.push(`${L.houseCont} ${rVil} ${L.house}${rHouse}`); }
+                else if (hcP?.level === 'same_hamlet') { sc += 7; reasons.push(`${L.houseCont} ${rVil}`); }
+                else if (hcP?.level === 'parish_split_no_house') { sc += 4; reasons.push(rVil); }
+              } else if (gHouse && rHouse && gHouse === String(rHouse).trim()) {
+                sc += 6; reasons.push(`${L.house}${rHouse}`);
+              }
+              if (gp.isKamianka === false && gVillage) sc = Math.min(sc, 78);
+              sc = Math.min(94, sc);
+              const supersedesUnbridgedBirth = birthUnbridgedForPermit && (mYear ? ry === mYear : true) && (spouseMatched || fatherMatched) && sc >= 80;
+              if (sc >= 75 && (!best || sc > best.score || supersedesUnbridgedBirth)) {
+                best = {
+                  entry_type: rPid ? 'person' : 'marriage_permit',
+                  entry_role: row._role || '',
+                  source_permit: row.file_name,
+                  row: {
+                    id: rPid ? String(rPid) : String(row.file_name),
+                    surname: rSur,
+                    name: rName,
+                    year: ry,
+                    permit_date: fmtPermitDate(row.doc_date),
+                    village: rVil || '',
+                    house: rHouse || '',
+                    father_name: rFaClean,
+                    file_name: row.file_name
+                  },
+                  score: sc,
+                  reasons,
+                  hasBridge: true
+                };
+              }
+            }
+          }
+        }
+
         if (!best) continue;
 
         const r = best.row;
         const hash = best.entry_type === 'birth'
           ? `#/person/${encodeURIComponent(r.id)}`
-          : `#/profile/${best.entry_type}/${encodeURIComponent(r.id)}`;
+          : (best.entry_type === 'marriage_permit'
+            ? `#/permit/${encodeURIComponent(r.id)}`
+            : `#/profile/${best.entry_type}/${encodeURIComponent(r.id)}`);
         const label = `${r.surname || ''} ${r.name || ''}`.trim();
         const enrichments = [];
         if (best.entry_type === 'birth') {
@@ -2346,6 +2522,16 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         } else if (best.entry_type === 'marriage') {
           if (r.marriage_date) enrichments.push(`${L.eMarrDate} ${r.marriage_date}`);
           if (r.village) enrichments.push(`${L.eVillage} ${r.village}${r.house ? ', ' + L.house + r.house : ''}`);
+          const linkedP = permitsByMarriageId.get(String(r.id));
+          if (linkedP) {
+            enrichments.push(`${L.ePermitDate} ${fmtPermitDate(linkedP.doc_date) || linkedP.year} (${linkedP.file_name})`);
+            const lpFa = cleanPermitFather(best.entry_role === 'bride' ? linkedP.bride_father : linkedP.groom_father);
+            if (lpFa && !gFather) enrichments.push(`${L.ePermitFather} ${lpFa}`);
+          }
+        } else if (best.source_permit) {
+          if (r.permit_date || r.year) enrichments.push(`${L.ePermitDate} ${r.permit_date || r.year} (${r.file_name})`);
+          if (r.village) enrichments.push(`${L.eVillage} ${r.village}${r.house ? ', ' + L.house + r.house : ''}`);
+          if (r.father_name && !gFather) enrichments.push(`${L.ePermitFather} ${r.father_name}`);
         }
 
         matches.push({
@@ -2357,10 +2543,11 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
           entry_type: best.entry_type,
           entry_role: best.entry_role || '',
           entry_id: String(r.id),
+          source_permit: best.source_permit || '',
           person_label: label,
           surname: r.surname || '',
           year: r.year || null,
-          date: best.entry_type === 'birth' ? (r.birth_date || '') : (best.entry_type === 'death' ? (r.death_date || '') : (r.marriage_date || '')),
+          date: best.entry_type === 'birth' ? (r.birth_date || '') : (best.entry_type === 'death' ? (r.death_date || '') : (best.source_permit ? (r.permit_date || '') : (r.marriage_date || ''))),
           village: r.village || '',
           house: r.house || '',
           father_name: r.father_name || '',
@@ -2730,7 +2917,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       const items = Array.isArray(body.items) ? body.items.slice(0, 200) : [];
       const stmts = [];
       for (const it of items) {
-        const eType = ['person', 'birth', 'marriage', 'death', 'grave'].includes(it.entry_type) ? it.entry_type : 'birth';
+        const eType = ['person', 'birth', 'marriage', 'death', 'grave', 'marriage_permit'].includes(it.entry_type) ? it.entry_type : 'birth';
         const eId = String(it.entry_id || '').trim().slice(0, 80);
         if (!eId) continue;
         const pLabel = String(it.person_label || '').trim().slice(0, 180);
