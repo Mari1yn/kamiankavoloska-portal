@@ -10842,6 +10842,7 @@ ${_shareCtx.url}`;
               ? `Шлюб: ${er.groom_surname || ''} + ${er.bride_surname || ''}`.trim()
               : `${er.name || ''} ${er.surname || ''}`.trim();
           }
+          if (state.route === 'permit' && state.permitTarget) pvLabel = `Дозвіл ${state.permitTarget}`;
           trackEvent('pageview', { page: state.route, targetLabel: pvLabel });
         }
 
