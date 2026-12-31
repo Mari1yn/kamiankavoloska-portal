@@ -17,8 +17,8 @@
       const PAGE_LABELS = {
         home: 'Головна', search: 'Розумний пошук', family: 'Пошук сім’ї', person: 'Картка особи',
         event: 'Картка події', library: 'Бібліотека', births: 'Реєстр народжень', marriages: 'Реєстр шлюбів',
-        deaths: 'Реєстр смертей', graves: 'Цвинтарі', villages: 'Села та статистика',
-        cabinet: 'Кабінет дослідника', about: 'Про проєкт'
+        deaths: 'Реєстр смертей', permits: 'Дозволи на шлюб', permit: 'Картка дозволу', graves: 'Цвинтарі', villages: 'Села та статистика',
+        house: 'Історія будинку', surname: 'Досьє роду', people: 'Реєстр осіб', cabinet: 'Кабінет дослідника', about: 'Про проєкт', admin: 'Панель адміністратора'
       };
       const sum = d.summary || {};
       const cf = d.cloudflare || {};
