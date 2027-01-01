@@ -518,6 +518,56 @@ CREATE INDEX IF NOT EXISTS idx_cm_village ON civil_marriages(village);
 CREATE INDEX IF NOT EXISTS idx_cm_groom_person ON civil_marriages(groom_person_id);
 CREATE INDEX IF NOT EXISTS idx_cm_bride_person ON civil_marriages(bride_person_id);
 
+-- DALO CIVIL REGISTRY: DEATH ACTS (Варіант А: ДАЛО Р-3321-21-26, 1941)
+CREATE TABLE IF NOT EXISTS civil_deaths (
+  id TEXT PRIMARY KEY,
+  archive_ref TEXT NOT NULL DEFAULT 'ДАЛО Р-3321-21-26',
+  ark TEXT NOT NULL DEFAULT '',
+  pdf_pages TEXT NOT NULL DEFAULT '',
+  act_no TEXT NOT NULL DEFAULT '',
+  reg_date TEXT NOT NULL DEFAULT '',
+  death_date TEXT NOT NULL DEFAULT '',
+  year INTEGER,
+  village TEXT NOT NULL DEFAULT '',
+  district TEXT NOT NULL DEFAULT 'Магерівський',
+  oblast TEXT NOT NULL DEFAULT 'Львівська',
+  surname TEXT NOT NULL DEFAULT '',
+  first_name TEXT NOT NULL DEFAULT '',
+  father_name TEXT NOT NULL DEFAULT '',
+  sex TEXT NOT NULL DEFAULT '',
+  nationality TEXT NOT NULL DEFAULT '',
+  age_text TEXT NOT NULL DEFAULT '',
+  birth_date TEXT NOT NULL DEFAULT '',
+  birth_year INTEGER,
+  means_of_support TEXT NOT NULL DEFAULT '',
+  occupation TEXT NOT NULL DEFAULT '',
+  workplace TEXT NOT NULL DEFAULT '',
+  residence TEXT NOT NULL DEFAULT '',
+  years_in_loc TEXT NOT NULL DEFAULT '',
+  cause_of_death TEXT NOT NULL DEFAULT '',
+  med_docs TEXT NOT NULL DEFAULT '',
+  special_marks TEXT NOT NULL DEFAULT '',
+  declarant TEXT NOT NULL DEFAULT '',
+  note TEXT NOT NULL DEFAULT '',
+  birth_id TEXT NOT NULL DEFAULT '',
+  marriage_id TEXT NOT NULL DEFAULT '',
+  grave_id TEXT NOT NULL DEFAULT '',
+  person_id INTEGER,
+  scan_url TEXT NOT NULL DEFAULT '',
+  search_text TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE VIRTUAL TABLE IF NOT EXISTS civil_deaths_fts USING fts5(
+  id UNINDEXED,
+  search_text,
+  tokenize='unicode61'
+);
+CREATE INDEX IF NOT EXISTS idx_cd_year ON civil_deaths(year);
+CREATE INDEX IF NOT EXISTS idx_cd_village ON civil_deaths(village);
+CREATE INDEX IF NOT EXISTS idx_cd_surname ON civil_deaths(surname);
+CREATE INDEX IF NOT EXISTS idx_cd_person ON civil_deaths(person_id);
+
 -- 18. ДОЗВОЛИ НА ОДРУЖЕННЯ (ЛМУМ, шифр Рл 709, 1806–1844 — НЕ ВИДАЛЯЄТЬСЯ ПРИ СИНХРОНІЗАЦІЇ!)
 CREATE TABLE IF NOT EXISTS marriage_permits (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

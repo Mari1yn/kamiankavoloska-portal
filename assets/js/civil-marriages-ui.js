@@ -20,7 +20,7 @@
     showAdv: false,
     page: 1,
     total: 0,
-    totalAll: 180,
+    totalAll: 258,
     villagesList: [],
     facets: { surnames: [], names: [], fathers: [], villages: [] },
     reqSeq: 0,
@@ -426,7 +426,7 @@
       if (mySeq !== cmState.reqSeq) return;
       if (Array.isArray(data?.villages) && data.villages.length) {
         cmState.villagesList = data.villages;
-        cmState.totalAll = data.villages.reduce((acc, x) => acc + Number(x.c || 0), 0) || 180;
+        cmState.totalAll = data.villages.reduce((acc, x) => acc + Number(x.c || 0), 0) || 258;
       }
       if (data?.facets) {
         cmState.facets = {
@@ -504,9 +504,9 @@
                 <h1 class="font-serif text-2xl sm:text-3xl font-bold text-ink leading-tight">
                   ${cEsc(cTr('Реєстр актів РАЦС (ДАЛО)', 'Civil Registry Marriage Acts (DALO)', 'Rejestr aktów USC (DALO)'))}
                 </h1>
-                <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-sky-100 text-sky-900">🏛️ ${cEsc(cTr('ДАЛО Р-3321-21-3 · 1940', 'DALO R-3321-21-3 · 1940', 'DALO R-3321-21-3 · 1940'))}</span>
+                <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-sky-100 text-sky-900">🏛️ ${cEsc(cTr('ДАЛО · 1940–1941', 'DALO · 1940–1941', 'DALO · 1940–1941'))}</span>
               </div>
-              <p id="cm-total-count" class="text-xs font-semibold text-muted">${cEsc(cTr('Знайдено записів: 180', 'Records found: 180', 'Znaleziono wpisów: 180'))}</p>
+              <p id="cm-total-count" class="text-xs font-semibold text-muted">${cEsc(cTr('Знайдено записів: 258', 'Records found: 258', 'Znaleziono wpisów: 258'))}</p>
             </div>
             <div class="flex items-center gap-2.5">
               <button type="button" id="cm-adv-toggle" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-borderwarm bg-parchment/70 hover:bg-parchment text-xs font-semibold text-ink transition-colors">
