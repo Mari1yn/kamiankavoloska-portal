@@ -496,7 +496,7 @@
       ['fuzzy', cTr('Нечіткий (1–2 літери)', 'Fuzzy (1–2 letters)', 'Przybliżony (1–2 litery)')],
     ];
     return `
-      <div class="max-w-5xl mx-auto space-y-5" data-no-i18n="1">
+      <div class="space-y-5" data-no-i18n="1">
         <section class="bg-white rounded-2xl border border-borderwarm p-5 sm:p-6 shadow-sm space-y-4">
           <div class="flex flex-wrap items-start justify-between gap-3">
             <div>
