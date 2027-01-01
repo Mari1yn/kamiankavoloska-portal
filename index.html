@@ -397,12 +397,13 @@
         </div>
 
         <div class="nav-dd relative group">
-          <button type="button" data-routes="permits,library" class="nav-dd-trigger whitespace-nowrap inline-flex items-center gap-1 px-3 py-2 rounded-lg text-sm font-medium text-muted hover:text-ink transition-colors" aria-haspopup="true" aria-expanded="false">
+          <button type="button" data-routes="permits,civil-marriages,library" class="nav-dd-trigger whitespace-nowrap inline-flex items-center gap-1 px-3 py-2 rounded-lg text-sm font-medium text-muted hover:text-ink transition-colors" aria-haspopup="true" aria-expanded="false">
             <span>Документи</span><i data-lucide="chevron-down" class="w-3.5 h-3.5 opacity-65 transition-transform group-hover:rotate-180"></i>
           </button>
-          <div class="nav-dd-panel hidden group-hover:block absolute left-0 top-full pt-1.5 z-40 min-w-[230px]">
+          <div class="nav-dd-panel hidden group-hover:block absolute left-0 top-full pt-1.5 z-40 min-w-[240px]">
             <div class="bg-white rounded-xl border border-borderwarm shadow-lg p-1.5 space-y-0.5">
               <button type="button" data-route="permits" class="nav-btn w-full text-left flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-colors hover:bg-parchment/70"><i data-lucide="scroll-text" class="w-3.5 h-3.5 text-ochre shrink-0"></i><span>Дозволи на шлюб</span></button>
+              <button type="button" data-route="civil-marriages" class="nav-btn w-full text-left flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-colors hover:bg-parchment/70"><i data-lucide="landmark" class="w-3.5 h-3.5 text-sky-700 shrink-0"></i><span>Акти РАЦС (ДАЛО)</span></button>
               <button type="button" data-route="library" class="nav-btn w-full text-left flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-colors hover:bg-parchment/70"><i data-lucide="library" class="w-3.5 h-3.5 text-burgundy/80 shrink-0"></i><span>Бібліотека</span></button>
             </div>
           </div>
@@ -444,6 +445,7 @@
       <button type="button" data-route="births" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium">Народження</button>
       <button type="button" data-route="marriages" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium">Шлюби</button>
       <button type="button" data-route="permits" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium">Дозволи на шлюб (490)</button>
+      <button type="button" data-route="civil-marriages" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium">Акти РАЦС (ДАЛО) (180)</button>
       <button type="button" data-route="deaths" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium">Смерті</button>
       <button type="button" data-route="graves" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium">Цвинтарі</button>
       <button type="button" data-route="villages" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium">Села і статистика</button>
@@ -747,6 +749,7 @@
   <script src="/assets/js/gedcom-engine.js?v=25.79.0"></script>
   <script src="/assets/js/house-1850.js?v=25.79.0"></script>
   <script src="/assets/js/permits-ui.js?v=25.85.0"></script>
+  <script src="/assets/js/civil-marriages-ui.js?v=25.86.0"></script>
   <script src="/assets/js/family-tree-ui.js?v=25.82.9"></script>
   <script src="/assets/js/myheritage-export.js?v=25.81.1"></script>
   <script src="/assets/js/library-ui.js?v=25.81.0"></script>
@@ -1114,7 +1117,7 @@
     }
 
     function updateNavHighlight() {
-      const effRoute = state.route === 'permit' ? 'permits' : state.route;
+      const effRoute = state.route === 'permit' ? 'permits' : ((state.route === 'event' && state.eventTarget?.type === 'civil_marriage') ? 'civil-marriages' : state.route);
       document.querySelectorAll('.nav-btn').forEach(btn => {
         const active = btn.dataset.route === effRoute;
         btn.classList.toggle('nav-active', active);
@@ -10999,6 +11002,9 @@ ${_shareCtx.url}`;
         } else if (state.route === 'permit') {
           root.innerHTML = typeof window.kvRenderPermitPageShell === 'function' ? window.kvRenderPermitPageShell(state.permitTarget) : '';
           if (typeof window.kvBindPermitPage === 'function') window.kvBindPermitPage(state.permitTarget);
+        } else if (state.route === 'civil-marriages') {
+          root.innerHTML = typeof window.kvRenderCivilMarriagesShell === 'function' ? window.kvRenderCivilMarriagesShell() : '';
+          if (typeof window.kvBindCivilMarriagesShell === 'function') window.kvBindCivilMarriagesShell();
         } else if (state.route === 'family') {
           root.innerHTML = renderFamilyShell();
           bindFamilyShell();
@@ -13806,6 +13812,24 @@ ${_shareCtx.url}`;
         } else {
           state.route = 'permits';
         }
+      }
+      else if (h === 'civil-marriages' || h.startsWith('civil-marriages?')) {
+        if (h.startsWith('civil-marriages?')) {
+          try {
+            const sp = new URLSearchParams(h.slice('civil-marriages?'.length));
+            if (typeof window.kvApplyCivilMarriagesParams === 'function') {
+              window.kvApplyCivilMarriagesParams({
+                reset: true,
+                q: sp.get('q') || '',
+                village: sp.get('village') || '',
+                page: sp.get('page') || '1'
+              });
+            }
+          } catch (_) {}
+        } else if (typeof window.kvApplyCivilMarriagesParams === 'function') {
+          window.kvApplyCivilMarriagesParams({ reset: true, q: '' });
+        }
+        state.route = 'civil-marriages';
       }
       else if (['home', 'search', 'family', 'people', 'births', 'marriages', 'deaths', 'graves', 'villages', 'library', 'about', 'admin', 'cabinet'].includes(h)) {
         state.route = h;
