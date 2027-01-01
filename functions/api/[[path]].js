@@ -8613,22 +8613,22 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
     // Повна картка події з усіма полями відповідної таблиці, прив'язаними канонічними особами, зв'язками та сусідніми записами
     if (path === 'permits' && request.method === 'GET') {
       const data = await handlePermitsList(db, url);
-      return jsonResp(data);
+      return jsonNoCache(data);
     }
 
     if (path.startsWith('permits/') && request.method === 'GET') {
       const res = await handlePermitDetail(db, path.slice('permits/'.length));
-      return res ? jsonResp(res) : jsonResp({ error: 'Дозвіл не знайдено' }, 404);
+      return res ? jsonNoCache(res) : jsonNoCache({ error: 'Дозвіл не знайдено' }, 404);
     }
 
     if (path === 'civil-marriages' && request.method === 'GET') {
       const data = await handleCivilMarriagesList(db, url);
-      return jsonResp(data);
+      return jsonNoCache(data);
     }
 
     if (path.startsWith('civil-marriages/') && request.method === 'GET') {
       const res = await handleCivilMarriageDetail(db, path.slice('civil-marriages/'.length));
-      return res ? jsonResp(res) : jsonResp({ error: 'Акт про шлюб не знайдено' }, 404);
+      return res ? jsonNoCache(res) : jsonNoCache({ error: 'Акт про шлюб не знайдено' }, 404);
     }
 
     if (path === 'event' && request.method === 'GET') {
