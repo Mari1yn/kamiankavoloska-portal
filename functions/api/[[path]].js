@@ -1936,7 +1936,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         deathYr: 'death year', marrYr: 'marriage year',
         eExactBirth: 'Exact birth date:', eVillage: 'Village:', eMaiden: "Mother's maiden surname:",
         eFather: 'Father:', eHasDeath: 'Death record exists in DB', eHasGrave: 'Grave photo exists in DB',
-        eDeathDate: 'Death date:', eAge: 'Age:', eMarrDate: 'Marriage date:', permitYr: 'marriage permit', ePermitDate: 'Marriage permit:', ePermitFather: 'Father (from permit):',
+        eDeathDate: 'Death date:', eAge: 'Age:', eMarrDate: 'Marriage date:', permitYr: 'marriage permit', ePermitDate: 'Marriage permit:', ePermitFather: 'Father (from permit):', civilYr: 'DALO civil marriage', eCivilDate: 'Civil marriage (DALO · RATS):', eCivilFather: 'Father (from DALO):',
         fDeath: 'Death:', fMarr: 'Marriage:', fSpouse: 'spouse', fBirth: 'Exact birth date:',
         fNote: 'Family note:', fPrefix: 'From family tree (GEDCOM):',
         sibFor: 'Sibling of', sibFa: 'father:', sibMo: 'mother:'
@@ -1946,7 +1946,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         deathYr: 'rok zgonu', marrYr: 'rok ślubu',
         eExactBirth: 'Dokładna data ur.:', eVillage: 'Wieś:', eMaiden: 'Nazwisko panieńskie matki:',
         eFather: 'Ojciec:', eHasDeath: 'W bazie jest akt zgonu', eHasGrave: 'W bazie jest zdjęcie nagrobka',
-        eDeathDate: 'Data zgonu:', eAge: 'Wiek:', eMarrDate: 'Data ślubu:', permitYr: 'zezwolenie na ślub', ePermitDate: 'Zezwolenie na ślub:', ePermitFather: 'Ojciec (z zezwolenia):',
+        eDeathDate: 'Data zgonu:', eAge: 'Wiek:', eMarrDate: 'Data ślubu:', permitYr: 'zezwolenie na ślub', ePermitDate: 'Zezwolenie na ślub:', ePermitFather: 'Ojciec (z zezwolenia):', civilYr: 'akt ślubu DALO', eCivilDate: 'Akt ślubu (DALO · USC):', eCivilFather: 'Ojciec (z DALO):',
         fDeath: 'Zgon:', fMarr: 'Ślub:', fSpouse: 'małżonek', fBirth: 'Dokładna data ur.:',
         fNote: 'Notatka rodzinna:', fPrefix: 'Z drzewa rodzinnego (GEDCOM):',
         sibFor: 'Rodzeństwo dla', sibFa: 'ojciec:', sibMo: 'matka:'
@@ -2063,6 +2063,17 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         if (!my && !by && dy >= 1806 && dy <= 1920) return true;
         return false;
       });
+      const civilBySur = new Map();
+      const civilByBirthId = new Map();
+      const needsCivil = normalizedPersons.some(({ gp }) => {
+        const my = Number(gp.marriageYear || 0) || extractAnyYr(gp.marriageDate);
+        const by = Number(gp.birthYear || 0) || extractAnyYr(gp.birthDate) || Number(gp.estBirthYear || 0);
+        const dy = Number(gp.deathYear || 0) || extractAnyYr(gp.deathDate);
+        if (my >= 1938 && my <= 1943) return true;
+        if (by >= 1875 && by <= 1926) return true;
+        if (!my && !by && dy >= 1940 && dy <= 2025) return true;
+        return false;
+      });
 
       for (let i = 0; i < querySurnames.length; i += 60) {
         const chunk = querySurnames.slice(i, i + 60);
@@ -2133,6 +2144,33 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
               for (const gv of expandSurnameGenderForms(tok)) {
                 const k = norm(gv);
                 if (k && !bSeen.has(k)) { bSeen.add(k); addToMap(permitsBySur, k, { ...r, _role: 'bride' }); }
+              }
+            }
+          }
+        } catch (_) {}
+      }
+
+      if (needsCivil) {
+        try {
+          const cmr = await db.prepare(`
+            SELECT id, archive_ref, marriage_date, year, village,
+                   groom_name, groom_surname_before, groom_father, groom_age, groom_birth_date, groom_birth_id, groom_person_id,
+                   bride_name, bride_surname_before, bride_surname_after, bride_father, bride_age, bride_birth_date, bride_birth_id, bride_person_id
+            FROM civil_marriages
+          `).all();
+          for (const r of (cmr.results || [])) {
+            if (r.groom_birth_id) civilByBirthId.set(String(r.groom_birth_id), { ...r, _role: 'groom' });
+            if (r.bride_birth_id) civilByBirthId.set(String(r.bride_birth_id), { ...r, _role: 'bride' });
+            const gSeen = new Set();
+            for (const gv of expandSurnameGenderForms(r.groom_surname_before || '')) {
+              const k = norm(gv);
+              if (k && !gSeen.has(k)) { gSeen.add(k); addToMap(civilBySur, k, { ...r, _role: 'groom' }); }
+            }
+            const bSeen = new Set();
+            for (const rawBs of [r.bride_surname_before, r.bride_surname_after].filter(Boolean)) {
+              for (const gv of expandSurnameGenderForms(rawBs)) {
+                const k = norm(gv);
+                if (k && !bSeen.has(k)) { bSeen.add(k); addToMap(civilBySur, k, { ...r, _role: 'bride' }); }
               }
             }
           }
@@ -2499,14 +2537,107 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
           }
         }
 
+        // 3e. Match against DALO civil_marriages (1940 RATS acts)
+        const birthUnbridgedForCivil = Boolean(best && best.entry_type === 'birth' && !best.hasBridge);
+        const civilYearEligible = (mYear >= 1938 && mYear <= 1943)
+          || (!mYear && bYear >= 1875 && bYear <= 1926)
+          || (!mYear && !bYear && estYear >= 1875 && estYear <= 1926);
+        if (needsCivil && civilYearEligible && (!best || best.score < 82 || birthUnbridgedForCivil)) {
+          const gSex = String(gp.sex || '').toUpperCase();
+          const gSpouseRaw = String(gp.spouseName || '').trim();
+          const gSpouseWords = gSpouseRaw ? norm(gSpouseRaw).split(/\s+/).filter(w => w.length >= 2) : [];
+          const seenCmIds = new Set();
+          for (const v of (postMarrVariants || variants)) {
+            const bucket = civilBySur.get(norm(v)) || [];
+            for (const row of bucket) {
+              const ck = `${row.id}:${row._role}`;
+              if (seenCmIds.has(ck)) continue;
+              seenCmIds.add(ck);
+              if ((gSex === 'M' && row._role === 'bride') || (gSex === 'F' && row._role === 'groom')) continue;
+              const isGroom = row._role === 'groom';
+              const rName = String(isGroom ? (row.groom_name || '') : (row.bride_name || '')).trim();
+              const rSur = String(isGroom ? (row.groom_surname_before || '') : (row.bride_surname_before || '')).trim();
+              const rFa = String(isGroom ? (row.groom_father || '') : (row.bride_father || '')).trim();
+              const rAge = parseInt(String((isGroom ? row.groom_age : row.bride_age) || '').replace(/[^\d]/g, ''), 10) || 0;
+              const rBdStr = String(isGroom ? (row.groom_birth_date || '') : (row.bride_birth_date || '')).trim();
+              const rBd = parseDbDate(rBdStr);
+              const rPid = isGroom ? row.groom_person_id : row.bride_person_id;
+              const otherName = String(isGroom ? (row.bride_name || '') : (row.groom_name || '')).trim();
+              const otherSur = String(isGroom ? (row.bride_surname_before || '') : (row.groom_surname_before || '')).trim();
+
+              const nSc = nameMatches(gName, rName);
+              if (!nSc) continue;
+              const ry = Number(row.year || 1940);
+              if (dYear && dYear < ry) continue;
+              if (mYear && Math.abs(ry - mYear) > 2) continue;
+              const cmBirthYr = rBd?.y || (rAge >= 14 && rAge <= 80 ? ry - rAge : 0);
+              if (bYear && cmBirthYr && Math.abs(bYear - cmBirthYr) > 3) continue;
+              if (!bYear && estYear && cmBirthYr && Math.abs(estYear - cmBirthYr) > 5) continue;
+
+              const exactBirthDate = Boolean(rBd && bYear === rBd.y && bMonth === rBd.m && bDay === rBd.d);
+              let spouseMatched = false;
+              if (gSpouseWords.length && (otherName || otherSur)) {
+                const hitName = Boolean(otherName && gSpouseWords.some(w => nameMatches(w, otherName) >= 22));
+                const hitSur = Boolean(otherSur && gSpouseWords.some(w => surnameMatches([w], otherSur) >= 30));
+                if (otherName ? !hitName : !hitSur) continue;
+                spouseMatched = hitName || hitSur;
+              }
+              let fatherMatched = false;
+              let fatherPenalty = 0;
+              if (gFather && rFa) {
+                if (nameMatches(gFather, rFa) >= 22) fatherMatched = true;
+                else fatherPenalty = 22;
+              }
+
+              if (!mYear && !spouseMatched && !fatherMatched && !exactBirthDate) continue;
+
+              let sc = 40 + nSc + (mYear ? (ry === mYear ? 20 : 12) : 10) - fatherPenalty;
+              const reasons = [L.nameSur, `${L.civilYr} (${ry})`];
+              if (exactBirthDate) { sc += 18; reasons.push(`${L.exactDate} ${rBdStr}`); }
+              else if (bYear && cmBirthYr && Math.abs(bYear - cmBirthYr) <= 2) { sc += 8; reasons.push(`${L.estYr} ~${cmBirthYr}`); }
+              if (spouseMatched) { sc += 12; reasons.push(`${L.fSpouse} ${otherName || otherSur}`.trim()); }
+              if (fatherMatched) { sc += 12; reasons.push(`${L.father} ${rFa}`); }
+              if (gVillage && row.village && norm(row.village).includes(norm(gVillage).slice(0, 4))) {
+                sc += 8; reasons.push(row.village);
+              }
+              sc = Math.min(96, sc);
+              const supersedesUnbridgedBirth = birthUnbridgedForCivil && (spouseMatched || fatherMatched || exactBirthDate) && sc >= 80;
+              if (sc >= 76 && (!best || sc > best.score || supersedesUnbridgedBirth)) {
+                best = {
+                  entry_type: rPid ? 'person' : 'civil_marriage',
+                  entry_role: row._role || '',
+                  source_civil: String(row.id),
+                  row: {
+                    id: rPid ? String(rPid) : String(row.id),
+                    surname: rSur,
+                    name: rName,
+                    year: ry,
+                    marriage_date: row.marriage_date || '',
+                    birth_date: rBdStr,
+                    village: row.village || '',
+                    house: '',
+                    father_name: rFa,
+                    civil_id: String(row.id)
+                  },
+                  score: sc,
+                  reasons,
+                  hasBridge: true
+                };
+              }
+            }
+          }
+        }
+
         if (!best) continue;
 
         const r = best.row;
-        const hash = best.entry_type === 'birth'
+        const hash = (best.entry_type === 'birth' || best.entry_type === 'person')
           ? `#/person/${encodeURIComponent(r.id)}`
           : (best.entry_type === 'marriage_permit'
             ? `#/permit/${encodeURIComponent(r.id)}`
-            : `#/profile/${best.entry_type}/${encodeURIComponent(r.id)}`);
+            : (best.entry_type === 'civil_marriage'
+              ? `#/event/civil_marriage/${encodeURIComponent(r.id)}`
+              : `#/profile/${best.entry_type}/${encodeURIComponent(r.id)}`));
         const label = `${r.surname || ''} ${r.name || ''}`.trim();
         const enrichments = [];
         if (best.entry_type === 'birth') {
@@ -2516,6 +2647,10 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
           if (r.father_name && !gFather) enrichments.push(`${L.eFather} ${r.father_name}`);
           if (r.death_ids) enrichments.push(L.eHasDeath);
           if (r.grave_ids) enrichments.push(L.eHasGrave);
+          const linkedCm = civilByBirthId.get(String(r.id));
+          if (linkedCm) {
+            enrichments.push(`${L.eCivilDate} ${linkedCm.marriage_date || linkedCm.year} (${linkedCm.id})`);
+          }
         } else if (best.entry_type === 'death') {
           if (r.death_date) enrichments.push(`${L.eDeathDate} ${r.death_date}`);
           if (r.village) enrichments.push(`${L.eVillage} ${r.village}${r.house ? ', ' + L.house + r.house : ''}`);
@@ -2533,6 +2668,11 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
           if (r.permit_date || r.year) enrichments.push(`${L.ePermitDate} ${r.permit_date || r.year} (${r.file_name})`);
           if (r.village) enrichments.push(`${L.eVillage} ${r.village}${r.house ? ', ' + L.house + r.house : ''}`);
           if (r.father_name && !gFather) enrichments.push(`${L.ePermitFather} ${r.father_name}`);
+        } else if (best.source_civil) {
+          if (r.marriage_date || r.year) enrichments.push(`${L.eCivilDate} ${r.marriage_date || r.year} (${r.civil_id})`);
+          if (r.birth_date && (!gp.birthDate || String(gp.birthDate).length <= 4)) enrichments.push(`${L.eExactBirth} ${r.birth_date}`);
+          if (r.village) enrichments.push(`${L.eVillage} ${r.village}`);
+          if (r.father_name && !gFather) enrichments.push(`${L.eCivilFather} ${r.father_name}`);
         }
 
         matches.push({
@@ -2545,6 +2685,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
           entry_role: best.entry_role || '',
           entry_id: String(r.id),
           source_permit: best.source_permit || '',
+          source_civil: best.source_civil || '',
           person_label: label,
           surname: r.surname || '',
           year: r.year || null,
