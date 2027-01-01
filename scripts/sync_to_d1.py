@@ -10,6 +10,7 @@ import os
 import re
 import sqlite3
 import subprocess
+import time
 import sys
 import urllib.request
 from collections import Counter
@@ -36,6 +37,21 @@ SHEETS = {
         "id": "1b0JiouuUBrI60TLpIHay_uv3DGeZRep-mCfTNe15MMw",
         "tab": "Аркуш1",
         "local": "/tmp/graves.xlsx",
+    },
+}
+
+EXTRA_SHEETS = {
+    "permits": {
+        "id": "1wDMcwUPF1VDVcCY_SBIvMxfzlYDTfOmk7a_shjO6QS0",
+        "tab": "Індекс дозволів",
+        "local": "/tmp/marriage_permits.xlsx",
+        "label": "Дозволи на одруження 1806–1843",
+    },
+    "dalo": {
+        "id": "1XCU8_KnGr7qC8S_ewes_MNEqkkBz_WxiOUs9O79YsSI",
+        "tab": "Акти про шлюб (Р-3321-21-3)",
+        "local": "/tmp/dalo_civil_marriages.xlsx",
+        "label": "ДАЛО — Акти про шлюб",
     },
 }
 
@@ -199,12 +215,389 @@ def run_d1_file(sql_file: str, retries: int = 3):
     raise RuntimeError(last_err)
 
 
+
+def download_sheet_optional(cfg: dict, strict: bool = False) -> bool:
+    try:
+        download_sheet(cfg["id"], cfg["local"])
+        return True
+    except Exception as exc:
+        msg = (
+            f"⚠️ Не вдалося завантажити '{cfg['label']}' ({cfg['id']}): {exc}\n"
+            f"   Перевірте доступ у Google Таблиці: 'Усі, хто має посилання -> Може переглядати'."
+        )
+        if strict:
+            raise RuntimeError(msg) from exc
+        print(msg, flush=True)
+        return False
+
+
+def to_int_or_none(val: str):
+    s = clean(val)
+    if not s:
+        return None
+    m = re.match(r"^-?\d+$", s)
+    return int(s) if m else None
+
+
+def write_ensure_extra_schema_sql() -> str:
+    fpath = os.path.join(SQL_OUT_DIR, "00_ensure_extra_schema.sql")
+    sql = """CREATE TABLE IF NOT EXISTS marriage_permits (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  file_name TEXT UNIQUE NOT NULL,
+  verso_file TEXT NOT NULL DEFAULT '',
+  doc_type TEXT NOT NULL DEFAULT 'marriage_permit',
+  doc_date TEXT NOT NULL DEFAULT '',
+  year INTEGER,
+  language TEXT NOT NULL DEFAULT '',
+  groom_name TEXT NOT NULL DEFAULT '',
+  groom_surname TEXT NOT NULL DEFAULT '',
+  groom_father TEXT NOT NULL DEFAULT '',
+  groom_status TEXT NOT NULL DEFAULT '',
+  groom_village TEXT NOT NULL DEFAULT '',
+  groom_house TEXT NOT NULL DEFAULT '',
+  bride_name TEXT NOT NULL DEFAULT '',
+  bride_surname TEXT NOT NULL DEFAULT '',
+  bride_father TEXT NOT NULL DEFAULT '',
+  bride_status TEXT NOT NULL DEFAULT '',
+  bride_village TEXT NOT NULL DEFAULT '',
+  bride_house TEXT NOT NULL DEFAULT '',
+  extra_persons TEXT NOT NULL DEFAULT '',
+  issuer TEXT NOT NULL DEFAULT '',
+  d1_marriage_id TEXT NOT NULL DEFAULT '',
+  d1_match_note TEXT NOT NULL DEFAULT '',
+  confidence TEXT NOT NULL DEFAULT '',
+  original_text TEXT NOT NULL DEFAULT '',
+  translation_uk TEXT NOT NULL DEFAULT '',
+  scan_url TEXT NOT NULL DEFAULT '',
+  tags_json TEXT NOT NULL DEFAULT '[]',
+  diff_json TEXT NOT NULL DEFAULT '[]',
+  groom_person_id INTEGER,
+  bride_person_id INTEGER
+);
+CREATE VIRTUAL TABLE IF NOT EXISTS marriage_permits_fts USING fts5(
+  file_name UNINDEXED,
+  search_text,
+  tokenize = 'unicode61 remove_diacritics 0'
+);
+CREATE TABLE IF NOT EXISTS civil_marriages (
+  id TEXT PRIMARY KEY,
+  archive_ref TEXT NOT NULL DEFAULT 'ДАЛО Р-3321-21-3',
+  ark INTEGER NOT NULL DEFAULT 0,
+  pdf_pages TEXT NOT NULL DEFAULT '',
+  act_no TEXT NOT NULL DEFAULT '',
+  marriage_date TEXT NOT NULL DEFAULT '',
+  year INTEGER,
+  village TEXT NOT NULL DEFAULT '',
+  district TEXT NOT NULL DEFAULT 'Магерівський',
+  oblast TEXT NOT NULL DEFAULT 'Львівська',
+  groom_surname_before TEXT NOT NULL DEFAULT '',
+  groom_surname_after TEXT NOT NULL DEFAULT '',
+  groom_name TEXT NOT NULL DEFAULT '',
+  groom_father TEXT NOT NULL DEFAULT '',
+  groom_nationality TEXT NOT NULL DEFAULT '',
+  groom_age INTEGER,
+  groom_birth_date TEXT NOT NULL DEFAULT '',
+  groom_marital_status TEXT NOT NULL DEFAULT '',
+  groom_children_count TEXT NOT NULL DEFAULT '',
+  groom_marriage_order TEXT NOT NULL DEFAULT '',
+  groom_means TEXT NOT NULL DEFAULT '',
+  groom_occupation TEXT NOT NULL DEFAULT '',
+  groom_workplace TEXT NOT NULL DEFAULT '',
+  groom_address TEXT NOT NULL DEFAULT '',
+  bride_surname_before TEXT NOT NULL DEFAULT '',
+  bride_surname_after TEXT NOT NULL DEFAULT '',
+  bride_name TEXT NOT NULL DEFAULT '',
+  bride_father TEXT NOT NULL DEFAULT '',
+  bride_nationality TEXT NOT NULL DEFAULT '',
+  bride_age INTEGER,
+  bride_birth_date TEXT NOT NULL DEFAULT '',
+  bride_marital_status TEXT NOT NULL DEFAULT '',
+  bride_children_count TEXT NOT NULL DEFAULT '',
+  bride_marriage_order TEXT NOT NULL DEFAULT '',
+  bride_means TEXT NOT NULL DEFAULT '',
+  bride_occupation TEXT NOT NULL DEFAULT '',
+  bride_workplace TEXT NOT NULL DEFAULT '',
+  bride_address TEXT NOT NULL DEFAULT '',
+  presented_docs TEXT NOT NULL DEFAULT '',
+  special_notes TEXT NOT NULL DEFAULT '',
+  note TEXT NOT NULL DEFAULT '',
+  groom_birth_id TEXT NOT NULL DEFAULT '',
+  bride_birth_id TEXT NOT NULL DEFAULT '',
+  groom_death_id TEXT NOT NULL DEFAULT '',
+  bride_death_id TEXT NOT NULL DEFAULT '',
+  groom_grave_id TEXT NOT NULL DEFAULT '',
+  bride_grave_id TEXT NOT NULL DEFAULT '',
+  groom_person_id INTEGER,
+  bride_person_id INTEGER,
+  scan_url TEXT NOT NULL DEFAULT '',
+  search_text TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE VIRTUAL TABLE IF NOT EXISTS civil_marriages_fts USING fts5(
+  id UNINDEXED,
+  search_text,
+  tokenize='unicode61'
+);
+"""
+    with open(fpath, "w", encoding="utf-8") as f:
+        f.write(sql)
+    return fpath
+
+
+def write_stmt_batches(prefix: str, statements: list, max_file_bytes: int = 55000, max_stmts_per_file: int = 40) -> list:
+    files = []
+    cur = []
+    cur_bytes = 0
+    idx = 0
+    for stmt in statements:
+        s_bytes = len(stmt.encode("utf-8")) + 2
+        if cur and (len(cur) >= max_stmts_per_file or cur_bytes + s_bytes > max_file_bytes):
+            fpath = os.path.join(SQL_OUT_DIR, f"{prefix}_{idx:04d}.sql")
+            with open(fpath, "w", encoding="utf-8") as f:
+                f.write("\n".join(cur) + "\n")
+            files.append(fpath)
+            idx += 1
+            cur = []
+            cur_bytes = 0
+        cur.append(stmt)
+        cur_bytes += s_bytes
+    if cur:
+        fpath = os.path.join(SQL_OUT_DIR, f"{prefix}_{idx:04d}.sql")
+        with open(fpath, "w", encoding="utf-8") as f:
+            f.write("\n".join(cur) + "\n")
+        files.append(fpath)
+    return files
+
+
+def build_permits_batches(xlsx_path: str, tab_name: str) -> tuple:
+    """Non-destructive UPSERT для marriage_permits (зберігає tags_json, diff_json, groom_person_id, bride_person_id) + перебудова FTS5."""
+    wb, rows, idx = read_sheet(xlsx_path, tab_name)
+    stmts = []
+    count = 0
+    cols = [
+        "file_name", "verso_file", "doc_type", "doc_date", "year", "language",
+        "groom_name", "groom_surname", "groom_father", "groom_status", "groom_village", "groom_house",
+        "bride_name", "bride_surname", "bride_father", "bride_status", "bride_village", "bride_house",
+        "extra_persons", "issuer", "d1_marriage_id", "d1_match_note", "confidence",
+        "original_text", "translation_uk", "scan_url",
+    ]
+    for row in rows:
+        fn = get_col(row, idx, "file_name")
+        if not fn:
+            continue
+        vals = {
+            "file_name": fn,
+            "verso_file": get_col(row, idx, "verso_file"),
+            "doc_type": get_col(row, idx, "doc_type") or "marriage_permit",
+            "doc_date": get_col(row, idx, "doc_date"),
+            "year": to_int_or_none(get_col(row, idx, "year")) or extract_year(get_col(row, idx, "doc_date")),
+            "language": get_col(row, idx, "language"),
+            "groom_name": get_col(row, idx, "groom_name"),
+            "groom_surname": get_col(row, idx, "groom_surname"),
+            "groom_father": get_col(row, idx, "groom_father"),
+            "groom_status": get_col(row, idx, "groom_status"),
+            "groom_village": get_col(row, idx, "groom_village"),
+            "groom_house": get_col(row, idx, "groom_house"),
+            "bride_name": get_col(row, idx, "bride_name"),
+            "bride_surname": get_col(row, idx, "bride_surname"),
+            "bride_father": get_col(row, idx, "bride_father"),
+            "bride_status": get_col(row, idx, "bride_status"),
+            "bride_village": get_col(row, idx, "bride_village"),
+            "bride_house": get_col(row, idx, "bride_house"),
+            "extra_persons": get_col(row, idx, "extra_persons"),
+            "issuer": get_col(row, idx, "issuer"),
+            "d1_marriage_id": get_col(row, idx, "d1_marriage_id"),
+            "d1_match_note": get_col(row, idx, "d1_match_note"),
+            "confidence": get_col(row, idx, "confidence"),
+            "original_text": get_col(row, idx, "original_text"),
+            "translation_uk": get_col(row, idx, "translation_uk"),
+            "scan_url": get_col(row, idx, "scan_url"),
+        }
+        set_clause = ", ".join(f"{c} = {sql_val(vals[c])}" for c in cols[1:])
+        upd = f"UPDATE marriage_permits SET {set_clause} WHERE UPPER(file_name) = UPPER({sql_val(fn)});"
+        ins_cols = ", ".join(cols)
+        ins_vals = ", ".join(sql_val(vals[c]) for c in cols)
+        ins = (
+            f"INSERT INTO marriage_permits ({ins_cols}) "
+            f"SELECT {ins_vals} WHERE NOT EXISTS (SELECT 1 FROM marriage_permits WHERE UPPER(file_name) = UPPER({sql_val(fn)}));"
+        )
+        stmts.append(upd)
+        stmts.append(ins)
+        count += 1
+    wb.close()
+
+    files = write_stmt_batches("05_permits", stmts)
+    fts_path = os.path.join(SQL_OUT_DIR, "05_permits_fts.sql")
+    with open(fts_path, "w", encoding="utf-8") as f:
+        f.write("DELETE FROM marriage_permits_fts;\n")
+        f.write(
+            "INSERT INTO marriage_permits_fts (file_name, search_text) "
+            "SELECT file_name, LOWER(TRIM("
+            "COALESCE(file_name,'') || ' ' || COALESCE(doc_date,'') || ' ' || "
+            "COALESCE(groom_name,'') || ' ' || COALESCE(groom_surname,'') || ' ' || COALESCE(groom_father,'') || ' ' || "
+            "COALESCE(groom_status,'') || ' ' || COALESCE(groom_village,'') || ' ' || COALESCE(groom_house,'') || ' ' || "
+            "COALESCE(bride_name,'') || ' ' || COALESCE(bride_surname,'') || ' ' || COALESCE(bride_father,'') || ' ' || "
+            "COALESCE(bride_status,'') || ' ' || COALESCE(bride_village,'') || ' ' || COALESCE(bride_house,'') || ' ' || "
+            "COALESCE(extra_persons,'') || ' ' || COALESCE(issuer,'') || ' ' || COALESCE(d1_match_note,'') || ' ' || "
+            "COALESCE(original_text,'') || ' ' || COALESCE(translation_uk,'')"
+            ")) FROM marriage_permits;\n"
+        )
+    files.append(fts_path)
+    return files, count
+
+
+def build_dalo_marriages_batches(xlsx_path: str) -> tuple:
+    """UPSERT для civil_marriages (усі аркуші книги ДАЛО з колонкою ID) + перебудова FTS5."""
+    wb = openpyxl.load_workbook(xlsx_path, read_only=True, data_only=True)
+    stmts = []
+    count = 0
+    cols = [
+        "id", "archive_ref", "ark", "act_no", "marriage_date", "year", "village", "district", "oblast",
+        "groom_surname_before", "groom_surname_after", "groom_name", "groom_father", "groom_nationality",
+        "groom_age", "groom_birth_date", "groom_marital_status", "groom_children_count", "groom_marriage_order",
+        "groom_means", "groom_occupation", "groom_workplace", "groom_address",
+        "bride_surname_before", "bride_surname_after", "bride_name", "bride_father", "bride_nationality",
+        "bride_age", "bride_birth_date", "bride_marital_status", "bride_children_count", "bride_marriage_order",
+        "bride_means", "bride_occupation", "bride_workplace", "bride_address",
+        "presented_docs", "special_notes", "note",
+        "groom_birth_id", "bride_birth_id", "groom_death_id", "bride_death_id",
+        "groom_grave_id", "bride_grave_id", "groom_person_id", "bride_person_id",
+        "scan_url", "search_text",
+    ]
+    for sheet_name in wb.sheetnames:
+        ws = wb[sheet_name]
+        rows = ws.iter_rows(values_only=True)
+        try:
+            header = [clean(h) for h in next(rows)]
+        except StopIteration:
+            continue
+        idx = {h: i for i, h in enumerate(header) if h}
+        if "ID" not in idx:
+            continue
+        for row in rows:
+            cid = get_col(row, idx, "ID")
+            if not cid:
+                continue
+            archive_ref = get_col(row, idx, "Справа ДАЛО") or "ДАЛО Р-3321-21-3"
+            ark = to_int_or_none(get_col(row, idx, "Аркуш")) or 0
+            act_no = get_col(row, idx, "№ акту")
+            m_date = get_col(row, idx, "Дата шлюбу")
+            yr = to_int_or_none(get_col(row, idx, "Рік")) or extract_year(m_date)
+            village = get_col(row, idx, "Село / Сільрада")
+            district = get_col(row, idx, "Район") or "Магерівський"
+            oblast = get_col(row, idx, "Область") or "Львівська"
+            gs_bef = get_col(row, idx, "Прізвище нареченого (до шлюбу)")
+            gs_aft = get_col(row, idx, "Прізвище нареченого (після шлюбу)")
+            gn = get_col(row, idx, "Ім'я нареченого")
+            gf = get_col(row, idx, "Батько нареченого")
+            gnat = get_col(row, idx, "Національність нареченого")
+            gage = to_int_or_none(get_col(row, idx, "Вік нареченого"))
+            gbdt = get_col(row, idx, "Дата нар. нареченого")
+            gms = get_col(row, idx, "Сімейний стан нареченого")
+            gch = get_col(row, idx, "Дітей у нареченого")
+            gmo = get_col(row, idx, "Шлюб за ліком (нар.)")
+            gmn = get_col(row, idx, "Засоби існування (нар.)")
+            gocc = get_col(row, idx, "Заняття (нар.)")
+            gwp = get_col(row, idx, "Місце роботи (нар.)")
+            gadr = get_col(row, idx, "Адреса нареченого")
+            bs_bef = get_col(row, idx, "Прізвище нареченої (до шлюбу)")
+            bs_aft = get_col(row, idx, "Прізвище нареченої (після шлюбу)")
+            bn = get_col(row, idx, "Ім'я нареченої")
+            bf = get_col(row, idx, "Батько нареченої")
+            bnat = get_col(row, idx, "Національність нареченої")
+            bage = to_int_or_none(get_col(row, idx, "Вік нареченої"))
+            bbdt = get_col(row, idx, "Дата нар. нареченої")
+            bms = get_col(row, idx, "Сімейний стан нареченої")
+            bch = get_col(row, idx, "Дітей у нареченої")
+            bmo = get_col(row, idx, "Шлюб за ліком (н-ї)")
+            bmn = get_col(row, idx, "Засоби існування (н-ї)")
+            bocc = get_col(row, idx, "Заняття (н-ї)")
+            bwp = get_col(row, idx, "Місце роботи (н-ї)")
+            badr = get_col(row, idx, "Адреса нареченої")
+            pdocs = get_col(row, idx, "Пред'явлені документи")
+            snotes = get_col(row, idx, "Особливі відмітки")
+            note = get_col(row, idx, "Примітка")
+            g_bid = get_col(row, idx, "ID нар. (наречений)")
+            b_bid = get_col(row, idx, "ID нар. (наречена)")
+            g_did = get_col(row, idx, "ID смерті (нар.)")
+            b_did = get_col(row, idx, "ID смерті (н-ї)")
+            g_gid = get_col(row, idx, "ID пам'ятника (нар.)")
+            b_gid = get_col(row, idx, "ID пам'ятника (н-ї)")
+            g_pid = to_int_or_none(get_col(row, idx, "ID особи (нар.)"))
+            b_pid = to_int_or_none(get_col(row, idx, "ID особи (н-ї)"))
+            scan_url = get_col(row, idx, "Посилання на скан")
+            stxt = " ".join(
+                x for x in [
+                    cid, archive_ref, act_no, m_date, village,
+                    gs_bef, gs_aft, gn, gf, gadr,
+                    bs_bef, bs_aft, bn, bf, badr,
+                    pdocs, snotes, note,
+                ] if x
+            ).lower()
+            vals = [
+                cid, archive_ref, ark, act_no, m_date, yr, village, district, oblast,
+                gs_bef, gs_aft, gn, gf, gnat, gage, gbdt, gms, gch, gmo, gmn, gocc, gwp, gadr,
+                bs_bef, bs_aft, bn, bf, bnat, bage, bbdt, bms, bch, bmo, bmn, bocc, bwp, badr,
+                pdocs, snotes, note,
+                g_bid, b_bid, g_did, b_did, g_gid, b_gid, g_pid, b_pid,
+                scan_url, stxt,
+            ]
+            upd_parts = []
+            for c in cols[1:]:
+                if c in ("groom_person_id", "bride_person_id"):
+                    upd_parts.append(f"{c} = COALESCE(excluded.{c}, civil_marriages.{c})")
+                else:
+                    upd_parts.append(f"{c} = excluded.{c}")
+            upd_parts.append("updated_at = datetime('now')")
+            stmt = (
+                f"INSERT INTO civil_marriages ({', '.join(cols)}) "
+                f"VALUES ({','.join(sql_val(v) for v in vals)}) "
+                f"ON CONFLICT(id) DO UPDATE SET {', '.join(upd_parts)};"
+            )
+            stmts.append(stmt)
+            count += 1
+    wb.close()
+
+    files = write_stmt_batches("06_dalo_marriages", stmts)
+    fts_path = os.path.join(SQL_OUT_DIR, "06_dalo_marriages_fts.sql")
+    with open(fts_path, "w", encoding="utf-8") as f:
+        f.write("DELETE FROM civil_marriages_fts;\n")
+        f.write("INSERT INTO civil_marriages_fts (id, search_text) SELECT id, search_text FROM civil_marriages;\n")
+    files.append(fts_path)
+    return files, count
+
 def main():
     local_test = "--local-test" in sys.argv
     execute_d1 = "--execute-d1" in sys.argv
+    only_target = ""
+    for arg in sys.argv[1:]:
+        if arg.startswith("--only="):
+            only_target = arg.split("=", 1)[1].strip().lower()
     os.makedirs(SQL_OUT_DIR, exist_ok=True)
     for old in os.listdir(SQL_OUT_DIR):
         os.remove(os.path.join(SQL_OUT_DIR, old))
+
+    # Швидкий режим: синхронізація лише permits або лише dalo (без перестворення основних 4 таблиць!)
+    if only_target in ("permits", "dalo"):
+        batch_files = [write_ensure_extra_schema_sql()]
+        cfg = EXTRA_SHEETS[only_target]
+        if not local_test:
+            download_sheet_optional(cfg, strict=True)
+        if only_target == "permits":
+            p_files, p_cnt = build_permits_batches(cfg["local"], cfg["tab"])
+            batch_files += p_files
+            print(f"Prepared {p_cnt} marriage_permits rows in {len(p_files)} SQL files.")
+        else:
+            d_files, d_cnt = build_dalo_marriages_batches(cfg["local"])
+            batch_files += d_files
+            print(f"Prepared {d_cnt} civil_marriages (DALO) rows in {len(d_files)} SQL files.")
+        if execute_d1:
+            for i, bf in enumerate(batch_files, start=1):
+                print(f"[{i}/{len(batch_files)}] Uploading {os.path.basename(bf)}...")
+                run_d1_file(bf)
+            print(f"SYNCED {only_target.upper()} TO CLOUDFLARE D1!")
+        return
 
     if not local_test:
         for cfg in SHEETS.values():
@@ -514,6 +907,18 @@ def main():
         "INSERT INTO graves (id,photo_file,surname,name,patronymic,birth_date,death_date,cemetery,note,photo_url,birth_ids,death_ids,marriage_ids,search_text)",
         g_tuples,
     )
+
+    # 5. MARRIAGE PERMITS (Дозволи на одруження 1806–1843)
+    if not local_test and download_sheet_optional(EXTRA_SHEETS["permits"], strict=False):
+        p_files, p_cnt = build_permits_batches(EXTRA_SHEETS["permits"]["local"], EXTRA_SHEETS["permits"]["tab"])
+        batch_files += p_files
+        print(f"Added {p_cnt} marriage_permits rows ({len(p_files)} SQL files).")
+
+    # 6. DALO CIVIL MARRIAGES (ДАЛО — Акти про шлюб)
+    if not local_test and download_sheet_optional(EXTRA_SHEETS["dalo"], strict=False):
+        d_files, d_cnt = build_dalo_marriages_batches(EXTRA_SHEETS["dalo"]["local"])
+        batch_files += d_files
+        print(f"Added {d_cnt} civil_marriages (DALO) rows ({len(d_files)} SQL files).")
 
     final_sql = os.path.join(SQL_OUT_DIR, "99_finalize.sql")
     with open(final_sql, "w", encoding="utf-8") as f:

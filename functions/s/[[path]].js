@@ -147,6 +147,13 @@ export async function onRequest(context) {
           if (m.book) parts.push(`Кн. ${m.book}${m.page ? `, стор. ${m.page}` : ''}`);
           description = parts.join(' · ');
         }
+      } else if (evType === 'civil-marriage' || evType === 'civil_marriage') {
+        targetHash = `#/event/civil-marriage/${encodeURIComponent(id)}`;
+        const cm = await db.prepare('SELECT id, archive_ref, act_no, marriage_date, year, village, groom_name, groom_surname_before, groom_father, bride_name, bride_surname_before, bride_father FROM civil_marriages WHERE UPPER(id) = UPPER(?)').bind(id).first().catch(() => null);
+        if (cm) {
+          title = `Шлюб (ДАЛО · РАЦС): ${cm.groom_name} ${cm.groom_surname_before} + ${cm.bride_name} ${cm.bride_surname_before} (${cm.marriage_date || cm.year || '?'})`;
+          description = `${cm.archive_ref || 'ДАЛО Р-3321-21-3'}, акт №${cm.act_no || '—'} · ${cm.village || "Кам'янка Волоська"} · Батьки: ${cm.groom_father || '—'} / ${cm.bride_father || '—'}`;
+        }
       } else if (evType === 'death') {
         ogImg = `${origin}/og-card/event/death/${encodeURIComponent(id)}.png?v=15`;
         const d = await db.prepare('SELECT id, name, surname, death_date, year, age, village, house, book, page, note FROM deaths WHERE id = ?').bind(id).first();
