@@ -217,6 +217,44 @@
     return pTranslit(raw, 'any');
   }
 
+  function pOrigText(val) {
+    const raw = String(val == null ? '' : val);
+    const l = getLang();
+    if (!raw || l === 'ua') return raw;
+    const reps = l === 'pl'
+      ? [
+          [/\[перекреслено:/gi, '[przekreślone:'],
+          [/\[Нижче німецькою/gi, '[Poniżej po niemiecku'],
+          [/\[Нижче польською/gi, '[Poniżej po polsku'],
+          [/\[Нижче латиною/gi, '[Poniżej po łacinie'],
+          [/\[На звороті/gi, '[Na odwrocie'],
+          [/\[Зворот/gi, '[Rewers'],
+          [/\[Дописка/gi, '[Dopisek'],
+          [/\[Примітка/gi, '[Uwaga'],
+          [/\[Німецькою/gi, '[Po niemiecku'],
+          [/\[Польською/gi, '[Po polsku'],
+          [/\[Латиною/gi, '[Po łacinie'],
+          [/\[нерозбірливо\]/gi, '[nieczytelne]']
+        ]
+      : [
+          [/\[перекреслено:/gi, '[crossed out:'],
+          [/\[Нижче німецькою/gi, '[Below in German'],
+          [/\[Нижче польською/gi, '[Below in Polish'],
+          [/\[Нижче латиною/gi, '[Below in Latin'],
+          [/\[На звороті/gi, '[On verso'],
+          [/\[Зворот/gi, '[Verso'],
+          [/\[Дописка/gi, '[Postscript'],
+          [/\[Примітка/gi, '[Note'],
+          [/\[Німецькою/gi, '[In German'],
+          [/\[Польською/gi, '[In Polish'],
+          [/\[Латиною/gi, '[In Latin'],
+          [/\[нерозбірливо\]/gi, '[illegible]']
+        ];
+    let s = raw;
+    for (const [rx, rep] of reps) s = s.replace(rx, rep);
+    return s;
+  }
+
   function getDocTypeLabel(dt) {
     const map = {
       marriage_permit: pTr('Дозвіл домінії', 'Dominial Permit', 'Pozwolenie dominikalne'),
@@ -353,7 +391,7 @@
     const extraHtml = permit.extra_persons
       ? `<div class="rounded-xl bg-white/90 border border-borderwarm p-3 text-xs text-ink/90">
           <strong class="text-ink">${pEsc(pTr('Додаткові особи / деталі:', 'Extra persons / details:', 'Dodatkowe osoby / szczegóły:'))}</strong>
-          <span data-no-i18n="1">${pEsc(permit.extra_persons)}</span>
+          <span data-no-i18n="1" data-note-src="${pEsc(permit.extra_persons)}">${pEsc(permit.extra_persons)}</span>
         </div>`
       : '';
 
@@ -428,8 +466,8 @@
 
         ${permit.translation_uk ? `
           <div class="space-y-1">
-            <div class="text-[11px] font-bold uppercase tracking-wider text-muted">${pEsc(pTr('Український переклад', 'Ukrainian translation', 'Tłumaczenie ukraińskie'))}</div>
-            <p data-no-i18n="1" class="text-sm text-ink leading-relaxed bg-white/90 rounded-xl border border-borderwarm p-3.5">${pEsc(permit.translation_uk)}</p>
+            <div class="text-[11px] font-bold uppercase tracking-wider text-muted">${pEsc(pTr('Український переклад', 'Translation', 'Tłumaczenie'))}</div>
+            <p data-no-i18n="1" data-note-src="${pEsc(permit.translation_uk)}" class="text-sm text-ink leading-relaxed bg-white/90 rounded-xl border border-borderwarm p-3.5">${pEsc(permit.translation_uk)}</p>
           </div>
         ` : ''}
 
@@ -441,11 +479,11 @@
               <span>${isOrigOpen ? '▾' : '▸'}</span>
               <span>${pEsc(isOrigOpen ? pTr('Сховати оригінал тексту', 'Hide original archival text', 'Ukryj tekst oryginalny') : pTr('Показати оригінал тексту', 'Show original archival text', 'Pokaż tekst oryginalny'))}</span>
             </button>
-            <div data-kv-orig-box="${pEsc(origKey)}" data-no-i18n="1" class="${isOrigOpen ? '' : 'hidden'} rounded-r-xl p-3.5 text-xs sm:text-sm text-ink leading-relaxed italic font-serif bg-[#F4EFE4] border-l-4 border-ochre">${pEsc(permit.original_text)}</div>
+            <div data-kv-orig-box="${pEsc(origKey)}" data-no-i18n="1" class="${isOrigOpen ? '' : 'hidden'} rounded-r-xl p-3.5 text-xs sm:text-sm text-ink leading-relaxed italic font-serif bg-[#F4EFE4] border-l-4 border-ochre">${pEsc(pOrigText(permit.original_text))}</div>
           </div>
         ` : ''}
 
-        ${permit.d1_match_note ? `<div class="text-xs text-muted pt-2 border-t border-borderwarm/80"><strong class="text-ink">${pEsc(pTr('Примітка зіставлення:', 'Matching note:', 'Notatka powiązania:'))}</strong> <span data-no-i18n="1">${pEsc(permit.d1_match_note)}</span></div>` : ''}
+        ${permit.d1_match_note ? `<div class="text-xs text-muted pt-2 border-t border-borderwarm/80"><strong class="text-ink">${pEsc(pTr('Примітка зіставлення:', 'Matching note:', 'Notatka powiązania:'))}</strong> <span data-no-i18n="1" data-note-src="${pEsc(permit.d1_match_note)}">${pEsc(permit.d1_match_note)}</span></div>` : ''}
       </div>
     `;
   }
@@ -609,6 +647,7 @@
         ${marriageCardHtml}
       `;
       window.kvBindPermitInteractions(mount);
+      if (typeof window.kvScheduleHydrateNotes === 'function') window.kvScheduleHydrateNotes();
     } catch (err) {
       if (mySeq !== permitState.detailReqSeq) return;
       mount.innerHTML = `<div class="text-burgundy font-semibold">${pEsc(err.message || pTr('Документ не знайдено.', 'Document not found.', 'Nie znaleziono dokumentu.'))}</div>`;
@@ -783,9 +822,13 @@
         const diffChip = diffCount
           ? `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-amber-50 text-amber-900 border border-amber-200">${pEsc(pTr('Уточнень:', 'Clarifications:', 'Uzupełnień:'))} ${diffCount}</span>`
           : '';
-        const previewText = curLang === 'pl'
-          ? (p.original_text || p.translation_uk || '')
-          : (p.translation_uk || p.original_text || '');
+        const useOrigPreview = curLang === 'pl' && Boolean(p.original_text);
+        const previewText = useOrigPreview
+          ? pOrigText(p.original_text)
+          : (p.translation_uk || pOrigText(p.original_text) || '');
+        const previewNoteAttr = (!useOrigPreview && p.translation_uk && curLang !== 'ua')
+          ? ` data-note-src="${pEsc(p.translation_uk)}"`
+          : '';
         const previewClass = curLang === 'pl' && p.original_text
           ? 'text-xs sm:text-sm text-ink/85 line-clamp-2 italic font-serif'
           : 'text-xs sm:text-sm text-ink/85 line-clamp-2';
@@ -807,7 +850,7 @@
             <div class="text-xs text-muted">
               ${pEsc([p.groom_village ? `${pVillage(p.groom_village)}${p.groom_house ? ` #${p.groom_house}` : ''}` : '', p.bride_village ? `${pVillage(p.bride_village)}${p.bride_house ? ` #${p.bride_house}` : ''}` : ''].filter(Boolean).join(' · '))}
             </div>
-            ${previewText ? `<p data-no-i18n="1" class="${previewClass}">${pEsc(previewText)}</p>` : ''}
+            ${previewText ? `<p data-no-i18n="1"${previewNoteAttr} class="${previewClass}">${pEsc(previewText)}</p>` : ''}
             <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
               <div class="flex flex-wrap gap-1.5">${tagChips}${diffChip}</div>
               <span class="text-xs font-semibold text-burgundy">${pEsc(pTr('Відкрити в новій вкладці ↗', 'Open in new tab ↗', 'Otwórz w nowej karcie ↗'))}</span>
@@ -839,6 +882,7 @@
       document.getElementById('kv-permits-next')?.addEventListener('click', () => {
         if (permitState.page < totalPages) { permitState.page++; fetchAndRenderPermits(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
       });
+      if (typeof window.kvScheduleHydrateNotes === 'function') window.kvScheduleHydrateNotes();
     } catch (err) {
       if (mySeq !== permitState.reqSeq) return;
       resMount.innerHTML = `<div class="bg-white rounded-2xl border border-red-200 p-6 text-center text-sm text-burgundy">${pEsc(err.message || 'Error')}</div>`;
