@@ -7906,6 +7906,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       const otherDocsCnt = permitsCnt + civilMarrCnt;
       if (stats && stats.totals) {
         stats.totals.otherDocs = otherDocsCnt;
+        stats.totals.permits = permitsCnt;
         stats.totals.civilMarriages = civilMarrCnt;
         if (otherDocsCnt > 0 && Number.isFinite(Number(stats.totals.all))) {
           stats.totals.all = Number(stats.totals.all) + otherDocsCnt;
@@ -8770,7 +8771,8 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
     // 6. GET /api/event?type=birth|marriage|death|grave&id=...
     // Повна картка події з усіма полями відповідної таблиці, прив'язаними канонічними особами, зв'язками та сусідніми записами
     if (path === 'permits' && request.method === 'GET') {
-      const data = await handlePermitsList(db, url);
+      const { vocab } = await getVocabAndFilters(db);
+      const data = await handlePermitsList(db, url, { vocab, expandTerms, buildInClause, splitCsv });
       return jsonNoCache(data);
     }
 

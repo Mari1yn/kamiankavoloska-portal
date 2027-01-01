@@ -397,7 +397,7 @@
         </div>
 
         <div class="nav-dd relative group">
-          <button type="button" data-routes="permits,civil-marriages,library" class="nav-dd-trigger whitespace-nowrap inline-flex items-center gap-1 px-3 py-2 rounded-lg text-sm font-medium text-muted hover:text-ink transition-colors" aria-haspopup="true" aria-expanded="false">
+          <button type="button" data-routes="documents,permits,civil-marriages,library" class="nav-dd-trigger whitespace-nowrap inline-flex items-center gap-1 px-3 py-2 rounded-lg text-sm font-medium text-muted hover:text-ink transition-colors" aria-haspopup="true" aria-expanded="false">
             <span>Документи</span><i data-lucide="chevron-down" class="w-3.5 h-3.5 opacity-65 transition-transform group-hover:rotate-180"></i>
           </button>
           <div class="nav-dd-panel hidden group-hover:block absolute left-0 top-full pt-1.5 z-40 min-w-[240px]">
@@ -748,8 +748,8 @@
   <script src="/assets/js/name-gender.js?v=25.78.0"></script>
   <script src="/assets/js/gedcom-engine.js?v=25.79.0"></script>
   <script src="/assets/js/house-1850.js?v=25.79.0"></script>
-  <script src="/assets/js/permits-ui.js?v=25.85.0"></script>
-  <script src="/assets/js/civil-marriages-ui.js?v=25.86.0"></script>
+  <script src="/assets/js/permits-ui.js?v=25.87.0"></script>
+  <script src="/assets/js/civil-marriages-ui.js?v=25.87.0"></script>
   <script src="/assets/js/family-tree-ui.js?v=25.82.9"></script>
   <script src="/assets/js/myheritage-export.js?v=25.81.1"></script>
   <script src="/assets/js/library-ui.js?v=25.81.0"></script>
@@ -1353,7 +1353,7 @@
               ['marriages', 'heart', 'bg-burgundyLight text-burgundy', s.totals.marriages, 'Шлюби'],
               ['deaths', 'flame', 'bg-ivory text-ink', s.totals.deaths, 'Смерті'],
               ['graves', 'camera', 'bg-ochreLight text-ochre', s.totals.graves, 'Фото пам\'ятників'],
-              ['permits', 'scroll-text', 'bg-amber-100 text-amber-900', s.totals.otherDocs || 490, 'Інші документи']
+              ['documents', 'folder-open', 'bg-amber-100 text-amber-900', s.totals.otherDocs || 670, 'Інші документи']
             ].map(([r, ic, cls, num, lab]) => `
               <button type="button" data-goto="${r}" class="kpi-btn text-left bg-white rounded-2xl border border-borderwarm p-5 shadow-sm card-hover">
                 <div class="flex items-center justify-between mb-3">
@@ -11086,6 +11086,110 @@ ${_shareCtx.url}`;
       await renderRouteShell();
     }
 
+    function renderDocumentsHub() {
+      const totals = (state.stats && state.stats.totals) || {};
+      const permitsCnt = Number(totals.permits || 490);
+      const civilCnt = Number(totals.civilMarriages || 180);
+      const otherCnt = Number(totals.otherDocs || (permitsCnt + civilCnt));
+      const dTr = (ua, en, pl) => state.lang === 'en' ? en : (state.lang === 'pl' ? pl : ua);
+      const cards = [
+        {
+          route: 'permits',
+          icon: 'scroll-text',
+          iconCls: 'bg-ochreLight text-ochre',
+          badge: dTr('ЛМУМ, шифр Рл 709 · 1806–1844', 'LMUM, Call No. Rl 709 · 1806–1844', 'LMUM, sygn. Rl 709 · 1806–1844'),
+          title: dTr('Дозволи на одруження', 'Marriage Permits', 'Pozwolenia na ślub'),
+          count: fmtNum(permitsCnt),
+          unit: dTr('документів', 'documents', 'dokumentów'),
+          desc: dTr(
+            'Дозволи домінії та церковні атестати Кам’янки Волоської: оригінали польською/німецькою/латиною, переклад, придомки, військові абшити та свідки.',
+            'Dominial marriage permits and banns certificates of Kamianka Voloska: originals, translations, aliases, military discharges, and witnesses.',
+            'Pozwolenia dominikalne i świadectwa zapowiedzi Kamionki Wołoskiej: oryginały, tłumaczenia, przydomki, wojskowe abszyty i świadkowie.'
+          ),
+          cta: dTr('Відкрити дозволи →', 'Open permits →', 'Otwórz pozwolenia →'),
+        },
+        {
+          route: 'civil-marriages',
+          icon: 'landmark',
+          iconCls: 'bg-sky-50 text-sky-700',
+          badge: dTr('ДАЛО, ф. Р-3321, оп. 21, спр. 3 · 1940', 'DALO, f. R-3321, op. 21, file 3 · 1940', 'DALO, f. R-3321, op. 21, spr. 3 · 1940'),
+          title: dTr('Акти про шлюб (РАЦС)', 'Civil Marriage Acts (RATS)', 'Akty ślubu (USC · DALO)'),
+          count: fmtNum(civilCnt),
+          unit: dTr('актів', 'acts', 'aktów'),
+          desc: dTr(
+            'Радянські актові записи про одруження 1940 року по Магерівському району та селах Кам’янки Волоської зі сканами, місцями роботи та адресами.',
+            '1940 civil registry marriage acts for Maheriv district and Kamianka Voloska villages with scans, occupations, and post-marriage addresses.',
+            'Akty małżeństwa USC z 1940 r. dla rejonu magierowskiego i wsi Kamionki Wołoskiej ze skanami, zawodami i adresami po ślubie.'
+          ),
+          cta: dTr('Відкрити акти РАЦС →', 'Open civil acts →', 'Otwórz akty USC →'),
+        },
+        {
+          route: 'library',
+          icon: 'library',
+          iconCls: 'bg-burgundyLight text-burgundy',
+          badge: dTr('Інвентарі · Кадастри · Статті', 'Inventories · Cadastres · Articles', 'Inwentarze · Katastry · Artykuły'),
+          title: dTr('Історична бібліотека', 'Historical Library', 'Biblioteka historyczna'),
+          count: '',
+          unit: '',
+          desc: dTr(
+            'Опубліковані архівні джерела, інвентарі дворищ XVII–XIX ст., краєзнавчі дослідження та історичні довідки по парафії.',
+            'Published archival sources, 17th–19th century homestead inventories, local history research, and parish background notes.',
+            'Opublikowane źródła archiwalne, inwentarze dworzysk XVII–XIX w., opracowania krajoznawcze i noty historyczne parafii.'
+          ),
+          cta: dTr('Перейти до бібліотеки →', 'Open library →', 'Przejdź do biblioteki →'),
+        }
+      ];
+      return `
+        <div class="space-y-6">
+          <div class="bg-white rounded-2xl border border-borderwarm p-6 sm:p-8 shadow-sm">
+            <div class="flex flex-wrap items-start justify-between gap-4">
+              <div>
+                <p class="text-xs font-bold uppercase tracking-wider text-ochre">${esc(dTr('Архівні колекції поза церковними метриками', 'Archival collections beyond church metrics', 'Zbiory archiwalne poza księgami metrykalnymi'))}</p>
+                <h1 class="font-serif text-2xl sm:text-3xl font-bold text-ink mt-1">${esc(dTr('Інші документи', 'Other Documents', 'Inne dokumenty'))}</h1>
+                <p class="text-sm text-muted mt-1.5 max-w-2xl">${esc(dTr(
+                  `У статистику розділу входять ${fmtNum(otherCnt)} оцифрованих актів і дозволів (${fmtNum(permitsCnt)} дозволів на одруження та ${fmtNum(civilCnt)} актів РАЦС ДАЛО), а також довідкові матеріали історичної бібліотеки.`,
+                  `This section brings together ${fmtNum(otherCnt)} digitized archival records (${fmtNum(permitsCnt)} marriage permits and ${fmtNum(civilCnt)} DALO civil marriage acts), plus our Historical Library.`,
+                  `Ten dział obejmuje ${fmtNum(otherCnt)} zdigitalizowanych dokumentów (${fmtNum(permitsCnt)} pozwoleń na ślub i ${fmtNum(civilCnt)} aktów USC DALO) oraz zasoby Biblioteki historycznej.`
+                ))}</p>
+              </div>
+              <button type="button" data-doc-goto="home" class="doc-hub-btn px-3.5 py-2 rounded-xl bg-ivory border border-borderwarm text-xs font-semibold text-ink hover:border-burgundy hover:text-burgundy transition-colors shrink-0">← ${esc(dTr('На головну', 'Home', 'Strona główna'))}</button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+            ${cards.map(c => `
+              <button type="button" data-doc-goto="${esc(c.route)}" class="doc-hub-btn text-left bg-white rounded-2xl border border-borderwarm p-6 shadow-sm card-hover flex flex-col justify-between gap-4">
+                <div class="space-y-3">
+                  <div class="flex items-center justify-between gap-2">
+                    <div class="w-11 h-11 rounded-xl ${c.iconCls} flex items-center justify-center"><i data-lucide="${c.icon}" class="w-5 h-5"></i></div>
+                    ${c.count ? `<span class="px-2.5 py-1 rounded-full text-xs font-bold bg-ivory text-ink border border-borderwarm">${esc(c.count)} ${esc(c.unit)}</span>` : ''}
+                  </div>
+                  <div>
+                    <p class="text-[11px] font-semibold text-muted">${esc(c.badge)}</p>
+                    <h2 class="font-serif text-xl font-bold text-ink mt-1">${esc(c.title)}</h2>
+                  </div>
+                  <p class="text-xs sm:text-sm text-muted leading-relaxed">${esc(c.desc)}</p>
+                </div>
+                <span class="text-xs font-semibold text-burgundy pt-2 border-t border-borderwarm/60">${esc(c.cta)}</span>
+              </button>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    function bindDocumentsHub() {
+      document.querySelectorAll('.doc-hub-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const r = btn.getAttribute('data-doc-goto');
+          if (r) navigate(r);
+        });
+      });
+      if (window.lucide && typeof window.lucide.createIcons === 'function') {
+        window.lucide.createIcons();
+      }
+    }
+
     async function renderRouteShell() {
       updateNavHighlight();
       destroyChart();
@@ -11127,6 +11231,9 @@ ${_shareCtx.url}`;
         } else if (state.route === 'search') {
           root.innerHTML = renderSearchShell();
           bindSearchShell();
+        } else if (state.route === 'documents') {
+          root.innerHTML = renderDocumentsHub();
+          bindDocumentsHub();
         } else if (state.route === 'permits') {
           root.innerHTML = typeof window.kvRenderPermitsShell === 'function' ? window.kvRenderPermitsShell() : '';
           if (typeof window.kvBindPermitsShell === 'function') window.kvBindPermitsShell();
@@ -13962,7 +14069,7 @@ ${_shareCtx.url}`;
         }
         state.route = 'civil-marriages';
       }
-      else if (['home', 'search', 'family', 'people', 'births', 'marriages', 'deaths', 'graves', 'villages', 'library', 'about', 'admin', 'cabinet'].includes(h)) {
+      else if (['home', 'search', 'family', 'people', 'births', 'marriages', 'deaths', 'graves', 'documents', 'villages', 'library', 'about', 'admin', 'cabinet'].includes(h)) {
         state.route = h;
         if (h === 'library') state.library.targetId = 0;
       }

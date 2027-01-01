@@ -27,7 +27,8 @@
   };
 
   function getLang() {
-    return (window.state && window.state.lang) || 'ua';
+    const raw = (typeof window.kvGetLang === 'function' ? window.kvGetLang() : (window.state && window.state.lang)) || 'ua';
+    return raw === 'en' ? 'en' : (raw === 'pl' ? 'pl' : 'ua');
   }
 
   function cTr(ua, en, pl) {
@@ -419,7 +420,9 @@
     if (cmState.birthYearTo) qs.set('birthYearTo', cmState.birthYearTo);
 
     try {
-      const data = await window.apiGet(`civil-marriages?${qs.toString()}`);
+      const resp = await fetch(`/api/civil-marriages?${qs.toString()}`);
+      const data = await resp.json();
+      if (!resp.ok) throw new Error(data.error || 'API error');
       if (mySeq !== cmState.reqSeq) return;
       if (Array.isArray(data?.villages) && data.villages.length) {
         cmState.villagesList = data.villages;
@@ -656,4 +659,7 @@
 
     loadCivilMarriages(false);
   };
+
+  window.kvRenderCivilMarriagesShell = window.renderCivilMarriages;
+  window.kvBindCivilMarriagesShell = window.bindCivilMarriages;
 })();
