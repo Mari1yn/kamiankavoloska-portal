@@ -2085,15 +2085,26 @@
           <section class="bg-white rounded-2xl border border-borderwarm p-5 shadow-sm">
             <h2 class="text-sm font-bold uppercase tracking-wider text-burgundy mb-3">${fLang === 'pl' ? '1. Ślub tej pary' : (fLang === 'en' ? '1. Marriage of this couple' : '1. Шлюб цієї пари')} (${r.marriages.length})</h2>
             <div class="divide-y divide-borderwarm/70">
-              ${r.marriages.map(m => `
-                <button type="button" data-open-marriage="${esc(m.id)}" class="open-marriage-btn w-full text-left py-2.5 px-2 hover:bg-parchment rounded-lg flex flex-wrap justify-between gap-2">
+              ${r.marriages.map(m => {
+                const isCm = m.entry_type === 'civil_marriage';
+                const btnAttr = isCm
+                  ? `data-ev-type="civil_marriage" data-ev-id="${esc(m.id)}" class="open-event-btn w-full text-left py-2.5 px-2 hover:bg-parchment rounded-lg flex flex-wrap justify-between gap-2"`
+                  : `data-open-marriage="${esc(m.id)}" class="open-marriage-btn w-full text-left py-2.5 px-2 hover:bg-parchment rounded-lg flex flex-wrap justify-between gap-2"`;
+                const cmBadge = isCm
+                  ? ` <span class="ml-1.5 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-sky-100 text-sky-900">🏛️ ${fLang === 'pl' ? 'DALO · USC' : (fLang === 'en' ? 'DALO · RATS' : 'ДАЛО · РАЦС')}</span>`
+                  : '';
+                const bookTxt = isCm
+                  ? (fLang === 'ua' ? String(m.book || 'ДАЛО Р-3321-21-3') : String(m.book || 'ДАЛО Р-3321-21-3').replace(/ДАЛО/g, 'DALO').replace(/Р-/g, 'R-'))
+                  : `${fBook} ${m.book || '—'}`;
+                return `
+                <button type="button" ${btnAttr}>
                   <div>
-                    <p class="text-sm font-semibold text-ink">${esc(fN(m.groom_name))} ${esc(fS(m.groom_surname))} + ${esc(fN(m.bride_name))} ${esc(fS(m.bride_surname))}</p>
-                    <p class="text-xs text-muted">${esc(m.marriage_date || m.year)} · ${esc(fV(m.groom_village || m.bride_village) || '—')} · ${fBook} ${esc(m.book || '—')}</p>
+                    <p class="text-sm font-semibold text-ink">${esc(fN(m.groom_name))} ${esc(fS(m.groom_surname))} + ${esc(fN(m.bride_name))} ${esc(fS(m.bride_surname))}${cmBadge}</p>
+                    <p class="text-xs text-muted">${esc(m.marriage_date || m.year)} · ${esc(fV(m.groom_village || m.bride_village) || '—')} · ${esc(bookTxt)}</p>
                   </div>
                   <span class="text-xs font-mono text-muted">${fCode} ${esc(m.id)}</span>
-                </button>
-              `).join('') || '<p class="text-sm text-muted">Запис про шлюб не знайдено.</p>'}
+                </button>`;
+              }).join('') || '<p class="text-sm text-muted">Запис про шлюб не знайдено.</p>'}
             </div>
           </section>
 

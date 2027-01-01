@@ -4908,7 +4908,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       await ensureRelationsTable(db);
       const body = await request.json().catch(() => ({}));
       const mode = body?.mode === 'apply' ? 'apply' : 'dry_run';
-      const ALLOWED_RULES = ['b0', 'd1', 'd2', 'm1a', 'm1b', 'm3', 'b1', 'b2', 'b1n', 'm2', 'e1', 'e2', 'g2', 'g1'];
+      const ALLOWED_RULES = ['b0', 'd1', 'd2', 'm1a', 'm1b', 'm3', 'b1', 'b2', 'b1n', 'm2', 'e1', 'e2', 'g2', 'g1', 'cm1'];
       const rawRules = Array.isArray(body?.rules) ? body.rules.map(r => String(r).toLowerCase().trim()) : ALLOWED_RULES;
       const ruleSet = new Set(rawRules.filter(r => ALLOWED_RULES.includes(r)));
       if (!ruleSet.size) return jsonNoCache({ error: 'Оберіть хоча б одне правило дедуплікації' }, 400);
@@ -4929,6 +4929,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         enableE2: ruleSet.has('e2'),
         enableG2: ruleSet.has('g2'),
         enableG1: ruleSet.has('g1'),
+        enableCM1: ruleSet.has('cm1'),
       });
 
       const allOps = [
@@ -4946,6 +4947,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         ...dedupPlan.d2,
         ...dedupPlan.g2,
         ...dedupPlan.g1,
+        ...dedupPlan.cm1,
       ];
       const counts = {
         b0: dedupPlan.b0.length,
@@ -4962,6 +4964,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         e2: dedupPlan.e2.length,
         g2: dedupPlan.g2.length,
         g1: dedupPlan.g1.length,
+        cm1: dedupPlan.cm1.length,
         total: allOps.length,
       };
 
@@ -8204,16 +8207,30 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       if (!Number.isNaN(yFrom)) { mgC.push('year >= ?'); mgB.push(yFrom); }
       if (!Number.isNaN(yTo)) { mgC.push('year <= ?'); mgB.push(yTo); }
 
+      // A2) Акти про шлюб ДАЛО · РАЦС (civil_marriages)
+      const cmC = []; const cmB = [];
+      if (hSurExp.values.length) cmC.push(buildInClause('groom_surname_before', hSurExp.values, cmB));
+      if (hNameExp.values.length) cmC.push(buildInClause('groom_name', hNameExp.values, cmB));
+      if (wSurExp.values.length) cmC.push(`(${buildInClause('bride_surname_before', wSurExp.values, cmB)} OR ${buildInClause('bride_surname_after', wSurExp.values, cmB)})`);
+      if (wNameExp.values.length) cmC.push(buildInClause('bride_name', wNameExp.values, cmB));
+      if (villages.length) cmC.push(buildInClause('village', villages, cmB));
+      if (!Number.isNaN(yFrom)) { cmC.push('year >= ?'); cmB.push(yFrom); }
+      if (!Number.isNaN(yTo)) { cmC.push('year <= ?'); cmB.push(yTo); }
+
       const birthCols = 'id, name, surname, birth_date, year, village, house, father_name, mother_name, mother_maiden, ff_name, fm_name, fm_maiden, mf_name, mm_name, mm_maiden, marriage_ids, death_ids, grave_ids';
-      const [mRes, pRes, pgRes, mgRes] = await Promise.all([
+      const [mRes, cmRes, pRes, pgRes, mgRes] = await Promise.all([
         db.prepare(`SELECT id, marriage_date, year, groom_name, groom_surname, groom_age, bride_name, bride_surname, bride_age, groom_village, bride_village, book, groom_birth_id, bride_birth_id FROM marriages WHERE ${mC.join(' AND ')} ORDER BY year ASC LIMIT 40`).bind(...mB).all(),
+        db.prepare(`SELECT id, marriage_date, year, groom_name, groom_surname_before AS groom_surname, groom_age, bride_name, bride_surname_before AS bride_surname, bride_age, village AS groom_village, village AS bride_village, archive_ref AS book, groom_birth_id, bride_birth_id, 'civil_marriage' AS entry_type FROM civil_marriages WHERE ${cmC.join(' AND ')} ORDER BY year ASC LIMIT 30`).bind(...cmB).all().catch(() => ({ results: [] })),
         db.prepare(`SELECT ${birthCols} FROM births WHERE ${pC.join(' AND ')} ORDER BY year ASC LIMIT 60`).bind(...pB).all(),
         db.prepare(`SELECT ${birthCols} FROM births WHERE ${pgC.join(' AND ')} ORDER BY year ASC LIMIT 60`).bind(...pgB).all(),
         db.prepare(`SELECT ${birthCols} FROM births WHERE ${mgC.join(' AND ')} ORDER BY year ASC LIMIT 60`).bind(...mgB).all()
       ]);
 
+      const mergedMarriages = [...(mRes.results || []), ...(cmRes.results || [])]
+        .sort((a, b) => (Number(a.year) || 9999) - (Number(b.year) || 9999));
+
       return jsonResp({
-        marriages: mRes.results || [],
+        marriages: mergedMarriages,
         asParents: pRes.results || [],
         asPaternalGrandparents: pgRes.results || [],
         asMaternalGrandparents: mgRes.results || [],
