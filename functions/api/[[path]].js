@@ -8780,7 +8780,8 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
     }
 
     if (path === 'civil-marriages' && request.method === 'GET') {
-      const data = await handleCivilMarriagesList(db, url);
+      const { vocab } = await getVocabAndFilters(db);
+      const data = await handleCivilMarriagesList(db, url, { vocab, expandTerms, buildInClause, splitCsv });
       return jsonNoCache(data);
     }
 

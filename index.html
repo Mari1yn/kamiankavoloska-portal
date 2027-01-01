@@ -1261,6 +1261,7 @@
         clear: () => { tags = []; inp.value = ''; renderChips(); }
       };
     }
+    window.mountTagInput = mountTagInput;
 
     function bindResultClicks(container) {
       if (!container) return;
