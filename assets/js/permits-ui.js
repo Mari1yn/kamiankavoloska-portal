@@ -4,12 +4,21 @@
 
   const permitCache = new Map();
   let permitState = {
+    surnames: [],
+    names: [],
+    villages: [],
+    mode: 'variants',
     q: '',
+    father: '',
+    yearFrom: '',
+    yearTo: '',
     facet: 'all',
     docType: 'all',
+    showAdv: false,
     page: 1,
     pageSize: 25,
     data: null,
+    facets: { surnames: [], names: [], villages: [], total: 490, unlinked: 0, doc_types: {}, tags: {} },
     openOriginals: {},
     reqSeq: 0,
     detailReqSeq: 0
@@ -659,15 +668,87 @@
   // ===========================================================================
   window.kvApplyPermitsParams = function (params) {
     if (!params) return;
+    if (params.reset) {
+      permitState.surnames = [];
+      permitState.names = [];
+      permitState.villages = [];
+      permitState.mode = 'variants';
+      permitState.q = '';
+      permitState.father = '';
+      permitState.yearFrom = '';
+      permitState.yearTo = '';
+      permitState.facet = 'all';
+      permitState.docType = 'all';
+      permitState.page = 1;
+    }
     if (params.q !== undefined) permitState.q = String(params.q || '');
+    if (params.surnames) permitState.surnames = String(params.surnames).split(',').map(s => s.trim()).filter(Boolean);
+    if (params.names) permitState.names = String(params.names).split(',').map(s => s.trim()).filter(Boolean);
+    if (params.villages) permitState.villages = String(params.villages).split(',').map(s => s.trim()).filter(Boolean);
+    if (params.mode && ['exact', 'variants', 'fuzzy'].includes(params.mode)) permitState.mode = params.mode;
+    if (params.father !== undefined) permitState.father = String(params.father || '');
+    if (params.year_from !== undefined) permitState.yearFrom = String(params.year_from || '');
+    if (params.year_to !== undefined) permitState.yearTo = String(params.year_to || '');
     if (params.tag) permitState.facet = String(params.tag);
     else if (params.unlinked === '1') permitState.facet = 'unlinked';
-    else if (params.reset) permitState.facet = 'all';
     if (params.doc_type) permitState.docType = String(params.doc_type);
-    else if (params.reset) permitState.docType = 'all';
     if (params.page) permitState.page = Math.max(1, parseInt(params.page, 10) || 1);
-    else if (params.reset) permitState.page = 1;
+    if (permitState.q || permitState.father || (permitState.docType && permitState.docType !== 'all')) {
+      permitState.showAdv = true;
+    }
   };
+
+  function mountPermitTagInputs() {
+    if (typeof window.mountTagInput !== 'function') return;
+    window.mountTagInput(
+      'kv-permits-surnames-host',
+      'permits-surnames',
+      permitState.surnames,
+      pTr('Прізвище...', 'Surname...', 'Nazwisko...'),
+      () => (permitState.facets && permitState.facets.surnames && permitState.facets.surnames.length) ? permitState.facets.surnames : [],
+      (vals, immediate) => {
+        permitState.surnames = vals;
+        permitState.page = 1;
+        triggerPermitsSearch(immediate);
+      }
+    );
+    window.mountTagInput(
+      'kv-permits-names-host',
+      'permits-names',
+      permitState.names,
+      pTr("Ім'я...", 'Given name...', 'Imię...'),
+      () => (permitState.facets && permitState.facets.names && permitState.facets.names.length) ? permitState.facets.names : [],
+      (vals, immediate) => {
+        permitState.names = vals;
+        permitState.page = 1;
+        triggerPermitsSearch(immediate);
+      }
+    );
+    window.mountTagInput(
+      'kv-permits-villages-host',
+      'permits-villages',
+      permitState.villages,
+      pTr('Село...', 'Village...', 'Wieś...'),
+      () => (permitState.facets && permitState.facets.villages && permitState.facets.villages.length) ? permitState.facets.villages : [],
+      (vals, immediate) => {
+        permitState.villages = vals;
+        permitState.page = 1;
+        triggerPermitsSearch(immediate);
+      }
+    );
+  }
+
+  function updatePermitModeButtons() {
+    document.querySelectorAll('.kv-permit-mode-btn').forEach(btn => {
+      const m = btn.getAttribute('data-mode');
+      const active = m === permitState.mode;
+      btn.className = `kv-permit-mode-btn px-3 py-1 rounded-full text-xs font-semibold border transition-colors ${
+        active
+          ? 'bg-burgundy text-white border-burgundy'
+          : 'bg-white text-ink border-borderwarm hover:border-burgundy/50'
+      }`;
+    });
+  }
 
   window.kvRenderPermitsShell = function () {
     const quickExamples = [
@@ -683,29 +764,86 @@
           <div class="flex flex-wrap items-start justify-between gap-3">
             <div>
               <div class="flex flex-wrap items-center gap-2">
-                <h1 class="font-serif text-2xl sm:text-3xl font-bold text-ink">📜 ${pEsc(pTr('Дозволи на одруження (1806–1844)', 'Marriage Permits (1806–1844)', 'Pozwolenia na ślub (1806–1844)'))}</h1>
+                <h1 class="font-serif text-2xl sm:text-3xl font-bold text-ink">${pEsc(pTr('Дозволи на одруження (1806–1844)', 'Marriage Permits (1806–1844)', 'Pozwolenia na ślub (1806–1844)'))}</h1>
                 <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-ochreLight text-ochre border border-ochre/30">${pEsc(pTr('ЛМУМ, шифр Рл 709', 'LMUM, Call No. Rl 709', 'LMUM, sygn. Rl 709'))}</span>
               </div>
-              <p class="text-xs sm:text-sm text-muted mt-1">${pEsc(pTr('Повнотекстовий пошук по 490 дозволах домінії та церковних атестатах Кам’янки Волоської (український переклад, оригінали польською/німецькою/латиною, придомки, військові абшити, свідки).', 'Full-text search across 490 dominial marriage permits and banns certificates of Kamianka Voloska (translations, Polish/German/Latin originals, aliases, military discharge papers, witnesses).', 'Pełnotekstowe wyszukiwanie wśród 490 pozwoleń dominikalnych i świadectw zapowiedzi Kamionki Wołoskiej (tłumaczenia, oryginały, przydomki, wojskowe abszyty, świadkowie).'))}</p>
+              <p class="text-xs text-muted mt-1">
+                ${pEsc(pTr('Знайдено документів:', 'Documents found:', 'Znaleziono dokumentów:'))}
+                <strong id="kv-permits-total-badge" class="text-ink">${permitState.facets?.total || 490}</strong>
+              </p>
             </div>
-            <button type="button" id="kv-permits-back-search" class="px-3 py-1.5 rounded-xl bg-ivory border border-borderwarm text-xs font-semibold text-ink hover:border-burgundy hover:text-burgundy transition-colors shrink-0">← ${pEsc(pTr('Загальний пошук', 'General search', 'Wyszukiwanie ogólne'))}</button>
+            <div class="flex items-center gap-2 shrink-0">
+              <button type="button" id="kv-permits-adv-toggle" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-borderwarm bg-ivory/70 hover:bg-ivory text-xs font-semibold text-ink transition-colors">
+                <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5 text-burgundy"></i>
+                <span>${pEsc(pTr('Розширений пошук по полях', 'Advanced field search', 'Wyszukiwanie zaawansowane'))}</span>
+              </button>
+              <button type="button" id="kv-permits-reset-top" class="px-3 py-2 rounded-xl text-xs font-semibold text-muted hover:text-burgundy transition-colors">
+                ${pEsc(pTr('Скинути', 'Reset', 'Resetuj'))}
+              </button>
+            </div>
           </div>
 
-          <div class="flex flex-col sm:flex-row gap-3">
-            <div class="relative flex-1">
-              <input id="kv-permits-q" type="text" value="${pEsc(permitState.q)}" placeholder="${pEsc(pTr('Прізвище, придомок, полк, абшит, свідок, село або текст...', 'Surname, alias, regiment, Abszet, witness, village or text...', 'Nazwisko, przydomek, pułk, abszyt, świadek, wieś lub tekst...'))}" class="w-full pl-4 pr-9 py-2.5 text-sm rounded-xl border border-borderwarm bg-parchment/50 focus:bg-white focus:outline-none focus:border-burgundy transition-colors" autocomplete="off" />
-              <button type="button" id="kv-permits-q-clear" class="${permitState.q ? '' : 'hidden'} absolute right-2.5 top-2.5 text-xs font-bold text-muted hover:text-ink px-1.5 py-0.5 rounded">✕</button>
+          <!-- Primary 3-column multi-tag search (matches Marriage Registry) -->
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div>
+              <label class="block text-[11px] font-bold uppercase tracking-wider text-muted mb-1.5">${pEsc(pTr('Прізвище (можна кілька)', 'Surname (multiple)', 'Nazwisko (wiele)'))}</label>
+              <div id="kv-permits-surnames-host"></div>
             </div>
-            <div class="sm:w-72 sm:min-w-[18rem]">
-              <select id="kv-permits-doctype" class="w-full py-2.5 px-3 text-sm rounded-xl border border-borderwarm bg-parchment/50 focus:bg-white focus:outline-none focus:border-burgundy"></select>
+            <div>
+              <label class="block text-[11px] font-bold uppercase tracking-wider text-muted mb-1.5">${pEsc(pTr("Ім'я (можна кілька)", 'Given name (multiple)', 'Imię (wiele)'))}</label>
+              <div id="kv-permits-names-host"></div>
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold uppercase tracking-wider text-muted mb-1.5">${pEsc(pTr('Село (можна кілька)', 'Village (multiple)', 'Wieś (wiele)'))}</label>
+              <div id="kv-permits-villages-host"></div>
             </div>
           </div>
 
-          <div class="flex flex-wrap items-center gap-1.5 text-xs">
-            <span class="text-muted font-semibold">${pEsc(pTr('Приклади пошуку:', 'Quick examples:', 'Przykłady:'))}</span>
-            ${quickExamples.map(ex =>
-              `<button type="button" data-kv-quick-q="${pEsc(ex.q)}" class="kv-quick-q px-2.5 py-0.5 rounded-lg bg-ochreLight/70 text-ochre border border-ochre/25 hover:bg-ochre hover:text-white transition-colors font-medium">${pEsc(ex.label)}</button>`
-            ).join('')}
+          <!-- Precision mode + year range + unlinked toggle -->
+          <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="text-xs font-medium text-muted mr-1">${pEsc(pTr('Точність:', 'Precision:', 'Dokładność:'))}</span>
+              <button type="button" data-mode="exact" class="kv-permit-mode-btn">${pEsc(pTr('Точний', 'Exact', 'Dokładny'))}</button>
+              <button type="button" data-mode="variants" class="kv-permit-mode-btn">${pEsc(pTr('Варіації імен + рід', 'Name variants + gender', 'Warianty imion + rodzaj'))}</button>
+              <button type="button" data-mode="fuzzy" class="kv-permit-mode-btn">${pEsc(pTr('Нечіткий (1–2 літери)', 'Fuzzy (1–2 letters)', 'Przybliżony (1–2 litery)'))}</button>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 text-xs text-muted">
+              <span>${pEsc(pTr('Рік:', 'Year:', 'Rok:'))}</span>
+              <input id="kv-permits-year-from" type="number" min="1790" max="1860" value="${pEsc(permitState.yearFrom)}" placeholder="${pEsc(pTr('Від', 'From', 'Od'))}" class="w-20 px-2.5 py-1.5 rounded-xl border border-borderwarm bg-white text-xs text-ink focus:outline-none focus:border-burgundy" />
+              <span>–</span>
+              <input id="kv-permits-year-to" type="number" min="1790" max="1860" value="${pEsc(permitState.yearTo)}" placeholder="${pEsc(pTr('До', 'To', 'Do'))}" class="w-20 px-2.5 py-1.5 rounded-xl border border-borderwarm bg-white text-xs text-ink focus:outline-none focus:border-burgundy" />
+              <label class="inline-flex items-center gap-1.5 ml-1 px-2.5 py-1.5 rounded-xl border border-borderwarm bg-ivory/40 text-xs font-medium text-ink cursor-pointer hover:border-ochre">
+                <input id="kv-permits-unlinked-chk" type="checkbox" ${permitState.facet === 'unlinked' ? 'checked' : ''} class="rounded text-burgundy focus:ring-burgundy" />
+                <span>${pEsc(pTr('Немає в метриках', 'Not in metrics', 'Brak w metrykach'))}</span>
+              </label>
+            </div>
+          </div>
+
+          <!-- Collapsible Advanced Field Search -->
+          <div id="kv-permits-adv-panel" class="${permitState.showAdv ? '' : 'hidden'} pt-3 border-t border-borderwarm/70 space-y-3">
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              <div class="sm:col-span-2">
+                <label class="block text-[11px] font-bold uppercase tracking-wider text-muted mb-1">${pEsc(pTr('Повнотекстовий пошук / оригінал / файл', 'Full-text search / original / file', 'Wyszukiwanie pełnotekstowe / oryginał / plik'))}</label>
+                <div class="relative">
+                  <input id="kv-permits-q" type="text" value="${pEsc(permitState.q)}" placeholder="${pEsc(pTr('Придомок, полк, абшит, свідок, текст або файл...', 'Alias, regiment, Abszet, witness, text or file...', 'Przydomek, pułk, abszyt, świadek, tekst lub plik...'))}" class="w-full pl-3 pr-8 py-2 text-xs rounded-xl border border-borderwarm bg-parchment/40 focus:bg-white focus:outline-none focus:border-burgundy" autocomplete="off" />
+                  <button type="button" id="kv-permits-q-clear" class="${permitState.q ? '' : 'hidden'} absolute right-2 top-1.5 text-xs font-bold text-muted hover:text-ink px-1 py-0.5 rounded">✕</button>
+                </div>
+              </div>
+              <div>
+                <label class="block text-[11px] font-bold uppercase tracking-wider text-muted mb-1">${pEsc(pTr("Ім'я батька", "Father's name", 'Imię ojca'))}</label>
+                <input id="kv-permits-father" type="text" value="${pEsc(permitState.father)}" placeholder="${pEsc(pTr('Напр. Іван, Василь...', 'e.g. Ivan, Vasyl...', 'Np. Jan, Bazyli...'))}" class="w-full px-3 py-2 text-xs rounded-xl border border-borderwarm bg-parchment/40 focus:bg-white focus:outline-none focus:border-burgundy" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-bold uppercase tracking-wider text-muted mb-1">${pEsc(pTr('Тип документа', 'Document type', 'Typ dokumentu'))}</label>
+                <select id="kv-permits-doctype" class="w-full py-2 px-3 text-xs rounded-xl border border-borderwarm bg-parchment/40 focus:bg-white focus:outline-none focus:border-burgundy"></select>
+              </div>
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5 text-xs">
+              <span class="text-muted font-semibold">${pEsc(pTr('Приклади пошуку:', 'Quick examples:', 'Przykłady:'))}</span>
+              ${quickExamples.map(ex =>
+                `<button type="button" data-kv-quick-q="${pEsc(ex.q)}" class="kv-quick-q px-2.5 py-0.5 rounded-lg bg-ochreLight/70 text-ochre border border-ochre/25 hover:bg-ochre hover:text-white transition-colors font-medium">${pEsc(ex.label)}</button>`
+              ).join('')}
+            </div>
           </div>
 
           <div id="kv-permits-facets" class="flex flex-wrap gap-1.5 pt-2 border-t border-borderwarm/70"></div>
@@ -719,18 +857,59 @@
   };
 
   let searchDebounce = null;
+  function triggerPermitsSearch(immediate) {
+    clearTimeout(searchDebounce);
+    if (immediate) {
+      fetchAndRenderPermits();
+    } else {
+      searchDebounce = setTimeout(fetchAndRenderPermits, 240);
+    }
+  }
+
+  function resetAllPermitsFilters() {
+    permitState.surnames = [];
+    permitState.names = [];
+    permitState.villages = [];
+    permitState.mode = 'variants';
+    permitState.q = '';
+    permitState.father = '';
+    permitState.yearFrom = '';
+    permitState.yearTo = '';
+    permitState.facet = 'all';
+    permitState.docType = 'all';
+    permitState.page = 1;
+    const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+    setVal('kv-permits-q', '');
+    setVal('kv-permits-father', '');
+    setVal('kv-permits-year-from', '');
+    setVal('kv-permits-year-to', '');
+    const chk = document.getElementById('kv-permits-unlinked-chk');
+    if (chk) chk.checked = false;
+    document.getElementById('kv-permits-q-clear')?.classList.add('hidden');
+    updatePermitModeButtons();
+    mountPermitTagInputs();
+    fetchAndRenderPermits();
+  }
 
   async function fetchAndRenderPermits() {
     const resMount = document.getElementById('kv-permits-results');
     const facetsMount = document.getElementById('kv-permits-facets');
     const dtSelect = document.getElementById('kv-permits-doctype');
+    const totalBadge = document.getElementById('kv-permits-total-badge');
     if (!resMount) return;
 
     const mySeq = ++permitState.reqSeq;
     const qs = new URLSearchParams({
       page: String(permitState.page),
-      pageSize: String(permitState.pageSize)
+      pageSize: String(permitState.pageSize),
+      mode: permitState.mode || 'variants'
     });
+    if (permitState.surnames.length) qs.set('surnames', permitState.surnames.join(','));
+    if (permitState.names.length) qs.set('names', permitState.names.join(','));
+    if (permitState.villages.length) qs.set('villages', permitState.villages.join(','));
+    if (permitState.father.trim()) qs.set('father', permitState.father.trim());
+    if (permitState.yearFrom.trim()) qs.set('year_from', permitState.yearFrom.trim());
+    if (permitState.yearTo.trim()) qs.set('year_to', permitState.yearTo.trim());
     if (permitState.q.trim()) qs.set('q', permitState.q.trim());
     if (permitState.docType && permitState.docType !== 'all') qs.set('doc_type', permitState.docType);
     if (permitState.facet === 'unlinked') qs.set('unlinked', '1');
@@ -744,7 +923,15 @@
       permitState.data = data;
       const items = Array.isArray(data.items) ? data.items : [];
       items.forEach(p => { if (p && p.file_name) permitCache.set(p.file_name.toUpperCase(), p); });
-      const f = data.facets || { total: 0, linked: 0, unlinked: 0, doc_types: {}, tags: {} };
+      const f = data.facets || { total: 0, linked: 0, unlinked: 0, doc_types: {}, tags: {}, surnames: [], names: [], villages: [] };
+      const hadFacets = permitState.facets && permitState.facets.surnames && permitState.facets.surnames.length > 0;
+      permitState.facets = f;
+      if (!hadFacets && f.surnames && f.surnames.length) {
+        // Tag inputs use optionsGetter dynamically, no need to remount and lose focus
+      }
+
+      const total = Number(data.total || 0);
+      if (totalBadge) totalBadge.textContent = String(total);
 
       if (dtSelect) {
         const dts = f.doc_types || {};
@@ -781,13 +968,14 @@
         facetsMount.querySelectorAll('.kv-facet-btn').forEach(btn => {
           btn.addEventListener('click', () => {
             permitState.facet = btn.getAttribute('data-kv-facet') || 'all';
+            const chk = document.getElementById('kv-permits-unlinked-chk');
+            if (chk) chk.checked = permitState.facet === 'unlinked';
             permitState.page = 1;
             fetchAndRenderPermits();
           });
         });
       }
 
-      const total = Number(data.total || 0);
       const totalPages = Math.max(1, Math.ceil(total / permitState.pageSize));
       const curPage = Math.min(permitState.page, totalPages);
       const curLang = getLang();
@@ -798,16 +986,7 @@
             <p class="text-sm text-muted">${pEsc(pTr('За вашим запитом дозволів не знайдено.', 'No permits match your query.', 'Brak pozwoleń dla tego zapytania.'))}</p>
             <button type="button" id="kv-permits-reset-btn" class="px-4 py-2 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy/90 transition-colors">${pEsc(pTr('Скинути фільтри', 'Reset filters', 'Resetuj filtry'))}</button>
           </div>`;
-        document.getElementById('kv-permits-reset-btn')?.addEventListener('click', () => {
-          permitState.q = '';
-          permitState.facet = 'all';
-          permitState.docType = 'all';
-          permitState.page = 1;
-          const qi = document.getElementById('kv-permits-q');
-          if (qi) qi.value = '';
-          document.getElementById('kv-permits-q-clear')?.classList.add('hidden');
-          fetchAndRenderPermits();
-        });
+        document.getElementById('kv-permits-reset-btn')?.addEventListener('click', resetAllPermitsFilters);
         return;
       }
 
@@ -883,6 +1062,7 @@
         if (permitState.page < totalPages) { permitState.page++; fetchAndRenderPermits(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
       });
       if (typeof window.kvScheduleHydrateNotes === 'function') window.kvScheduleHydrateNotes();
+      if (window.lucide && typeof window.lucide.createIcons === 'function') window.lucide.createIcons();
     } catch (err) {
       if (mySeq !== permitState.reqSeq) return;
       resMount.innerHTML = `<div class="bg-white rounded-2xl border border-red-200 p-6 text-center text-sm text-burgundy">${pEsc(err.message || 'Error')}</div>`;
@@ -894,17 +1074,51 @@
     const qClear = document.getElementById('kv-permits-q-clear');
     const dtSelect = document.getElementById('kv-permits-doctype');
 
-    document.getElementById('kv-permits-back-search')?.addEventListener('click', () => {
-      if (typeof window.navigate === 'function') window.navigate('search');
-      else window.location.hash = '#/search';
+    mountPermitTagInputs();
+    updatePermitModeButtons();
+
+    document.querySelectorAll('.kv-permit-mode-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        permitState.mode = btn.getAttribute('data-mode') || 'variants';
+        permitState.page = 1;
+        updatePermitModeButtons();
+        fetchAndRenderPermits();
+      });
+    });
+
+    document.getElementById('kv-permits-adv-toggle')?.addEventListener('click', () => {
+      permitState.showAdv = !permitState.showAdv;
+      document.getElementById('kv-permits-adv-panel')?.classList.toggle('hidden', !permitState.showAdv);
+    });
+
+    document.getElementById('kv-permits-reset-top')?.addEventListener('click', resetAllPermitsFilters);
+
+    document.getElementById('kv-permits-year-from')?.addEventListener('input', (e) => {
+      permitState.yearFrom = String(e.target.value || '').trim();
+      permitState.page = 1;
+      triggerPermitsSearch(false);
+    });
+    document.getElementById('kv-permits-year-to')?.addEventListener('input', (e) => {
+      permitState.yearTo = String(e.target.value || '').trim();
+      permitState.page = 1;
+      triggerPermitsSearch(false);
+    });
+    document.getElementById('kv-permits-unlinked-chk')?.addEventListener('change', (e) => {
+      permitState.facet = e.target.checked ? 'unlinked' : 'all';
+      permitState.page = 1;
+      fetchAndRenderPermits();
+    });
+    document.getElementById('kv-permits-father')?.addEventListener('input', (e) => {
+      permitState.father = String(e.target.value || '').trim();
+      permitState.page = 1;
+      triggerPermitsSearch(false);
     });
 
     qInput?.addEventListener('input', (e) => {
       permitState.q = e.target.value;
       permitState.page = 1;
       qClear?.classList.toggle('hidden', !permitState.q);
-      clearTimeout(searchDebounce);
-      searchDebounce = setTimeout(fetchAndRenderPermits, 260);
+      triggerPermitsSearch(false);
     });
 
     qClear?.addEventListener('click', () => {
@@ -933,6 +1147,7 @@
       });
     });
 
+    if (window.lucide && typeof window.lucide.createIcons === 'function') window.lucide.createIcons();
     fetchAndRenderPermits();
   };
 })();

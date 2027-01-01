@@ -397,12 +397,13 @@
         </div>
 
         <div class="nav-dd relative group">
-          <button type="button" data-routes="permits,library" class="nav-dd-trigger whitespace-nowrap inline-flex items-center gap-1 px-3 py-2 rounded-lg text-sm font-medium text-muted hover:text-ink transition-colors" aria-haspopup="true" aria-expanded="false">
+          <button type="button" data-routes="documents,permits,civil-marriages,library" class="nav-dd-trigger whitespace-nowrap inline-flex items-center gap-1 px-3 py-2 rounded-lg text-sm font-medium text-muted hover:text-ink transition-colors" aria-haspopup="true" aria-expanded="false">
             <span>Документи</span><i data-lucide="chevron-down" class="w-3.5 h-3.5 opacity-65 transition-transform group-hover:rotate-180"></i>
           </button>
-          <div class="nav-dd-panel hidden group-hover:block absolute left-0 top-full pt-1.5 z-40 min-w-[230px]">
+          <div class="nav-dd-panel hidden group-hover:block absolute left-0 top-full pt-1.5 z-40 min-w-[240px]">
             <div class="bg-white rounded-xl border border-borderwarm shadow-lg p-1.5 space-y-0.5">
               <button type="button" data-route="permits" class="nav-btn w-full text-left flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-colors hover:bg-parchment/70"><i data-lucide="scroll-text" class="w-3.5 h-3.5 text-ochre shrink-0"></i><span>Дозволи на шлюб</span></button>
+              <button type="button" data-route="civil-marriages" class="nav-btn w-full text-left flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-colors hover:bg-parchment/70"><i data-lucide="landmark" class="w-3.5 h-3.5 text-sky-700 shrink-0"></i><span>Акти РАЦС (ДАЛО)</span></button>
               <button type="button" data-route="library" class="nav-btn w-full text-left flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-colors hover:bg-parchment/70"><i data-lucide="library" class="w-3.5 h-3.5 text-burgundy/80 shrink-0"></i><span>Бібліотека</span></button>
             </div>
           </div>
@@ -444,6 +445,7 @@
       <button type="button" data-route="births" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium">Народження</button>
       <button type="button" data-route="marriages" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium">Шлюби</button>
       <button type="button" data-route="permits" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium">Дозволи на шлюб (490)</button>
+      <button type="button" data-route="civil-marriages" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium">Акти РАЦС (ДАЛО) (180)</button>
       <button type="button" data-route="deaths" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium">Смерті</button>
       <button type="button" data-route="graves" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium">Цвинтарі</button>
       <button type="button" data-route="villages" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium">Села і статистика</button>
@@ -746,7 +748,8 @@
   <script src="/assets/js/name-gender.js?v=25.78.0"></script>
   <script src="/assets/js/gedcom-engine.js?v=25.79.0"></script>
   <script src="/assets/js/house-1850.js?v=25.79.0"></script>
-  <script src="/assets/js/permits-ui.js?v=25.85.0"></script>
+  <script src="/assets/js/permits-ui.js?v=25.87.0"></script>
+  <script src="/assets/js/civil-marriages-ui.js?v=25.87.1"></script>
   <script src="/assets/js/family-tree-ui.js?v=25.82.9"></script>
   <script src="/assets/js/myheritage-export.js?v=25.81.1"></script>
   <script src="/assets/js/library-ui.js?v=25.81.0"></script>
@@ -1114,7 +1117,7 @@
     }
 
     function updateNavHighlight() {
-      const effRoute = state.route === 'permit' ? 'permits' : state.route;
+      const effRoute = state.route === 'permit' ? 'permits' : ((state.route === 'event' && state.eventTarget?.type === 'civil_marriage') ? 'civil-marriages' : state.route);
       document.querySelectorAll('.nav-btn').forEach(btn => {
         const active = btn.dataset.route === effRoute;
         btn.classList.toggle('nav-active', active);
@@ -1258,6 +1261,7 @@
         clear: () => { tags = []; inp.value = ''; renderChips(); }
       };
     }
+    window.mountTagInput = mountTagInput;
 
     function bindResultClicks(container) {
       if (!container) return;
@@ -1349,7 +1353,7 @@
               ['marriages', 'heart', 'bg-burgundyLight text-burgundy', s.totals.marriages, 'Шлюби'],
               ['deaths', 'flame', 'bg-ivory text-ink', s.totals.deaths, 'Смерті'],
               ['graves', 'camera', 'bg-ochreLight text-ochre', s.totals.graves, 'Фото пам\'ятників'],
-              ['permits', 'scroll-text', 'bg-amber-100 text-amber-900', s.totals.otherDocs || 490, 'Інші документи']
+              ['documents', 'folder-open', 'bg-amber-100 text-amber-900', s.totals.otherDocs || 670, 'Інші документи']
             ].map(([r, ic, cls, num, lab]) => `
               <button type="button" data-goto="${r}" class="kpi-btn text-left bg-white rounded-2xl border border-borderwarm p-5 shadow-sm card-hover">
                 <div class="flex items-center justify-between mb-3">
@@ -2082,15 +2086,26 @@
           <section class="bg-white rounded-2xl border border-borderwarm p-5 shadow-sm">
             <h2 class="text-sm font-bold uppercase tracking-wider text-burgundy mb-3">${fLang === 'pl' ? '1. Ślub tej pary' : (fLang === 'en' ? '1. Marriage of this couple' : '1. Шлюб цієї пари')} (${r.marriages.length})</h2>
             <div class="divide-y divide-borderwarm/70">
-              ${r.marriages.map(m => `
-                <button type="button" data-open-marriage="${esc(m.id)}" class="open-marriage-btn w-full text-left py-2.5 px-2 hover:bg-parchment rounded-lg flex flex-wrap justify-between gap-2">
+              ${r.marriages.map(m => {
+                const isCm = m.entry_type === 'civil_marriage';
+                const btnAttr = isCm
+                  ? `data-ev-type="civil_marriage" data-ev-id="${esc(m.id)}" class="open-event-btn w-full text-left py-2.5 px-2 hover:bg-parchment rounded-lg flex flex-wrap justify-between gap-2"`
+                  : `data-open-marriage="${esc(m.id)}" class="open-marriage-btn w-full text-left py-2.5 px-2 hover:bg-parchment rounded-lg flex flex-wrap justify-between gap-2"`;
+                const cmBadge = isCm
+                  ? ` <span class="ml-1.5 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-sky-100 text-sky-900">🏛️ ${fLang === 'pl' ? 'DALO · USC' : (fLang === 'en' ? 'DALO · RATS' : 'ДАЛО · РАЦС')}</span>`
+                  : '';
+                const bookTxt = isCm
+                  ? (fLang === 'ua' ? String(m.book || 'ДАЛО Р-3321-21-3') : String(m.book || 'ДАЛО Р-3321-21-3').replace(/ДАЛО/g, 'DALO').replace(/Р-/g, 'R-'))
+                  : `${fBook} ${m.book || '—'}`;
+                return `
+                <button type="button" ${btnAttr}>
                   <div>
-                    <p class="text-sm font-semibold text-ink">${esc(fN(m.groom_name))} ${esc(fS(m.groom_surname))} + ${esc(fN(m.bride_name))} ${esc(fS(m.bride_surname))}</p>
-                    <p class="text-xs text-muted">${esc(m.marriage_date || m.year)} · ${esc(fV(m.groom_village || m.bride_village) || '—')} · ${fBook} ${esc(m.book || '—')}</p>
+                    <p class="text-sm font-semibold text-ink">${esc(fN(m.groom_name))} ${esc(fS(m.groom_surname))} + ${esc(fN(m.bride_name))} ${esc(fS(m.bride_surname))}${cmBadge}</p>
+                    <p class="text-xs text-muted">${esc(m.marriage_date || m.year)} · ${esc(fV(m.groom_village || m.bride_village) || '—')} · ${esc(bookTxt)}</p>
                   </div>
                   <span class="text-xs font-mono text-muted">${fCode} ${esc(m.id)}</span>
-                </button>
-              `).join('') || '<p class="text-sm text-muted">Запис про шлюб не знайдено.</p>'}
+                </button>`;
+              }).join('') || '<p class="text-sm text-muted">Запис про шлюб не знайдено.</p>'}
             </div>
           </section>
 
@@ -6284,7 +6299,7 @@ function renderPersonEventsAndSourcesBlock() {
           badgeCls: 'bg-sky-100 text-sky-900',
           title: `${trN(r.groom_name)} ${trS(r.groom_surname_before)} + ${trN(r.bride_name)} ${trS(r.bride_surname_before)}`.trim(),
           date: r.marriage_date || (r.year ? `${r.year}` : tUi('Дата не вказана')),
-          place: esc([trV(r.village), r.district ? `${r.district} р-н` : ''].filter(Boolean).join(', '))
+          place: esc([(eLang === 'pl' && r.village === 'Біла' ? 'Biała' : trV(r.village)), r.district ? (eLang === 'pl' ? (r.district === 'Магерівський' ? 'rejon magierowski' : `rejon ${trV(r.district)}`) : (eLang === 'en' ? (r.district === 'Магерівський' ? 'Maheriv district' : `${trV(r.district)} district`) : `${r.district} р-н`)) : ''].filter(Boolean).join(', '))
         },
         death: {
           badge: 'Подія: Смерть',
@@ -6434,70 +6449,187 @@ function renderPersonEventsAndSourcesBlock() {
           ` : ''}
         `;
       } else if (type === 'civil_marriage') {
+        const cmTr = (ua, en, pl) => eLang === 'pl' ? pl : (eLang === 'en' ? en : ua);
+        const trCmNat = (v) => {
+          const s = String(v || '').trim();
+          if (!s || eLang === 'ua') return s;
+          const m = {
+            'українець': ['Ukrainian', 'Ukrainiec'],
+            'українка': ['Ukrainian', 'Ukrainka'],
+            'поляк': ['Polish', 'Polak'],
+            'полька': ['Polish', 'Polka'],
+            'єврей': ['Jewish', 'Żyd'],
+            'єврейка': ['Jewish', 'Żydówka'],
+            'росіянин': ['Russian', 'Rosjanin'],
+            'росіянка': ['Russian', 'Rosjanka'],
+            'німець': ['German', 'Niemiec'],
+            'німкеня': ['German', 'Niemka'],
+            'білорус': ['Belarusian', 'Białorusin'],
+            'білоруска': ['Belarusian', 'Białorusinka']
+          }[s.toLowerCase()];
+          return m ? (eLang === 'pl' ? m[1] : m[0]) : s;
+        };
+        const trCmMarital = (v) => {
+          const s = String(v || '').trim();
+          if (!s || eLang === 'ua') return s;
+          const low = s.toLowerCase();
+          if (low.includes('не перебуває') || low.includes('не одруж') || low.includes('незаміж')) return cmTr(s, 'Unmarried', 'Stan wolny');
+          if (low.includes('парубок') || low.includes('холост')) return cmTr(s, 'Bachelor', 'Kawaler');
+          if (low.includes('дівчина')) return cmTr(s, 'Spinster', 'Panna');
+          if (low.includes('вдівець') || low.includes('удовець') || low.includes('удівець')) return cmTr(s, 'Widower', 'Wdowiec');
+          if (low.includes('вдова') || low.includes('удова')) return cmTr(s, 'Widow', 'Wdowa');
+          if (low.includes('розлуч') || low.includes('розвед')) return cmTr(s, 'Divorced', 'Rozwiedziony/a');
+          return s;
+        };
+        const trCmAddress = (v) => {
+          let s = String(v || '').trim();
+          if (!s || eLang === 'ua') return s;
+          const isPl = eLang === 'pl';
+          const repls = [
+            [/Магерівський\s+р-н/gi, isPl ? 'rejon magierowski' : 'Maheriv district'],
+            [/р-н\s+Магерів/gi, isPl ? 'rejon magierowski' : 'Maheriv district'],
+            [/Львівська\s+обл\.?/gi, isPl ? 'obwód lwowski' : 'Lviv region'],
+            [/обл\.?\s+Львівська/gi, isPl ? 'obwód lwowski' : 'Lviv region'],
+            [/обл\.?\s+Львів(?!ськ)/gi, isPl ? 'obwód lwowski' : 'Lviv region'],
+            [/Біла\s+Колонія/gi, isPl ? 'Biała Kolonia' : 'Bila Koloniia'],
+            [/Біла\s+Крименка/gi, isPl ? 'Biała Krymienka' : 'Bila Krymenka'],
+            [/Біла\s+Підліся/gi, isPl ? 'Biała Podlesie' : 'Bila Pidlisia'],
+            [/Біла\s+Мурована/gi, isPl ? 'Biała Murowana' : 'Bila Murovana'],
+            [/Кам['’]яна\s+Гора/gi, isPl ? 'Kamienna Góra' : 'Kamiana Hora'],
+            [/Старе\s+Село/gi, isPl ? 'Stare Sioło' : 'Stare Selo'],
+            [/Кам['’]янка/gi, isPl ? 'Kamionka' : 'Kamianka'],
+            [/Магерів/gi, isPl ? 'Magierów' : 'Maheriv'],
+            [/Монастирок/gi, isPl ? 'Monastyrek' : 'Monastyrok'],
+            [/Городжів/gi, isPl ? 'Horodzów' : 'Horodzhiv'],
+            [/Дубрівка/gi, isPl ? 'Dąbrówka' : 'Dubrivka'],
+            [/Бишків/gi, isPl ? 'Byszków' : 'Byshkiv'],
+            [/Замок/gi, isPl ? 'Zamek' : 'Zamok'],
+            [/Липник/gi, isPl ? 'Lipnik' : 'Lypnyk'],
+            [/Голе/gi, isPl ? 'Hołe' : 'Hole'],
+            [/Біла/gi, isPl ? 'Biała' : 'Bila'],
+            [/Колонія/gi, isPl ? 'Kolonia' : 'Koloniia'],
+            [/Сільрада/gi, isPl ? 'Rada wiejska' : 'Village council'],
+            [/сільрада/gi, isPl ? 'rada wiejska' : 'village council'],
+            [/с\/р/gi, isPl ? 'rada wiejska' : 'village council'],
+            [/присілок/gi, isPl ? 'przysiółek' : 'hamlet'],
+            [/хутір/gi, isPl ? 'chutor' : 'hamlet'],
+            [/буд\.\s*№?/gi, isPl ? 'dom nr ' : 'house #'],
+            [/вул\./gi, isPl ? 'ul.' : 'St.'],
+            [/(^|[\s,(])с\.\s*/gi, isPl ? '$1wieś ' : '$1v. '],
+            [/№/g, isPl ? 'nr ' : '#']
+          ];
+          for (const [rx, rep] of repls) s = s.replace(rx, rep);
+          return trV(s);
+        };
+        const trCmText = (v, dict) => {
+          const s = String(v || '').trim();
+          if (!s) return '';
+          if (eLang === 'ua') return esc(s);
+          const hit = dict && dict[s.toLowerCase()];
+          if (hit) return esc(eLang === 'pl' ? hit[1] : hit[0]);
+          return renderArchivalNoteHtml(s, 'whitespace-pre-line');
+        };
+        const cmMeansDict = {
+          'має свої засоби': ['Self-supporting', 'Posiada własne środki'],
+          'на утриманні мужа': ['Supported by husband', 'Na utrzymaniu męża'],
+          'на утриманні чоловіка': ['Supported by husband', 'Na utrzymaniu męża'],
+          'на утриманні батьків': ['Supported by parents', 'Na utrzymaniu rodziców'],
+          'на утриманні батька': ['Supported by father', 'Na utrzymaniu ojca'],
+          'на утриманні матері': ['Supported by mother', 'Na utrzymaniu matki'],
+          'сільське господарство': ['Agriculture', 'Rolnictwo'],
+          'власне господарство': ['Own farm', 'Własne gospodarstwo']
+        };
+        const cmOccDict = {
+          'домохазяйка': ['Homemaker', 'Gospodyni domowa'],
+          'домогосподарка': ['Homemaker', 'Gospodyni domowa'],
+          'селянин': ['Farmer', 'Rolnik'],
+          'селянка': ['Farmer', 'Rolniczka'],
+          'хлібороб': ['Farmer', 'Rolnik'],
+          'хліборобка': ['Farmer', 'Rolniczka'],
+          'рільник': ['Farmer', 'Rolnik'],
+          'рільниця': ['Farmer', 'Rolniczka'],
+          'робітник': ['Worker', 'Robotnik'],
+          'робітниця': ['Worker', 'Robotnica'],
+          'колгоспник': ['Collective farmer', 'Kołchoźnik'],
+          'колгоспниця': ['Collective farmer', 'Kołchoźnica']
+        };
+        const trCmWorkplace = (v) => {
+          const s = String(v || '').trim();
+          if (!s) return '';
+          if (eLang === 'ua') return esc(s);
+          if (s.toLowerCase() === String(r.village || '').trim().toLowerCase()) return esc(trV(s));
+          return renderArchivalNoteHtml(s, 'whitespace-pre-line');
+        };
+        const trCmRef = (v) => {
+          const s = String(v || '').trim();
+          if (!s || eLang === 'ua') return s;
+          return s.replace(/ДАЛО/g, 'DALO').replace(/Р-/g, 'R-');
+        };
+        const cmAgeFmt = (a) => a ? `${a} ${cmTr('р.', 'y.o.', 'l.')}` : '';
         const cmGroomFields = [
-          renderEventField("Ім'я", trN(r.groom_name)),
-          renderEventField('Прізвище до шлюбу', trS(r.groom_surname_before)),
-          renderEventField('Прізвище після шлюбу', trS(r.groom_surname_after)),
-          renderEventField('Батько', trN(r.groom_father)),
-          renderEventField('Національність', r.groom_nationality),
-          renderEventField('Вік', r.groom_age ? `${r.groom_age} р.` : ''),
-          renderEventField('Дата народження', r.groom_birth_date),
-          renderEventField('Сімейний стан', r.groom_marital_status),
-          renderEventField('Кількість дітей', r.groom_children_count),
-          renderEventField('Шлюб за ліком', r.groom_marriage_order),
-          renderEventField('Засоби існування', r.groom_means),
-          renderEventField('Заняття', r.groom_occupation),
-          renderEventField('Місце роботи', r.groom_workplace),
-          renderEventField('Адреса після шлюбу', r.groom_address)
+          renderEventField(cmTr("Ім'я", 'First name', 'Imię'), trN(r.groom_name)),
+          renderEventField(cmTr('Прізвище до шлюбу', 'Surname before marriage', 'Nazwisko przed ślubem'), trS(r.groom_surname_before)),
+          renderEventField(cmTr('Прізвище після шлюбу', 'Surname after marriage', 'Nazwisko po ślubie'), trS(r.groom_surname_after)),
+          renderEventField(cmTr('Батько', 'Father', 'Ojciec'), trN(r.groom_father)),
+          renderEventField(cmTr('Національність', 'Nationality', 'Narodowość'), trCmNat(r.groom_nationality)),
+          renderEventField(cmTr('Вік', 'Age', 'Wiek'), cmAgeFmt(r.groom_age)),
+          renderEventField(cmTr('Дата народження', 'Birth date', 'Data urodzenia'), r.groom_birth_date),
+          renderEventField(cmTr('Сімейний стан', 'Marital status', 'Stan cywilny'), trCmMarital(r.groom_marital_status)),
+          renderEventField(cmTr('Кількість дітей', 'Children', 'Liczba dzieci'), r.groom_children_count),
+          renderEventField(cmTr('Шлюб за ліком', 'Marriage order', 'Które małżeństwo'), r.groom_marriage_order),
+          r.groom_means ? renderEventField(cmTr('Засоби існування', 'Means of support', 'Środki utrzymania'), trCmText(r.groom_means, cmMeansDict), { raw: true }) : '',
+          r.groom_occupation ? renderEventField(cmTr('Заняття', 'Occupation', 'Zawód / zajęcie'), trCmText(r.groom_occupation, cmOccDict), { raw: true }) : '',
+          r.groom_workplace ? renderEventField(cmTr('Місце роботи', 'Workplace', 'Miejsce pracy'), trCmWorkplace(r.groom_workplace), { raw: true }) : '',
+          renderEventField(cmTr('Адреса після шлюбу', 'Address after marriage', 'Adres po ślubie'), trCmAddress(r.groom_address))
         ].filter(Boolean).join('');
         const cmBrideFields = [
-          renderEventField("Ім'я", trN(r.bride_name)),
-          renderEventField('Прізвище до шлюбу', trS(r.bride_surname_before)),
-          renderEventField('Прізвище після шлюбу', trS(r.bride_surname_after)),
-          renderEventField('Батько', trN(r.bride_father)),
-          renderEventField('Національність', r.bride_nationality),
-          renderEventField('Вік', r.bride_age ? `${r.bride_age} р.` : ''),
-          renderEventField('Дата народження', r.bride_birth_date),
-          renderEventField('Сімейний стан', r.bride_marital_status),
-          renderEventField('Кількість дітей', r.bride_children_count),
-          renderEventField('Шлюб за ліком', r.bride_marriage_order),
-          renderEventField('Засоби існування', r.bride_means),
-          renderEventField('Заняття', r.bride_occupation),
-          renderEventField('Місце роботи', r.bride_workplace),
-          renderEventField('Адреса після шлюбу', r.bride_address)
+          renderEventField(cmTr("Ім'я", 'First name', 'Imię'), trN(r.bride_name)),
+          renderEventField(cmTr('Прізвище до шлюбу', 'Surname before marriage', 'Nazwisko przed ślubem'), trS(r.bride_surname_before)),
+          renderEventField(cmTr('Прізвище після шлюбу', 'Surname after marriage', 'Nazwisko po ślubie'), trS(r.bride_surname_after)),
+          renderEventField(cmTr('Батько', 'Father', 'Ojciec'), trN(r.bride_father)),
+          renderEventField(cmTr('Національність', 'Nationality', 'Narodowość'), trCmNat(r.bride_nationality)),
+          renderEventField(cmTr('Вік', 'Age', 'Wiek'), cmAgeFmt(r.bride_age)),
+          renderEventField(cmTr('Дата народження', 'Birth date', 'Data urodzenia'), r.bride_birth_date),
+          renderEventField(cmTr('Сімейний стан', 'Marital status', 'Stan cywilny'), trCmMarital(r.bride_marital_status)),
+          renderEventField(cmTr('Кількість дітей', 'Children', 'Liczba dzieci'), r.bride_children_count),
+          renderEventField(cmTr('Шлюб за ліком', 'Marriage order', 'Które małżeństwo'), r.bride_marriage_order),
+          r.bride_means ? renderEventField(cmTr('Засоби існування', 'Means of support', 'Środki utrzymania'), trCmText(r.bride_means, cmMeansDict), { raw: true }) : '',
+          r.bride_occupation ? renderEventField(cmTr('Заняття', 'Occupation', 'Zawód / zajęcie'), trCmText(r.bride_occupation, cmOccDict), { raw: true }) : '',
+          r.bride_workplace ? renderEventField(cmTr('Місце роботи', 'Workplace', 'Miejsce pracy'), trCmWorkplace(r.bride_workplace), { raw: true }) : '',
+          renderEventField(cmTr('Адреса після шлюбу', 'Address after marriage', 'Adres po ślubie'), trCmAddress(r.bride_address))
         ].filter(Boolean).join('');
         const cmDocFields = [
-          renderEventField('Архівна справа', r.archive_ref),
-          renderEventField('Аркуш / Сторінки PDF', r.ark ? `арк. ${r.ark}${r.pdf_pages ? ` (стор. ${r.pdf_pages})` : ''}` : ''),
-          renderEventField('№ акту', r.act_no),
-          renderEventField("Пред'явлені документи", r.presented_docs),
-          renderEventField('Особливі відмітки', r.special_notes),
-          renderEventField('Примітка', r.note)
+          renderEventField(cmTr('Архівна справа', 'Archive reference', 'Sygnatura archiwalna'), trCmRef(r.archive_ref)),
+          renderEventField(cmTr('Аркуш / Сторінки PDF', 'Folio / PDF pages', 'Karta / strony PDF'), r.ark ? `${cmTr('арк.', 'fol.', 'k.')} ${r.ark}${r.pdf_pages ? ` (${cmTr('стор.', 'pp.', 'str.')} ${r.pdf_pages})` : ''}` : ''),
+          renderEventField(cmTr('№ акту', 'Act No.', 'Nr aktu'), r.act_no),
+          r.presented_docs ? renderEventField(cmTr("Пред'явлені документи", 'Presented documents', 'Przedłożone dokumenty'), renderArchivalNoteHtml(r.presented_docs, 'whitespace-pre-line'), { raw: true }) : '',
+          r.special_notes ? renderEventField(cmTr('Особливі відмітки', 'Special notes', 'Uwagi szczególne'), renderArchivalNoteHtml(r.special_notes, 'whitespace-pre-line'), { raw: true }) : '',
+          r.note ? renderEventField(cmTr('Примітка', 'Note', 'Uwaga'), renderArchivalNoteHtml(r.note, 'whitespace-pre-line'), { raw: true }) : ''
         ].filter(Boolean).join('');
         sectionsHtml = `
-          <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-5" data-no-i18n="1">
             <section class="bg-white rounded-2xl border border-borderwarm p-5 shadow-sm space-y-3">
               <div class="flex flex-wrap items-center justify-between gap-2">
-                <h2 class="font-serif text-xl font-bold text-ink flex items-center gap-2"><i data-lucide="user" class="w-4 h-4 text-sage"></i>Наречений</h2>
+                <h2 class="font-serif text-xl font-bold text-ink flex items-center gap-2"><i data-lucide="user" class="w-4 h-4 text-sage"></i>${cmTr('Наречений', 'Groom', 'Pan młody')}</h2>
                 <div class="flex flex-wrap gap-1.5">
-                  ${r.groom_person_id ? `<button type="button" data-open-canonical-person="${esc(r.groom_person_id)}" class="open-canonical-person-btn px-2.5 py-1 rounded-lg bg-sageLight text-sage text-xs font-semibold hover:bg-sage hover:text-white transition-colors">Картка особи →</button>` : ''}
+                  ${r.groom_person_id ? `<button type="button" data-open-canonical-person="${esc(r.groom_person_id)}" class="open-canonical-person-btn px-2.5 py-1 rounded-lg bg-sageLight text-sage text-xs font-semibold hover:bg-sage hover:text-white transition-colors">${cmTr('Картка особи →', 'Person profile →', 'Karta osoby →')}</button>` : ''}
                 </div>
               </div>
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">${cmGroomFields}</div>
             </section>
             <section class="bg-white rounded-2xl border border-borderwarm p-5 shadow-sm space-y-3">
               <div class="flex flex-wrap items-center justify-between gap-2">
-                <h2 class="font-serif text-xl font-bold text-ink flex items-center gap-2"><i data-lucide="user" class="w-4 h-4 text-burgundy"></i>Наречена</h2>
+                <h2 class="font-serif text-xl font-bold text-ink flex items-center gap-2"><i data-lucide="user" class="w-4 h-4 text-burgundy"></i>${cmTr('Наречена', 'Bride', 'Panna młoda')}</h2>
                 <div class="flex flex-wrap gap-1.5">
-                  ${r.bride_person_id ? `<button type="button" data-open-canonical-person="${esc(r.bride_person_id)}" class="open-canonical-person-btn px-2.5 py-1 rounded-lg bg-burgundyLight text-burgundy text-xs font-semibold hover:bg-burgundy hover:text-white transition-colors">Картка особи →</button>` : ''}
+                  ${r.bride_person_id ? `<button type="button" data-open-canonical-person="${esc(r.bride_person_id)}" class="open-canonical-person-btn px-2.5 py-1 rounded-lg bg-burgundyLight text-burgundy text-xs font-semibold hover:bg-burgundy hover:text-white transition-colors">${cmTr('Картка особи →', 'Person profile →', 'Karta osoby →')}</button>` : ''}
                 </div>
               </div>
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">${cmBrideFields}</div>
             </section>
           </div>
           ${cmDocFields ? `
-            <section class="bg-white rounded-2xl border border-borderwarm p-5 shadow-sm space-y-3">
-              <h2 class="font-serif text-xl font-bold text-ink flex items-center gap-2"><i data-lucide="file-text" class="w-4 h-4 text-sky-700"></i>Відомості актового запису (ДАЛО · РАЦС)</h2>
+            <section class="bg-white rounded-2xl border border-borderwarm p-5 shadow-sm space-y-3" data-no-i18n="1">
+              <h2 class="font-serif text-xl font-bold text-ink flex items-center gap-2"><i data-lucide="file-text" class="w-4 h-4 text-sky-700"></i>${cmTr('Відомості актового запису (ДАЛО · РАЦС)', 'Civil Registry Act Details (DALO · RATS)', 'Dane aktu stanu cywilnego (DALO · USC)')}</h2>
               <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">${cmDocFields}</div>
             </section>
           ` : ''}
@@ -6638,7 +6770,9 @@ function renderPersonEventsAndSourcesBlock() {
             </div>
             <div class="grid grid-cols-1 ${linkedPersons.length > 1 ? 'md:grid-cols-2' : ''} gap-3">
               ${linkedPersons.map(lp => {
-                const lpName = `${trN(lp.name)} ${trS(lp.surname)}`.trim() || `#${lp.id}`;
+                const lpNameHtml = (lp.gender === 'F' || lp.role === 'bride' || lp.maiden_surname || lp.married_surnames)
+                  ? (formatWomanNameInlineHtml(lp, eLang, trS, trN) || esc(`#${lp.id}`))
+                  : esc(`${trN(lp.name)} ${trS(lp.surname)}`.trim() || `#${lp.id}`);
                 const bPart = lp.birth_date || (lp.birth_year ? `${lp.is_birth_approx ? '~' : ''}${lp.birth_year}` : '');
                 const dPart = lp.death_date || (lp.death_year ? String(lp.death_year) : '');
                 const dates = [bPart, dPart].filter(Boolean).join(' — ');
@@ -6649,7 +6783,7 @@ function renderPersonEventsAndSourcesBlock() {
                         <span class="px-2 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wide bg-burgundyLight/70 text-burgundy">${esc(evRoleLbl(lp.role))}</span>
                         <span class="text-[11px] font-mono text-muted">ID #${esc(lp.id)}</span>
                       </div>
-                      <p class="font-serif text-lg font-bold text-ink truncate">${esc(lpName)}</p>
+                      <p class="font-serif text-lg font-bold text-ink leading-snug">${lpNameHtml}</p>
                       <p class="text-xs text-muted">${esc([dates, trV(lp.village)].filter(Boolean).join(' · ') || '—')}</p>
                       ${(lp.source_types && lp.source_types.length) ? `<div class="flex flex-wrap items-center gap-1 pt-0.5">${lp.source_types.map(evSrcBadge).join('')}</div>` : ''}
                     </div>
@@ -10952,6 +11086,110 @@ ${_shareCtx.url}`;
       await renderRouteShell();
     }
 
+    function renderDocumentsHub() {
+      const totals = (state.stats && state.stats.totals) || {};
+      const permitsCnt = Number(totals.permits || 490);
+      const civilCnt = Number(totals.civilMarriages || 180);
+      const otherCnt = Number(totals.otherDocs || (permitsCnt + civilCnt));
+      const dTr = (ua, en, pl) => state.lang === 'en' ? en : (state.lang === 'pl' ? pl : ua);
+      const cards = [
+        {
+          route: 'permits',
+          icon: 'scroll-text',
+          iconCls: 'bg-ochreLight text-ochre',
+          badge: dTr('ЛМУМ, шифр Рл 709 · 1806–1844', 'LMUM, Call No. Rl 709 · 1806–1844', 'LMUM, sygn. Rl 709 · 1806–1844'),
+          title: dTr('Дозволи на одруження', 'Marriage Permits', 'Pozwolenia na ślub'),
+          count: fmtNum(permitsCnt),
+          unit: dTr('документів', 'documents', 'dokumentów'),
+          desc: dTr(
+            'Дозволи домінії та церковні атестати Кам’янки Волоської: оригінали польською/німецькою/латиною, переклад, придомки, військові абшити та свідки.',
+            'Dominial marriage permits and banns certificates of Kamianka Voloska: originals, translations, aliases, military discharges, and witnesses.',
+            'Pozwolenia dominikalne i świadectwa zapowiedzi Kamionki Wołoskiej: oryginały, tłumaczenia, przydomki, wojskowe abszyty i świadkowie.'
+          ),
+          cta: dTr('Відкрити дозволи →', 'Open permits →', 'Otwórz pozwolenia →'),
+        },
+        {
+          route: 'civil-marriages',
+          icon: 'landmark',
+          iconCls: 'bg-sky-50 text-sky-700',
+          badge: dTr('ДАЛО, ф. Р-3321, оп. 21, спр. 3 · 1940', 'DALO, f. R-3321, op. 21, file 3 · 1940', 'DALO, f. R-3321, op. 21, spr. 3 · 1940'),
+          title: dTr('Акти про шлюб (РАЦС)', 'Civil Marriage Acts (RATS)', 'Akty ślubu (USC · DALO)'),
+          count: fmtNum(civilCnt),
+          unit: dTr('актів', 'acts', 'aktów'),
+          desc: dTr(
+            'Радянські актові записи про одруження 1940 року по Магерівському району та селах Кам’янки Волоської зі сканами, місцями роботи та адресами.',
+            '1940 civil registry marriage acts for Maheriv district and Kamianka Voloska villages with scans, occupations, and post-marriage addresses.',
+            'Akty małżeństwa USC z 1940 r. dla rejonu magierowskiego i wsi Kamionki Wołoskiej ze skanami, zawodami i adresami po ślubie.'
+          ),
+          cta: dTr('Відкрити акти РАЦС →', 'Open civil acts →', 'Otwórz akty USC →'),
+        },
+        {
+          route: 'library',
+          icon: 'library',
+          iconCls: 'bg-burgundyLight text-burgundy',
+          badge: dTr('Інвентарі · Кадастри · Статті', 'Inventories · Cadastres · Articles', 'Inwentarze · Katastry · Artykuły'),
+          title: dTr('Історична бібліотека', 'Historical Library', 'Biblioteka historyczna'),
+          count: '',
+          unit: '',
+          desc: dTr(
+            'Опубліковані архівні джерела, інвентарі дворищ XVII–XIX ст., краєзнавчі дослідження та історичні довідки по парафії.',
+            'Published archival sources, 17th–19th century homestead inventories, local history research, and parish background notes.',
+            'Opublikowane źródła archiwalne, inwentarze dworzysk XVII–XIX w., opracowania krajoznawcze i noty historyczne parafii.'
+          ),
+          cta: dTr('Перейти до бібліотеки →', 'Open library →', 'Przejdź do biblioteki →'),
+        }
+      ];
+      return `
+        <div class="space-y-6">
+          <div class="bg-white rounded-2xl border border-borderwarm p-6 sm:p-8 shadow-sm">
+            <div class="flex flex-wrap items-start justify-between gap-4">
+              <div>
+                <p class="text-xs font-bold uppercase tracking-wider text-ochre">${esc(dTr('Архівні колекції поза церковними метриками', 'Archival collections beyond church metrics', 'Zbiory archiwalne poza księgami metrykalnymi'))}</p>
+                <h1 class="font-serif text-2xl sm:text-3xl font-bold text-ink mt-1">${esc(dTr('Інші документи', 'Other Documents', 'Inne dokumenty'))}</h1>
+                <p class="text-sm text-muted mt-1.5 max-w-2xl">${esc(dTr(
+                  `У статистику розділу входять ${fmtNum(otherCnt)} оцифрованих актів і дозволів (${fmtNum(permitsCnt)} дозволів на одруження та ${fmtNum(civilCnt)} актів РАЦС ДАЛО), а також довідкові матеріали історичної бібліотеки.`,
+                  `This section brings together ${fmtNum(otherCnt)} digitized archival records (${fmtNum(permitsCnt)} marriage permits and ${fmtNum(civilCnt)} DALO civil marriage acts), plus our Historical Library.`,
+                  `Ten dział obejmuje ${fmtNum(otherCnt)} zdigitalizowanych dokumentów (${fmtNum(permitsCnt)} pozwoleń na ślub i ${fmtNum(civilCnt)} aktów USC DALO) oraz zasoby Biblioteki historycznej.`
+                ))}</p>
+              </div>
+              <button type="button" data-doc-goto="home" class="doc-hub-btn px-3.5 py-2 rounded-xl bg-ivory border border-borderwarm text-xs font-semibold text-ink hover:border-burgundy hover:text-burgundy transition-colors shrink-0">← ${esc(dTr('На головну', 'Home', 'Strona główna'))}</button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+            ${cards.map(c => `
+              <button type="button" data-doc-goto="${esc(c.route)}" class="doc-hub-btn text-left bg-white rounded-2xl border border-borderwarm p-6 shadow-sm card-hover flex flex-col justify-between gap-4">
+                <div class="space-y-3">
+                  <div class="flex items-center justify-between gap-2">
+                    <div class="w-11 h-11 rounded-xl ${c.iconCls} flex items-center justify-center"><i data-lucide="${c.icon}" class="w-5 h-5"></i></div>
+                    ${c.count ? `<span class="px-2.5 py-1 rounded-full text-xs font-bold bg-ivory text-ink border border-borderwarm">${esc(c.count)} ${esc(c.unit)}</span>` : ''}
+                  </div>
+                  <div>
+                    <p class="text-[11px] font-semibold text-muted">${esc(c.badge)}</p>
+                    <h2 class="font-serif text-xl font-bold text-ink mt-1">${esc(c.title)}</h2>
+                  </div>
+                  <p class="text-xs sm:text-sm text-muted leading-relaxed">${esc(c.desc)}</p>
+                </div>
+                <span class="text-xs font-semibold text-burgundy pt-2 border-t border-borderwarm/60">${esc(c.cta)}</span>
+              </button>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    function bindDocumentsHub() {
+      document.querySelectorAll('.doc-hub-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const r = btn.getAttribute('data-doc-goto');
+          if (r) navigate(r);
+        });
+      });
+      if (window.lucide && typeof window.lucide.createIcons === 'function') {
+        window.lucide.createIcons();
+      }
+    }
+
     async function renderRouteShell() {
       updateNavHighlight();
       destroyChart();
@@ -10993,12 +11231,18 @@ ${_shareCtx.url}`;
         } else if (state.route === 'search') {
           root.innerHTML = renderSearchShell();
           bindSearchShell();
+        } else if (state.route === 'documents') {
+          root.innerHTML = renderDocumentsHub();
+          bindDocumentsHub();
         } else if (state.route === 'permits') {
           root.innerHTML = typeof window.kvRenderPermitsShell === 'function' ? window.kvRenderPermitsShell() : '';
           if (typeof window.kvBindPermitsShell === 'function') window.kvBindPermitsShell();
         } else if (state.route === 'permit') {
           root.innerHTML = typeof window.kvRenderPermitPageShell === 'function' ? window.kvRenderPermitPageShell(state.permitTarget) : '';
           if (typeof window.kvBindPermitPage === 'function') window.kvBindPermitPage(state.permitTarget);
+        } else if (state.route === 'civil-marriages') {
+          root.innerHTML = typeof window.kvRenderCivilMarriagesShell === 'function' ? window.kvRenderCivilMarriagesShell() : '';
+          if (typeof window.kvBindCivilMarriagesShell === 'function') window.kvBindCivilMarriagesShell();
         } else if (state.route === 'family') {
           root.innerHTML = renderFamilyShell();
           bindFamilyShell();
@@ -13807,7 +14051,25 @@ ${_shareCtx.url}`;
           state.route = 'permits';
         }
       }
-      else if (['home', 'search', 'family', 'people', 'births', 'marriages', 'deaths', 'graves', 'villages', 'library', 'about', 'admin', 'cabinet'].includes(h)) {
+      else if (h === 'civil-marriages' || h.startsWith('civil-marriages?')) {
+        if (h.startsWith('civil-marriages?')) {
+          try {
+            const sp = new URLSearchParams(h.slice('civil-marriages?'.length));
+            if (typeof window.kvApplyCivilMarriagesParams === 'function') {
+              window.kvApplyCivilMarriagesParams({
+                reset: true,
+                q: sp.get('q') || '',
+                village: sp.get('village') || '',
+                page: sp.get('page') || '1'
+              });
+            }
+          } catch (_) {}
+        } else if (typeof window.kvApplyCivilMarriagesParams === 'function') {
+          window.kvApplyCivilMarriagesParams({ reset: true, q: '' });
+        }
+        state.route = 'civil-marriages';
+      }
+      else if (['home', 'search', 'family', 'people', 'births', 'marriages', 'deaths', 'graves', 'documents', 'villages', 'library', 'about', 'admin', 'cabinet'].includes(h)) {
         state.route = h;
         if (h === 'library') state.library.targetId = 0;
       }

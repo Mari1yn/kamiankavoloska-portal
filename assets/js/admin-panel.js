@@ -2303,6 +2303,10 @@ function renderAdminPage() {
                 <span><strong>G2</strong>: ${esc(tr('дублі пам’ятників (однакові дати на цвинтарі, без конфлікту по батькові)', 'duplicate graves (same dates at cemetery, no patronymic conflict)', 'duplikaty nagrobków (te same daty na cmentarzu)'))}</span>
               </label>
               <label class="inline-flex items-start gap-1.5 cursor-pointer">
+                <input id="admin-dedup-cm1" type="checkbox" ${(a.dedupRules?.cm1 ?? true) ? 'checked' : ''} class="mt-0.5 rounded border-borderwarm text-burgundy">
+                <span><strong>CM1</strong>: ${esc(tr('акти ДАЛО · РАЦС → картка особи (точна дата нар. або рік ±3 + батько)', 'DALO civil marriage acts → person card (exact birth date or ±3y + father)', 'akty DALO · USC → karta osoby (dokładna data ur. lub ±3 l. + ojciec)'))}</span>
+              </label>
+              <label class="inline-flex items-start gap-1.5 cursor-pointer">
                 <input id="admin-dedup-b0" type="checkbox" ${(a.dedupRules?.b0 ?? true) ? 'checked' : ''} class="mt-0.5 rounded border-borderwarm text-burgundy">
                 <span><strong>B0</strong>: ${esc(tr('точні дублі народжень (повна дата + буд. №, без близнюків)', 'exact duplicate births (full date + house #, excluding twins)', 'dokładne duplikaty urodzeń (pełna data + nr domu, bez bliźniąt)'))}</span>
               </label>
@@ -2355,7 +2359,7 @@ function renderAdminPage() {
               ${a.dedupReport ? `
                 <div class="rounded-xl border border-borderwarm/80 bg-parchment/30 p-3 space-y-2.5 text-xs">
                   <div class="flex flex-wrap items-center gap-1.5 font-semibold">
-                    ${['d1','e1','d2','e2','b1','b1n','m3','b2','m1a','m1b','m2','g1','g2','b0'].filter(k => Number(a.dedupReport.counts?.[k] || 0) > 0).map(k => `<span class="px-2 py-0.5 rounded-lg bg-white border border-borderwarm uppercase">${esc(k)}: ${Number(a.dedupReport.counts[k])}</span>`).join('')}
+                    ${['d1','e1','d2','e2','b1','b1n','m3','b2','m1a','m1b','m2','g1','g2','cm1','b0'].filter(k => Number(a.dedupReport.counts?.[k] || 0) > 0).map(k => `<span class="px-2 py-0.5 rounded-lg bg-white border border-borderwarm uppercase">${esc(k)}: ${Number(a.dedupReport.counts[k])}</span>`).join('')}
                     <span class="px-2 py-0.5 rounded-lg bg-burgundy/10 text-burgundy border border-burgundy/20">${esc(tr('Разом', 'Total', 'Razem'))}: ${Number(a.dedupReport.counts?.total || 0)}</span>
                     ${a.dedupReport.appliedTotal ? `<span class="px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200">${esc(tr('Об’єднано', 'Merged', 'Scalono'))}: ${Number(a.dedupReport.appliedTotal)}</span>` : ''}
                   </div>
@@ -2365,7 +2369,7 @@ function renderAdminPage() {
                         <div class="px-3 py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
                           <div class="space-y-0.5">
                             <div class="flex flex-wrap items-center gap-1.5">
-                              <span class="px-1.5 py-0.5 rounded text-[11px] font-bold uppercase ${['b0','d1','e1','m1a','g1','g2'].includes(it.rule) ? 'bg-emerald-50 text-emerald-800' : (['m1b','m3','b1','b1n','b2'].includes(it.rule) ? 'bg-amber-50 text-amber-800' : 'bg-sky-50 text-sky-800')}">${esc(it.rule)}</span>
+                              <span class="px-1.5 py-0.5 rounded text-[11px] font-bold uppercase ${['b0','d1','e1','m1a','g1','g2','cm1'].includes(it.rule) ? 'bg-emerald-50 text-emerald-800' : (['m1b','m3','b1','b1n','b2'].includes(it.rule) ? 'bg-amber-50 text-amber-800' : 'bg-sky-50 text-sky-800')}">${esc(it.rule)}</span>
                               <span class="font-semibold text-ink">${esc(it.label || '')}</span>
                             </div>
                             <p class="text-[11px] text-muted">${esc(it.reason || '')}${it.source_info ? ` · ${esc(it.source_info)}` : ''}</p>
@@ -5453,7 +5457,7 @@ function renderAdminPage() {
         refreshAdminPersonsOnly((state.admin.personsPage || 1) + 1);
       });
 
-      const DEDUP_RULE_KEYS = ['d1', 'e1', 'd2', 'e2', 'b1', 'b1n', 'm3', 'b2', 'm1a', 'm1b', 'm2', 'g1', 'g2', 'b0'];
+      const DEDUP_RULE_KEYS = ['d1', 'e1', 'd2', 'e2', 'b1', 'b1n', 'm3', 'b2', 'm1a', 'm1b', 'm2', 'g1', 'g2', 'cm1', 'b0'];
       const readDedupRules = () => {
         const obj = {};
         const arr = [];
@@ -5542,7 +5546,7 @@ function renderAdminPage() {
         const selected = readDedupRules();
         if (!selected.length) { showToast(tr('Оберіть хоча б одне правило', 'Select at least one rule', 'Wybierz co najmniej jedną regułę')); return; }
         // Оптимальний порядок виконання: спочатку точні дублі й М1-А/М1-Б, потім прив'язки й М2
-        const EXEC_ORDER = ['b0', 'd1', 'e1', 'm1a', 'm1b', 'm3', 'b1', 'b1n', 'b2', 'm2', 'e2', 'd2', 'g2', 'g1'];
+        const EXEC_ORDER = ['b0', 'd1', 'e1', 'm1a', 'm1b', 'm3', 'b1', 'b1n', 'b2', 'm2', 'e2', 'd2', 'g2', 'g1', 'cm1'];
         const orderedRules = EXEC_ORDER.filter(r => selected.includes(r));
         if (!await kvConfirm(tr(
           'Запустити автоматичне пакетне злиття за обраними правилами (' + orderedRules.join(', ').toUpperCase() + ')? Усі джерела та зв’язки будуть безпечно перенесені.',
