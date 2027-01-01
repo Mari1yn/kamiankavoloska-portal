@@ -451,3 +451,111 @@ CREATE TABLE IF NOT EXISTS person_relations (
 CREATE INDEX IF NOT EXISTS idx_person_rel_from ON person_relations(from_entry_type, from_entry_id, status);
 CREATE INDEX IF NOT EXISTS idx_person_rel_to ON person_relations(to_entry_type, to_entry_id, status);
 CREATE INDEX IF NOT EXISTS idx_person_rel_status ON person_relations(status, id DESC);
+
+-- DALO CIVIL REGISTRY: MARRIAGE ACTS (Варіант А: ДАЛО Р-3321-21-3)
+CREATE TABLE IF NOT EXISTS civil_marriages (
+  id TEXT PRIMARY KEY,
+  archive_ref TEXT NOT NULL DEFAULT 'ДАЛО Р-3321-21-3',
+  ark INTEGER NOT NULL DEFAULT 0,
+  pdf_pages TEXT NOT NULL DEFAULT '',
+  act_no TEXT NOT NULL DEFAULT '',
+  marriage_date TEXT NOT NULL DEFAULT '',
+  year INTEGER,
+  village TEXT NOT NULL DEFAULT '',
+  district TEXT NOT NULL DEFAULT 'Магерівський',
+  oblast TEXT NOT NULL DEFAULT 'Львівська',
+  groom_surname_before TEXT NOT NULL DEFAULT '',
+  groom_surname_after TEXT NOT NULL DEFAULT '',
+  groom_name TEXT NOT NULL DEFAULT '',
+  groom_father TEXT NOT NULL DEFAULT '',
+  groom_nationality TEXT NOT NULL DEFAULT '',
+  groom_age INTEGER,
+  groom_birth_date TEXT NOT NULL DEFAULT '',
+  groom_marital_status TEXT NOT NULL DEFAULT '',
+  groom_children_count TEXT NOT NULL DEFAULT '',
+  groom_marriage_order TEXT NOT NULL DEFAULT '',
+  groom_means TEXT NOT NULL DEFAULT '',
+  groom_occupation TEXT NOT NULL DEFAULT '',
+  groom_workplace TEXT NOT NULL DEFAULT '',
+  groom_address TEXT NOT NULL DEFAULT '',
+  bride_surname_before TEXT NOT NULL DEFAULT '',
+  bride_surname_after TEXT NOT NULL DEFAULT '',
+  bride_name TEXT NOT NULL DEFAULT '',
+  bride_father TEXT NOT NULL DEFAULT '',
+  bride_nationality TEXT NOT NULL DEFAULT '',
+  bride_age INTEGER,
+  bride_birth_date TEXT NOT NULL DEFAULT '',
+  bride_marital_status TEXT NOT NULL DEFAULT '',
+  bride_children_count TEXT NOT NULL DEFAULT '',
+  bride_marriage_order TEXT NOT NULL DEFAULT '',
+  bride_means TEXT NOT NULL DEFAULT '',
+  bride_occupation TEXT NOT NULL DEFAULT '',
+  bride_workplace TEXT NOT NULL DEFAULT '',
+  bride_address TEXT NOT NULL DEFAULT '',
+  presented_docs TEXT NOT NULL DEFAULT '',
+  special_notes TEXT NOT NULL DEFAULT '',
+  note TEXT NOT NULL DEFAULT '',
+  groom_birth_id TEXT NOT NULL DEFAULT '',
+  bride_birth_id TEXT NOT NULL DEFAULT '',
+  groom_death_id TEXT NOT NULL DEFAULT '',
+  bride_death_id TEXT NOT NULL DEFAULT '',
+  groom_grave_id TEXT NOT NULL DEFAULT '',
+  bride_grave_id TEXT NOT NULL DEFAULT '',
+  groom_person_id INTEGER,
+  bride_person_id INTEGER,
+  scan_url TEXT NOT NULL DEFAULT '',
+  search_text TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE VIRTUAL TABLE IF NOT EXISTS civil_marriages_fts USING fts5(
+  id UNINDEXED,
+  search_text,
+  tokenize='unicode61'
+);
+CREATE INDEX IF NOT EXISTS idx_cm_year ON civil_marriages(year);
+CREATE INDEX IF NOT EXISTS idx_cm_village ON civil_marriages(village);
+CREATE INDEX IF NOT EXISTS idx_cm_groom_person ON civil_marriages(groom_person_id);
+CREATE INDEX IF NOT EXISTS idx_cm_bride_person ON civil_marriages(bride_person_id);
+
+-- 18. ДОЗВОЛИ НА ОДРУЖЕННЯ (ЛМУМ, шифр Рл 709, 1806–1844 — НЕ ВИДАЛЯЄТЬСЯ ПРИ СИНХРОНІЗАЦІЇ!)
+CREATE TABLE IF NOT EXISTS marriage_permits (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  file_name TEXT UNIQUE NOT NULL,
+  verso_file TEXT NOT NULL DEFAULT '',
+  doc_type TEXT NOT NULL DEFAULT 'marriage_permit',
+  doc_date TEXT NOT NULL DEFAULT '',
+  year INTEGER,
+  language TEXT NOT NULL DEFAULT '',
+  groom_name TEXT NOT NULL DEFAULT '',
+  groom_surname TEXT NOT NULL DEFAULT '',
+  groom_father TEXT NOT NULL DEFAULT '',
+  groom_status TEXT NOT NULL DEFAULT '',
+  groom_village TEXT NOT NULL DEFAULT '',
+  groom_house TEXT NOT NULL DEFAULT '',
+  bride_name TEXT NOT NULL DEFAULT '',
+  bride_surname TEXT NOT NULL DEFAULT '',
+  bride_father TEXT NOT NULL DEFAULT '',
+  bride_status TEXT NOT NULL DEFAULT '',
+  bride_village TEXT NOT NULL DEFAULT '',
+  bride_house TEXT NOT NULL DEFAULT '',
+  extra_persons TEXT NOT NULL DEFAULT '',
+  issuer TEXT NOT NULL DEFAULT '',
+  d1_marriage_id TEXT NOT NULL DEFAULT '',
+  d1_match_note TEXT NOT NULL DEFAULT '',
+  confidence TEXT NOT NULL DEFAULT '',
+  original_text TEXT NOT NULL DEFAULT '',
+  translation_uk TEXT NOT NULL DEFAULT '',
+  scan_url TEXT NOT NULL DEFAULT '',
+  tags_json TEXT NOT NULL DEFAULT '[]',
+  diff_json TEXT NOT NULL DEFAULT '[]',
+  groom_person_id INTEGER,
+  bride_person_id INTEGER
+);
+CREATE VIRTUAL TABLE IF NOT EXISTS marriage_permits_fts USING fts5(
+  file_name UNINDEXED,
+  search_text,
+  tokenize = 'unicode61 remove_diacritics 0'
+);
+CREATE INDEX IF NOT EXISTS idx_mp_marriage_id ON marriage_permits(d1_marriage_id);
+CREATE INDEX IF NOT EXISTS idx_mp_year ON marriage_permits(year);

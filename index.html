@@ -746,7 +746,7 @@
   <script src="/assets/js/name-gender.js?v=25.78.0"></script>
   <script src="/assets/js/gedcom-engine.js?v=25.79.0"></script>
   <script src="/assets/js/house-1850.js?v=25.79.0"></script>
-  <script src="/assets/js/permits-ui.js?v=25.83.0"></script>
+  <script src="/assets/js/permits-ui.js?v=25.84.0"></script>
   <script src="/assets/js/family-tree-ui.js?v=25.82.9"></script>
   <script src="/assets/js/myheritage-export.js?v=25.81.1"></script>
   <script src="/assets/js/library-ui.js?v=25.81.0"></script>
@@ -1720,6 +1720,7 @@
           if (st === 'death') return `<span class="px-1.5 py-0.5 rounded text-[11px] font-semibold bg-ivory text-ink">${sLang === 'pl' ? 'Zgon' : (sLang === 'en' ? 'Death' : 'Смерть')}</span>`;
           if (st === 'grave') return `<span class="px-1.5 py-0.5 rounded text-[11px] font-semibold bg-ochreLight text-ochre">${sLang === 'pl' ? 'Grób' : (sLang === 'en' ? 'Grave' : 'Могила')}</span>`;
           if (st === 'marriage_permit') return `<span class="px-1.5 py-0.5 rounded text-[11px] font-semibold bg-amber-100 text-amber-900">📜 ${sLang === 'pl' ? 'Pozwolenie' : (sLang === 'en' ? 'Permit' : 'Дозвіл')}</span>`;
+          if (st === 'civil_marriage') return `<span class="px-1.5 py-0.5 rounded text-[11px] font-semibold bg-sky-100 text-sky-900">🏛️ ${sLang === 'pl' ? 'DALO · USC' : (sLang === 'en' ? 'DALO · RATS' : 'ДАЛО · РАЦС')}</span>`;
           return '';
         };
         const showEventBlocks = (sp.scope === 'fulltext' || sp.scope === 'person_or_parents');
@@ -3534,6 +3535,7 @@
       const manualMetaMap = {
         baptism: { icon: 'droplets', color: 'bg-sage/85 text-white', order: 1, label: tlTr('Хрещення', 'Baptism', 'Chrzest') },
         marriage_permit: { icon: 'scroll-text', color: 'bg-ochre text-white', order: 1.5, label: tlTr('Дозвіл на шлюб', 'Marriage permit', 'Pozwolenie na ślub') },
+        civil_marriage: { icon: 'landmark', color: 'bg-sky-700 text-white', order: 2.1, label: tlTr('Шлюб (ДАЛО · РАЦС)', 'Civil marriage (DALO · RATS)', 'Ślub cywilny (DALO · USC)') },
         marriage: { icon: 'heart', color: 'bg-burgundy/85 text-white', order: 2, label: tlTr('Шлюб', 'Marriage', 'Ślub') },
         migration: { icon: 'map-pin', color: 'bg-ochre text-white', order: 4, label: tlTr('Переїзд', 'Migration', 'Migracja') },
         other: { icon: 'bookmark', color: 'bg-ink/75 text-white', order: 4, label: tlTr('Подія життя', 'Life event', 'Wydarzenie') }
@@ -3544,6 +3546,50 @@
         const rawDtStr = fmtManualEventDate(ev) || tlTr('Дата невідома', 'Date unknown', 'Data nieznana');
         const dtStr = /^\d{4}-\d{2}-\d{2}$/.test(rawDtStr) ? rawDtStr.replace(/^(\d{4})-(\d{2})-(\d{2})$/, '$3.$2.$1') : rawDtStr;
         const ageBadge = makeAgeBadge(parsed, '');
+        const isCivilMarrEv = ev.event_type === 'civil_marriage';
+        if (isCivilMarrEv) {
+          const gFull = trFull(ev.cm_groom_name || '', ev.cm_groom_surname_before || '').trim();
+          const bFull = trFull(ev.cm_bride_name || '', ev.cm_bride_surname_before || '').trim();
+          const curPid = Number(pd.canonicalPerson?.id || 0);
+          const gpId = Number(ev.cm_groom_person_id || 0);
+          const bpId = Number(ev.cm_bride_person_id || 0);
+          const otherSpouseBtn = (bpId && bpId !== curPid)
+            ? `<button type="button" data-open-canonical-person="${esc(bpId)}" class="open-canonical-person-btn px-2.5 py-1 rounded-lg bg-burgundyLight text-burgundy text-xs font-semibold hover:bg-burgundy hover:text-white transition-colors">${tlTr('Картка нареченої →', 'Bride card →', 'Karta panny młodej →')}</button>`
+            : ((gpId && gpId !== curPid)
+              ? `<button type="button" data-open-canonical-person="${esc(gpId)}" class="open-canonical-person-btn px-2.5 py-1 rounded-lg bg-sageLight text-sage text-xs font-semibold hover:bg-sage hover:text-white transition-colors">${tlTr('Картка нареченого →', 'Groom card →', 'Karta pana młodego →')}</button>`
+              : '');
+          const cmTitle = (gFull && bFull)
+            ? `${meta.label}: ${gFull} + ${bFull}`
+            : `${meta.label}${ev.place ? ` — ${trV(ev.place)}` : ''}`;
+          const cmDetails = [
+            ev.cm_village || ev.place ? `${tlTr('Сільрада / село:', 'Village:', 'Wieś:')} <strong>${esc(trV(ev.cm_village || ev.place))}</strong>` : '',
+            gFull ? `${tlTr('Наречений:', 'Groom:', 'Pan młody:')} <strong>${esc(gFull)}</strong>${ev.cm_groom_father ? ` (${tlTr('батько:', 'father:', 'ojciec:')} ${esc(trN(ev.cm_groom_father))})` : ''}${ev.cm_groom_age ? `, ${esc(ev.cm_groom_age)} ${tlTr('р.', 'y.', 'l.')}` : ''}` : '',
+            bFull ? `${tlTr('Наречена:', 'Bride:', 'Panna młoda:')} <strong>${esc(bFull)}</strong>${ev.cm_bride_surname_after && ev.cm_bride_surname_after !== ev.cm_bride_surname_before ? ` → ${esc(trS(ev.cm_bride_surname_after))}` : ''}${ev.cm_bride_father ? ` (${tlTr('батько:', 'father:', 'ojciec:')} ${esc(trN(ev.cm_bride_father))})` : ''}${ev.cm_bride_age ? `, ${esc(ev.cm_bride_age)} ${tlTr('р.', 'y.', 'l.')}` : ''}` : '',
+            (ev.cm_groom_occupation || ev.cm_bride_occupation) ? `${tlTr('Заняття:', 'Occupation:', 'Zawód:')} ${esc([ev.cm_groom_occupation, ev.cm_bride_occupation].filter(Boolean).join(' / '))}` : ''
+          ].filter(Boolean);
+          const cmRef = `${ev.cm_archive_ref || 'ДАЛО Р-3321-21-3'}${ev.cm_act_no ? `, ${tlTr('акт №', 'act #', 'akt nr ')}${ev.cm_act_no}` : ''}${ev.source_entry_id ? ` · ${ev.source_entry_id}` : ''}`;
+          middleEvents.push({
+            _sortVal: parsed ? parsed.sortVal : (99998000 + idx),
+            _kindOrder: meta.order,
+            _seq: idx,
+            icon: meta.icon,
+            color: meta.color,
+            date: dtStr,
+            metaBadges: `${ageBadge}<span class="px-1.5 py-0.5 rounded text-[10.5px] font-semibold bg-sky-100 text-sky-900">🏛️ ${tlTr('ДАЛО · РАЦС', 'DALO · RATS', 'DALO · USC')}</span>`,
+            title: cmTitle,
+            details: cmDetails,
+            actions: [
+              ...(ev.source_entry_id ? [`<a href="#/event/civil-marriage/${encodeURIComponent(ev.source_entry_id)}" class="px-2.5 py-1 rounded-lg bg-sky-100 text-sky-900 text-xs font-semibold hover:bg-sky-700 hover:text-white transition-colors">${tlTr('Картка акту ДАЛО →', 'DALO act card →', 'Karta aktu DALO →')}</a>`] : []),
+              otherSpouseBtn,
+              ...(isStaffTl ? [`<button type="button" data-del-ev="${esc(ev.id)}" class="person-del-ev-btn inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-red-200 text-xs font-semibold text-burgundy hover:bg-red-50 transition-colors">✂️ ${tlTr('Відділити', 'Detach', 'Odłącz')}</button>`] : []),
+              makeTlReportBtn('civil_marriage', ev.source_entry_id || ev.id, `${meta.label} ${dtStr}`.trim(), "Неправильна прив'язка події")
+            ].filter(Boolean),
+            ref: cmRef,
+            url: ev.cm_scan_url || '',
+            urlLabel: tlTr('Відкрити скан ДАЛО', 'Open DALO scan', 'Otwórz skan DALO')
+          });
+          return;
+        }
         const isPermitEv = ev.event_type === 'marriage_permit';
         if (isPermitEv) {
           const gFull = trFull(ev.permit_groom_name || '', ev.permit_groom_surname || '').trim();
@@ -5075,6 +5121,7 @@ function renderPersonEventsAndSourcesBlock() {
           baptism: tr('Хрещення', 'Baptism', 'Chrzest'),
           marriage: tr('Шлюб', 'Marriage', 'Ślub'),
           marriage_permit: tr('Дозвіл на шлюб', 'Marriage permit', 'Pozwolenie na ślub'),
+          civil_marriage: tr('Шлюб (ДАЛО · РАЦС)', 'Civil marriage (DALO · RATS)', 'Ślub cywilny (DALO · USC)'),
           child_birth: tr('Народження дитини', 'Child birth', 'Urodzenie dziecka'),
           death: tr('Смерть', 'Death', 'Zgon'),
           burial: tr('Поховання', 'Burial', 'Pochówek'),
@@ -5085,6 +5132,7 @@ function renderPersonEventsAndSourcesBlock() {
           birth: tr('Народження', 'Birth', 'Urodzenie'),
           marriage: tr('Шлюб', 'Marriage', 'Ślub'),
           marriage_permit: tr('Дозвіл на шлюб', 'Marriage permit', 'Pozwolenie na ślub'),
+          civil_marriage: tr('Шлюб (ДАЛО · РАЦС)', 'Civil marriage (DALO · RATS)', 'Ślub cywilny (DALO · USC)'),
           death: tr('Смерть', 'Death', 'Zgon'),
           grave: tr("Пам'ятник", 'Grave', 'Grób')
         }[t] || t);
@@ -5108,9 +5156,12 @@ function renderPersonEventsAndSourcesBlock() {
                 <span class="text-[11px] font-semibold text-muted mr-1">${tr('Джерела:', 'Sources:', 'Źródła:')}</span>
                 ${sources.map(s => {
                   const isPermitSrc = s.entry_type === 'marriage_permit';
+                  const isCivilMarrSrc = s.entry_type === 'civil_marriage';
                   const srcHref = isPermitSrc
                     ? `#/permit/${encodeURIComponent(s.entry_id)}`
-                    : `#/profile/${encodeURIComponent(s.entry_type)}/${encodeURIComponent(s.entry_id)}${s.entry_type === 'marriage' && (s.entry_role === 'groom' || s.entry_role === 'bride') ? `/${encodeURIComponent(s.entry_role)}` : ''}`;
+                    : (isCivilMarrSrc
+                      ? `#/event/civil-marriage/${encodeURIComponent(s.entry_id)}`
+                      : `#/profile/${encodeURIComponent(s.entry_type)}/${encodeURIComponent(s.entry_id)}${s.entry_type === 'marriage' && (s.entry_role === 'groom' || s.entry_role === 'bride') ? `/${encodeURIComponent(s.entry_role)}` : ''}`);
                   const srcTarget = isPermitSrc ? ' target="_blank" rel="noopener noreferrer"' : '';
                   return `
                   <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full ${isPermitSrc ? 'bg-ochreLight border border-ochre/20 text-ochre' : 'bg-sageLight border border-sage/20 text-sage'} text-[11px] font-medium">
@@ -5130,6 +5181,7 @@ function renderPersonEventsAndSourcesBlock() {
                   const _dStr = _dm ? `${_dm[3]}.${_dm[2]}.${_dm[1]}` : '';
                   const _auth = String(ev.author_name || '').trim();
                   const _isPermit = ev.event_type === 'marriage_permit';
+                  const _isCivilMarr = ev.event_type === 'civil_marriage';
                   const _verb = _isEnr
                     ? tr('Доповнено вручну', 'Enriched manually', 'Uzupełniono ręcznie')
                     : tr('Внесено вручну', 'Added manually', 'Dodano ręcznie');
@@ -5137,7 +5189,9 @@ function renderPersonEventsAndSourcesBlock() {
                   const _gedPart = _isGed ? (L === 'en' ? ' from GEDCOM' : (L === 'pl' ? ' z GEDCOM' : ' з GEDCOM')) : '';
                   const _attr = _isPermit
                     ? `${tr('Архівний документ · ЛМУМ, шифр Рл 709', 'Archival document · LMUM, Call No. Rl 709', 'Dokument archiwalny · LMUM, sygn. Rl 709')}${ev.source_entry_id ? ` (${ev.source_entry_id})` : ''}`
-                    : `${_verb}${_datePart}${_gedPart}${_auth ? ' · ' + _auth : ''}`;
+                    : (_isCivilMarr
+                      ? `${tr('Державна реєстрація · ДАЛО Р-3321-21-3', 'Civil registry · DALO R-3321-21-3', 'Rejestracja cywilna · DALO R-3321-21-3')}${ev.source_entry_id ? ` (${ev.source_entry_id})` : ''}`
+                      : `${_verb}${_datePart}${_gedPart}${_auth ? ' · ' + _auth : ''}`);
                   const _cleanDesc = String(ev.description || '').replace(/\s*\(?(?:із родинного дерева\s*\(?GEDCOM\)?|from GEDCOM|z GEDCOM)\)?/gi, '').trim();
                   const _rawEvDt = String(ev.event_date || ev.event_year || tr('Дата невідома', 'Unknown date', 'Data nieznana'));
                   const _evDt = /^\d{4}-\d{2}-\d{2}$/.test(_rawEvDt) ? _rawEvDt.replace(/^(\d{4})-(\d{2})-(\d{2})$/, '$3.$2.$1') : _rawEvDt;
@@ -6223,6 +6277,15 @@ function renderPersonEventsAndSourcesBlock() {
           date: r.marriage_date || (r.year ? `${r.year}` : tUi('Дата не вказана')),
           place: esc([trV(r.groom_village || r.bride_village)].filter(Boolean).join(', '))
         },
+        civil_marriage: {
+          badge: eLang === 'pl' ? 'Akt ślubu (DALO · USC)' : (eLang === 'en' ? 'Civil Marriage Act (DALO · RATS)' : 'Акт про шлюб (ДАЛО · РАЦС)'),
+          icon: 'landmark',
+          ribbon: 'from-sky-800 via-sky-700 to-ochre',
+          badgeCls: 'bg-sky-100 text-sky-900',
+          title: `${trN(r.groom_name)} ${trS(r.groom_surname_before)} + ${trN(r.bride_name)} ${trS(r.bride_surname_before)}`.trim(),
+          date: r.marriage_date || (r.year ? `${r.year}` : tUi('Дата не вказана')),
+          place: esc([trV(r.village), r.district ? `${r.district} р-н` : ''].filter(Boolean).join(', '))
+        },
         death: {
           badge: 'Подія: Смерть',
           icon: 'flame',
@@ -6370,6 +6433,75 @@ function renderPersonEventsAndSourcesBlock() {
             </section>
           ` : ''}
         `;
+      } else if (type === 'civil_marriage') {
+        const cmGroomFields = [
+          renderEventField("Ім'я", trN(r.groom_name)),
+          renderEventField('Прізвище до шлюбу', trS(r.groom_surname_before)),
+          renderEventField('Прізвище після шлюбу', trS(r.groom_surname_after)),
+          renderEventField('Батько', trN(r.groom_father)),
+          renderEventField('Національність', r.groom_nationality),
+          renderEventField('Вік', r.groom_age ? `${r.groom_age} р.` : ''),
+          renderEventField('Дата народження', r.groom_birth_date),
+          renderEventField('Сімейний стан', r.groom_marital_status),
+          renderEventField('Кількість дітей', r.groom_children_count),
+          renderEventField('Шлюб за ліком', r.groom_marriage_order),
+          renderEventField('Засоби існування', r.groom_means),
+          renderEventField('Заняття', r.groom_occupation),
+          renderEventField('Місце роботи', r.groom_workplace),
+          renderEventField('Адреса після шлюбу', r.groom_address)
+        ].filter(Boolean).join('');
+        const cmBrideFields = [
+          renderEventField("Ім'я", trN(r.bride_name)),
+          renderEventField('Прізвище до шлюбу', trS(r.bride_surname_before)),
+          renderEventField('Прізвище після шлюбу', trS(r.bride_surname_after)),
+          renderEventField('Батько', trN(r.bride_father)),
+          renderEventField('Національність', r.bride_nationality),
+          renderEventField('Вік', r.bride_age ? `${r.bride_age} р.` : ''),
+          renderEventField('Дата народження', r.bride_birth_date),
+          renderEventField('Сімейний стан', r.bride_marital_status),
+          renderEventField('Кількість дітей', r.bride_children_count),
+          renderEventField('Шлюб за ліком', r.bride_marriage_order),
+          renderEventField('Засоби існування', r.bride_means),
+          renderEventField('Заняття', r.bride_occupation),
+          renderEventField('Місце роботи', r.bride_workplace),
+          renderEventField('Адреса після шлюбу', r.bride_address)
+        ].filter(Boolean).join('');
+        const cmDocFields = [
+          renderEventField('Архівна справа', r.archive_ref),
+          renderEventField('Аркуш / Сторінки PDF', r.ark ? `арк. ${r.ark}${r.pdf_pages ? ` (стор. ${r.pdf_pages})` : ''}` : ''),
+          renderEventField('№ акту', r.act_no),
+          renderEventField("Пред'явлені документи", r.presented_docs),
+          renderEventField('Особливі відмітки', r.special_notes),
+          renderEventField('Примітка', r.note)
+        ].filter(Boolean).join('');
+        sectionsHtml = `
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            <section class="bg-white rounded-2xl border border-borderwarm p-5 shadow-sm space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <h2 class="font-serif text-xl font-bold text-ink flex items-center gap-2"><i data-lucide="user" class="w-4 h-4 text-sage"></i>Наречений</h2>
+                <div class="flex flex-wrap gap-1.5">
+                  ${r.groom_person_id ? `<button type="button" data-open-canonical-person="${esc(r.groom_person_id)}" class="open-canonical-person-btn px-2.5 py-1 rounded-lg bg-sageLight text-sage text-xs font-semibold hover:bg-sage hover:text-white transition-colors">Картка особи →</button>` : ''}
+                </div>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">${cmGroomFields}</div>
+            </section>
+            <section class="bg-white rounded-2xl border border-borderwarm p-5 shadow-sm space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <h2 class="font-serif text-xl font-bold text-ink flex items-center gap-2"><i data-lucide="user" class="w-4 h-4 text-burgundy"></i>Наречена</h2>
+                <div class="flex flex-wrap gap-1.5">
+                  ${r.bride_person_id ? `<button type="button" data-open-canonical-person="${esc(r.bride_person_id)}" class="open-canonical-person-btn px-2.5 py-1 rounded-lg bg-burgundyLight text-burgundy text-xs font-semibold hover:bg-burgundy hover:text-white transition-colors">Картка особи →</button>` : ''}
+                </div>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">${cmBrideFields}</div>
+            </section>
+          </div>
+          ${cmDocFields ? `
+            <section class="bg-white rounded-2xl border border-borderwarm p-5 shadow-sm space-y-3">
+              <h2 class="font-serif text-xl font-bold text-ink flex items-center gap-2"><i data-lucide="file-text" class="w-4 h-4 text-sky-700"></i>Відомості актового запису (ДАЛО · РАЦС)</h2>
+              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">${cmDocFields}</div>
+            </section>
+          ` : ''}
+        `;
       } else if (type === 'death') {
         const evDeathNoteRaw = String(r.note || '');
         const evDeathCauseM = evDeathNoteRaw.match(/(?:^|[;,\n.])\s*причина(?:\s+смерті)?:\s*([^\n;/]+)/i);
@@ -6489,6 +6621,7 @@ function renderPersonEventsAndSourcesBlock() {
         if (st === 'death') return `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-ivory text-ink">${eLang === 'pl' ? 'Zgon' : (eLang === 'en' ? 'Death' : 'Смерть')}</span>`;
         if (st === 'grave') return `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-ochreLight text-ochre">${eLang === 'pl' ? 'Grób' : (eLang === 'en' ? 'Grave' : 'Могила')}</span>`;
         if (st === 'marriage_permit') return `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-900">📜 ${eLang === 'pl' ? 'Pozwolenie' : (eLang === 'en' ? 'Permit' : 'Дозвіл')}</span>`;
+        if (st === 'civil_marriage') return `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-sky-100 text-sky-900">🏛️ ${eLang === 'pl' ? 'DALO · USC' : (eLang === 'en' ? 'DALO · RATS' : 'ДАЛО · РАЦС')}</span>`;
         return '';
       };
       const linkedPersonsHtml = linkedPersons.length ? `
@@ -7709,7 +7842,7 @@ ${_shareCtx.url}`;
         box.innerHTML = '';
         return;
       }
-      const typeLab = { person: 'Особа', birth: 'Народження', marriage: 'Шлюб', marriage_permit: 'Дозвіл на шлюб', death: 'Смерть', grave: "Пам'ятник" };
+      const typeLab = { person: 'Особа', birth: 'Народження', marriage: 'Шлюб', marriage_permit: 'Дозвіл на шлюб', civil_marriage: 'Шлюб (ДАЛО · РАЦС)', death: 'Смерть', grave: "Пам'ятник" };
       const stInfo = {
         fixed: { label: 'Виправлено', cls: 'bg-sageLight text-sage', defNote: 'Помилку виправлено в базі даних. Дякуємо за допомогу!' },
         rejected: { label: 'Розглянуто (без змін)', cls: 'bg-ivory text-muted', defNote: 'Звернення розглянуто адміністратором, зміни наразі не внесені.' },
@@ -8078,6 +8211,7 @@ ${_shareCtx.url}`;
         birth: cabText('Народження', 'Birth', 'Urodzenie'),
         marriage: cabText('Шлюб', 'Marriage', 'Ślub'),
         marriage_permit: cabText('Дозвіл на шлюб', 'Marriage permit', 'Zezwolenie na ślub'),
+        civil_marriage: cabText('Шлюб (ДАЛО · РАЦС)', 'Civil marriage (DALO · RATS)', 'Ślub cywilny (DALO · USC)'),
         death: cabText('Смерть', 'Death', 'Zgon'),
         grave: cabText("Пам'ятник", 'Gravestone', 'Nagrobek')
       };
@@ -9749,6 +9883,10 @@ ${_shareCtx.url}`;
           window.location.hash = `#/permit/${encodeURIComponent(id)}`;
           return;
         }
+        if (t === 'civil_marriage' && id) {
+          window.location.hash = `#/event/civil-marriage/${encodeURIComponent(id)}`;
+          return;
+        }
         navigate('person', { type: t, id, tab: b.dataset.openCabTab || 'timeline' });
       }));
       document.querySelectorAll('.cab-rm-bm-btn').forEach(b => b.addEventListener('click', async () => {
@@ -10391,6 +10529,7 @@ ${_shareCtx.url}`;
       }
       return s.replace(/[А-Яа-яІіЇїЄєҐґ][А-Яа-яІіЇїЄєҐґ'’ʼ\-]*/g, tok => dictWordLookup(tok, lang, prefer));
     }
+    window.translitCyr = translitCyr;
 
     function fatherNameFromPatronymic(pat) {
       const p = String(pat || '').trim();
@@ -10708,7 +10847,7 @@ ${_shareCtx.url}`;
           while ((n = walker.nextNode())) {
             const p = n.parentElement;
             if (!p || p.tagName === 'SCRIPT' || p.tagName === 'STYLE' || p.tagName === 'TEXTAREA' || p.tagName === 'INPUT') continue;
-            if (p.closest('#lang-switcher, nav .nav-btn, #mobile-menu .nav-btn, #header-search-btn')) continue;
+            if (p.closest('#lang-switcher, nav .nav-btn, #mobile-menu .nav-btn, #header-search-btn, [data-no-i18n]')) continue;
             if (i18nOrigTextMap.has(n) || /[А-Яа-яІіЇїЄєҐґ]/.test(n.nodeValue || '')) nodes.push(n);
           }
           for (const tn of nodes) {

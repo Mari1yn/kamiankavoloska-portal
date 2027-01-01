@@ -1,5 +1,6 @@
 import { LIBRARY_SEED, ensureLibraryTable } from '../../lib/api/library-seed.mjs';
 import { fetchPermitsForMarriage, handlePermitsList, handlePermitDetail } from '../../lib/api/permits.mjs';
+import { handleCivilMarriagesList, handleCivilMarriageDetail } from '../../lib/api/civil-marriages.mjs';
 import { ensureErrorLogsSchema, recordErrorLog } from '../../lib/api/error-logs.mjs';
 import {
   splitCsv,
@@ -2917,7 +2918,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       const items = Array.isArray(body.items) ? body.items.slice(0, 200) : [];
       const stmts = [];
       for (const it of items) {
-        const eType = ['person', 'birth', 'marriage', 'death', 'grave', 'marriage_permit'].includes(it.entry_type) ? it.entry_type : 'birth';
+        const eType = ['person', 'birth', 'marriage', 'death', 'grave', 'marriage_permit', 'civil_marriage'].includes(it.entry_type) ? it.entry_type : 'birth';
         const eId = String(it.entry_id || '').trim().slice(0, 80);
         if (!eId) continue;
         const pLabel = String(it.person_label || '').trim().slice(0, 180);
@@ -7741,7 +7742,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       const cacheKey = `${url.origin}/api/stats`;
       const hit = await edgeCacheGet(cacheKey);
       if (hit) return hit;
-      const [row, featuredRes, { filters }, permitsCntRow] = await Promise.all([
+      const [row, featuredRes, { filters }, permitsCntRow, civilMarrCntRow] = await Promise.all([
         db.prepare('SELECT value_json FROM portal_stats WHERE key = ?').bind('main').first(),
         db.prepare(`
           SELECT b.id, b.name, b.surname, b.birth_date, b.year, b.village, b.house, b.death_ids,
@@ -7752,12 +7753,16 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
           LIMIT 40
         `).all(),
         getVocabAndFilters(db),
-        db.prepare('SELECT COUNT(*) AS c FROM marriage_permits').first().catch(() => ({ c: 0 }))
+        db.prepare('SELECT COUNT(*) AS c FROM marriage_permits').first().catch(() => ({ c: 0 })),
+        db.prepare('SELECT COUNT(*) AS c FROM civil_marriages').first().catch(() => ({ c: 0 }))
       ]);
       const stats = row ? JSON.parse(row.value_json) : null;
-      const otherDocsCnt = Number(permitsCntRow?.c || 0);
+      const permitsCnt = Number(permitsCntRow?.c || 0);
+      const civilMarrCnt = Number(civilMarrCntRow?.c || 0);
+      const otherDocsCnt = permitsCnt + civilMarrCnt;
       if (stats && stats.totals) {
         stats.totals.otherDocs = otherDocsCnt;
+        stats.totals.civilMarriages = civilMarrCnt;
         if (otherDocsCnt > 0 && Number.isFinite(Number(stats.totals.all))) {
           stats.totals.all = Number(stats.totals.all) + otherDocsCnt;
         }
@@ -7868,17 +7873,19 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       // Режим повного тексту (FTS5)
       if (scope === 'fulltext' && q && !rawSurnames.length && !rawNames.length) {
         const fts = buildFtsQuery(q);
-        const [b, m, d, g, pm] = await Promise.all([
+        const [b, m, d, g, pm, cm] = await Promise.all([
           db.prepare('SELECT b.id, b.name, b.surname, b.birth_date, b.year, b.village, b.house, b.father_name, b.mother_name, b.mother_maiden, b.marriage_ids, b.death_ids, b.grave_ids FROM births_fts f JOIN births b ON b.id = f.id WHERE births_fts MATCH ? LIMIT 40').bind(fts).all(),
           db.prepare('SELECT m.id, m.marriage_date, m.year, m.groom_name, m.groom_surname, m.groom_age, m.bride_name, m.bride_surname, m.bride_age, m.groom_village, m.bride_village, m.book FROM marriages_fts f JOIN marriages m ON m.id = f.id WHERE marriages_fts MATCH ? LIMIT 30').bind(fts).all(),
           db.prepare('SELECT d.id, d.name, d.surname, d.death_date, d.year, d.village, d.age, d.birth_ids FROM deaths_fts f JOIN deaths d ON d.id = f.id WHERE deaths_fts MATCH ? LIMIT 30').bind(fts).all(),
           db.prepare('SELECT g.row_id, g.id, g.surname, g.name, g.patronymic, g.birth_date, g.death_date, g.cemetery, g.photo_file, g.birth_ids FROM graves_fts f JOIN graves g ON g.row_id = f.row_id WHERE graves_fts MATCH ? LIMIT 30').bind(fts).all(),
-          db.prepare('SELECT p.file_name, p.doc_type, p.doc_date, p.year, p.groom_name, p.groom_surname, p.bride_name, p.bride_surname, p.groom_village, p.bride_village, p.d1_marriage_id, p.translation_uk FROM marriage_permits_fts f JOIN marriage_permits p ON p.file_name = f.file_name WHERE marriage_permits_fts MATCH ? LIMIT 30').bind(fts).all().catch(() => ({ results: [] }))
+          db.prepare('SELECT p.file_name, p.doc_type, p.doc_date, p.year, p.groom_name, p.groom_surname, p.bride_name, p.bride_surname, p.groom_village, p.bride_village, p.d1_marriage_id, p.translation_uk FROM marriage_permits_fts f JOIN marriage_permits p ON p.file_name = f.file_name WHERE marriage_permits_fts MATCH ? LIMIT 30').bind(fts).all().catch(() => ({ results: [] })),
+          db.prepare('SELECT c.id, c.archive_ref, c.act_no, c.marriage_date, c.year, c.village, c.groom_name, c.groom_surname_before, c.groom_father, c.groom_age, c.bride_name, c.bride_surname_before, c.bride_father, c.bride_age FROM civil_marriages_fts f JOIN civil_marriages c ON c.id = f.id WHERE civil_marriages_fts MATCH ? LIMIT 30').bind(fts).all().catch(() => ({ results: [] }))
         ]);
         const pmRows = pm.results || [];
+        const cmRows = cm.results || [];
         return jsonResp({
-          births: b.results || [], marriages: m.results || [], deaths: d.results || [], graves: g.results || [], permits: pmRows,
-          counts: { births: (b.results || []).length, marriages: (m.results || []).length, deaths: (d.results || []).length, graves: (g.results || []).length, permits: pmRows.length },
+          births: b.results || [], marriages: m.results || [], deaths: d.results || [], graves: g.results || [], permits: pmRows, civil_marriages: cmRows,
+          counts: { births: (b.results || []).length, marriages: (m.results || []).length, deaths: (d.results || []).length, graves: (g.results || []).length, permits: pmRows.length, civil_marriages: cmRows.length },
           expanded: { surnames: [], names: [] }
         });
       }
@@ -8042,6 +8049,8 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
           const pFts = buildFtsQuery(q);
           if (pFts) {
             parts.push(`id IN (SELECT groom_person_id FROM marriage_permits_fts f JOIN marriage_permits mp ON mp.file_name = f.file_name WHERE marriage_permits_fts MATCH ? AND mp.groom_person_id IS NOT NULL UNION SELECT bride_person_id FROM marriage_permits_fts f JOIN marriage_permits mp ON mp.file_name = f.file_name WHERE marriage_permits_fts MATCH ? AND mp.bride_person_id IS NOT NULL)`);
+            pBinds.push(pFts, pFts);
+            parts.push(`id IN (SELECT groom_person_id FROM civil_marriages_fts f JOIN civil_marriages cm ON cm.id = f.id WHERE civil_marriages_fts MATCH ? AND cm.groom_person_id IS NOT NULL UNION SELECT bride_person_id FROM civil_marriages_fts f JOIN civil_marriages cm ON cm.id = f.id WHERE civil_marriages_fts MATCH ? AND cm.bride_person_id IS NOT NULL)`);
             pBinds.push(pFts, pFts);
           }
         }
@@ -8612,13 +8621,24 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       return res ? jsonResp(res) : jsonResp({ error: 'Дозвіл не знайдено' }, 404);
     }
 
+    if (path === 'civil-marriages' && request.method === 'GET') {
+      const data = await handleCivilMarriagesList(db, url);
+      return jsonResp(data);
+    }
+
+    if (path.startsWith('civil-marriages/') && request.method === 'GET') {
+      const res = await handleCivilMarriageDetail(db, path.slice('civil-marriages/'.length));
+      return res ? jsonResp(res) : jsonResp({ error: 'Акт про шлюб не знайдено' }, 404);
+    }
+
     if (path === 'event' && request.method === 'GET') {
-      const evType = (url.searchParams.get('type') || 'birth').toLowerCase().trim();
+      let evType = (url.searchParams.get('type') || 'birth').toLowerCase().trim();
+      if (evType === 'civil-marriage') evType = 'civil_marriage';
       const evId = (url.searchParams.get('id') || '').trim();
-      if (!evId || !['birth', 'marriage', 'death', 'grave'].includes(evType)) {
+      if (!evId || !['birth', 'marriage', 'death', 'grave', 'civil_marriage'].includes(evType)) {
         return jsonResp({ error: 'Некоректний тип або ID події' }, 400);
       }
-      const tableMap = { birth: 'births', marriage: 'marriages', death: 'deaths', grave: 'graves' };
+      const tableMap = { birth: 'births', marriage: 'marriages', death: 'deaths', grave: 'graves', civil_marriage: 'civil_marriages' };
       const tbl = tableMap[evType];
       const row = evType === 'grave'
         ? await db.prepare('SELECT * FROM graves WHERE row_id = ? OR id = ? LIMIT 1').bind(evId, evId).first()
@@ -8651,7 +8671,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         links.marriages = marriages;
         links.deaths = deaths;
         links.graves = graves;
-      } else if (evType === 'marriage') {
+      } else if (evType === 'marriage' || evType === 'civil_marriage') {
         const [gBirths, bBirths, gDeaths, bDeaths, gGraves, bGraves] = await Promise.all([
           fetchList('births', splitIds(row.groom_birth_id)),
           fetchList('births', splitIds(row.bride_birth_id)),
