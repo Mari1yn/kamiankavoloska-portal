@@ -9246,9 +9246,38 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       let role = (url.searchParams.get('role') || '').toLowerCase();
       if (!entryId) return jsonResp({ error: 'Не вказано ID запису' }, 400);
 
+      const civilToTreeMarriage = (cm) => cm ? ({
+        id: String(cm.id),
+        year: cm.year || null,
+        marriage_date: cm.marriage_date || '',
+        groom_name: cm.groom_name || '',
+        groom_surname: cm.groom_surname_before || '',
+        groom_father_name: cm.groom_father || '',
+        groom_mother_name: '',
+        groom_mother_maiden: '',
+        groom_age: cm.groom_age || '',
+        groom_village: cm.village || '',
+        groom_birth_id: cm.groom_birth_id || null,
+        groom_grave_id: cm.groom_grave_id || null,
+        groom_person_id: cm.groom_person_id || null,
+        bride_name: cm.bride_name || '',
+        bride_surname: cm.bride_surname_before || '',
+        bride_father_name: cm.bride_father || '',
+        bride_mother_name: '',
+        bride_mother_maiden: '',
+        bride_age: cm.bride_age || '',
+        bride_village: cm.village || '',
+        bride_birth_id: cm.bride_birth_id || null,
+        bride_grave_id: cm.bride_grave_id || null,
+        bride_person_id: cm.bride_person_id || null,
+        _isCivilMarriage: true
+      }) : null;
+
       let birth = null;
       let primaryMarriage = null;
       const mIdSet = new Set();
+      const civilMarriages = [];
+      const seenCm = new Set();
       let death0 = null;
       let grave0 = null;
 
@@ -9269,11 +9298,32 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
               primaryMarriage = await db.prepare('SELECT * FROM marriages WHERE id = ?').bind(String(src.entry_id)).first();
               if (!role && (src.entry_role === 'groom' || src.entry_role === 'bride')) role = src.entry_role;
             }
+          } else if (src.entry_type === 'civil_marriage') {
+            const cmRow = await db.prepare('SELECT * FROM civil_marriages WHERE id = ?').bind(String(src.entry_id)).first().catch(() => null);
+            if (cmRow && !seenCm.has(String(cmRow.id))) {
+              seenCm.add(String(cmRow.id));
+              const mapped = civilToTreeMarriage(cmRow);
+              civilMarriages.push(mapped);
+              if (!primaryMarriage) {
+                primaryMarriage = mapped;
+                if (!role && (src.entry_role === 'groom' || src.entry_role === 'bride')) role = src.entry_role;
+              }
+            }
           } else if (src.entry_type === 'death' && !death0) {
             death0 = await db.prepare('SELECT * FROM deaths WHERE id = ?').bind(String(src.entry_id)).first();
             if (death0) splitIds(death0.marriage_ids).forEach(x => mIdSet.add(x));
           } else if (src.entry_type === 'grave' && !grave0) {
             grave0 = await db.prepare('SELECT * FROM graves WHERE row_id = ? OR id = ? LIMIT 1').bind(String(src.entry_id), String(src.entry_id)).first();
+          }
+        }
+        if (canonicalPerson?.id) {
+          const cmDirect = await db.prepare('SELECT * FROM civil_marriages WHERE groom_person_id = ? OR bride_person_id = ? ORDER BY year ASC LIMIT 6').bind(Number(canonicalPerson.id), Number(canonicalPerson.id)).all().then(r => r.results || []).catch(() => []);
+          for (const cmRow of cmDirect) {
+            if (!cmRow || seenCm.has(String(cmRow.id))) continue;
+            seenCm.add(String(cmRow.id));
+            const mapped = civilToTreeMarriage(cmRow);
+            civilMarriages.push(mapped);
+            if (!primaryMarriage) primaryMarriage = mapped;
           }
         }
       } else if (entryType === 'birth') {
@@ -9319,7 +9369,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       ]);
       const seenM = new Set();
       const marriages = [];
-      for (const m of [...(primaryMarriage ? [primaryMarriage] : []), ...mById, ...mByBirth]) {
+      for (const m of [...(primaryMarriage ? [primaryMarriage] : []), ...mById, ...mByBirth, ...civilMarriages]) {
         if (!m || seenM.has(String(m.id))) continue;
         seenM.add(String(m.id));
         marriages.push(m);
@@ -9356,9 +9406,11 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       let rootEstBirthSource = null;
       if (!rootYear) {
         for (const m of marriages) {
-          const isBrideInM = (entryType === 'marriage' && role === 'bride' && String(m.id) === String(primaryMarriage?.id))
-            || (birth && String(m.bride_birth_id) === String(birth.id))
-            || (!birth && entryType !== 'marriage' && namesMatch(m.bride_name, rootName) && surnamesMatch(m.bride_surname, rootSurname));
+          const isBrideInM = (m._isCivilMarriage && canonicalPerson)
+            ? (Number(m.bride_person_id) === Number(canonicalPerson.id))
+            : ((entryType === 'marriage' && role === 'bride' && String(m.id) === String(primaryMarriage?.id))
+              || (birth && String(m.bride_birth_id) === String(birth.id))
+              || (!birth && entryType !== 'marriage' && namesMatch(m.bride_name, rootName) && surnamesMatch(m.bride_surname, rootSurname)));
           const mAge = parseAgeYears(isBrideInM ? m.bride_age : m.groom_age);
           if (m.year && mAge !== null && mAge >= 14 && mAge <= 85) {
             rootEstBirthYear = m.year - mAge;
@@ -9442,9 +9494,11 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       // Пріоритет 2: якщо батьків немає (або частково відсутні) — беремо із запису про шлюб
       if (!ancestors.father || !ancestors.mother) {
         for (const m of marriages) {
-          const isBrideInM = (entryType === 'marriage' && role === 'bride' && String(m.id) === String(primaryMarriage?.id))
-            || (birth && String(m.bride_birth_id) === String(birth.id))
-            || (!birth && entryType !== 'marriage' && namesMatch(m.bride_name, rootName) && surnamesMatch(m.bride_surname, rootSurname));
+          const isBrideInM = (m._isCivilMarriage && canonicalPerson)
+            ? (Number(m.bride_person_id) === Number(canonicalPerson.id))
+            : ((entryType === 'marriage' && role === 'bride' && String(m.id) === String(primaryMarriage?.id))
+              || (birth && String(m.bride_birth_id) === String(birth.id))
+              || (!birth && entryType !== 'marriage' && namesMatch(m.bride_name, rootName) && surnamesMatch(m.bride_surname, rootSurname)));
           const mFather = String(isBrideInM ? (m.bride_father_name || '') : (m.groom_father_name || '')).trim();
           const mMother = String(isBrideInM ? (m.bride_mother_name || '') : (m.groom_mother_name || '')).trim();
           const mMaiden = String(isBrideInM ? (m.bride_mother_maiden || '') : (m.groom_mother_maiden || '')).trim();
@@ -10504,15 +10558,26 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
       }
 
       const spouses = marriages.map(m => {
-        const rootIsGroom = (birth && String(m.groom_birth_id) === String(birth.id))
-          || (entryType === 'marriage' && role === 'groom')
-          || (namesMatch(m.groom_name, rootName) && surnamesMatch(m.groom_surname, rootSurname));
+        const rootIsGroom = (m._isCivilMarriage && canonicalPerson)
+          ? (Number(m.groom_person_id) === Number(canonicalPerson.id)
+              ? true
+              : (Number(m.bride_person_id) === Number(canonicalPerson.id)
+                  ? false
+                  : (namesMatch(m.groom_name, rootName) && surnamesMatch(m.groom_surname, rootSurname))))
+          : ((birth && String(m.groom_birth_id) === String(birth.id))
+              || (entryType === 'marriage' && role === 'groom')
+              || (namesMatch(m.groom_name, rootName) && surnamesMatch(m.groom_surname, rootSurname)));
+        const civilSpPid = m._isCivilMarriage
+          ? (rootIsGroom ? (m.bride_person_id ? String(m.bride_person_id) : null) : (m.groom_person_id ? String(m.groom_person_id) : null))
+          : null;
         return {
           marriageId: String(m.id),
+          marriageType: m._isCivilMarriage ? 'civil_marriage' : 'marriage',
           marriageDate: m.marriage_date || (m.year ? String(m.year) : ''),
           marriageYear: m.year || null,
           role: rootIsGroom ? 'bride' : 'groom',
           birthId: rootIsGroom ? (m.bride_birth_id || null) : (m.groom_birth_id || null),
+          personId: civilSpPid,
           name: rootIsGroom ? m.bride_name : m.groom_name,
           surname: rootIsGroom ? m.bride_surname : m.groom_surname,
           village: rootIsGroom ? m.bride_village : m.groom_village,
@@ -12152,6 +12217,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
         applyAncPid(ancestors.mother);
         for (const sp of spouses) {
           sp.personId =
+            sp.personId ||
             (sp.birthId ? lookupPid('birth', sp.birthId) : null) ||
             (sp.marriageId ? lookupPid('marriage', sp.marriageId, sp.role || 'bride') : null) ||
             null;
