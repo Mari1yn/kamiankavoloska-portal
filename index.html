@@ -6718,7 +6718,9 @@ function renderPersonEventsAndSourcesBlock() {
             </div>
             <div class="grid grid-cols-1 ${linkedPersons.length > 1 ? 'md:grid-cols-2' : ''} gap-3">
               ${linkedPersons.map(lp => {
-                const lpName = `${trN(lp.name)} ${trS(lp.surname)}`.trim() || `#${lp.id}`;
+                const lpNameHtml = (lp.gender === 'F' || lp.role === 'bride' || lp.maiden_surname || lp.married_surnames)
+                  ? (formatWomanNameInlineHtml(lp, eLang, trS, trN) || esc(`#${lp.id}`))
+                  : esc(`${trN(lp.name)} ${trS(lp.surname)}`.trim() || `#${lp.id}`);
                 const bPart = lp.birth_date || (lp.birth_year ? `${lp.is_birth_approx ? '~' : ''}${lp.birth_year}` : '');
                 const dPart = lp.death_date || (lp.death_year ? String(lp.death_year) : '');
                 const dates = [bPart, dPart].filter(Boolean).join(' — ');
@@ -6729,7 +6731,7 @@ function renderPersonEventsAndSourcesBlock() {
                         <span class="px-2 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wide bg-burgundyLight/70 text-burgundy">${esc(evRoleLbl(lp.role))}</span>
                         <span class="text-[11px] font-mono text-muted">ID #${esc(lp.id)}</span>
                       </div>
-                      <p class="font-serif text-lg font-bold text-ink truncate">${esc(lpName)}</p>
+                      <p class="font-serif text-lg font-bold text-ink leading-snug">${lpNameHtml}</p>
                       <p class="text-xs text-muted">${esc([dates, trV(lp.village)].filter(Boolean).join(' · ') || '—')}</p>
                       ${(lp.source_types && lp.source_types.length) ? `<div class="flex flex-wrap items-center gap-1 pt-0.5">${lp.source_types.map(evSrcBadge).join('')}</div>` : ''}
                     </div>

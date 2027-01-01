@@ -8731,7 +8731,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
             const pids = [...new Set(resolvedList.map(x => x.pid))];
             const pPh = pids.map(() => '?').join(',');
             const [pRowsRes, allSrcRes] = await Promise.all([
-              db.prepare(`SELECT id, name, surname, maiden_surname, patronymic, gender, village, house, birth_date, death_date, birth_year, death_year, is_birth_approx FROM persons WHERE id IN (${pPh})`).bind(...pids).all(),
+              db.prepare(`SELECT id, name, surname, maiden_surname, married_surnames, alt_surnames, patronymic, gender, village, house, birth_date, death_date, birth_year, death_year, is_birth_approx FROM persons WHERE id IN (${pPh})`).bind(...pids).all(),
               db.prepare(`SELECT person_id, entry_type FROM person_sources WHERE person_id IN (${pPh}) AND status = 'approved'`).bind(...pids).all(),
             ]);
             const pMap = new Map((pRowsRes.results || []).map(p => [Number(p.id), p]));
@@ -8752,6 +8752,8 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
                   name: p.name || '',
                   surname: p.surname || '',
                   maiden_surname: p.maiden_surname || '',
+                  married_surnames: p.married_surnames || '',
+                  alt_surnames: p.alt_surnames || '',
                   patronymic: p.patronymic || '',
                   gender: p.gender || 'U',
                   village: p.village || '',
