@@ -367,61 +367,52 @@
         </div>
       </button>
 
-      <nav class="hidden lg:flex items-center gap-1" aria-label="Головне меню">
-        <button type="button" data-route="home" class="nav-btn whitespace-nowrap px-3 py-2 rounded-lg text-sm font-medium transition-colors">Головна</button>
+      <nav class="hidden lg:flex items-center gap-0.5" aria-label="Головне меню">
+        <button type="button" data-route="home" class="nav-btn whitespace-nowrap px-2.5 py-2 rounded-lg text-sm font-medium transition-colors"><span class="nav-label">Головна</span></button>
 
         <div class="nav-dd relative group">
-          <button type="button" data-routes="search,family" class="nav-dd-trigger whitespace-nowrap inline-flex items-center gap-1 px-3 py-2 rounded-lg text-sm font-medium text-muted hover:text-ink transition-colors" aria-haspopup="true" aria-expanded="false">
-            <span>Пошук</span><i data-lucide="chevron-down" class="w-3.5 h-3.5 opacity-65 transition-transform group-hover:rotate-180"></i>
+          <button type="button" data-routes="search,family" class="nav-dd-trigger whitespace-nowrap inline-flex items-center gap-1 px-2.5 py-2 rounded-lg text-sm font-medium text-muted hover:text-ink transition-colors" aria-haspopup="true" aria-expanded="false">
+            <span class="nav-label">Пошук</span><i data-lucide="chevron-down" class="w-3.5 h-3.5 opacity-65 transition-transform group-hover:rotate-180"></i>
           </button>
-          <div class="nav-dd-panel hidden group-hover:block absolute left-0 top-full pt-1.5 z-40 min-w-[200px]">
+          <div class="nav-dd-panel hidden group-hover:block absolute left-0 top-full pt-1.5 z-40 min-w-[205px]">
             <div class="bg-white rounded-xl border border-borderwarm shadow-lg p-1.5 space-y-0.5">
-              <button type="button" data-route="search" class="nav-btn w-full text-left flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-colors hover:bg-parchment/70"><i data-lucide="search" class="w-3.5 h-3.5 text-burgundy/80 shrink-0"></i><span>Пошук особи</span></button>
-              <button type="button" data-route="family" class="nav-btn w-full text-left flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-colors hover:bg-parchment/70"><i data-lucide="users" class="w-3.5 h-3.5 text-sage shrink-0"></i><span>Пошук сім'ї</span></button>
+              <button type="button" data-route="search" class="nav-btn w-full text-left flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-colors hover:bg-parchment/70"><i data-lucide="search" class="w-3.5 h-3.5 text-burgundy/80 shrink-0"></i><span class="nav-label">Пошук особи</span></button>
+              <button type="button" data-route="family" class="nav-btn w-full text-left flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-colors hover:bg-parchment/70"><i data-lucide="users" class="w-3.5 h-3.5 text-sage shrink-0"></i><span class="nav-label">Пошук сім'ї</span></button>
             </div>
           </div>
         </div>
 
         <div class="nav-dd relative group">
-          <button type="button" data-routes="births,marriages,deaths,graves" class="nav-dd-trigger whitespace-nowrap inline-flex items-center gap-1 px-3 py-2 rounded-lg text-sm font-medium text-muted hover:text-ink transition-colors" aria-haspopup="true" aria-expanded="false">
-            <span>Метрики</span><i data-lucide="chevron-down" class="w-3.5 h-3.5 opacity-65 transition-transform group-hover:rotate-180"></i>
+          <button type="button" data-routes="births,marriages,deaths,graves" class="nav-dd-trigger whitespace-nowrap inline-flex items-center gap-1 px-2.5 py-2 rounded-lg text-sm font-medium text-muted hover:text-ink transition-colors" aria-haspopup="true" aria-expanded="false">
+            <span class="nav-label">Метричні книги</span><i data-lucide="chevron-down" class="w-3.5 h-3.5 opacity-65 transition-transform group-hover:rotate-180"></i>
           </button>
-          <div class="nav-dd-panel hidden group-hover:block absolute left-0 top-full pt-1.5 z-40 min-w-[200px]">
+          <div class="nav-dd-panel hidden group-hover:block absolute left-0 top-full pt-1.5 z-40 min-w-[205px]">
             <div class="bg-white rounded-xl border border-borderwarm shadow-lg p-1.5 space-y-0.5">
-              <button type="button" data-route="births" class="nav-btn w-full text-left flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-colors hover:bg-parchment/70"><i data-lucide="baby" class="w-3.5 h-3.5 text-sage shrink-0"></i><span>Народження</span></button>
-              <button type="button" data-route="marriages" class="nav-btn w-full text-left flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-colors hover:bg-parchment/70"><i data-lucide="heart" class="w-3.5 h-3.5 text-burgundy shrink-0"></i><span>Шлюби</span></button>
-              <button type="button" data-route="deaths" class="nav-btn w-full text-left flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-colors hover:bg-parchment/70"><i data-lucide="flame" class="w-3.5 h-3.5 text-ink/70 shrink-0"></i><span>Смерті</span></button>
-              <button type="button" data-route="graves" class="nav-btn w-full text-left flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-colors hover:bg-parchment/70"><i data-lucide="camera" class="w-3.5 h-3.5 text-ochre shrink-0"></i><span>Цвинтарі</span></button>
+              <button type="button" data-route="births" class="nav-btn w-full text-left flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-colors hover:bg-parchment/70"><i data-lucide="baby" class="w-3.5 h-3.5 text-sage shrink-0"></i><span class="nav-label">Народження</span></button>
+              <button type="button" data-route="marriages" class="nav-btn w-full text-left flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-colors hover:bg-parchment/70"><i data-lucide="heart" class="w-3.5 h-3.5 text-burgundy shrink-0"></i><span class="nav-label">Шлюби</span></button>
+              <button type="button" data-route="deaths" class="nav-btn w-full text-left flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-colors hover:bg-parchment/70"><i data-lucide="flame" class="w-3.5 h-3.5 text-ink/70 shrink-0"></i><span class="nav-label">Смерті</span></button>
+              <button type="button" data-route="graves" class="nav-btn w-full text-left flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-colors hover:bg-parchment/70"><i data-lucide="camera" class="w-3.5 h-3.5 text-ochre shrink-0"></i><span class="nav-label">Цвинтарі</span></button>
             </div>
           </div>
         </div>
+
+        <button type="button" data-route="permits" class="nav-btn whitespace-nowrap px-2.5 py-2 rounded-lg text-sm font-medium transition-colors"><span class="nav-label">Дозволи на шлюб</span></button>
 
         <div class="nav-dd relative group">
-          <button type="button" data-routes="civil-marriages,civil-deaths" class="nav-dd-trigger whitespace-nowrap inline-flex items-center gap-1 px-3 py-2 rounded-lg text-sm font-medium text-muted hover:text-ink transition-colors" aria-haspopup="true" aria-expanded="false">
-            <span>Акти ДАЛО</span><i data-lucide="chevron-down" class="w-3.5 h-3.5 opacity-65 transition-transform group-hover:rotate-180"></i>
+          <button type="button" data-routes="civil-marriages,civil-deaths" class="nav-dd-trigger whitespace-nowrap inline-flex items-center gap-1 px-2.5 py-2 rounded-lg text-sm font-medium text-muted hover:text-ink transition-colors" aria-haspopup="true" aria-expanded="false">
+            <span class="nav-label">Акти ДРАЦС</span><i data-lucide="chevron-down" class="w-3.5 h-3.5 opacity-65 transition-transform group-hover:rotate-180"></i>
           </button>
-          <div class="nav-dd-panel hidden group-hover:block absolute left-0 top-full pt-1.5 z-40 min-w-[250px]">
+          <div class="nav-dd-panel hidden group-hover:block absolute left-0 top-full pt-1.5 z-40 min-w-[235px]">
             <div class="bg-white rounded-xl border border-borderwarm shadow-lg p-1.5 space-y-0.5">
-              <button type="button" data-route="civil-marriages" class="nav-btn w-full text-left flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-colors hover:bg-parchment/70"><i data-lucide="heart" class="w-3.5 h-3.5 text-sky-700 shrink-0"></i><span>Акти про шлюб (1940–1941)</span></button>
-              <button type="button" data-route="civil-deaths" class="nav-btn w-full text-left flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-colors hover:bg-parchment/70"><i data-lucide="flame" class="w-3.5 h-3.5 text-burgundy shrink-0"></i><span>Акти про смерть (1941)</span></button>
+              <button type="button" data-route="civil-marriages" class="nav-btn w-full text-left flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-colors hover:bg-parchment/70"><span class="inline-flex items-center gap-2"><i data-lucide="heart" class="w-3.5 h-3.5 text-sky-700 shrink-0"></i><span class="nav-label">Шлюби (1940–1941)</span></span><span class="text-[11px] font-semibold text-muted/80" data-no-i18n="1">258</span></button>
+              <button type="button" data-route="civil-deaths" class="nav-btn w-full text-left flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-colors hover:bg-parchment/70"><span class="inline-flex items-center gap-2"><i data-lucide="flame" class="w-3.5 h-3.5 text-burgundy shrink-0"></i><span class="nav-label">Смерті (1941)</span></span><span class="text-[11px] font-semibold text-muted/80" data-no-i18n="1">249</span></button>
             </div>
           </div>
         </div>
 
-        <div class="nav-dd relative group">
-          <button type="button" data-routes="documents,permits,library" class="nav-dd-trigger whitespace-nowrap inline-flex items-center gap-1 px-3 py-2 rounded-lg text-sm font-medium text-muted hover:text-ink transition-colors" aria-haspopup="true" aria-expanded="false">
-            <span>Документи</span><i data-lucide="chevron-down" class="w-3.5 h-3.5 opacity-65 transition-transform group-hover:rotate-180"></i>
-          </button>
-          <div class="nav-dd-panel hidden group-hover:block absolute left-0 top-full pt-1.5 z-40 min-w-[220px]">
-            <div class="bg-white rounded-xl border border-borderwarm shadow-lg p-1.5 space-y-0.5">
-              <button type="button" data-route="permits" class="nav-btn w-full text-left flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-colors hover:bg-parchment/70"><i data-lucide="scroll-text" class="w-3.5 h-3.5 text-ochre shrink-0"></i><span>Дозволи на шлюб</span></button>
-              <button type="button" data-route="library" class="nav-btn w-full text-left flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-colors hover:bg-parchment/70"><i data-lucide="library" class="w-3.5 h-3.5 text-burgundy/80 shrink-0"></i><span>Бібліотека</span></button>
-            </div>
-          </div>
-        </div>
-
-        <button type="button" data-route="villages" class="nav-btn whitespace-nowrap px-3 py-2 rounded-lg text-sm font-medium transition-colors">Села</button>
-        <button type="button" data-route="about" class="nav-btn whitespace-nowrap px-3 py-2 rounded-lg text-sm font-medium transition-colors">Про проєкт</button>
+        <button type="button" data-route="library" class="nav-btn whitespace-nowrap px-2.5 py-2 rounded-lg text-sm font-medium transition-colors"><span class="nav-label">Бібліотека</span></button>
+        <button type="button" data-route="villages" class="nav-btn whitespace-nowrap px-2.5 py-2 rounded-lg text-sm font-medium transition-colors"><span class="nav-label">Села</span></button>
+        <button type="button" data-route="about" class="nav-btn whitespace-nowrap px-2.5 py-2 rounded-lg text-sm font-medium transition-colors"><span class="nav-label">Про проєкт</span></button>
       </nav>
 
       <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
@@ -441,8 +432,8 @@
       </div>
     </div>
 
-    <div id="mobile-menu" class="hidden lg:hidden border-t border-borderwarm bg-white px-4 py-3 space-y-1">
-      <div class="sm:hidden flex items-center justify-between pb-2.5 mb-2 border-b border-borderwarm/70">
+    <div id="mobile-menu" class="hidden lg:hidden border-t border-borderwarm bg-white px-3.5 py-3 space-y-1 max-h-[80vh] overflow-y-auto">
+      <div class="sm:hidden flex items-center justify-between pb-2.5 mb-1.5 border-b border-borderwarm/70 px-1">
         <span class="text-xs font-semibold text-muted">Мова / Language / Język</span>
         <div class="inline-flex items-center rounded-xl border border-borderwarm bg-parchment/70 p-0.5 text-xs font-semibold">
           <button type="button" data-set-lang="ua" class="lang-btn px-2.5 py-1 rounded-lg transition-colors">UA</button>
@@ -450,20 +441,55 @@
           <button type="button" data-set-lang="pl" class="lang-btn px-2.5 py-1 rounded-lg transition-colors">PL</button>
         </div>
       </div>
-      <button type="button" data-route="home" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium">Головна</button>
-      <button type="button" data-route="search" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium">Пошук особи</button>
-      <button type="button" data-route="family" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium">Пошук сім'ї</button>
-      <button type="button" data-route="births" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium">Народження</button>
-      <button type="button" data-route="marriages" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium">Шлюби</button>
-      <button type="button" data-route="permits" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium">Дозволи на шлюб (490)</button>
-      <button type="button" data-route="civil-marriages" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium">Акти ДАЛО — Шлюби (258)</button>
-      <button type="button" data-route="civil-deaths" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium">Акти ДАЛО — Смерті (249)</button>
-      <button type="button" data-route="deaths" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium">Смерті</button>
-      <button type="button" data-route="graves" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium">Цвинтарі</button>
-      <button type="button" data-route="villages" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium">Села і статистика</button>
-      <button type="button" data-route="library" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium">Бібліотека</button>
-      <button type="button" data-route="about" class="nav-btn w-full text-left px-3 py-2 rounded-lg text-sm font-medium">Про проєкт</button>
-      <button type="button" id="mobile-admin-btn" data-route="admin" class="nav-btn hidden w-full text-left px-3 py-2 rounded-lg text-sm font-semibold text-burgundy bg-burgundyLight/60 mt-1.5 items-center gap-2"><i data-lucide="shield" class="w-4 h-4"></i><span>Панель адміністратора</span></button>
+
+      <button type="button" data-route="home" class="nav-btn w-full text-left flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors"><i data-lucide="home" class="w-4 h-4 opacity-70 shrink-0"></i><span class="nav-label">Головна</span></button>
+
+      <div class="mobile-acc rounded-xl">
+        <button type="button" data-routes="search,family" class="mobile-acc-trigger w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-sm font-medium text-muted hover:text-ink transition-colors" aria-expanded="false">
+          <span class="inline-flex items-center gap-2.5"><i data-lucide="search" class="w-4 h-4 text-burgundy/80 shrink-0"></i><span class="nav-label">Пошук</span></span>
+          <i data-lucide="chevron-down" class="mobile-acc-chev w-4 h-4 opacity-60 transition-transform duration-200"></i>
+        </button>
+        <div class="mobile-acc-panel hidden ml-5 pl-3 border-l-2 border-borderwarm/80 space-y-0.5 py-1">
+          <button type="button" data-route="search" class="nav-btn w-full text-left flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-colors"><i data-lucide="user-search" class="w-3.5 h-3.5 text-burgundy/80 shrink-0"></i><span class="nav-label">Пошук особи</span></button>
+          <button type="button" data-route="family" class="nav-btn w-full text-left flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-colors"><i data-lucide="users" class="w-3.5 h-3.5 text-sage shrink-0"></i><span class="nav-label">Пошук сім'ї</span></button>
+        </div>
+      </div>
+
+      <div class="mobile-acc rounded-xl">
+        <button type="button" data-routes="births,marriages,deaths,graves" class="mobile-acc-trigger w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-sm font-medium text-muted hover:text-ink transition-colors" aria-expanded="false">
+          <span class="inline-flex items-center gap-2.5"><i data-lucide="book-open" class="w-4 h-4 text-burgundy shrink-0"></i><span class="nav-label">Метричні книги</span></span>
+          <i data-lucide="chevron-down" class="mobile-acc-chev w-4 h-4 opacity-60 transition-transform duration-200"></i>
+        </button>
+        <div class="mobile-acc-panel hidden ml-5 pl-3 border-l-2 border-borderwarm/80 space-y-0.5 py-1">
+          <button type="button" data-route="births" class="nav-btn w-full text-left flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-colors"><i data-lucide="baby" class="w-3.5 h-3.5 text-sage shrink-0"></i><span class="nav-label">Народження</span></button>
+          <button type="button" data-route="marriages" class="nav-btn w-full text-left flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-colors"><i data-lucide="heart" class="w-3.5 h-3.5 text-burgundy shrink-0"></i><span class="nav-label">Шлюби</span></button>
+          <button type="button" data-route="deaths" class="nav-btn w-full text-left flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-colors"><i data-lucide="flame" class="w-3.5 h-3.5 text-ink/70 shrink-0"></i><span class="nav-label">Смерті</span></button>
+          <button type="button" data-route="graves" class="nav-btn w-full text-left flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-colors"><i data-lucide="camera" class="w-3.5 h-3.5 text-ochre shrink-0"></i><span class="nav-label">Цвинтарі</span></button>
+        </div>
+      </div>
+
+      <button type="button" data-route="permits" class="nav-btn w-full text-left flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors">
+        <span class="inline-flex items-center gap-2.5"><i data-lucide="scroll-text" class="w-4 h-4 text-ochre shrink-0"></i><span class="nav-label">Дозволи на шлюб</span></span>
+        <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-parchment text-muted" data-no-i18n="1">490</span>
+      </button>
+
+      <div class="mobile-acc rounded-xl">
+        <button type="button" data-routes="civil-marriages,civil-deaths" class="mobile-acc-trigger w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-sm font-medium text-muted hover:text-ink transition-colors" aria-expanded="false">
+          <span class="inline-flex items-center gap-2.5"><i data-lucide="landmark" class="w-4 h-4 text-sky-700 shrink-0"></i><span class="nav-label">Акти ДРАЦС</span></span>
+          <i data-lucide="chevron-down" class="mobile-acc-chev w-4 h-4 opacity-60 transition-transform duration-200"></i>
+        </button>
+        <div class="mobile-acc-panel hidden ml-5 pl-3 border-l-2 border-borderwarm/80 space-y-0.5 py-1">
+          <button type="button" data-route="civil-marriages" class="nav-btn w-full text-left flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-colors"><span class="inline-flex items-center gap-2"><i data-lucide="heart" class="w-3.5 h-3.5 text-sky-700 shrink-0"></i><span class="nav-label">Шлюби (1940–1941)</span></span><span class="text-[11px] font-semibold text-muted/80" data-no-i18n="1">258</span></button>
+          <button type="button" data-route="civil-deaths" class="nav-btn w-full text-left flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-colors"><span class="inline-flex items-center gap-2"><i data-lucide="flame" class="w-3.5 h-3.5 text-burgundy shrink-0"></i><span class="nav-label">Смерті (1941)</span></span><span class="text-[11px] font-semibold text-muted/80" data-no-i18n="1">249</span></button>
+        </div>
+      </div>
+
+      <div class="border-t border-borderwarm/60 my-1.5"></div>
+
+      <button type="button" data-route="library" class="nav-btn w-full text-left flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-medium transition-colors"><i data-lucide="library" class="w-4 h-4 text-burgundy/75 shrink-0"></i><span class="nav-label">Бібліотека</span></button>
+      <button type="button" data-route="villages" class="nav-btn w-full text-left flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-medium transition-colors"><i data-lucide="map-pin" class="w-4 h-4 text-sage shrink-0"></i><span class="nav-label">Села і статистика</span></button>
+      <button type="button" data-route="about" class="nav-btn w-full text-left flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-medium transition-colors"><i data-lucide="info" class="w-4 h-4 opacity-70 shrink-0"></i><span class="nav-label">Про проєкт</span></button>
+      <button type="button" id="mobile-admin-btn" data-route="admin" class="nav-btn hidden w-full text-left px-3 py-2.5 rounded-xl text-sm font-semibold text-burgundy bg-burgundyLight/60 mt-1.5 items-center gap-2"><i data-lucide="shield" class="w-4 h-4 shrink-0"></i><span class="nav-label">Панель адміністратора</span></button>
     </div>
   </header>
 
@@ -755,14 +781,14 @@
       </div>
     </div>
   </div>
-  <script src="/assets/js/i18n-phrases.js?v=25.77.1"></script>
+  <script src="/assets/js/i18n-phrases.js?v=25.89.0"></script>
   <script src="/assets/js/error-telemetry.js?v=25.77.0"></script>
   <script src="/assets/js/name-gender.js?v=25.78.0"></script>
   <script src="/assets/js/gedcom-engine.js?v=25.79.0"></script>
   <script src="/assets/js/house-1850.js?v=25.79.0"></script>
-  <script src="/assets/js/permits-ui.js?v=25.87.0"></script>
-  <script src="/assets/js/civil-marriages-ui.js?v=25.88.0"></script>
-  <script src="/assets/js/civil-deaths-ui.js?v=25.88.0"></script>
+  <script src="/assets/js/permits-ui.js?v=25.89.0"></script>
+  <script src="/assets/js/civil-marriages-ui.js?v=25.89.0"></script>
+  <script src="/assets/js/civil-deaths-ui.js?v=25.89.0"></script>
   <script src="/assets/js/family-tree-ui.js?v=25.82.9"></script>
   <script src="/assets/js/myheritage-export.js?v=25.81.1"></script>
   <script src="/assets/js/library-ui.js?v=25.81.0"></script>
@@ -1139,12 +1165,19 @@
         btn.classList.toggle('text-muted', !active);
         btn.classList.toggle('hover:text-ink', !active);
       });
-      document.querySelectorAll('.nav-dd-trigger').forEach(tr => {
+      document.querySelectorAll('.nav-dd-trigger, .mobile-acc-trigger').forEach(tr => {
         const rts = String(tr.dataset.routes || '').split(',');
         const active = rts.includes(effRoute);
         tr.classList.toggle('nav-active', active);
         tr.classList.toggle('text-muted', !active);
         tr.classList.toggle('hover:text-ink', !active);
+        if (tr.classList.contains('mobile-acc-trigger')) {
+          const panel = tr.parentElement?.querySelector('.mobile-acc-panel');
+          const chev = tr.querySelector('.mobile-acc-chev');
+          if (panel) panel.classList.toggle('hidden', !active);
+          if (chev) chev.classList.toggle('rotate-180', active);
+          tr.setAttribute('aria-expanded', active ? 'true' : 'false');
+        }
       });
     }
 
@@ -11078,9 +11111,10 @@ ${_shareCtx.url}`;
           b.classList.toggle('text-white', act);
           b.classList.toggle('text-muted', !act);
         });
-        document.querySelectorAll('nav .nav-btn, #mobile-menu .nav-btn').forEach(btn => {
-          if (!btn.dataset.ukLabel) btn.dataset.ukLabel = btn.textContent.trim();
-          btn.textContent = tUi(btn.dataset.ukLabel);
+        document.querySelectorAll('nav .nav-btn, #mobile-menu .nav-btn, nav .nav-dd-trigger, #mobile-menu .mobile-acc-trigger').forEach(btn => {
+          const lbl = btn.querySelector('.nav-label') || btn;
+          if (!lbl.dataset.ukLabel) lbl.dataset.ukLabel = lbl.textContent.trim();
+          lbl.textContent = tUi(lbl.dataset.ukLabel);
         });
         const hsb = document.querySelector('#header-search-btn span');
         if (hsb) {
@@ -11116,7 +11150,7 @@ ${_shareCtx.url}`;
           while ((n = walker.nextNode())) {
             const p = n.parentElement;
             if (!p || p.tagName === 'SCRIPT' || p.tagName === 'STYLE' || p.tagName === 'TEXTAREA' || p.tagName === 'INPUT') continue;
-            if (p.closest('#lang-switcher, nav .nav-btn, #mobile-menu .nav-btn, #header-search-btn, [data-no-i18n]')) continue;
+            if (p.closest('#lang-switcher, nav .nav-btn, #mobile-menu .nav-btn, nav .nav-dd-trigger, #mobile-menu .mobile-acc-trigger, #header-search-btn, [data-no-i18n]')) continue;
             if (i18nOrigTextMap.has(n) || /[А-Яа-яІіЇїЄєҐґ]/.test(n.nodeValue || '')) nodes.push(n);
           }
           for (const tn of nodes) {
@@ -11213,7 +11247,11 @@ ${_shareCtx.url}`;
           state.filters[route].villages = [params.village];
           state.filters[route].page = 1;
         }
-        window.location.hash = route === 'home' ? '#/' : `#/${route}`;
+        const nextHash = route === 'home' ? '#/' : `#/${route}`;
+        if (window.location.hash !== nextHash) {
+          state._skipNextHash = true;
+          window.location.hash = nextHash;
+        }
       }
       document.getElementById('mobile-menu').classList.add('hidden');
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -11340,6 +11378,36 @@ ${_shareCtx.url}`;
       }
     }
 
+    const _uiModulePromises = new Map();
+    async function ensureUiModule(fnName, src) {
+      if (typeof window[fnName] === 'function') return true;
+      if (_uiModulePromises.has(fnName)) return _uiModulePromises.get(fnName);
+      const p = new Promise((resolve) => {
+        const s = document.createElement('script');
+        const sep = src.includes('?') ? '&' : '?';
+        s.src = `${src}${sep}_r=${Date.now()}`;
+        s.async = true;
+        const done = () => resolve(typeof window[fnName] === 'function');
+        const timer = setTimeout(done, 12000);
+        s.onload = () => { clearTimeout(timer); done(); };
+        s.onerror = () => { clearTimeout(timer); done(); };
+        document.head.appendChild(s);
+      }).finally(() => {
+        if (typeof window[fnName] !== 'function') _uiModulePromises.delete(fnName);
+      });
+      _uiModulePromises.set(fnName, p);
+      return p;
+    }
+
+    function renderUiModuleFallback() {
+      const mTr = (ua, en, pl) => state.lang === 'en' ? en : (state.lang === 'pl' ? pl : ua);
+      return `<div class="bg-white rounded-2xl border border-borderwarm p-8 text-center space-y-3 max-w-lg mx-auto my-6 shadow-sm">
+        <p class="font-serif text-lg font-bold text-ink">${mTr('Не вдалося завантажити модуль розділу', 'Could not load section module', 'Nie udało się załadować modułu działu')}</p>
+        <p class="text-xs text-muted">${mTr('Спробуйте оновити сторінку — можливо, завантаження скрипту перервалося через з’єднання або кеш браузера.', 'Try reloading the page — script loading may have been interrupted by network or browser cache.', 'Spróbuj odświeżyć stronę — ładowanie skryptu mogło zostać przerwane przez sieć lub pamięć podręczną.')}</p>
+        <button type="button" onclick="window.location.reload()" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-burgundy text-white text-xs font-semibold hover:bg-burgundy/90 transition-colors">${mTr('Оновити сторінку', 'Reload page', 'Odśwież stronę')}</button>
+      </div>`;
+    }
+
     async function renderRouteShell() {
       updateNavHighlight();
       destroyChart();
@@ -11385,17 +11453,37 @@ ${_shareCtx.url}`;
           root.innerHTML = renderDocumentsHub();
           bindDocumentsHub();
         } else if (state.route === 'permits') {
-          root.innerHTML = typeof window.kvRenderPermitsShell === 'function' ? window.kvRenderPermitsShell() : '';
-          if (typeof window.kvBindPermitsShell === 'function') window.kvBindPermitsShell();
+          await ensureUiModule('kvRenderPermitsShell', '/assets/js/permits-ui.js?v=25.89.0');
+          if (typeof window.kvRenderPermitsShell === 'function') {
+            root.innerHTML = window.kvRenderPermitsShell();
+            if (typeof window.kvBindPermitsShell === 'function') window.kvBindPermitsShell();
+          } else {
+            root.innerHTML = renderUiModuleFallback();
+          }
         } else if (state.route === 'permit') {
-          root.innerHTML = typeof window.kvRenderPermitPageShell === 'function' ? window.kvRenderPermitPageShell(state.permitTarget) : '';
-          if (typeof window.kvBindPermitPage === 'function') window.kvBindPermitPage(state.permitTarget);
+          await ensureUiModule('kvRenderPermitPageShell', '/assets/js/permits-ui.js?v=25.89.0');
+          if (typeof window.kvRenderPermitPageShell === 'function') {
+            root.innerHTML = window.kvRenderPermitPageShell(state.permitTarget);
+            if (typeof window.kvBindPermitPage === 'function') window.kvBindPermitPage(state.permitTarget);
+          } else {
+            root.innerHTML = renderUiModuleFallback();
+          }
         } else if (state.route === 'civil-marriages') {
-          root.innerHTML = typeof window.kvRenderCivilMarriagesShell === 'function' ? window.kvRenderCivilMarriagesShell() : '';
-          if (typeof window.kvBindCivilMarriagesShell === 'function') window.kvBindCivilMarriagesShell();
+          await ensureUiModule('kvRenderCivilMarriagesShell', '/assets/js/civil-marriages-ui.js?v=25.89.0');
+          if (typeof window.kvRenderCivilMarriagesShell === 'function') {
+            root.innerHTML = window.kvRenderCivilMarriagesShell();
+            if (typeof window.kvBindCivilMarriagesShell === 'function') window.kvBindCivilMarriagesShell();
+          } else {
+            root.innerHTML = renderUiModuleFallback();
+          }
         } else if (state.route === 'civil-deaths') {
-          root.innerHTML = typeof window.kvRenderCivilDeathsShell === 'function' ? window.kvRenderCivilDeathsShell() : '';
-          if (typeof window.kvBindCivilDeathsShell === 'function') window.kvBindCivilDeathsShell();
+          await ensureUiModule('kvRenderCivilDeathsShell', '/assets/js/civil-deaths-ui.js?v=25.89.0');
+          if (typeof window.kvRenderCivilDeathsShell === 'function') {
+            root.innerHTML = window.kvRenderCivilDeathsShell();
+            if (typeof window.kvBindCivilDeathsShell === 'function') window.kvBindCivilDeathsShell();
+          } else {
+            root.innerHTML = renderUiModuleFallback();
+          }
         } else if (state.route === 'family') {
           root.innerHTML = renderFamilyShell();
           bindFamilyShell();
@@ -14050,6 +14138,15 @@ ${_shareCtx.url}`;
     document.getElementById('brand-home-btn').addEventListener('click', () => navigate('home'));
     document.getElementById('header-search-btn').addEventListener('click', () => navigate('search'));
     document.getElementById('mobile-menu-btn').addEventListener('click', () => document.getElementById('mobile-menu').classList.toggle('hidden'));
+    document.querySelectorAll('.mobile-acc-trigger').forEach(tr => tr.addEventListener('click', () => {
+      const panel = tr.parentElement?.querySelector('.mobile-acc-panel');
+      const chev = tr.querySelector('.mobile-acc-chev');
+      if (!panel) return;
+      const willOpen = panel.classList.contains('hidden');
+      panel.classList.toggle('hidden', !willOpen);
+      if (chev) chev.classList.toggle('rotate-180', willOpen);
+      tr.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+    }));
     const closeNavDropdowns = () => {
       document.querySelectorAll('.nav-dd-panel').forEach(p => p.classList.add('hidden'));
       document.querySelectorAll('.nav-dd-trigger').forEach(t => t.setAttribute('aria-expanded', 'false'));
