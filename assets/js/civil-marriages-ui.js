@@ -71,15 +71,18 @@
     const l = getLang();
     if (l === 'ua') return s;
     const low = s.toLowerCase();
-    if (low.includes('парубок') || low.includes('холост') || low.includes('не одруж')) {
+    if (low.includes('не перебуває') || low.includes('не одруж') || low.includes('незаміж')) {
+      return l === 'pl' ? 'stan wolny' : 'unmarried';
+    }
+    if (low.includes('парубок') || low.includes('холост')) {
       return l === 'pl' ? 'kawaler' : 'bachelor';
     }
-    if (low.includes('дівчина') || low.includes('незаміж')) {
+    if (low.includes('дівчина')) {
       return l === 'pl' ? 'panna' : 'spinster';
     }
-    if (low.includes('вдівець')) return l === 'pl' ? 'wdowiec' : 'widower';
-    if (low.includes('вдова')) return l === 'pl' ? 'wdowa' : 'widow';
-    if (low.includes('розлуч')) return l === 'pl' ? 'rozwiedziony/a' : 'divorced';
+    if (low.includes('вдівець') || low.includes('удовець') || low.includes('удівець')) return l === 'pl' ? 'wdowiec' : 'widower';
+    if (low.includes('вдова') || low.includes('удова')) return l === 'pl' ? 'wdowa' : 'widow';
+    if (low.includes('розлуч') || low.includes('розвед')) return l === 'pl' ? 'rozwiedziony/a' : 'divorced';
     return s;
   }
 
@@ -116,7 +119,9 @@
     const dt = String(item.marriage_date || item.year || '—');
     const arkLabel = item.ark ? `${cTr('арк.', 'fol.', 'k.')} ${item.ark}` : '';
     const actLabel = item.act_no ? `${cTr('акт №', 'act #', 'akt nr ')}${item.act_no}` : '';
-    const refMeta = [item.archive_ref || 'ДАЛО Р-3321-21-3', arkLabel, actLabel].filter(Boolean).join(' · ');
+    const rawRef = String(item.archive_ref || 'ДАЛО Р-3321-21-3');
+    const refDisp = getLang() === 'ua' ? rawRef : rawRef.replace(/ДАЛО/g, 'DALO').replace(/Р-/g, 'R-');
+    const refMeta = [refDisp, arkLabel, actLabel].filter(Boolean).join(' · ');
 
     const gMeta = [];
     if (item.groom_father) gMeta.push(`${cTr('батько', 'father', 'ojciec')}: ${cName(item.groom_father)}`);

@@ -6287,7 +6287,7 @@ function renderPersonEventsAndSourcesBlock() {
           badgeCls: 'bg-sky-100 text-sky-900',
           title: `${trN(r.groom_name)} ${trS(r.groom_surname_before)} + ${trN(r.bride_name)} ${trS(r.bride_surname_before)}`.trim(),
           date: r.marriage_date || (r.year ? `${r.year}` : tUi('Дата не вказана')),
-          place: esc([trV(r.village), r.district ? (eLang === 'pl' ? (r.district === 'Магерівський' ? 'rejon magierowski' : `rejon ${trV(r.district)}`) : (eLang === 'en' ? (r.district === 'Магерівський' ? 'Maheriv district' : `${trV(r.district)} district`) : `${r.district} р-н`)) : ''].filter(Boolean).join(', '))
+          place: esc([(eLang === 'pl' && r.village === 'Біла' ? 'Biała' : trV(r.village)), r.district ? (eLang === 'pl' ? (r.district === 'Магерівський' ? 'rejon magierowski' : `rejon ${trV(r.district)}`) : (eLang === 'en' ? (r.district === 'Магерівський' ? 'Maheriv district' : `${trV(r.district)} district`) : `${r.district} р-н`)) : ''].filter(Boolean).join(', '))
         },
         death: {
           badge: 'Подія: Смерть',
@@ -6464,10 +6464,50 @@ function renderPersonEventsAndSourcesBlock() {
           if (low.includes('не перебуває') || low.includes('не одруж') || low.includes('незаміж')) return cmTr(s, 'Unmarried', 'Stan wolny');
           if (low.includes('парубок') || low.includes('холост')) return cmTr(s, 'Bachelor', 'Kawaler');
           if (low.includes('дівчина')) return cmTr(s, 'Spinster', 'Panna');
-          if (low.includes('вдівець')) return cmTr(s, 'Widower', 'Wdowiec');
-          if (low.includes('вдова')) return cmTr(s, 'Widow', 'Wdowa');
-          if (low.includes('розлуч')) return cmTr(s, 'Divorced', 'Rozwiedziony/a');
+          if (low.includes('вдівець') || low.includes('удовець') || low.includes('удівець')) return cmTr(s, 'Widower', 'Wdowiec');
+          if (low.includes('вдова') || low.includes('удова')) return cmTr(s, 'Widow', 'Wdowa');
+          if (low.includes('розлуч') || low.includes('розвед')) return cmTr(s, 'Divorced', 'Rozwiedziony/a');
           return s;
+        };
+        const trCmAddress = (v) => {
+          let s = String(v || '').trim();
+          if (!s || eLang === 'ua') return s;
+          const isPl = eLang === 'pl';
+          const repls = [
+            [/Магерівський\s+р-н/gi, isPl ? 'rejon magierowski' : 'Maheriv district'],
+            [/р-н\s+Магерів/gi, isPl ? 'rejon magierowski' : 'Maheriv district'],
+            [/Львівська\s+обл\.?/gi, isPl ? 'obwód lwowski' : 'Lviv region'],
+            [/обл\.?\s+Львівська/gi, isPl ? 'obwód lwowski' : 'Lviv region'],
+            [/обл\.?\s+Львів(?!ськ)/gi, isPl ? 'obwód lwowski' : 'Lviv region'],
+            [/Біла\s+Колонія/gi, isPl ? 'Biała Kolonia' : 'Bila Koloniia'],
+            [/Біла\s+Крименка/gi, isPl ? 'Biała Krymienka' : 'Bila Krymenka'],
+            [/Біла\s+Підліся/gi, isPl ? 'Biała Podlesie' : 'Bila Pidlisia'],
+            [/Біла\s+Мурована/gi, isPl ? 'Biała Murowana' : 'Bila Murovana'],
+            [/Кам['’]яна\s+Гора/gi, isPl ? 'Kamienna Góra' : 'Kamiana Hora'],
+            [/Старе\s+Село/gi, isPl ? 'Stare Sioło' : 'Stare Selo'],
+            [/Кам['’]янка/gi, isPl ? 'Kamionka' : 'Kamianka'],
+            [/Магерів/gi, isPl ? 'Magierów' : 'Maheriv'],
+            [/Монастирок/gi, isPl ? 'Monastyrek' : 'Monastyrok'],
+            [/Городжів/gi, isPl ? 'Horodzów' : 'Horodzhiv'],
+            [/Дубрівка/gi, isPl ? 'Dąbrówka' : 'Dubrivka'],
+            [/Бишків/gi, isPl ? 'Byszków' : 'Byshkiv'],
+            [/Замок/gi, isPl ? 'Zamek' : 'Zamok'],
+            [/Липник/gi, isPl ? 'Lipnik' : 'Lypnyk'],
+            [/Голе/gi, isPl ? 'Hołe' : 'Hole'],
+            [/Біла/gi, isPl ? 'Biała' : 'Bila'],
+            [/Колонія/gi, isPl ? 'Kolonia' : 'Koloniia'],
+            [/Сільрада/gi, isPl ? 'Rada wiejska' : 'Village council'],
+            [/сільрада/gi, isPl ? 'rada wiejska' : 'village council'],
+            [/с\/р/gi, isPl ? 'rada wiejska' : 'village council'],
+            [/присілок/gi, isPl ? 'przysiółek' : 'hamlet'],
+            [/хутір/gi, isPl ? 'chutor' : 'hamlet'],
+            [/буд\.\s*№?/gi, isPl ? 'dom nr ' : 'house #'],
+            [/вул\./gi, isPl ? 'ul.' : 'St.'],
+            [/(^|[\s,(])с\.\s*/gi, isPl ? '$1wieś ' : '$1v. '],
+            [/№/g, isPl ? 'nr ' : '#']
+          ];
+          for (const [rx, rep] of repls) s = s.replace(rx, rep);
+          return trV(s);
         };
         const trCmText = (v, dict) => {
           const s = String(v || '').trim();
@@ -6528,7 +6568,7 @@ function renderPersonEventsAndSourcesBlock() {
           r.groom_means ? renderEventField(cmTr('Засоби існування', 'Means of support', 'Środki utrzymania'), trCmText(r.groom_means, cmMeansDict), { raw: true }) : '',
           r.groom_occupation ? renderEventField(cmTr('Заняття', 'Occupation', 'Zawód / zajęcie'), trCmText(r.groom_occupation, cmOccDict), { raw: true }) : '',
           r.groom_workplace ? renderEventField(cmTr('Місце роботи', 'Workplace', 'Miejsce pracy'), trCmWorkplace(r.groom_workplace), { raw: true }) : '',
-          renderEventField(cmTr('Адреса після шлюбу', 'Address after marriage', 'Adres po ślubie'), trV(r.groom_address))
+          renderEventField(cmTr('Адреса після шлюбу', 'Address after marriage', 'Adres po ślubie'), trCmAddress(r.groom_address))
         ].filter(Boolean).join('');
         const cmBrideFields = [
           renderEventField(cmTr("Ім'я", 'First name', 'Imię'), trN(r.bride_name)),
@@ -6544,7 +6584,7 @@ function renderPersonEventsAndSourcesBlock() {
           r.bride_means ? renderEventField(cmTr('Засоби існування', 'Means of support', 'Środki utrzymania'), trCmText(r.bride_means, cmMeansDict), { raw: true }) : '',
           r.bride_occupation ? renderEventField(cmTr('Заняття', 'Occupation', 'Zawód / zajęcie'), trCmText(r.bride_occupation, cmOccDict), { raw: true }) : '',
           r.bride_workplace ? renderEventField(cmTr('Місце роботи', 'Workplace', 'Miejsce pracy'), trCmWorkplace(r.bride_workplace), { raw: true }) : '',
-          renderEventField(cmTr('Адреса після шлюбу', 'Address after marriage', 'Adres po ślubie'), trV(r.bride_address))
+          renderEventField(cmTr('Адреса після шлюбу', 'Address after marriage', 'Adres po ślubie'), trCmAddress(r.bride_address))
         ].filter(Boolean).join('');
         const cmDocFields = [
           renderEventField(cmTr('Архівна справа', 'Archive reference', 'Sygnatura archiwalna'), trCmRef(r.archive_ref)),
