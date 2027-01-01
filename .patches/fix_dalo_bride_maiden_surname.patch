@@ -1,0 +1,46 @@
+diff --git a/functions/api/[[path]].js b/functions/api/[[path]].js
+index 163fb68..84ff967 100644
+--- a/functions/api/[[path]].js
++++ b/functions/api/[[path]].js
+@@ -8731,7 +8731,7 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
+             const pids = [...new Set(resolvedList.map(x => x.pid))];
+             const pPh = pids.map(() => '?').join(',');
+             const [pRowsRes, allSrcRes] = await Promise.all([
+-              db.prepare(`SELECT id, name, surname, maiden_surname, patronymic, gender, village, house, birth_date, death_date, birth_year, death_year, is_birth_approx FROM persons WHERE id IN (${pPh})`).bind(...pids).all(),
++              db.prepare(`SELECT id, name, surname, maiden_surname, married_surnames, alt_surnames, patronymic, gender, village, house, birth_date, death_date, birth_year, death_year, is_birth_approx FROM persons WHERE id IN (${pPh})`).bind(...pids).all(),
+               db.prepare(`SELECT person_id, entry_type FROM person_sources WHERE person_id IN (${pPh}) AND status = 'approved'`).bind(...pids).all(),
+             ]);
+             const pMap = new Map((pRowsRes.results || []).map(p => [Number(p.id), p]));
+@@ -8752,6 +8752,8 @@ Napisz ciepły, poprawny, ściśle dokumentalny szkic biograficzny (2–4 krótk
+                   name: p.name || '',
+                   surname: p.surname || '',
+                   maiden_surname: p.maiden_surname || '',
++                  married_surnames: p.married_surnames || '',
++                  alt_surnames: p.alt_surnames || '',
+                   patronymic: p.patronymic || '',
+                   gender: p.gender || 'U',
+                   village: p.village || '',
+diff --git a/index.html b/index.html
+index 46456f9..a62a548 100644
+--- a/index.html
++++ b/index.html
+@@ -6718,7 +6718,9 @@ function renderPersonEventsAndSourcesBlock() {
+             </div>
+             <div class="grid grid-cols-1 ${linkedPersons.length > 1 ? 'md:grid-cols-2' : ''} gap-3">
+               ${linkedPersons.map(lp => {
+-                const lpName = `${trN(lp.name)} ${trS(lp.surname)}`.trim() || `#${lp.id}`;
++                const lpNameHtml = (lp.gender === 'F' || lp.role === 'bride' || lp.maiden_surname || lp.married_surnames)
++                  ? (formatWomanNameInlineHtml(lp, eLang, trS, trN) || esc(`#${lp.id}`))
++                  : esc(`${trN(lp.name)} ${trS(lp.surname)}`.trim() || `#${lp.id}`);
+                 const bPart = lp.birth_date || (lp.birth_year ? `${lp.is_birth_approx ? '~' : ''}${lp.birth_year}` : '');
+                 const dPart = lp.death_date || (lp.death_year ? String(lp.death_year) : '');
+                 const dates = [bPart, dPart].filter(Boolean).join(' — ');
+@@ -6729,7 +6731,7 @@ function renderPersonEventsAndSourcesBlock() {
+                         <span class="px-2 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wide bg-burgundyLight/70 text-burgundy">${esc(evRoleLbl(lp.role))}</span>
+                         <span class="text-[11px] font-mono text-muted">ID #${esc(lp.id)}</span>
+                       </div>
+-                      <p class="font-serif text-lg font-bold text-ink truncate">${esc(lpName)}</p>
++                      <p class="font-serif text-lg font-bold text-ink leading-snug">${lpNameHtml}</p>
+                       <p class="text-xs text-muted">${esc([dates, trV(lp.village)].filter(Boolean).join(' · ') || '—')}</p>
+                       ${(lp.source_types && lp.source_types.length) ? `<div class="flex flex-wrap items-center gap-1 pt-0.5">${lp.source_types.map(evSrcBadge).join('')}</div>` : ''}
+                     </div>
