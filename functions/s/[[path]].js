@@ -154,6 +154,19 @@ export async function onRequest(context) {
           title = `Шлюб (ДАЛО · РАЦС): ${cm.groom_name} ${cm.groom_surname_before} + ${cm.bride_name} ${cm.bride_surname_before} (${cm.marriage_date || cm.year || '?'})`;
           description = `${cm.archive_ref || 'ДАЛО Р-3321-21-3'}, акт №${cm.act_no || '—'} · ${cm.village || "Кам'янка Волоська"} · Батьки: ${cm.groom_father || '—'} / ${cm.bride_father || '—'}`;
         }
+      } else if (evType === 'civil-death' || evType === 'civil_death') {
+        targetHash = `#/event/civil-death/${encodeURIComponent(id)}`;
+        const cd = await db.prepare('SELECT id, archive_ref, act_no, death_date, year, village, first_name, surname, father_name, age_text, cause_of_death FROM civil_deaths WHERE UPPER(id) = UPPER(?)').bind(id).first().catch(() => null);
+        if (cd) {
+          title = `Смерть (ДАЛО · РАЦС): ${cd.first_name} ${cd.surname} (${cd.death_date || cd.year || '?'}) — Кам'янка Волоська`;
+          const parts = [
+            `${cd.archive_ref || 'ДАЛО Р-3321-21-26'}, акт №${cd.act_no || '—'}`,
+            cd.village || "Кам'янка Волоська",
+            cd.age_text ? `вік: ${cd.age_text}` : '',
+            cd.cause_of_death ? `причина: ${cd.cause_of_death}` : ''
+          ].filter(Boolean);
+          description = parts.join(' · ');
+        }
       } else if (evType === 'death') {
         ogImg = `${origin}/og-card/event/death/${encodeURIComponent(id)}.png?v=15`;
         const d = await db.prepare('SELECT id, name, surname, death_date, year, age, village, house, book, page, note FROM deaths WHERE id = ?').bind(id).first();

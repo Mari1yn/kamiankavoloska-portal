@@ -30,7 +30,7 @@ const I18N = {
     "Олена": "Olena",
     // Navigation & Header
     'Головна': 'Home', 'Пошук': 'Search', 'Пошук особи': 'Person Search',
-    "Пошук сім'ї": 'Family Search', 'Народження': 'Births', 'Шлюби': 'Marriages', 'Дозволи': 'Permits', 'Дозволи на шлюб': 'Marriage Permits', 'Дозволи на шлюб (490)': 'Marriage Permits (490)', 'Акти РАЦС (ДАЛО)': 'Civil Registry Acts (DALO)', 'Акти РАЦС (ДАЛО) (180)': 'Civil Registry Acts (DALO) (180)', 'Метрики': 'Metrics', 'Документи': 'Documents', 'Інші документи': 'Other documents',
+    "Пошук сім'ї": 'Family Search', 'Народження': 'Births', 'Шлюби': 'Marriages', 'Дозволи': 'Permits', 'Дозволи на шлюб': 'Marriage Permits', 'Дозволи на шлюб (490)': 'Marriage Permits (490)', 'Метричні книги': 'Metric Books', 'Акти ДРАЦС': 'Civil Registry (DRATS)', 'Шлюби (1940–1941)': 'Marriages (1940–1941)', 'Смерті (1941)': 'Deaths (1941)', 'Акти ДАЛО': 'DALO Acts', 'Акти про шлюб (1940–1941)': 'Marriage Acts (1940–1941)', 'Акти про смерть (1941)': 'Death Acts (1941)', 'Акти ДАЛО — Шлюби (258)': 'DALO Acts — Marriages (258)', 'Акти ДАЛО — Смерті (249)': 'DALO Acts — Deaths (249)', 'Акти РАЦС (ДАЛО)': 'Civil Registry Acts (DALO)', 'Акти РАЦС (ДАЛО) (180)': 'Civil Registry Acts (DALO) (180)', 'Метрики': 'Metrics', 'Документи': 'Documents', 'Інші документи': 'Other documents',
     'Смерті': 'Deaths', 'Цвинтарі': 'Cemeteries', 'Села': 'Villages',
     'Села і статистика': 'Villages & Stats', 'Бібліотека': 'Library', 'Про проєкт': 'About',
     'Увійти': 'Sign in', 'Увійти через Google': 'Sign in with Google', 'Вийти': 'Sign out',
@@ -742,7 +742,7 @@ const I18N = {
     "Олена": "Olena",
     // Navigation & Header
     'Головна': 'Start', 'Пошук': 'Szukaj', 'Пошук особи': 'Szukaj osoby',
-    "Пошук сім'ї": 'Szukaj rodziny', 'Народження': 'Urodzenia', 'Шлюби': 'Małżeństwa', 'Дозволи': 'Pozwolenia', 'Дозволи на шлюб': 'Pozwolenia na ślub', 'Дозволи на шлюб (490)': 'Pozwolenia na ślub (490)', 'Акти РАЦС (ДАЛО)': 'Akty USC (DALO)', 'Акти РАЦС (ДАЛО) (180)': 'Akty USC (DALO) (180)', 'Метрики': 'Metryki', 'Документи': 'Dokumenty', 'Інші документи': 'Inne dokumenty',
+    "Пошук сім'ї": 'Szukaj rodziny', 'Народження': 'Urodzenia', 'Шлюби': 'Małżeństwa', 'Дозволи': 'Pozwolenia', 'Дозволи на шлюб': 'Pozwolenia na ślub', 'Дозволи на шлюб (490)': 'Pozwolenia na ślub (490)', 'Метричні книги': 'Księgi metrykalne', 'Акти ДРАЦС': 'Akty USC (DRATS)', 'Шлюби (1940–1941)': 'Śluby (1940–1941)', 'Смерті (1941)': 'Zgony (1941)', 'Акти ДАЛО': 'Akty DALO', 'Акти про шлюб (1940–1941)': 'Akty ślubu (1940–1941)', 'Акти про смерть (1941)': 'Akty zgonu (1941)', 'Акти ДАЛО — Шлюби (258)': 'Akty DALO — Śluby (258)', 'Акти ДАЛО — Смерті (249)': 'Akty DALO — Zgony (249)', 'Акти РАЦС (ДАЛО)': 'Akty USC (DALO)', 'Акти РАЦС (ДАЛО) (180)': 'Akty USC (DALO) (180)', 'Метрики': 'Metryki', 'Документи': 'Dokumenty', 'Інші документи': 'Inne dokumenty',
     'Смерті': 'Zgony', 'Цвинтарі': 'Cmentarze', 'Села': 'Wsie',
     'Села і статистика': 'Wsie i statystyki', 'Бібліотека': 'Biblioteka', 'Про проєкт': 'O projekcie',
     'Увійти': 'Zaloguj', 'Увійти через Google': 'Zaloguj przez Google', 'Вийти': 'Wyloguj',

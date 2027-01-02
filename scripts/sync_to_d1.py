@@ -53,6 +53,12 @@ EXTRA_SHEETS = {
         "local": "/tmp/dalo_civil_marriages.xlsx",
         "label": "ДАЛО — Акти про шлюб",
     },
+    "dalo_deaths": {
+        "id": "1F1ySld_VD1WzhYg3PCLTBe1v6NVCkcuAww9DCqu08no",
+        "tab": "Акти про смерть (Р-3321-21-26)",
+        "local": "/tmp/dalo_civil_deaths.xlsx",
+        "label": "ДАЛО — Акти про смерть",
+    },
 }
 
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -339,6 +345,54 @@ CREATE VIRTUAL TABLE IF NOT EXISTS civil_marriages_fts USING fts5(
   search_text,
   tokenize='unicode61'
 );
+CREATE TABLE IF NOT EXISTS civil_deaths (
+  id TEXT PRIMARY KEY,
+  archive_ref TEXT NOT NULL DEFAULT 'ДАЛО Р-3321-21-26',
+  ark TEXT NOT NULL DEFAULT '',
+  pdf_pages TEXT NOT NULL DEFAULT '',
+  act_no TEXT NOT NULL DEFAULT '',
+  reg_date TEXT NOT NULL DEFAULT '',
+  death_date TEXT NOT NULL DEFAULT '',
+  year INTEGER,
+  village TEXT NOT NULL DEFAULT '',
+  district TEXT NOT NULL DEFAULT 'Магерівський',
+  oblast TEXT NOT NULL DEFAULT 'Львівська',
+  surname TEXT NOT NULL DEFAULT '',
+  first_name TEXT NOT NULL DEFAULT '',
+  father_name TEXT NOT NULL DEFAULT '',
+  sex TEXT NOT NULL DEFAULT '',
+  nationality TEXT NOT NULL DEFAULT '',
+  age_text TEXT NOT NULL DEFAULT '',
+  birth_date TEXT NOT NULL DEFAULT '',
+  birth_year INTEGER,
+  means_of_support TEXT NOT NULL DEFAULT '',
+  occupation TEXT NOT NULL DEFAULT '',
+  workplace TEXT NOT NULL DEFAULT '',
+  residence TEXT NOT NULL DEFAULT '',
+  years_in_loc TEXT NOT NULL DEFAULT '',
+  cause_of_death TEXT NOT NULL DEFAULT '',
+  med_docs TEXT NOT NULL DEFAULT '',
+  special_marks TEXT NOT NULL DEFAULT '',
+  declarant TEXT NOT NULL DEFAULT '',
+  note TEXT NOT NULL DEFAULT '',
+  birth_id TEXT NOT NULL DEFAULT '',
+  marriage_id TEXT NOT NULL DEFAULT '',
+  grave_id TEXT NOT NULL DEFAULT '',
+  person_id INTEGER,
+  scan_url TEXT NOT NULL DEFAULT '',
+  search_text TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE VIRTUAL TABLE IF NOT EXISTS civil_deaths_fts USING fts5(
+  id UNINDEXED,
+  search_text,
+  tokenize='unicode61'
+);
+CREATE INDEX IF NOT EXISTS idx_cd_year ON civil_deaths(year);
+CREATE INDEX IF NOT EXISTS idx_cd_village ON civil_deaths(village);
+CREATE INDEX IF NOT EXISTS idx_cd_surname ON civil_deaths(surname);
+CREATE INDEX IF NOT EXISTS idx_cd_person ON civil_deaths(person_id);
 """
     with open(fpath, "w", encoding="utf-8") as f:
         f.write(sql)
@@ -567,6 +621,116 @@ def build_dalo_marriages_batches(xlsx_path: str) -> tuple:
     files.append(fts_path)
     return files, count
 
+
+def build_dalo_deaths_batches(xlsx_path: str):
+    """UPSERT для civil_deaths (усі аркуші книги ДАЛО про смерть з колонкою ID) + перебудова FTS5."""
+    wb = openpyxl.load_workbook(xlsx_path, read_only=True, data_only=True)
+    stmts = []
+    count = 0
+    cols = [
+        "id", "archive_ref", "ark", "pdf_pages", "act_no", "reg_date", "death_date", "year",
+        "village", "district", "oblast",
+        "surname", "first_name", "father_name", "sex", "nationality",
+        "age_text", "birth_date", "birth_year",
+        "means_of_support", "occupation", "workplace", "residence", "years_in_loc",
+        "cause_of_death", "med_docs", "special_marks", "declarant", "note",
+        "birth_id", "marriage_id", "grave_id", "person_id",
+        "scan_url", "search_text",
+    ]
+    for sname in wb.sheetnames:
+        ws = wb[sname]
+        rows = ws.iter_rows(values_only=True)
+        headers = next(rows, None)
+        if not headers:
+            continue
+        hmap = {clean_str(h): i for i, h in enumerate(headers) if h is not None}
+        if "ID" not in hmap or "Прізвище" not in hmap:
+            continue
+
+        def g(row, name):
+            idx = hmap.get(name)
+            return clean_str(row[idx]) if idx is not None and idx < len(row) else ""
+
+        def g_int(row, name):
+            v = g(row, name)
+            m = re.search(r"\d+", v)
+            return int(m.group(0)) if m else None
+
+        for row in rows:
+            cid = g(row, "ID")
+            if not cid or not cid.upper().startswith("CD-"):
+                continue
+            arch = g(row, "Архівна справа") or "ДАЛО Р-3321-21-26"
+            ark = g(row, "Арк.")
+            pdf_p = g(row, "Стор. PDF")
+            act_no = g(row, "№ акту")
+            reg_dt = g(row, "Дата реєстрації")
+            ddt = g(row, "Дата смерті")
+            yr = parse_year(ddt) or parse_year(reg_dt) or 1941
+            vil = g(row, "Сільрада / Село")
+            dist = g(row, "Район") or "Магерівський"
+            obl = g(row, "Область") or "Львівська"
+            sur = g(row, "Прізвище")
+            fn = g(row, "Ім'я")
+            fat = g(row, "Батько (по батькові)") or g(row, "Батько")
+            sex = g(row, "Стать")
+            nat = g(row, "Національність")
+            age_txt = g(row, "Вік")
+            bdt = g(row, "Дата народження")
+            byr = parse_year(bdt)
+            means = g(row, "Засоби існування")
+            occ = g(row, "Заняття")
+            wp = g(row, "Місце роботи")
+            res = g(row, "Місце проживання")
+            yiloc = g(row, "Скільки жив тут")
+            cause = g(row, "Причина смерті")
+            med = g(row, "Мед. документи")
+            marks = g(row, "Особливі відмітки")
+            decl = g(row, "Заявник")
+            note = g(row, "Примітка")
+            bid = g(row, "ID народження")
+            mid = g(row, "ID шлюбу")
+            gid = g(row, "ID могили")
+            pid = g_int(row, "person_id")
+            scan_url = g(row, "Скан (URL)")
+            stxt = " ".join(x for x in [
+                cid, arch, act_no, ddt, reg_dt, vil, sur, fn, fat, sex, nat,
+                age_txt, bdt, means, occ, wp, res, cause, med, marks, decl, note
+            ] if x)
+            vals = [
+                cid, arch, ark, pdf_p, act_no, reg_dt, ddt, yr,
+                vil, dist, obl,
+                sur, fn, fat, sex, nat,
+                age_txt, bdt, byr,
+                means, occ, wp, res, yiloc,
+                cause, med, marks, decl, note,
+                bid, mid, gid, pid,
+                scan_url, stxt,
+            ]
+            upd_parts = []
+            for c in cols[1:]:
+                if c == "person_id":
+                    upd_parts.append(f"{c} = COALESCE(excluded.{c}, civil_deaths.{c})")
+                else:
+                    upd_parts.append(f"{c} = excluded.{c}")
+            upd_parts.append("updated_at = datetime('now')")
+            stmt = (
+                f"INSERT INTO civil_deaths ({', '.join(cols)}) "
+                f"VALUES ({','.join(sql_val(v) for v in vals)}) "
+                f"ON CONFLICT(id) DO UPDATE SET {', '.join(upd_parts)};"
+            )
+            stmts.append(stmt)
+            count += 1
+    wb.close()
+
+    files = write_stmt_batches("07_dalo_deaths", stmts)
+    fts_path = os.path.join(SQL_OUT_DIR, "07_dalo_deaths_fts.sql")
+    with open(fts_path, "w", encoding="utf-8") as f:
+        f.write("DELETE FROM civil_deaths_fts;\n")
+        f.write("INSERT INTO civil_deaths_fts (id, search_text) SELECT id, search_text FROM civil_deaths;\n")
+    files.append(fts_path)
+    return files, count
+
 def main():
     local_test = "--local-test" in sys.argv
     execute_d1 = "--execute-d1" in sys.argv
@@ -578,8 +742,8 @@ def main():
     for old in os.listdir(SQL_OUT_DIR):
         os.remove(os.path.join(SQL_OUT_DIR, old))
 
-    # Швидкий режим: синхронізація лише permits або лише dalo (без перестворення основних 4 таблиць!)
-    if only_target in ("permits", "dalo"):
+    # Швидкий режим: синхронізація лише permits, dalo або dalo_deaths (без перестворення основних 4 таблиць!)
+    if only_target in ("permits", "dalo", "dalo_deaths"):
         batch_files = [write_ensure_extra_schema_sql()]
         cfg = EXTRA_SHEETS[only_target]
         if not local_test:
@@ -588,10 +752,14 @@ def main():
             p_files, p_cnt = build_permits_batches(cfg["local"], cfg["tab"])
             batch_files += p_files
             print(f"Prepared {p_cnt} marriage_permits rows in {len(p_files)} SQL files.")
-        else:
+        elif only_target == "dalo":
             d_files, d_cnt = build_dalo_marriages_batches(cfg["local"])
             batch_files += d_files
             print(f"Prepared {d_cnt} civil_marriages (DALO) rows in {len(d_files)} SQL files.")
+        else:
+            cd_files, cd_cnt = build_dalo_deaths_batches(cfg["local"])
+            batch_files += cd_files
+            print(f"Prepared {cd_cnt} civil_deaths (DALO) rows in {len(cd_files)} SQL files.")
         if execute_d1:
             for i, bf in enumerate(batch_files, start=1):
                 print(f"[{i}/{len(batch_files)}] Uploading {os.path.basename(bf)}...")
@@ -919,6 +1087,12 @@ def main():
         d_files, d_cnt = build_dalo_marriages_batches(EXTRA_SHEETS["dalo"]["local"])
         batch_files += d_files
         print(f"Added {d_cnt} civil_marriages (DALO) rows ({len(d_files)} SQL files).")
+
+    # 7. DALO CIVIL DEATHS (ДАЛО — Акти про смерть)
+    if not local_test and download_sheet_optional(EXTRA_SHEETS["dalo_deaths"], strict=False):
+        cd_files, cd_cnt = build_dalo_deaths_batches(EXTRA_SHEETS["dalo_deaths"]["local"])
+        batch_files += cd_files
+        print(f"Added {cd_cnt} civil_deaths (DALO) rows ({len(cd_files)} SQL files).")
 
     final_sql = os.path.join(SQL_OUT_DIR, "99_finalize.sql")
     with open(final_sql, "w", encoding="utf-8") as f:
